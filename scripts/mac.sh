@@ -31,6 +31,6 @@ codesign --force -s - "$app/Contents/MacOS/cove-host"
 codesign --force -s - "$app"
 codesign --verify --strict --deep "$app"
 "$app/Contents/MacOS/Cove" --self-test
-ditto -c -k --keepParent "$app" out/Cove-macOS.zip
+ditto -c -k --norsrc --keepParent "$app" out/Cove-macOS.zip
 python3 scripts/check-package.py out/Cove-macOS.zip
 sign_feed_asset macos-arm64

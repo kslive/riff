@@ -1,5 +1,6 @@
 """Verify distributable files contain no account paths, local keys or build inputs."""
 
+import base64
 import os
 import re
 import sys
@@ -8,9 +9,32 @@ from io import BytesIO
 from pathlib import Path
 
 
+def signing_markers():
+    # Keep private material local to the publisher process. Diagnostics never
+    # echo either the marker bytes or the source path.
+    if root := os.environ.get("COVE_PUBLISHER"):
+        channel = os.environ.get("COVE_CHANNEL", "preview")
+        for fname in [f"{channel}.key", f"{channel}.jks", "apk.pass"]:
+            file = Path(root) / fname
+            if file.is_file():
+                marker = file.read_bytes()
+                if fname == "apk.pass":
+                    marker = marker.strip()
+                if len(marker) >= 20:
+                    yield marker
+                    yield base64.b64encode(marker).rstrip(b"=")
+                    yield base64.urlsafe_b64encode(marker).rstrip(b"=")
+                    yield marker.hex().encode()
+
+
+markers = tuple(signing_markers())
+
+
 def check(path: str, data: bytes):
+    if any(v in data for v in markers):
+        raise SystemExit("Publisher material found in output")
     if re.search(
-        r"(^|/)(?:\.git|\.DS_Store|__pycache__|workspace\.sealed|\.cove-vault|apk\.pass|\.env[^/]*)($|/)|\.(?:jks|keystore|p12|pfx|pem|key|sqlite)$",
+        r"(^|/)(?:\.git|\._[^/]*|\.DS_Store|__pycache__|workspace\.sealed|\.cove-vault|apk\.pass|\.env[^/]*)($|/)|\.(?:jks|keystore|p12|pfx|pem|key|sqlite)$",
         path,
         re.I,
     ):
@@ -21,8 +45,10 @@ def check(path: str, data: bytes):
         for encoding in ("utf-8", "utf-16-le"):
             if str(folder).encode(encoding) in data:
                 raise SystemExit("Local build path in " + Path(path).name)
+    # native-tls embeds an isolated PKCS#8 prefix for identification.
+    # Require evidence of an actual PEM body, including escaped JSON newlines.
     if re.search(
-        rb"-----BEGIN (?:EC |OPENSSH |RSA |ENCRYPTED )?PRIVATE KEY-----|github_pat_[A-Za-z0-9_]{40,}|gh[pousr]_[A-Za-z0-9]{30,}|cove1/[a-fA-F0-9.:\[\]]+/[a-zA-Z0-9_-]{43}/[a-zA-Z0-9_-]{43}",
+        rb"-----BEGIN (?:EC |OPENSSH |RSA |ENCRYPTED )?PRIVATE KEY-----(?:\s|\\[nr])*[A-Za-z0-9+/]{24}|Proc-Type: 4,ENCRYPTED|github_pat_[A-Za-z0-9_]{40,}|gh[pousr]_[A-Za-z0-9]{30,}|cove1/[a-fA-F0-9.:\[\]]+/[a-zA-Z0-9_-]{43}/[a-zA-Z0-9_-]{43}",
         data,
     ):
         raise SystemExit("Potential credential in " + Path(path).name)
