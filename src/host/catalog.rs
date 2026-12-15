@@ -1,0 +1,313 @@
+//! Only per-user files are considered. No repository discovery, command
+//! substitution or transmission of a server's environment to a client.
+use super::{journal, Profile};
+use anyhow::{bail, ensure, Context, Result};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsStr;
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+#[derive(Clone, Deserialize)]
+struct Entry {
+    command: String,
+    #[serde(default)]
+    args: Vec<String>,
+    #[serde(default)]
+    env: BTreeMap<String, String>,
+    cwd: Option<PathBuf>,
+}
+#[derive(Default)]
+pub struct Catalog {
+    servers: BTreeMap<String, Entry>,
+    disabled: BTreeSet<String>,
+    pub unavailable: usize,
+}
+fn home() -> PathBuf {
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_default()
+}
+pub fn directory() -> PathBuf {
+    std::env::var_os("COVE_CONFIG_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home().join(".config/cove"))
+}
+fn expand(s: &str) -> String {
+    s.strip_prefix("~/")
+        .map(|v| home().join(v).to_string_lossy().to_string())
+        .unwrap_or_else(|| s.to_string())
+}
+fn server_name(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 54
+        && s.bytes()
+            .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+        && s != "cove"
+}
+fn user_file(path: &Path) -> Result<Value> {
+    let stat = path.metadata()?;
+    ensure!(
+        stat.is_file() && stat.len() < 8_388_608,
+        "unexpected config size"
+    );
+    let text = std::fs::read_to_string(path)?;
+    if path.extension() == Some(OsStr::new("toml")) {
+        Ok(toml::from_str::<Value>(&text)?)
+    } else {
+        Ok(serde_json::from_str(&text)?)
+    }
+}
+impl Catalog {
+    fn read(home: &Path, dir: &Path) -> Self {
+        let mut list = Self::default();
+        let isolated = dir.join("isolated").is_file();
+        if !isolated && home.is_absolute() {
+            for (file, key) in [
+                (".claude.json", "mcpServers"),
+                (".omp/agent/mcp.json", "mcpServers"),
+                (".codex/config.toml", "mcp_servers"),
+            ] {
+                if let Ok(doc) = user_file(&home.join(file)) {
+                    list.import(&doc[key], false)
+                }
+            }
+        }
+        if dir.is_absolute() {
+            if let Ok(doc) = user_file(&dir.join("mcp.json")) {
+                list.import(&doc["mcpServers"], true)
+            }
+        }
+        list
+    }
+    pub fn load() -> Self {
+        Self::read(&home(), &directory())
+    }
+    fn import(&mut self, raw: &Value, explicit: bool) {
+        let Some(items) = raw.as_object() else { return };
+        for (name, v) in items {
+            if !server_name(name) {
+                continue;
+            }
+            if v["enabled"] == false || v["disabled"] == true {
+                self.servers.remove(name);
+                self.disabled.insert(name.clone());
+                continue;
+            }
+            if self.disabled.contains(name) && !explicit {
+                continue;
+            }
+            if self.servers.contains_key(name) && !explicit {
+                continue;
+            }
+            if self.servers.len() >= 64 {
+                self.unavailable += 1;
+                continue;
+            }
+            let Ok(srv) = serde_json::from_value::<Entry>(v.clone()) else {
+                self.unavailable += 1;
+                continue;
+            };
+            if srv.command.trim().is_empty()
+                || srv.command.contains('\0')
+                || srv
+                    .env
+                    .keys()
+                    .any(|k| k.contains(['=', '\0']) || k.is_empty())
+            {
+                self.unavailable += 1;
+                continue;
+            }
+            self.servers.insert(name.clone(), srv);
+        }
+    }
+    pub fn count(&self) -> usize {
+        self.servers.len()
+    }
+    pub fn run(&self, key: &str) -> Result<()> {
+        let entry = self.servers.get(key).context("MCP server unavailable")?;
+        let mut command = Command::new(expand(&entry.command));
+        command.args(&entry.args);
+        command.envs(&entry.env);
+        if let Some(dir) = entry.cwd.as_ref() {
+            command.current_dir(expand(&dir.to_string_lossy()));
+        }
+        Err(command.exec().into())
+    }
+    pub fn manifest(&self, state: &Path, run: &str) -> Result<Value> {
+        ensure!(
+            journal::id(run) && state.is_absolute(),
+            "invalid session binding"
+        );
+        let executable = std::env::current_exe()?.to_string_lossy().to_string();
+        let mut servers = serde_json::Map::new();
+        servers.insert(
+            "cove".into(),
+            json!({"command":executable,"args":["mcp","--state",state,"--run",run]}),
+        );
+        for name in self.servers.keys() {
+            servers.insert(
+                name.clone(),
+                json!({"command":executable,"args":["attach",name]}),
+            );
+        }
+        Ok(Value::Object(servers))
+    }
+    pub fn acp(&self, state: &Path, run: &str) -> Result<Vec<Value>> {
+        Ok(self
+            .manifest(state, run)?
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(name, v)| json!({"name":name,"command":v["command"],"args":v["args"],"env":[]}))
+            .collect())
+    }
+    pub fn launch(&self, p: &Profile, state: &Path, run: &str, slot: usize) -> Result<Vec<String>> {
+        let mut args = p.command_line();
+        if let Some(model) = &p.model {
+            args.extend(["--model".into(), model.clone()]);
+        }
+        let servers = self.manifest(state, run)?;
+        match p.adapter() {
+            Some("claude") => {
+                let exe = std::env::current_exe()?;
+                let status = format!(
+                    "{} claude-status --state {} --slot {slot}",
+                    quote(&exe),
+                    quote(state)
+                );
+                let settings = json!({"statusLine":{"type":"command","command":status}});
+                args.extend([
+                    "--settings".into(),
+                    settings.to_string(),
+                    "--append-system-prompt".into(),
+                    include_str!("../../agents/guide.md").into(),
+                    "--mcp-config".into(),
+                    json!({"mcpServers":servers}).to_string(),
+                ]);
+            }
+            Some("codex") => {
+                for (name, v) in servers.as_object().unwrap() {
+                    for field in ["command", "args"] {
+                        args.extend([
+                            "-c".into(),
+                            format!("mcp_servers.{name}.{field}={}", v[field]),
+                        ])
+                    }
+                }
+                args.extend([
+                    "-c".into(),
+                    format!(
+                        "developer_instructions={}",
+                        json!(include_str!("../../agents/guide.md"))
+                    ),
+                ]);
+            }
+            Some("omp" | "kimi") => bail!("this profile uses the structured chat adapter"),
+            None => {}
+            _ => bail!("unknown profile adapter"),
+        }
+        Ok(args)
+    }
+}
+fn quote(path: &Path) -> String {
+    format!("'{}'", path.to_string_lossy().replace('\'', "'\\''"))
+}
+impl Profile {
+    pub fn command_line(&self) -> Vec<String> {
+        self.argv
+            .iter()
+            .map(|arg| {
+                if let Some((key, value)) = arg.split_once('=') {
+                    if matches!(
+                        key,
+                        "CLAUDE_CONFIG_DIR" | "CODEX_HOME" | "OMP_HOME" | "KIMI_HOME"
+                    ) {
+                        return format!("{key}={}", expand(value));
+                    }
+                }
+                expand(arg)
+            })
+            .collect()
+    }
+    pub fn adapter(&self) -> Option<&str> {
+        self.tools.as_deref().or_else(|| {
+            let bin = Path::new(self.argv.first()?).file_name()?.to_str()?;
+            matches!(bin, "codex" | "claude" | "omp" | "kimi").then_some(bin)
+        })
+    }
+    pub fn slot(&self, profiles: &[Self]) -> usize {
+        1 + profiles
+            .iter()
+            .take_while(|r| r.id != self.id)
+            .filter(|r| r.adapter() == self.adapter())
+            .count()
+    }
+}
+pub fn profiles() -> Result<Vec<Profile>> {
+    let path = directory().join("profiles.json");
+    let mut list: Vec<Profile> = if path.exists() {
+        serde_json::from_value(user_file(&path)?)
+            .map_err(|_| anyhow::anyhow!("invalid profiles.json"))?
+    } else {
+        vec![]
+    };
+    for (program, label) in [
+        ("codex", "Codex"),
+        ("claude", "Claude"),
+        ("omp", "OMP"),
+        ("kimi", "Kimi"),
+    ] {
+        if list.iter().any(|v| v.id == program) {
+            continue;
+        }
+        let installed = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+            .any(|p| p.is_absolute() && p.join(program).is_file());
+        if installed {
+            list.push(Profile {
+                id: program.into(),
+                label: label.into(),
+                argv: vec![program.into()],
+                tools: Some(program.into()),
+                model: None,
+            })
+        }
+    }
+    Ok(list)
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn one_catalog_for_every_route() {
+        let home = tempfile::tempdir().unwrap();
+        let dir = home.path().join(".config/cove");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::create_dir(home.path().join(".codex")).unwrap();
+        std::fs::write(home.path().join(".codex/config.toml"),"[mcp_servers.test]\ncommand = 'first'\n[mcp_servers.off]\ncommand='missing'\nenabled=false").unwrap();
+        std::fs::write(dir.join("mcp.json"),r#"{"mcpServers":{"test":{"command":"other","env":{"SECRET":"never-in-arguments"}},"with_url":{"url":"https://example.invalid"}}}"#).unwrap();
+        let src = Catalog::read(home.path(), &dir);
+        assert_eq!(src.count(), 1);
+        assert_eq!(src.servers["test"].command, "other");
+        let entries = src.acp(home.path(), "sample").unwrap();
+        assert_eq!(entries.len(), 2);
+        assert!(!json!(entries).to_string().contains("SECRET"));
+        for cmd in ["claude", "codex"] {
+            let p = Profile {
+                id: cmd.into(),
+                label: cmd.into(),
+                tools: None,
+                model: None,
+                argv: vec![cmd.into()],
+            };
+            let launch = src.launch(&p, home.path(), "sample", 1).unwrap().join(" ");
+            assert!(
+                launch.contains("test")
+                    && launch.contains("cove")
+                    && !launch.contains("never-in-arguments")
+            )
+        }
+    }
+}

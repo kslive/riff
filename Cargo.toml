@@ -1,0 +1,41 @@
+[package]
+name = "cove-workspace"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Cove direct workspace client and Mac host"
+
+[lib]
+name = "cove_core"
+crate-type = ["rlib", "cdylib", "staticlib"]
+
+[[bin]]
+name = "cove"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+getrandom = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+snow = "0.10"
+subtle = "2.6"
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+toml = { version = "1.0", default-features = false, features = ["parse", "serde", "std"] }
+mdns-sd = { version = "0.23", default-features = false }
+if-addrs = "0.16"
+portable-pty = "0.9"
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+fs2 = "0.4"
+wait-timeout = "0.2"
+tempfile = "3"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+strip = "symbols"

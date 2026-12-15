@@ -1,25 +1,66 @@
 # Cove
 
-One workspace for coding agents across Macs and Android. Private design preview, with synthetic projects, users and activity.
+Рабочая область для агентов и терминалов на нескольких Mac. Начни разговор на компьютере, продолжи на Fold, открой доску задач на планшете. Хост и протокол написаны на Rust. Приложения используют один локальный интерфейс.
 
-[Product and workflows · RU](docs/product.ru.md) · [Engineering proposal · RU](docs/engineering.ru.md)
+**Техническое превью.** Примеры на скриншотах вымышлены. Код ещё не проходил независимый аудит. Терминал и запуск агентов дают подключённому устройству права пользователя Mac. Для первой пробы стоит использовать отдельный тестовый проект и свои устройства.
 
-![Studio](docs/screens/studio.png)
+![Чат, четыре Мака, закреплённые лимиты и встроенный Progress](docs/screens/studio.png)
 
-### Try the designs
+| [Тёмная тема](docs/screens/dark.png) | [Фокус](docs/screens/solo.png) | [Tasks](docs/screens/board.png) |
+| --- | --- | --- |
+| [![Тёмная тема](docs/screens/dark.png)](docs/screens/dark.png) | [![Фокус](docs/screens/solo.png)](docs/screens/solo.png) | [![Доска](docs/screens/board.png)](docs/screens/board.png) |
 
-Use Node.js 22+ and run `npm ci --ignore-scripts` followed by `npm run build`. Open `out/design.html` locally. All fonts, icons, scripts and illustration are embedded. The demo needs no account or network. A opens the current conversation and B opens the cross-host board. Switch screen sizes from the top strip. The strip only exists in the design preview.
+| [Маки](docs/screens/phone-macs.png) | [Чат](docs/screens/phone.png) | [Лимиты](docs/screens/limits-phone.png) | [Терминал](docs/screens/terminal.png) |
+| --- | --- | --- | --- |
+| ![Mac](docs/screens/phone-macs.png) | ![Чат](docs/screens/phone.png) | ![Лимиты](docs/screens/limits-phone.png) | ![Терминал](docs/screens/terminal.png) |
 
-Try answering the two open questions, switching between hosts, opening a result, expanding a tool to full screen and returning to a draft. The gallery, sample terminal and agent conversations in the preview are simulated.
+## Попробовать
 
-![Board](docs/screens/board.png)
+В [превью](../../releases) есть автономный макет `Cove.html`, APK для ARM64 и приложение macOS для Apple Silicon. В макете все данные демонстрационные. Кнопки в верхней полосе меняют раскладку, устройство, тему и открывают лимиты. Данные не отправляются агентам.
 
-| Fold | Tablet |
-|---|---|
-| ![Fold](docs/screens/fold.png) | ![Tablet and sample device](docs/screens/tablet.png) |
+1. На Mac открой Cove. Нажми **⌘I**, выбери папку, имя и адрес локальной сети или Tailscale. Адрес loopback подходит только для проверки на том же компьютере.
+2. Для терминала и агентов включи доступ при выдаче приглашения. Отдельно включается управление активными эмуляторами. Имя публикуется для обнаружения в локальной сети.
+3. На Android открой Cove и отсканируй QR. На другом Mac нажми **⌘N** и введи код. Каждому клиенту нужен свой одноразовый код в течение трёх минут. Приглашение даёт доступ к хосту, храни его в секрете.
+4. Нажми плюс у нужного Мака и выбери агентский профиль или терминал. В чате кнопка панелей рядом с «…» открывает Progress, Tasks и Myness. На телефоне проведи от левого края, чтобы увидеть все Маки и закреплённые лимиты.
 
-[Cover screen](docs/screens/phone.png) · [Question](docs/screens/phone-progress.png) · [Terminal](docs/screens/terminal.png) · [Full-screen viewer](docs/screens/viewer.png)
+Пока хост работает, подключённые клиенты видят общие разговоры. Привязка живёт в памяти процесса. После перезапуска потребуется новое приглашение. В сборке для разработчиков подпись macOS локальная, без нотариального заверения. Android использует локальную подпись превью.
 
-### Distribution
+## Что входит в превью
 
-No public license selected yet. Before publication choose the project license and check third-party notices. The build embeds notices for Geist, Lucide and xterm.js in the HTML and produces `out/NOTICE.txt`.
+| Область | Сейчас работает | Граница проверки |
+| --- | --- | --- |
+| Сеть | Прямое шифрованное соединение с указанным Mac, обнаружение в LAN, приглашения по QR или коду | Нет сервера Cove. Постоянное доверие, роуминг между адресами и пробуждение спящего Mac требуют доработки |
+| Агенты | Очередь ходов, продолжение, остановка, профили Codex, Claude, OMP, Kimi. Подключение пользовательских stdio MCP | Проверено с локальными дублёрами протоколов. Модель и доступность GLM и DeepSeek зависят от установленного клиента и его аккаунта |
+| Плагины | Исходные интерфейсы Progress и Tasks. Журнал, вопросы, выдача файлов, карточки нескольких Маков. Декларативные панели обновляются с хоста | Адаптеры реализуют подмножество API Orca. Сторонний код на Android не загружается |
+| Терминал | PTY на Mac, xterm.js, мобильные клавиши, история, изменение размера | Состояние закреплено за клиентом и профилем. Сессии чата общие, PTY между клиентами не переходит |
+| Лимиты | Закрепление отдельных периодов, переключение остатка и расхода, время сброса. Источники Codex, OMP, Claude status line и локальные отчёты | Данные зависят от поставщика. Неизвестный остаток не считается нулём |
+| Myness | Rust получает список активных Android Emulator и загрузившихся iOS Simulator. Кадры и нажатия Android | iOS только для просмотра, требует Xcode. Полноценное видео и управление рабочим столом в планах |
+| Голос | Android вызывает системное распознавание для навигации и черновика | Нужен доступный распознаватель. Предпочтение офлайн-режима не гарантирует локальную обработку |
+
+## Собрать из исходников
+
+Для макета нужны Node.js и npm. Для хоста нужен современный Rust со стабильным Cargo.
+
+```sh
+npm ci --ignore-scripts
+npm run build
+npm test
+open out/design.html
+cargo test --locked
+cargo build --locked
+python3 test/roundtrip.py
+```
+
+Для сборки macOS требуются инструменты Xcode. На ARM64 Mac выполни `./scripts/mac.sh`. Результат появится в `out/Cove.app` и `out/Cove-macOS.zip`. В конце скрипт запускает самопроверку в WebKit.
+
+Для Android нужны JDK 17, Android SDK Platform 36, Build Tools 36.0.0, NDK 27.1.12297006 и переменная `ANDROID_HOME`. Первую сборку скрипт дополнит проверенной по SHA-256 библиотекой ZXing.
+
+```sh
+rustup target add aarch64-linux-android
+./scripts/android.sh
+adb install -r out/Cove-arm64.apk
+```
+
+[Сценарии и дизайн](docs/product.ru.md) · [Референсы и происхождение экранов](docs/references.ru.md) · [Хост, профили и плагины](docs/host.ru.md) · [Архитектура и ограничения](docs/engineering.ru.md)
+
+Сторонние компоненты сохраняют свои лицензии в `vendor` и `out/NOTICE.txt`. Перед публичной публикацией предстоит выбрать лицензию для собственного кода.

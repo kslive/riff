@@ -1,0 +1,214 @@
+use anyhow::{bail, ensure, Context, Result};
+use cove_core::host::{catalog, journal, Host, Options, Profile};
+use cove_core::wire;
+use qrcode::{
+    render::{svg, unicode::Dense1x2},
+    QrCode,
+};
+use serde_json::{json, Value};
+use std::io::{BufRead, Read, Write};
+use std::net::{SocketAddr, TcpListener};
+use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
+
+const HELP: &str = r#"Cove preview
+
+cove host [--bind 127.0.0.1:0] [--name Mac] [--project DIR] [--state DIR]
+          [--clients 1] [--panels DIR] [--profiles FILE] [--terminal] [--agents] [--devices] [--usage] [--json]
+cove catalog                        local MCP and agent counts without credentials
+cove peers                          discover Cove Macs on this LAN without MCP
+cove usage                          normalized quotas from Codex and OMP
+cove mcp --state DIR --run ID
+cove report --state DIR --run ID TOOL 'JSON'
+cove client                         read invitation, then requests as JSON lines on stdin
+
+Default access is to the run list and answers in this host instance.
+--terminal and --profiles grant full user-level access to trusted devices.
+--devices allows emulator screenshots and Android taps. Never share invitation output.
+Only expose a specific private address to your own devices. Stop the host to revoke all access."#;
+
+fn parse(args: &mut Vec<String>, key: &str) -> Result<Option<String>> {
+    if let Some(i) = args.iter().position(|v| v == key) {
+        ensure!(i + 1 < args.len(), "missing value for {key}");
+        args.remove(i);
+        Ok(Some(args.remove(i)))
+    } else {
+        Ok(None)
+    }
+}
+fn flag(args: &mut Vec<String>, k: &str) -> bool {
+    if let Some(n) = args.iter().position(|v| v == k) {
+        args.remove(n);
+        true
+    } else {
+        false
+    }
+}
+fn main() -> Result<()> {
+    let mut args: Vec<_> = std::env::args().skip(1).collect();
+    if args.is_empty() || flag(&mut args, "--help") {
+        println!("{HELP}");
+        return Ok(());
+    }
+    let op = args.remove(0);
+    if op == "attach" {
+        ensure!(args.len() == 1, "expected one server name");
+        return catalog::Catalog::load().run(&args[0]);
+    }
+    if op == "catalog" {
+        let entries = catalog::Catalog::load();
+        println!(
+            "{}",
+            json!({"stdio":entries.count(),"unavailable":entries.unavailable,"builtin":1,"profiles":catalog::profiles()?.len()})
+        );
+        return Ok(());
+    }
+    if op == "peers" {
+        println!(
+            "{}",
+            json!(cove_core::host::network::scan(
+                std::time::Duration::from_millis(1700)
+            )?)
+        );
+        return Ok(());
+    }
+    if op == "usage" {
+        println!("{}", cove_core::host::usage::current());
+        return Ok(());
+    }
+    if op == "client" {
+        let mut lines = std::io::stdin().lock().lines();
+        let (client, meta) = wire::Client::pair(&lines.next().context("missing invitation")??)?;
+        println!("{meta}");
+        for line in lines {
+            let req: Value = serde_json::from_str(&line?)?;
+            match client.call(req) {
+                Ok(v) => println!("{v}"),
+                Err(e) => println!("{}", json!({"error":e.to_string()})),
+            }
+        }
+        return Ok(());
+    }
+    let base = parse(&mut args, "--state")?
+        .or_else(|| std::env::var("COVE_STATE").ok())
+        .map(PathBuf::from);
+    if op == "claude-status" {
+        let dir = base.context("missing state")?;
+        let slot = parse(&mut args, "--slot")?.context("missing slot")?;
+        let raw: Value = serde_json::from_reader(std::io::stdin().lock().take(524288))?;
+        return cove_core::host::usage::capture_claude(&dir, &slot, &raw);
+    }
+    if op == "mcp" || op == "report" {
+        let key = parse(&mut args, "--run")?
+            .or_else(|| std::env::var("COVE_RUN").ok())
+            .context("set --run")?;
+        let dir = base.context("set --state")?;
+        ensure!(
+            journal::id(&key) && dir.is_dir(),
+            "invalid host state or run id"
+        );
+        if op == "mcp" {
+            return journal::serve(&dir, &key);
+        }
+        ensure!(args.len() == 2, "expected TOOL and JSON");
+        println!(
+            "{}",
+            journal::agent_call(&dir, &key, &args[0], &serde_json::from_str(&args[1])?)?
+        );
+        return Ok(());
+    }
+    if op != "host" {
+        bail!("{HELP}")
+    }
+    let addr: SocketAddr = parse(&mut args, "--bind")?
+        .as_deref()
+        .unwrap_or("127.0.0.1:0")
+        .parse()?;
+    ensure!(
+        wire::allowed(addr),
+        "bind only to a private, tailnet or loopback address"
+    );
+    let name = parse(&mut args, "--name")?.unwrap_or_else(|| "Mac".into());
+    let root = PathBuf::from(parse(&mut args, "--project")?.unwrap_or_else(|| ".".into()))
+        .canonicalize()?;
+    let count = parse(&mut args, "--clients")?
+        .as_deref()
+        .unwrap_or("1")
+        .parse()?;
+    let panels = parse(&mut args, "--panels")?.map(PathBuf::from);
+    if let Some(dir) = panels.as_ref() {
+        ensure!(dir.is_dir(), "missing panel directory")
+    }
+    let mut profiles: Vec<Profile> = if let Some(file) = parse(&mut args, "--profiles")? {
+        serde_json::from_reader(std::fs::File::open(file)?)?
+    } else {
+        vec![]
+    };
+    if flag(&mut args, "--agents") {
+        profiles.extend(catalog::profiles()?);
+    }
+    if flag(&mut args, "--terminal") {
+        profiles.push(Profile {
+            id: "shell".into(),
+            label: "Terminal".into(),
+            argv: vec![
+                std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into()),
+                "-l".into(),
+            ],
+            tools: None,
+            model: None,
+        })
+    }
+    for profile in &mut profiles {
+        if profile.tools.is_none() {
+            profile.tools = profile.adapter().map(str::to_string)
+        }
+    }
+    let devices = flag(&mut args, "--devices");
+    let quotas = flag(&mut args, "--usage")
+        || profiles
+            .iter()
+            .any(|p| matches!(p.tools.as_deref(), Some("codex" | "omp")));
+    let machine = flag(&mut args, "--json");
+    ensure!(args.is_empty(), "unexpected argument, see --help");
+    let tmp = tempfile::Builder::new().prefix("cove-").tempdir()?;
+    let state = base.unwrap_or_else(|| tmp.path().into());
+    if !state.exists() {
+        std::fs::create_dir(&state)?;
+        std::fs::set_permissions(&state, std::fs::Permissions::from_mode(0o700))?;
+    }
+    let state = state.canonicalize()?;
+    let socket = TcpListener::bind(addr)?;
+    let options = Options {
+        root,
+        state: state.clone(),
+        name,
+        devices,
+        quotas,
+        profiles,
+        panels,
+    };
+    if !machine && !options.profiles.is_empty() {
+        eprintln!("Trusted clients can run programs as this user. Do not share the QR.")
+    }
+    let (host, codes) = Host::create(options, socket.local_addr()?, count)?;
+    for invite in codes {
+        let code = invite.encode();
+        let qr = QrCode::new(code.as_bytes())?;
+        if machine {
+            let svg = qr.render::<svg::Color>().min_dimensions(400, 400).build();
+            println!("{}", json!({"code":code,"qr":svg,"expires_in":180}))
+        } else {
+            let rendered = qr
+                .render::<Dense1x2>()
+                .dark_color(Dense1x2::Light)
+                .light_color(Dense1x2::Dark)
+                .build();
+            println!(
+                "Pair one device within 3 min. Treat this code as a secret.\n{rendered}\n{code}"
+            );
+        }
+    }
+    std::io::stdout().flush()?;
+    host.run(socket)
+}

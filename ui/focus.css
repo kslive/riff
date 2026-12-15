@@ -1,0 +1,66 @@
+.rail,
+.rail-hosts {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  overflow: auto;
+  scrollbar-width: none;
+}
+.rail {
+  flex: 0 0 58px;
+  border-right: 1px solid var(--hair);
+  background: var(--sidebar);
+  padding: 10px 0;
+}
+.rail-hosts {
+  min-height: 44px;
+}
+.rail .btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+}
+.rail .btn.lit {
+  color: var(--ink);
+  background: var(--active);
+}
+.rail .rule {
+  height: 1px;
+  background: var(--hair);
+  width: 24px;
+  margin-block: 4px;
+  flex-shrink: 0;
+}
+.rail .attention {
+  position: absolute;
+  background: var(--amber);
+  width: 6px;
+  height: 6px;
+  right: 4px;
+  top: 6px;
+  border-radius: 5px;
+}
+.menu-hostChats {
+  left: 60px;
+  top: clamp(64px, 25%, 240px);
+  right: auto;
+  max-height: 68%;
+  min-width: 276px;
+}
+.alone .main > .topbar {
+  border-color: transparent;
+}
+.alone .thread,
+.alone .compose-wrap {
+  max-width: 828px;
+}
+@media (max-height: 630px) {
+  .rail,
+  .rail-hosts {
+    gap: 2px;
+  }
+  .rail .rule {
+    margin-block: 2px;
+  }
+}

@@ -1,79 +1,300 @@
-function files(c){
- const items=c.id===0?[['image','Карточка маршрута','PNG · 1440 × 700'],['git-compare-arrows','Изменения','2 файла · +34 −13'],['file-text','Проверка сборки','18 тестов · 2,1 с']]:[['file-text',c.title,hostName(c)+' · Сводка']]
- return items.map(([i,t,d],n)=>act('file:'+n,`<span class="thumb ${i==='image'?'photo':''}">${i==='image'?'':icon(i,20)}</span><div class="grow"><b>${esc(t)}</b><small>${d}</small></div>${icon('arrow-up-right',16)}`,'result-file')).join('')
+let frameKind = '',
+  panelVersion = 0,
+  frameLoaded = false
+function pluginData() {
+  const macList = macs().map((p) => ({
+    id: p.host,
+    label: p.name,
+    local: !!p.local,
+    status: p.offline ? 'offline' : 'online',
+  }))
+  const runs = chats()
+    .filter((c) => !c.local)
+    .map(({ messages, draft, retry, submitting, ...safe }) => safe)
+  return {
+    runs,
+    macs: macList,
+    active: current()?.id,
+    dark: s.dark,
+    ask: s.ask,
+    all: s.all,
+    version: ++panelVersion,
+  }
 }
-function decision(c){
- if(c.answered)return `<div class="done-box">${icon('circle-check',18)}<div><b>Ответ сохранён</b><p>${esc(c.answered)}</p></div></div>`
- if(c.status!==0)return ''
- return `<section id="decision"><div class="decision-label">${icon('circle-help',16)}Нужен ответ <span>·</span> Q1</div>
- <h3>${esc(c.subtitle)}</h3>
- ${[c.a,c.b].map((v,i)=>act('answer:'+i,`<i class="radio"></i><span>${esc(v)}${i===0?'<small>Рекомендация агента</small>':''}</span>`,'option '+(c.choice===i?'chosen':''))).join('')}
- ${c.choice===2?`<input id="ownAnswer" value="${esc(c.custom)}" aria-label="Свой ответ" placeholder="Напиши свой вариант">`:''}
- <div class="row decision-actions">${act('answer:2','Свой ответ','textlink')}<div class="grow"></div>${act('confirm','Ответить'+icon('arrow-up',15),'cta')}</div></section>`
+function postToPanel(body) {
+  $('#plugslot iframe')?.contentWindow?.postMessage({ coveShell: 1, ...body }, '*')
 }
-function progress(c){
- const steps=c.id===0?['Проверить текущий экран','Обновить карточку','Прогнать тесты','Выбрать офлайн-режим','Собрать APK']:['Собрать контекст','Подготовить изменения','Проверить сценарий',c.a?c.detail:'Провести ревью','Оформить результат']
- return `<div class="scroll" data-scroll="progress-${c.id}-${s.tab}"><div class="paper">
- <div class="eyebrow">${hostLabel(c)}<span> / </span>${esc(c.project)}</div>
- <div class="progress-title"><h2>${esc(c.title)}</h2>${mark(c.status)}</div>
- <div class="summary row"><b>${c.steps} из 5 шагов</b><div class="grow"></div>${icon('clock-3',14)} ${c.id===0?'12 мин':c.time}</div>
- <div class="stages">${steps.map((_,i)=>`<i class="${i<c.steps?'filled':i===c.steps?cNames[c.status]:''}"></i>`).join('')}</div>
- <div class="tabs">${[['steps','Ход работы'],['results','Результаты '+(c.id===0?'3':'1')]].map(([k,t])=>act('tab:'+k,t,s.tab===k?'current':'')).join('')}</div>
- ${s.tab==='results'?files(c):`<div class="steps">${steps.map((s,i)=>`<div class="step ${i<c.steps?'complete':i===c.steps?'active':''}">${i<c.steps?icon('circle-check',18):i===c.steps?icon(c.status===0?'circle-help':'loader',18):icon('circle-dashed',18)}<span class="grow">${esc(s)}</span>${i<c.steps?hint(['1 мин','6 мин','2 мин','4 мин','1 мин'][i]):''}</div>`).join('')}</div>${decision(c)}
- <div class="section-title">Последнее действие</div><div class="small-activity">${icon('activity',17)} ${c.answered?'Получен ответ на вопрос':c.id===0?'Готово превью на Fold':esc(c.subtitle)}</div>`}
- </div></div>`
+function sendState() {
+  if (frameLoaded) postToPanel({ state: pluginData() })
 }
-function tasks(){
- const list=chats.filter(c=>s.host===-1||s.host===c.host)
- const filters=[0,1,2,3],ids=(s.boardFilter===-1?filters:[s.boardFilter])
- return `<div class="board"><div class="board-top"><div><div class="eyebrow">${icon('layers',15)} Рабочее пространство</div><h1>Задачи агентов</h1></div><div class="grow"></div>${act('filter',`<span class="online"></span>${s.host===-1?'Все Маки':hosts[s.host]} ${icon('chevron-down',14)}`,'quiet')}${btn('new','plus','Новый чат','primary')}</div>
- <div class="board-filters">${[-1,...filters].map(i=>act('board-filter:'+i,(i===-1?'Все':labels[i])+badge(i===-1?list.length:list.filter(c=>c.status===i).length),s.boardFilter===i?'sel':'')).join('')}</div>
- <div class="scroll board-scroll" data-scroll="board"><div class="columns ${ids.length===1?'solo':''}">
- ${ids.map(i=>`<div class="lane"><div class="lane-head">${mark(i)}${labels[i]} ${badge(list.filter(c=>c.status===i).length)}</div>
- <div class="lane-list">${list.filter(c=>c.status===i).map(c=>`<article class="card">
- ${act('chat:'+c.id,`<div class="card-top">${icon(projectIcon(c.project),16)} ${esc(c.project)}<div class="grow"></div>${hint(c.time)}</div><h3>${esc(c.title)}</h3><div class="card-desc">${esc(c.answered||c.subtitle)}</div>${c.id===0?'<div class="card-art"></div>':''}<div class="card-foot">${agentIcon(c.agent,18)} ${model(c)}<div class="grow"></div>${hostLabel(c)}</div>`,'card-content')}
- ${i===0?act('q:'+c.id,'Ответить'+icon('arrow-right',16),'card-answer'):i===1?`<div class="stages">${Array.from({length:5},(_,k)=>'<i class="'+(k<c.steps?'filled':'')+'"></i>').join('')}</div>`:''}
- </article>`).join('')||'<div class="empty">Нет задач</div>'}</div></div>`).join('')}
- </div></div></div>`
+function syncPanel() {
+  const node = $('#plugslot')
+  const next = Object.hasOwn(originalPanels, s.panel) ? s.panel : ''
+  if (frameKind !== next || node.dataset.live !== String(s.live)) {
+    frameKind = next
+    frameLoaded = false
+    node.replaceChildren()
+    node.dataset.live = String(s.live)
+    if (!next) return
+    const frame = document.createElement('iframe')
+    frame.title = panelName(next)
+    frame.setAttribute('sandbox', 'allow-scripts')
+    frame.srcdoc = originalPanels[next].replace(
+      '<html lang="en">',
+      '<html lang="ru" class="' + (s.dark ? 'dark' : '') + '">',
+    )
+    node.append(frame)
+  } else sendState()
 }
-function myness(c){
- const host=s.deviceHost??c.host
- const sims=['Fold · API 36','iPhone · iOS','Pixel · API 36','']
- const name=sims[host]
- if(s.preview&&name)return `<div class="viewer">
- <div class="viewer-head">${btn('gallery','chevron-left','Все окна')}<span class="online"></span> ${name}<div class="grow"></div>${btn('system','activity','Качество потока')}</div>
- <div class="stage"><div class="phone-sim ${s.simStep?'sim-open':''}"><div class="sim-brand">${icon('mountain',15)} Atlas<span class="grow"></span>${icon('bookmark',16)}</div>${art(c)}<div class="sim-info">${s.simStep?'<b>Маршрут сохранён</b><small>Карта доступна без сети.</small>':'<b>Тропа вдоль берега</b><small>Подъём 320 м · Вид на озеро</small>'}${act('sim-toggle',s.simStep?'Удалить из сохранённых':'Сохранить маршрут','cta')}</div></div></div>
- <div class="viewer-foot">${icon('monitor',15)} ${hosts[host]} · Демо <div class="grow"></div>${act('gallery','Отключиться','quiet')}</div></div>`
- return `<div class="scroll" data-scroll="myness"><div class="paper"><div class="row"><h2>Активные окна</h2><div class="grow"></div>${btn('system','info','О просмотре')}</div>
- <div class="host-pills">${hosts.map((v,i)=>act('pickhost:'+i,v,host===i?'sel':'')).join('')}</div>
- ${name?act('sim',`<div class="mini-sim"><div></div></div><div class="file-row"><b>${name}</b><div class="grow"></div>${icon('arrow-up-right',17)}</div>`,'art-file'):`<div class="empty">На ${hosts[host]} нет запущенных устройств.</div>`}
- <p class="muted note">Демонстрация · Только окна выбранного Mac. Завершение просмотра оставляет приложение открытым.</p></div></div>`
+window.addEventListener('message', async (event) => {
+  if (
+    !event.source ||
+    event.source !== $('#plugslot iframe')?.contentWindow ||
+    event.data?.covePanel !== 1
+  )
+    return
+  const { op, seq, id, rev, answer } = event.data
+  if (op === 'ready') {
+    frameLoaded = true
+    sendState()
+    return
+  }
+  if (op === 'escape') return back()
+  if (op === 'refresh') return s.live ? refreshAll() : sendState()
+  const r = chats().find((c) => c.id === id)
+  if (!r) return
+  if (op === 'open') {
+    postToPanel({ seq, result: { ok: true } })
+    switchChat(r.id)
+    closePanel()
+    draw()
+    return
+  }
+  if (op === 'preview' && frameKind === 'progress' && s.live && typeof answer === 'string') {
+    try {
+      const p = ls.peers.find((p) => p.host === r.hostId)
+      if (!p || p.offline) throw Error('Мак с этим результатом недоступен')
+      const result = await rpc(p, { type: 'preview', id: r.remote, ref: answer })
+      if (event.source === $('#plugslot iframe')?.contentWindow) postToPanel({ seq, result })
+    } catch (e) {
+      if (event.source === $('#plugslot iframe')?.contentWindow) postToPanel({ seq, error: e.message })
+    }
+    return
+  }
+  if (op !== 'answer' || typeof answer !== 'string' || frameKind !== 'progress') return
+  try {
+    await giveAnswer(r, rev, answer)
+    if (event.source === $('#plugslot iframe')?.contentWindow)
+      postToPanel({ seq, result: { result: 'sent' } })
+  } catch (e) {
+    if (event.source === $('#plugslot iframe')?.contentWindow) postToPanel({ seq, error: e.message })
+  }
+})
+async function giveAnswer(r, rev, answer) {
+  if (!answer.trim() || rev !== r.rev || r.status !== 0) throw Error('Вопрос уже изменился')
+  if (s.live) return liveAnswer(r, answer)
+  r.rev++
+  r.status = 1
+  r.answer = answer
+  r.updated = Date.now()
+  r.note = 'Применяю ответ и проверяю переход.'
+  r.draft = ''
+  draw()
 }
-function terminal(c){
- return `<div class="term"><div class="row termbar">${icon('terminal',16)} zsh · ${hostName(c)} <div class="grow"></div>Демо ${btn('term-clear','trash-2','Очистить','',16)}</div><div class="scroll term-log" data-scroll="terminal-${c.id}"><span class="prompt">~/${esc(c.project)} ›</span> cargo test<br><span class="pass">✓</span> tests::layout_constraints<br><span class="pass">✓</span> tests::offline_state<br>…<br><span class="pass">ok</span> · 18 passed · 0 failed<br><br>${s.term.filter(v=>v[0]===c.id).map(v=>`<span class="prompt">›</span> ${esc(v[1])}<br>${esc(v[2])}<br>`).join('')}<label>❯ <input id="term" autocomplete="off" placeholder="help" aria-label="Демонстрация терминала"></label></div>
- <div class="termkeys">${['help','pwd','ls','clear','↵'].map(k=>act('term-key:'+k,k)).join('')}</div></div>`
+const demoDevices = [
+  [
+    ['Pixel Fold', '2208 × 1840', 'smartphone'],
+    ['Pixel Tablet', '2560 × 1600', 'tablet'],
+    ['iPhone 17 Pro', '393 × 852', 'smartphone'],
+  ],
+  [['iPad Pro', '1194 × 834', 'tablet']],
+  [['Pixel 9', '1080 × 2424', 'smartphone']],
+  [],
+]
+function myness() {
+  const p = macs().find((m) => m.host === s.deviceHost) || hostOf(current())
+  if (!p) return noMac()
+  if (s.preview) return viewer(p)
+  const list = macs()
+    .map((m, i) =>
+      act(
+        'mh:' + i,
+        icon(/book/i.test(m.name) ? 'laptop' : 'monitor', 14) +
+          esc(m.name) +
+          `<i class="led ${m.offline ? 'off' : ''}"></i>`,
+        m === p ? 'on' : '',
+      ),
+    )
+    .join('')
+  return `<article class="myness"><div class="my-inner">
+ <div class="mac-switch">${list}</div>
+ <div class="my-targets">${act('desktop', `<i class="screen-art"></i>${icon('arrow-up-right', 15)}<strong>Рабочий стол</strong><small>${s.live ? 'Недоступно' : 'Весь экран'}</small>`, 'target')}
+ ${act('simlist', `<i class="sim-art"></i>${icon('arrow-up-right', 15)}<strong>Симуляторы</strong><small>Только активные</small>`, 'target')}</div>
+ <h4>Открытые симуляторы</h4>
+ <div id="devices" class="device-grid">${s.live ? '<small>Проверяю устройства…</small>' : demoDevices[macs().indexOf(p)].map(([name, size, ico], i) => deviceRow(name, size, ico, i)).join('') || '<small>Нет запущенных устройств</small>'}</div>
+ ${s.live ? '' : `<div class="app-search">${icon('search', 15)}<input type="search" id="appsearch" placeholder="Поиск приложений" aria-label="Поиск приложений">${btn('mygrid', s.list ? 'layout-grid' : 'list', 'Вид', '', 16)}</div><h4>Избранное</h4><div class="faves ${s.list ? 'as-list' : ''}">${['Aurora', 'Simulator', 'Sonar', 'Draft'].map((a, i) => act('fav:' + i, `<i class="app-icon a${i}">${icon(['audio-lines', 'smartphone', 'radio', 'feather'][i], 25)}</i><span>${a}</span>`, 'favorite')).join('')}</div>`}
+ </div></article>`
 }
-function agents(c){
- return `<div class="paper scroll"><h2>Команда</h2><div class="identity">${agentIcon(c.agent)}${model(c)} · Координатор</div><p class="muted note">${esc(c.project)} / ${esc(c.title)} · ${hostName(c)}</p>${['Проверка интерфейса','Сборка и тесты'].map((name,i)=>`<div class="worker">${agentIcon((i+c.agent+1)%providers.length)}<div class="grow"><b>${name}</b><small>${providers[(i+c.agent+1)%providers.length]} · ${hostName(c)}</small></div>${mark(i?c.status:3)}</div>`).join('')}${line('panel:progress','list-checks','Открыть прогресс',icon('chevron-right',16))}</div>`
+function deviceRow(name, size, ico, i) {
+  return act(
+    'dev:' + i,
+    `<i>${icon(ico, 17)}</i><span class="grow"><b>${esc(name)}</b>${hint(size)}</span>${icon('chevron-right', 13)}`,
+    'device-row',
+  )
 }
-function toolsView(c){return ({progress,tasks,myness,terminal,agents,files:k=>'<div class="paper scroll">'+files(k)+'</div>'}[s.panel]||progress)(c)}
-function popup(c){
- const [p,v]=s.popup.split(':')
- let t='',out=''
- const arrow=icon('chevron-right',16)
- if(p==='plugins'){t='Панели';out=Object.entries(panels).map(([k,[i,label]])=>line('panel:'+k,i,label,k===s.panel?icon('check',16):k==='tasks'?badge(count(0),'amber'):arrow)).join('')+line('extensions','puzzle','Расширения',arrow)}
- if(p==='extensions'){t='Расширения';out='<p>Встроены в Cove</p>'+['progress','tasks','myness'].map(k=>line('panel:'+k,...panels[k],icon('check',16))).join('')+'<p class="muted note">Свои экраны поставляются с подключённого Mac. Обновления с новыми правами требуют подтверждения.</p>'+line('system','network','Подключение',arrow)}
- if(p==='search'){t='Поиск';out='<input id="find" type="search" placeholder="Чат, проект, Mac или агент" aria-label="Поиск"><div class="found">'+chats.map(x=>line('chat:'+x.id,projectIcon(x.project),x.title,hostLabel(x),'find-row')).join('')+'</div>'}
- if(p==='new'){t='Новый чат';out=`<input id="newTitle" maxlength="70" placeholder="Название задачи" aria-label="Название"><div class="form"><label>Проект<select id="prj">${[...new Set(chats.map(x=>x.project))].map(k=>`<option ${k===c.project?'selected':''}>${esc(k)}</option>`).join('')}</select></label>${[['Mac',hosts,s.host===-1?c.host:s.host],['Агент',providers,c.agent]].map(([label,arr,current],i)=>`<label>${label}<select id="n${i}">${arr.map((k,j)=>`<option value="${j}" ${j===current?'selected':''}>${k}</option>`).join('')}</select></label>`).join('')}</div>${act('create','Создать в демо','cta wide')}`}
- if(p==='filter'){t='Компьютеры';out=[-1,0,1,2,3].map(i=>line('host:'+i,i===-1?'layers':i%2?'laptop':'monitor',i===-1?'Все Маки':hosts[i],i===s.host?icon('check',16):hint('Демо'))).join('')+line('system','qr-code','Подключить Mac',arrow)}
- if(p==='more'){t='Действия';out=line('new','square-pen','Новый чат')+line('panel:tasks','columns-3','Задачи',badge(count(0),'amber'))+line('panel:files','files','Результаты')+line('panel:agents','workflow','Агенты')+line('search','search','Поиск')+line('settings','settings','Настройки')+line('system','network','Подключить Mac')}
- if(p==='model'){t='Агент и профиль';out=providers.map((v,k)=>act('agent:'+k,agentIcon(k)+`<span class="grow">${v}</span>`+(c.agent===k?icon('check',17):''),'line')).join('')+`<p>Профили · использовано</p><div class="profile-choices">${[32,68,17].map((v,k)=>act('account:'+k,`<b>№ ${k+1}</b><small>${v}%</small>`,k===c.account?'sel':'')).join('')}</div><p class="muted note">Выбор для следующего запроса в демо.</p>${act('dismiss','Готово','cta wide')}`}
- if(p==='settings'){t='Настройки';out=line('filter','monitor','Компьютеры и доступ',arrow)+line('model','bot','Агенты',arrow)+line('appearance','sliders-horizontal','Вид и голос',arrow)+line('extensions','puzzle','Расширения',arrow)+line('license','book-open','Лицензии',arrow)}
- if(p==='appearance'){t='Вид и голос';out=line('dark',s.dark?'sun':'moon','Тема',hint(s.dark?'Тёмная':'Светлая'))+line('scale','text-cursor-input','Текст чата',hint(Math.round(s.scale*100)+'%'))+line('voice','mic','Диктовка',hint(edition==='native'?'Система':'Пример'))}
- if(p==='license'){t='Лицензии';out='<pre>'+esc($('#licenses').content.textContent)+'</pre>'}
- if(p==='file'){t=c.id===0?['Карточка маршрута','Изменения','Проверка сборки'][v]:c.title
- out=`<div class="row source">${hostLabel(c)} · ${esc(c.project)} · Демо</div>`+(c.id!==0?`<p>${esc(c.detail)}</p>`:v==='0'?art(c,true)+act('sim',icon('smartphone',16)+'Открыть на Fold','cta wide'):v==='1'?'<pre>routes/card.rs\n<span class="red">− show_title(title);</span>\n<span class="green">+ show_title(title);\n+ show_distance(route);\n+ show_duration(route);</span>\n\nassets/theme.css\n<span class="green">+ .caption { color: white }</span></pre>':'<p>18 проверок пройдено за 2,1 с. Текст читается в светлой и тёмной темах. Размеры окна проверены на трёх ширинах.</p>')}
- if(p==='attach'){t='Контекст';out=line('context:file','file','Приложить сводку текущего чата')+line('context:agent','workflow','Упомянуть координатора')}
- if(p==='system'){t='Соединение';out=`<p>Сейчас открыта демонстрация. Чаты, лимиты и экраны вымышлены. Команды не уходят на компьютер.</p>${edition==='native'?act('connect','К подключению Mac','cta wide'):'<p>Для прямой связи нужен клиент Cove и код подключения с Mac. Здесь показан только интерфейс.</p>'}`}
- return `<div class="shade" data-a="shade"><div class="modal ${p==='file'?'wide-modal':''}" role="dialog" aria-modal="true" aria-label="${esc(t)}"><header><b class="grow">${esc(t)}</b>${btn('dismiss','x','Закрыть')}</header><div class="scroll modal-body">${out}</div></div></div>`
+function viewer(p) {
+  const name = s.live
+    ? ls.activeDevice?.name
+    : demoDevices[macs().indexOf(p)]?.[s.sim || 0]?.[0] || 'Aurora'
+  return `<div class="viewer">
+ <header>${btn('from-view', 'chevron-left', 'Все устройства')}<div><b>${esc(name)}</b><small><i class="led"></i>${esc(p.name)}</small></div><div class="spacer"></div>${btn('quality', 'ellipsis', 'Качество и статистика')}${btn('from-view', 'power', 'Отключиться', 'stop')}</header>
+ <div class="monitor">${s.live ? '<img id="frame" hidden alt="Последний кадр устройства"><span id="loading">Загружаю кадр…</span>' : `<div class="bezel ${s.sim === 2 ? 'slim' : ''}">${recordArt(true)}</div>`}</div>
+ <footer>${btn('rotate', 'rotate-ccw', 'Обновить')}${s.live ? hint(ls.activeDevice?.control ? 'Нажатия' : 'Просмотр') : btn('from-view', 'house', 'К устройствам')}<div class="spacer"></div>${act('quality', s.live ? 'Кадр PNG' : 'Авто', 'quality-picker')}${btn('full', s.full ? 'minimize-2' : 'maximize-2', 'Размер')}</footer></div>`
+}
+function extensions() {
+  const items = macs().flatMap((p, i) =>
+    (p.snapshot?.panels || []).map((v, j) => ({ ...v, mac: p.name, i, j })),
+  )
+  return `<article class="extra">${items.map((v) => `<section><h3>${esc(v.title)}</h3>${hint(v.mac + ' · ' + v.version)}${(v.rows || []).map((t) => `<div class="stat"><strong>${esc(t.label)}</strong><span>${esc(t.value)}</span></div>`).join('')}</section>`).join('') || '<p>Новые панели появятся здесь, когда Mac опубликует их для подключённых устройств.</p>'}</article>`
+}
+function menu(title) {
+  const c = current(),
+    p = hostOf(c)
+  const h = (t) =>
+    `<header><b>${esc(t)}</b><span class="spacer"></span>${btn('dismiss', 'x', 'Закрыть', '', 16)}</header>`
+  switch (title) {
+    case 'usage':
+      return usageModal()
+    case 'plugins':
+      return (
+        h('Плагины') +
+        Object.keys(panels)
+          .map((k) =>
+            act(
+              'toggle:' + k,
+              toolMark(k) +
+                `<span class="grow">${k === 'extensions' ? 'Свои панели' : panelName(k)}</span>` +
+                (s.panel === k ? icon('check', 15) : ''),
+              'line',
+            ),
+          )
+          .join('') +
+        line('full-current', 'maximize-2', 'На весь экран')
+      )
+    case 'context':
+      return (
+        h(c?.title || p?.name || 'Cove') +
+        line('menu:connections', 'monitor', p?.name || 'Маки') +
+        (c ? line('copy-context', 'folder', c.project || c.title, hint(c.branch || '')) : '') +
+        line('terminal', 'square-terminal', 'Терминал')
+      )
+    case 'settings':
+      return (
+        h('Настройки') +
+        line('dark', s.dark ? 'moon' : 'sun', 'Тема', hint(s.dark ? 'Тёмная' : 'Светлая')) +
+        line('scale', 'type', 'Текст', hint(Math.round(100 * s.scale) + '%')) +
+        line('menu:connections', 'monitor', 'Маки', hint(macs().length)) +
+        line('menu:agents', 'bot', 'Агенты') +
+        (edition === 'native'
+          ? line('demo', 'panels-top-left', s.live ? 'Посмотреть пример' : 'К своим Макам')
+          : '')
+      )
+    case 'agents':
+    case 'models':
+      return (
+        h('Агенты') +
+        (s.live
+          ? profiles(p)
+          : providers
+              .map((name, i) =>
+                act(
+                  'agent:' + i,
+                  agentIcon(name) +
+                    `<span class="grow">${name}</span>` +
+                    quotaTag(profileUsage(p, name)) +
+                    (c?.provider === name ? icon('check', 15) : ''),
+                  'line',
+                ),
+              )
+              .join('')) +
+        (c && !s.live && c.provider === 'Claude'
+          ? line('menu:accounts', 'layers', 'Аккаунт Claude', hint(c.account + 1))
+          : '')
+      )
+    case 'accounts':
+      return h('Профиль Claude') + claudePicker(p, c)
+    case 'connections':
+      return (
+        h('Маки') +
+        macs()
+          .map((m, i) =>
+            act(
+              'machine:' + i,
+              macGlyph(m) +
+                `<span class="grow">${esc(m.name)}</span>` +
+                hint(m.offline ? 'Нет связи' : 'В сети'),
+              'line',
+            ),
+          )
+          .join('') +
+        line('pair', 'qr-code', 'Подключить Mac') +
+        nearbyList()
+      )
+    case 'profiles':
+      return (
+        h(macs()[s.creating]?.name || p?.name || 'Новая сессия') + profiles(macs()[s.creating] || p)
+      )
+    case 'add':
+      return (
+        h('Добавить') +
+        line('toggle:myness', 'smartphone', 'Симулятор') +
+        line('toggle:progress', 'gauge', 'Прогресс') +
+        line('menu:agents', 'workflow', 'Агент')
+      )
+    case 'more':
+      return (
+        h('Cove') +
+        line('create', 'square-pen', 'Новая сессия') +
+        line('menu:connections', 'monitor', 'Маки') +
+        line('usage', 'gauge', 'Лимиты') +
+        line('voice', 'mic', 'Голосовое управление') +
+        line('menu:settings', 'settings', 'Настройки') +
+        (edition === 'native' && !s.live ? line('pair', 'qr-code', 'Подключить Mac') : '')
+      )
+    case 'quality':
+      return (
+        h('Myness') +
+        `<p>${s.live ? 'Передаётся текущий кадр выбранного устройства. Нажатия доступны на эмуляторах Android.' : 'Автоматическое качество · 2208 × 1840<br>Показан пример устройства.'}</p>`
+      )
+    case 'pair':
+      return h('Подключить Mac') + pairing()
+    case 'hostChats':
+      return hostChats(macs()[s.target])
+    case 'host':
+      return (
+        h(macs()[s.target]?.name || 'Mac') +
+        line('create:' + s.target, 'plus', 'Новая сессия') +
+        line('mh:' + s.target, 'smartphone', 'Симуляторы') +
+        (s.live ? line('disconnect', 'link-2-off', 'Отключить Mac') : '')
+      )
+    default:
+      return h('Cove')
+  }
+}
+function profiles(p) {
+  if (!p) return line('pair', 'qr-code', 'Подключить Mac')
+  return (
+    p.profiles
+      .map((profile, i) =>
+        act(
+          'run:' + i,
+          (profile.id === 'shell' ? icon('square-terminal') : agentIcon(profile.label)) +
+            `<span class="grow">${esc(profile.label)}</span>` +
+            quotaTag(profileUsage(p, profile.label, profile), true) +
+            icon('chevron-right', 14),
+          'line',
+        ),
+      )
+      .join('') || '<p>Для этого подключения запуск программ не разрешён.</p>'
+  )
 }

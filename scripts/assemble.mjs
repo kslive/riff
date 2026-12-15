@@ -1,30 +1,128 @@
 import fs from 'node:fs'
-import {landscape} from '../ui/scene.mjs'
-import {createHash} from 'node:crypto'
-import {Script} from 'node:vm'
-const read=f=>fs.readFileSync(f,'utf8')
-const uri=(b,k='image/svg+xml')=>'data:'+k+';base64,'+Buffer.from(b).toString('base64')
-const names=read('ui/icons.txt').trim().split(/\s+/)
-const icons=Object.fromEntries(names.map(k=>[k,read('node_modules/lucide-static/icons/'+k+'.svg').split('>\n').slice(2).join('>\n').replace(/<\/svg>\s*$/,'').trim()]))
-const body=Object.entries(icons).map(([k,v])=>`<symbol id="i-${k}" viewBox="0 0 24 24">${v}</symbol>`).join('')
-const font=['latin','cyrillic'].map((name,i)=>`@font-face{font-family:Geist;src:url(${uri(fs.readFileSync('node_modules/@fontsource-variable/geist/files/geist-'+name+'-wght-normal.woff2'),'font/woff2')});font-weight:100 900;font-display:swap;unicode-range:${i?'U+0400-052F,U+2116':'U+0000-03FF,U+1E00-1EFF,U+2000-206F,U+20AC,U+2190-21FF,U+2212'}}`).join('\n')
-const style=font+`:root{--logo:url(${uri(read('ui/mark.svg'))});--scene:url(${uri(landscape())})}`+read('ui/ui.css')+read('ui/panels.css')+read('ui/mobile.css')
-const source=['model','views','tools','actions','native'].map(k=>read('ui/'+k+'.js')).join('\n')
-const license=['@fontsource-variable/geist','lucide-static','@xterm/xterm','@xterm/addon-fit'].map(s=>s+'\n'+read('node_modules/'+s+'/LICENSE')).join('\n\n')
-const hash=t=>"'sha256-"+createHash('sha256').update(t).digest('base64')+"'"
-function render(kind){
-  const js=`'use strict';\nconst edition='${kind}';\n${source}\nstart();`
-  new Script(js)
-  const term=kind==='native'?['xterm/lib/xterm','addon-fit/lib/addon-fit'].map(n=>read('node_modules/@xterm/'+n+'.js').replace(/^\/\/# sourceMappingURL=.*/gm,'')):[]
-  const scripts=[...term,js]
-  const csp=`default-src 'none'; script-src ${scripts.map(hash).join(' ')}; style-src 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'; frame-src 'none'; object-src 'none'`
-  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta http-equiv="Content-Security-Policy" content="${csp}"><title>Cove · ${kind==='design'?'Студия и Доска':'Workspace'}</title><link rel="icon" href="${uri(read('ui/mark.svg'))}"><style>${term.length?read('node_modules/@xterm/xterm/css/xterm.css'):''}${style}</style></head>
-<body><svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>${body}</defs></svg><div id="lab"></div><div id="surface"><main id="app"></main></div>
-<template id="licenses">${license.replaceAll('&','&amp;').replaceAll('<','&lt;')}</template>
-${scripts.map(code=>'<script>'+code+'</script>').join('')}</body></html>`
+import { createHash } from 'node:crypto'
+import { Script } from 'node:vm'
+import { buildSync } from 'esbuild'
+const read = (f) => fs.readFileSync(f, 'utf8')
+const uri = (b, k = 'image/svg+xml') => 'data:' + k + ';base64,' + Buffer.from(b).toString('base64')
+const hash = (t) => "'sha256-" + createHash('sha256').update(t).digest('base64') + "'"
+const json = (t) => JSON.stringify(t).replaceAll('<', '\\u003c')
+const names = read('ui/icons.txt').trim().split(/\s+/)
+const icons = Object.fromEntries(
+  names.map((k) => [
+    k,
+    read('node_modules/lucide-static/icons/' + k + '.svg')
+      .split('>\n')
+      .slice(2)
+      .join('>\n')
+      .replace(/<\/svg>\s*$/, '')
+      .trim(),
+  ]),
+)
+const body = Object.entries(icons)
+  .map(([k, v]) => `<symbol id="i-${k}" viewBox="0 0 24 24">${v}</symbol>`)
+  .join('')
+const font = ['latin', 'cyrillic']
+  .map(
+    (name, i) =>
+      `@font-face{font-family:Geist;src:url(${uri(fs.readFileSync('node_modules/@fontsource-variable/geist/files/geist-' + name + '-wght-normal.woff2'), 'font/woff2')});font-weight:100 900;font-display:swap;unicode-range:${i ? 'U+0400-052F,U+2116' : 'U+0000-03FF,U+1E00-1EFF,U+2000-206F,U+20AC,U+2190-21FF,U+2212'}}`,
+  )
+  .join('\n')
+const themes = ['light', 'dark']
+const termThemes = Object.fromEntries(
+  themes.map((t) => [t, JSON.parse(read('vendor/oled/terminal/' + t + '.json')).terminal]),
+)
+function theme(prefix = '') {
+  return themes
+    .map(
+      (t) =>
+        (t === 'dark' ? ':root.dark' : ':root') +
+        '{color-scheme:' +
+        t +
+        ';' +
+        Object.entries(JSON.parse(read('vendor/oled/' + t + '.json')))
+          .map(([k, v]) => '--' + prefix + k.slice(2) + ':' + v)
+          .join(';') +
+        '}',
+    )
+    .join('\n')
 }
-fs.mkdirSync('out',{recursive:true})
-for (const kind of ['native','design','demo']) fs.writeFileSync('out/'+kind+'.html',render(kind))
-fs.writeFileSync('out/NOTICE.txt',license)
-fs.writeFileSync('out/scene.svg',landscape())
-console.log('Cove · built native, design and demo with '+names.length+' icons')
+const hashes = []
+const panels = Object.fromEntries(
+  [
+    ['progress', 'view'],
+    ['tasks', 'panel'],
+  ].map(([name, folder]) => {
+    const dir = 'vendor/' + name + '/src/' + folder + '/'
+    const built = buildSync({
+      stdin: {
+        contents: `import './ui/panel-runtime.js'; import './${dir}main.ts'`,
+        resolveDir: process.cwd(),
+      },
+      bundle: true,
+      format: 'iife',
+      target: 'es2021',
+      write: false,
+      minify: true,
+      legalComments: 'none',
+    })
+    const script = built.outputFiles[0].text
+    if (/<\/script/i.test(script)) throw Error('Inline script closing tag')
+    hashes.push(hash(script))
+    const css =
+      theme('orca-') +
+      read(dir + 'ui/orca-ui.css').replace(
+        '../Geist-Variable.woff2',
+        uri(fs.readFileSync(dir + 'Geist-Variable.woff2'), 'font/woff2'),
+      ) +
+      read(dir + folder + '.css')
+    const html = read(dir + 'index.html')
+      .replace(/<link [^>]+>/g, '')
+      .replace('</head>', () => '<style>' + css + '</style></head>')
+      .replace(/<script [^>]+><\/script>/, () => '<script>' + script + '</script>')
+    return [name, html]
+  }),
+)
+const style =
+  font +
+  theme() +
+  `:root{--logo:url(${uri(read('ui/mark.svg'))})}` +
+  ['ui', 'panels', 'focus', 'mobile', 'native'].map((k) => read('ui/' + k + '.css')).join('\n') +
+  read('node_modules/@xterm/xterm/css/xterm.css')
+const source = ['model', 'art', 'usage', 'focus', 'views', 'tools', 'actions', 'native', 'terminal']
+  .map((k) => read('ui/' + k + '.js'))
+  .join('\n')
+const licenses = [
+  '@fontsource-variable/geist',
+  'lucide-static',
+  '@xterm/xterm',
+  '@xterm/addon-fit',
+].map((s) => s + '\n' + read('node_modules/' + s + '/LICENSE'))
+for (const d of ['progress', 'tasks', 'oled']) {
+  const dir = 'vendor/' + d
+  licenses.push(d + '\n' + read(dir + '/LICENSE'))
+  if (fs.existsSync(dir + '/licenses'))
+    for (const f of fs.readdirSync(dir + '/licenses'))
+      licenses.push(f + '\n' + read(dir + '/licenses/' + f))
+}
+const license = licenses.join('\n\n')
+function render(kind) {
+  const js = `'use strict';\nconst edition='${kind}', originalPanels=${json(panels)}, termThemes=${json(termThemes)};\n${source}\nstart();`
+  new Script(js)
+  const term = ['xterm/lib/xterm', 'addon-fit/lib/addon-fit'].map((n) =>
+    read('node_modules/@xterm/' + n + '.js').replace(/^\/\/# sourceMappingURL=.*/gm, ''),
+  )
+  const scripts = [...term, js]
+  const csp = `default-src 'none'; script-src ${[...scripts.map(hash), ...hashes].join(' ')}; style-src 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'; frame-src 'self' about:; object-src 'none'`
+  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta http-equiv="Content-Security-Policy" content="${csp}"><title>Cove</title><link rel="icon" href="${uri(read('ui/mark.svg'))}"><style>${style}</style></head>
+<body><svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>${body}</defs></svg><div id="lab"></div><div id="surface"><main id="app"><div id="shell"></div><div id="plugslot" hidden></div><div id="tty" hidden></div><div id="overlay"></div><div id="toast" role="status"></div></main></div>
+<template id="licenses">${license.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</template>
+${scripts.map((code) => '<script>' + code + '</script>').join('')}</body></html>`
+}
+fs.mkdirSync('out/web', { recursive: true })
+for (const kind of ['native', 'design', 'demo']) {
+  const html = render(kind)
+  fs.writeFileSync('out/' + kind + '.html', html)
+  if (kind !== 'native') fs.writeFileSync('out/web/' + kind + '.html', html)
+}
+fs.writeFileSync('out/NOTICE.txt', license)
+console.log('Cove · built native, design and demo with the bundled Progress & Tasks panels')

@@ -1,0 +1,162 @@
+//! Small bounded JSON-lines client for locally installed stdio services.
+use anyhow::{bail, ensure, Context, Result};
+use serde_json::{json, Value};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::mpsc::{sync_channel, Receiver};
+use std::time::{Duration, Instant};
+use wait_timeout::ChildExt;
+
+const MAX_LINE: u64 = 4 * 1024 * 1024;
+pub struct StdioClient {
+    process: Child,
+    input: Option<ChildStdin>,
+    replies: Receiver<Value>,
+    seq: u64,
+}
+impl StdioClient {
+    pub fn spawn(cmd: &mut Command) -> Result<Self> {
+        let mut process = cmd
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?;
+        let input = process.stdin.take();
+        let mut stream = BufReader::new(process.stdout.take().context("missing service pipe")?);
+        let (send, replies) = sync_channel(16);
+        std::thread::spawn(move || loop {
+            let mut line = String::new();
+            if !matches!(stream.by_ref().take(MAX_LINE+1).read_line(&mut line),Ok(n) if n>0&&n<=MAX_LINE as usize)
+            {
+                break;
+            }
+            if let Ok(value) = serde_json::from_str::<Value>(&line) {
+                if send.send(value).is_err() {
+                    break;
+                }
+            }
+        });
+        Ok(Self {
+            process,
+            input,
+            replies,
+            seq: 0,
+        })
+    }
+    pub fn stream(
+        &mut self,
+        prompt: &str,
+        mut event: impl FnMut(&Value) -> Result<()>,
+        cancel: &std::sync::atomic::AtomicBool,
+    ) -> Result<()> {
+        let mut input = self.input.take().context("missing stdin")?;
+        input.write_all(prompt.as_bytes())?;
+        drop(input);
+        loop {
+            ensure!(
+                !cancel.load(std::sync::atomic::Ordering::Relaxed),
+                "cancelled"
+            );
+            match self.replies.recv_timeout(Duration::from_millis(250)) {
+                Ok(item) => event(&item)?,
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                Err(_) => continue,
+            }
+        }
+        let status = self
+            .process
+            .wait_timeout(Duration::from_secs(3))?
+            .context("agent did not exit")?;
+        ensure!(status.success(), "agent failed");
+        Ok(())
+    }
+    pub fn prompt(
+        &mut self,
+        session: &str,
+        prompt: &str,
+        mut event: impl FnMut(&Value) -> Result<()>,
+        cancel: &std::sync::atomic::AtomicBool,
+    ) -> Result<()> {
+        self.seq += 1;
+        let seq = self.seq;
+        self.send(json!({"jsonrpc":"2.0","id":seq,"method":"session/prompt","params":{"sessionId":session,"prompt":[{"type":"text","text":prompt}]}}))?;
+        loop {
+            ensure!(
+                !cancel.load(std::sync::atomic::Ordering::Relaxed),
+                "cancelled"
+            );
+            let item = match self.replies.recv_timeout(Duration::from_millis(250)) {
+                Ok(item) => item,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(_) => bail!("ACP session ended"),
+            };
+            if item["method"] == "session/update" && item["params"]["sessionId"] == session {
+                event(&item["params"]["update"])?;
+            } else if !item["method"].is_null() {
+                if let Some(id) = item.get("id") {
+                    if item["method"] == "session/request_permission" {
+                        self.send(json!({"jsonrpc":"2.0","id":id,"result":{"outcome":{"outcome":"cancelled"}}}))?;
+                        event(&json!({"sessionUpdate":"permission_required"}))?;
+                    } else {
+                        self.send(json!({"jsonrpc":"2.0","id":id,"error":{"code":-32601,"message":"unsupported client request"}}))?
+                    }
+                }
+            } else if item["id"] == seq {
+                ensure!(
+                    item["result"]["stopReason"].is_string(),
+                    "ACP prompt failed"
+                );
+                return Ok(());
+            }
+        }
+    }
+    fn send(&mut self, frame: Value) -> Result<()> {
+        let w = self.input.as_mut().context("closed service")?;
+        serde_json::to_writer(&mut *w, &frame)?;
+        w.write_all(b"\n")?;
+        w.flush()?;
+        Ok(())
+    }
+    pub fn notify(&mut self, method: &str) -> Result<()> {
+        self.send(json!({"jsonrpc":"2.0","method":method,"params":{}}))
+    }
+    pub fn call(&mut self, method: &str, params: Value, timeout: Duration) -> Result<Value> {
+        self.seq += 1;
+        let seq = self.seq;
+        self.send(json!({"jsonrpc":"2.0","method":method,"params":params,"id":seq}))?;
+        let deadline = Instant::now() + timeout;
+        loop {
+            let frame = self.replies.recv_timeout(
+                deadline
+                    .checked_duration_since(Instant::now())
+                    .context("service timeout")?,
+            )?;
+            if !frame["method"].is_null() {
+                if let Some(id) = frame.get("id") {
+                    self.send(json!({"jsonrpc":"2.0","id":id,"error":{"code":-32601,"message":"unsupported client request"}}))?
+                }
+                continue;
+            }
+            if frame["id"] != seq {
+                continue;
+            }
+            ensure!(frame.get("error").is_none(), "service rejected {method}");
+            if let Some(result) = frame.get("result") {
+                return Ok(result.clone());
+            }
+            bail!("invalid service response");
+        }
+    }
+}
+impl Drop for StdioClient {
+    fn drop(&mut self) {
+        drop(self.input.take());
+        if !matches!(
+            self.process.wait_timeout(Duration::from_millis(300)),
+            Ok(Some(_))
+        ) {
+            let _ = self.process.kill();
+            let _ = self.process.wait();
+        }
+    }
+}

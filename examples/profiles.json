@@ -1,0 +1,10 @@
+[
+  {"id":"codex","label":"Codex","argv":["codex"],"tools":"codex"},
+  {"id":"claude","label":"Claude 1","argv":["claude"],"tools":"claude"},
+  {"id":"claude-2","label":"Claude 2","argv":["env","CLAUDE_CONFIG_DIR=~/.config/cove/accounts/claude-2","claude"],"tools":"claude"},
+  {"id":"claude-3","label":"Claude 3","argv":["env","CLAUDE_CONFIG_DIR=~/.config/cove/accounts/claude-3","claude"],"tools":"claude"},
+  {"id":"kimi","label":"Kimi","argv":["kimi"],"tools":"kimi"},
+  {"id":"omp","label":"OMP","argv":["omp"],"tools":"omp"},
+  {"id":"glm","label":"GLM","argv":["omp"],"tools":"omp","model":"zai/glm-4.7"},
+  {"id":"deepseek","label":"DeepSeek","argv":["omp"],"tools":"omp","model":"deepseek/deepseek-v4-flash"}
+]

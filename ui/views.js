@@ -1,89 +1,198 @@
-function sidebar(){
- const projects=[...new Set(chats.map(c=>c.project))]
- return `<nav class="side">
- <header><span class="brand">${logo()}</span><div class="grow"></div>${btn('left','panel-left-close','Скрыть список')}${btn('new','square-pen','Новый чат')}</header>
- <div class="side-links">
- ${line('search','search','Поиск','<kbd>⌘ K</kbd>')}
- ${line('panel:tasks','columns-3','Задачи',count(0)?badge(count(0),'amber'):'')}
- ${line('panel:myness','monitor-smartphone','Myness',hint('2 окна'),s.panel==='myness'?'sel':'')}
- ${line('panel:terminal','square-terminal','Терминал','',s.panel==='terminal'?'sel':'')}
- </div>
- <div class="side-label row"><span class="grow">Проекты</span>${btn('filter','list-filter','Выбрать Mac','',16)}</div>
- <div class="scroll sessions" data-scroll="sessions">${projects.map((p,i)=>{
- const items=chats.filter(c=>c.project===p&&(s.host===-1||s.host===c.host)),hidden=s.folded.has(p)
- return items.length?`<section>${act('toggle:'+i,icon(hidden?'chevron-right':'chevron-down',14)+`<span class="project p${i%3}">${icon(projectIcon(p),15)}</span><b>${esc(p)}</b>`+hint(items.length),'project-title')}
- ${hidden?'':items.map(c=>act('chat:'+c.id,mark(c.status)+`<span class="ellipsis grow">${esc(c.title)}</span><span class="mini-host">${hostName(c)}</span>`,'chat-row '+(c.id===s.id?'sel':''))).join('')}</section>`:''
- }).join('')||'<p class="muted">Нет чатов</p>'}</div>
- <footer>${act('filter',`<span class="online"></span><b>${s.host===-1?'Все Маки':hosts[s.host]}</b>${hint(s.host===-1?hosts.length:'')}${icon('chevrons-up-down',14)}`,'host-select')}<div class="grow"></div>${btn('settings','settings','Настройки')}</footer>
- </nav>`
+function navPanel(k) {
+  const amount = k === 'progress' ? count(0) : k === 'tasks' ? count(1) : 0
+  return act(
+    'toggle:' + k,
+    toolMark(k, 18) + `<span class="grow">${panelName(k)}</span>` + (amount ? badge(amount, k) : ''),
+    'nav-tool ' + (s.panel === k ? 'opened' : ''),
+  )
 }
-function header(c,l){
- return `<header class="chat-head">${!l.left?btn('left','panel-left','Чаты'):''}
- <div class="grow clip"><div class="title ellipsis">${esc(c.title)}</div><button data-a="filter" class="under">${hostLabel(c)} <span>·</span> ${esc(c.project)} ${icon('chevron-down',12)}</button></div>
- ${l.w-l.lw-l.rw>540?btn('panel:terminal','square-terminal','Терминал'):''}
- ${btn('plugins','blocks','Плагины','tool-button '+(count(0)?'attention':''),19)}
- ${btn('more','ellipsis','Ещё')}
+function row(c) {
+  const selected = c.id === s.id && !s.terminal
+  return act(
+    'chat:' + c.id,
+    agentIcon(c.provider, 16) +
+      `<span class="grow">${esc(c.title)}</span>` +
+      (c.status < 3 ? mark(c.status) : hint(since(c.updated))),
+    'chat-row ' + (selected ? 'active' : ''),
+    c.title + ' · ' + c.provider,
+  )
+}
+function macList(p, i) {
+  const match = (row) => !s.search || row.toLowerCase().includes(s.search.toLowerCase())
+  const entries = chats().filter(
+    (c) => c.hostId === p.host && match([p.name, c.provider, c.project, c.title].join(' ')),
+  )
+  const terminals = Array.from(ls.sessions.values()).filter(
+    (t) => t.p === p && match(p.name + ' ' + t.profile.label),
+  )
+  const hide = s.folded.has(p.host) && !s.search
+  if (s.search && !entries.length && !terminals.length && !match(p.name)) return ''
+  return `<section class="mac-group" data-mac="${esc(p.host)}">
+ <div class="mac-row">${act('fold:' + i, macGlyph(p) + `<span class="grow">${esc(p.name)}</span>` + icon(hide ? 'chevron-right' : 'chevron-down', 13), 'mac-label', p.name + (p.offline ? ' · Нет связи' : ''))}${btn('create:' + i, 'plus', 'Новая сессия на ' + p.name, 'new-here', 16)}</div>
+ ${hide ? '' : entries.map(row).join('') + terminals.map((t) => act('resume:' + t.sid, icon('square-terminal', 16) + `<span class="grow">${esc(t.profile.label)}</span>` + (t.closed ? hint('выход') : ' '), 'chat-row ' + (t === s.terminal ? 'active' : ''))).join('') + (!entries.length && !terminals.length ? act('create:' + i, p.offline ? 'Нет связи' : 'Новая сессия', 'empty-row') : '')}
+ </section>`
+}
+function sidebar() {
+  const tree = macs().map(macList).join('')
+  return `<aside class="sidebar">
+ <div class="sidebar-top">${act('home', logo(), 'brand')}<span class="spacer"></span>${btn('left', 'panel-left', 'Скрыть список Маков', '', 17)}${btn('create', 'square-pen', 'Новый чат', '', 17)}</div>
+ <div class="find">${icon('search', 15)}<input id="find" type="search" autocomplete="off" placeholder="Поиск" value="${esc(s.search)}" aria-label="Поиск по Макам и чатам">${s.search ? btn('clear', 'x', 'Очистить', '', 14) : '<kbd>⌘ K</kbd>'}</div>
+ <div class="nav-tools">${navPanel('progress')}${navPanel('tasks')}${navPanel('myness')}</div>
+ <div class="macs-title"><span>Маки</span>${btn('pair', 'plus', 'Добавить Mac', '', 16)}</div>
+ <div id="tree">${tree || (s.search ? `<div class="empty-row">Совпадений нет</div>` : line('pair', 'qr-code', 'Подключить Mac'))}</div>
+ ${usageSidebar()}<footer>${btn('menu:settings', 'settings', 'Настройки', '', 17)}${btn('dark', s.dark ? 'sun' : 'moon', 'Сменить тему', '', 17)}<span class="spacer"></span>
+ ${edition === 'native' && !s.live ? act('pair', 'Подключить Mac', 'link') : act('menu:connections', `<i class="led"></i>${macs().filter((p) => !p.offline).length} в сети`, 'network')}
+ </footer></aside>`
+}
+function head(c, layout) {
+  const t = s.terminal,
+    p = t?.p || hostOf(c)
+  return `<header class="topbar">
+ ${layout.left || layout.rail ? '' : btn('left', 'panel-left', 'Маки', '', 19)}
+ ${t ? icon('square-terminal', 17) : c ? agentIcon(c.provider, 18) : ''}
+ <button class="chat-info" data-a="menu:context">
+ <b class="title">${esc(t ? t.profile.label : c?.title || 'Cove')}</b>
+ ${p ? `<span class="host-caption">${esc(p.name)}</span>` : ''}${icon('chevron-down', 13)}</button>
+ <div class="spacer"></div>
+ ${t ? btn('end', 'power', 'Завершить сессию', '', 16) : p ? btn('terminal', 'square-terminal', 'Терминал на ' + p.name, t ? 'lit' : '', 18) : ''}
+ ${btn('menu:plugins', 'panels-top-left', 'Плагины', s.panel ? 'lit' : '', 18)}
+ ${btn('menu:more', 'ellipsis', 'Ещё', '', 19)}
  </header>`
 }
-function art(c,big=false){
- return `<div class="scene ${big?'scene-big':''}"><div class="scene-top"><span class="atlas">${icon('mountain',19)} ATLAS</span>${icon('bookmark',19)}</div><div class="scene-bottom"><strong>Озеро Лаго</strong><span>${icon('route',15)} 8,4 км <i></i> ${icon('clock-3',14)} 2 ч 40 мин <i></i> Лёгкий</span></div></div>`
+function composer(c) {
+  const transcript = s.voice
+    ? `<div class="listen">${btn('voicecancel', 'x', 'Отменить диктовку')}${wave(56, true)}${btn('voiceok', 'check', 'Вставить пример', 'send')}</div>`
+    : `<textarea id="draft" rows="1" autocapitalize="off" autocomplete="off" placeholder="${c.live && !c.agentChat ? 'Ответить на вопрос…' : 'Написать сообщение…'}" aria-label="Сообщение">${esc(c.draft)}</textarea>
+ <div class="compose-tools">${btn('menu:add', 'plus', 'Добавить', '', 19)}
+ ${act('menu:models', agentIcon(c.provider, 16) + `<span>${esc(c.model || c.provider)}${c.account ? ' · ' + (c.account + 1) : ''}</span>` + icon('chevron-down', 13), 'model-choice')}
+ <span class="spacer"></span>
+ ${capChip(c)}${btn('voice', 'mic', 'Голосовое управление', '', 18)}
+ ${btn('send', 'arrow-up', 'Отправить', 'send', 18)}</div>`
+  return `<div class="compose-wrap"><div class="composer">${transcript}</div>
+ <div class="context-bar">${act('menu:context', icon('folder', 13) + esc(c.project || c.hostLabel), 'inline')}${c.branch ? act('menu:context', icon('git-branch', 13) + esc(c.branch), 'inline') : ''}<span class="spacer"></span>${act('menu:agents', icon('workflow', 14) + 'Агенты', 'inline')}</div></div>`
 }
-function resultCard(c){
- if(c.id!==0)return act('file:0',icon('file-text',21)+`<div class="grow"><b>${esc(c.title)}</b><small>Ход работы · ${hostName(c)}</small></div>`+icon('arrow-up-right',17),'result-file')
- return act('file:0',art(c)+`<div class="file-row">${icon('image',17)}<b>Карточка маршрута</b><span>PNG</span><div class="grow"></div>${icon('maximize-2',15)}</div>`,'art-file')
+function workItem(ic, t, meta, a = 'steps') {
+  return act(
+    a,
+    icon(ic, 15) +
+      `<span class="grow">${esc(t)}</span><span class="meta">${esc(meta)}</span>` +
+      icon('check', 15),
+    'work-item',
+  )
 }
-function chatBody(c){
- const hero=c.id===0
- return `<article class="conversation">
- <div class="day">Сегодня</div>
- <div class="user-msg">${hero?'Обнови карточку маршрута в Atlas. Хочу видеть длину и время прямо на фото. Покажи, как выглядит на Fold.':esc(c.title)}</div>
- <div class="identity">${agentIcon(c.agent,23)}<b>${esc(model(c))}</b>${hostLabel(c)}<span class="hint">${c.time}</span></div>
- ${act('expand',icon('git-branch',15)+`<span>${hero?'Изучил 4 файла, изменил 2':esc(c.subtitle)}</span>`+icon(s.expanded?'chevron-up':'chevron-right',14),'tool-summary')}
- ${s.expanded?`<div class="log">${hero?'✓ routes/card.rs &nbsp; +28 −12<br>✓ assets/theme.css &nbsp; +6 −1<br>✓ 18 тестов прошли':esc(c.detail)}${act('panel:agents','Показать агентов →','textlink')}</div>`:''}
- <div class="reply">${hero?'Вынес расстояние и время на фото. Добавил затемнение снизу, чтобы подписи читались и на светлом фоне.':esc(c.detail)}</div>
- ${resultCard(c)}
- ${hero?`<div class="inline-actions">${act('sim',icon('smartphone',16)+'Открыть на Fold'+icon('arrow-up-right',14),'quiet')}${act('file:1',icon('git-compare-arrows',16)+'Изменения <em>+34</em> <em class="red">−13</em>','quiet')}</div>`:''}
- ${c.status===0&&s.panel!=='progress'?act('question',icon('circle-help',18)+`<span class="grow">${esc(c.subtitle)}</span>`+icon('arrow-right',16),'inquiry'):c.answered?`<div class="answered">${icon('check',16)} ${esc(c.answered)}</div>`:''}
- ${c.messages.map(m=>`<div class="user-msg">${esc(m)}</div><div class="sim-receipt">${icon('check',15)} В черновиках демо · ${esc(hostName(c))}</div>`).join('')}
- </article>`
+function sampleResult(c) {
+  if (c !== demos[0])
+    return `<p>${esc(c.note)}</p>${c.status === 0 ? act('question', icon('circle-help', 16) + esc(c.question) + icon('chevron-right', 16), 'question-link') : ''}`
+  return `<p>Собрал плеер. Обложка движется в ритм эфира, а при сгибе звук продолжает играть.</p>
+ <div class="artifact">
+ ${recordArt()}
+ <div class="asset-caption">${icon('smartphone', 15)}<span class="grow">Pixel Fold <span>· Mac Studio</span></span>${act('viewer', 'Открыть в Myness' + icon('arrow-up-right', 14), 'inline')}</div>
+ </div>
+ ${c.answer ? `<p>Выбрано — ${esc(c.answer)}.</p>` : act('question', `<span class="ask-dot">?</span><span class="grow">${esc(c.question)}</span>${icon('chevron-right', 15)}`, 'question-link')}`
 }
-function composer(c){
- return `<div class="compose-area"><div class="composer">
- ${s.recording?`<div class="voice">${btn('cancel-voice','x','Отменить')}<div class="wave">${Array.from({length:34},(_,i)=>`<i style="height:${9+(i*29)%21}px;animation-delay:-${i*.12}s"></i>`).join('')}</div><span>${edition==='native'?'Диктовка':'Пример'}</span>${btn('voice','check','Вставить','primary')}</div>`:`<textarea id="draft" rows="2" placeholder="Напиши агенту или нажми /" aria-label="Сообщение">${esc(c.draft)}</textarea><div class="row">
- ${btn('attach','plus','Добавить контекст','',20)}
- ${act('model',agentIcon(c.agent,18)+`<b>${esc(model(c))}</b>`+icon('chevron-down',13),'agent-choice')}
- ${act('model',`<i class="quota" style="--pct:${[32,68,17][c.account]}%"></i>${[32,68,17][c.account]}%`,'usage')}
- <div class="grow"></div>${btn('voice','mic','Голосовое управление','',19)}${btn('send','arrow-up','Отправить','primary',20)}</div>`}</div>
- <div class="composer-foot">${act('system',`<span class="online"></span>${hostName(c)} · Демо`)}<div class="grow"></div>${act('panel:agents',icon('workflow',14)+'Агенты')}${act('panel:progress',mark(c.status)+c.steps+'/5 шагов')}</div></div>`
+function conversation(c) {
+  if (!c) return welcome()
+  if (c.agentChat) return realConversation(c)
+  const hero = c === demos[0]
+  const steps = c.live
+    ? c.note
+      ? `<p>${esc(c.note)}</p>`
+      : ''
+    : `<div class="tools">${act('steps', icon(s.actionsOpen ? 'chevron-down' : 'chevron-right', 15) + 'Работал ' + (hero ? '2 мин 18 с' : '1 мин 24 с'), 'elapsed')}
+ ${s.actionsOpen ? workItem('search', 'Проверил структуру', c.project) + workItem('code-xml', 'Обновил компоненты', '+116 −32') : ''}
+ ${hero ? workItem('file-code', 'PlayerScreen.kt', '+84 −12') + workItem('terminal', 'Проверил плеер', '18 тестов', 'terminal') : ''}</div>`
+  const extra = c.messages.map((v) => `<div class="bubble">${esc(v)}</div>`).join('')
+  return `<div class="transcript"><div class="thread">
+ ${c.prompt ? `<div class="bubble">${esc(c.prompt)}</div>` : ''}
+ ${steps}
+ <div class="agent-byline">${agentIcon(c.provider, 18)}<strong>${esc(c.provider)}</strong>${hint(c.live ? since(c.updated) : '14:38')}</div>
+ <div class="reply">
+ ${c.live ? liveResult(c) : sampleResult(c)}
+ </div>${extra}
+ </div></div>
+ ${c.live && c.status !== 0 ? `<div class="compose-wrap">${line('menu:profiles', 'square-terminal', 'Открыть сессию на ' + c.hostLabel, icon('chevron-right', 15), 'open-live')}</div>` : composer(c)}`
 }
-function chat(c,l){
- return `<div class="chat">${header(c,l)}<div class="scroll chat-scroll" data-scroll="chat-${c.id}">${chatBody(c)}</div>${composer(c)}</div>`
+function panelHead(layout) {
+  const name = panelName(s.panel)
+  return `<header class="panel-top">
+ ${layout.full ? btn('close', 'arrow-left', 'К диалогу') : ''}
+ ${act('menu:plugins', toolMark(s.panel, 18) + `<b>${esc(name)}</b>` + icon('chevron-down', 13), 'panel-picker')}
+ <div class="spacer"></div>
+ ${s.panel === 'myness' ? btn('reload-devices', 'refresh-cw', 'Обновить', '', 16) : ''}
+ ${small() ? '' : btn('full', layout.full ? 'minimize-2' : 'maximize-2', layout.full ? 'Рядом с чатом' : 'На весь экран', '', 16)}
+ ${layout.full ? '' : btn('close', 'x', 'Закрыть панель', '', 18)}
+ </header>`
 }
-function panelHead(kind,full){
- return `<header class="panel-head">${full?btn('close','arrow-left','Назад к чату'):''}
- ${act('plugins',icon(panels[kind]?.[0]||'puzzle',19)+`<strong>${esc(panelName(kind))}</strong>`+icon('chevron-down',14),'panel-switch')}
- <div class="grow"></div>
- ${kind==='tasks'?btn('search','search','Поиск'):''}
- ${kind!=='tasks'&&!small()?btn('full',full?'minimize-2':'maximize-2',full?'Рядом с чатом':'На весь экран','',17):''}
- ${full?btn('more','ellipsis','Ещё'):btn('close','x','Закрыть панель','',18)}</header>`
+function pluginBox(l) {
+  return `<section class="toolpane ${l.full ? 'whole' : ''}">
+ ${panelHead(l)}
+ <div class="panel-body">${Object.hasOwn(originalPanels, s.panel) ? '<div id="plugin-rect"></div>' : s.panel === 'myness' ? myness() : extensions()}</div>
+ </section>`
 }
-const positions={}
-function draw(){
- if(!small()&&s.nav){s.nav=false;s.left=true}
- for(const e of $$('[data-scroll]')){positions[e.dataset.scroll]=e.classList.contains('chat-scroll')&&e.scrollHeight-e.scrollTop-e.clientHeight<5?-1:e.scrollTop}
- const oldFocus=document.activeElement,wasDraft=oldFocus?.id==='draft',startAt=oldFocus?.selectionStart,endAt=oldFocus?.selectionEnd
- renderLab()
- const l=getLayout(),c=current()
- app.className=[s.dark?'dark':'',small()?'small':'',compact()?'compact':'',l.full?'full':'',s.device!=='auto'?'framed':''].join(' ')
- surface.classList.toggle('framing',s.device!=='auto')
- app.style.setProperty('--lw',l.lw+'px');app.style.setProperty('--rw',l.rw+'px');app.style.setProperty('--scale',s.scale)
- const content=l.full?'':((l.left?sidebar()+'<div class="grip leftgrip" data-grip="left"></div>':'')+chat(c,l))
- const plugin=l.right?`${l.full?'':'<div class="grip rightgrip" data-grip="right"></div>'}<section class="pane ${s.panel}">${panelHead(s.panel,l.full)}${toolsView(c)}</section>`:''
- app.innerHTML=(s.live?nativeView():content+plugin)+(s.nav?'<div class="mobile-side">'+sidebar()+'</div>':'')+(s.popup?popup(c):'')+'<div id="toast" role="status"></div>'
- $$('[data-scroll]').forEach(e=>{const v=positions[e.dataset.scroll]??(e.classList.contains('chat-scroll')?-1:0);e.scrollTop=v<0?e.scrollHeight:v})
- if(s.focusOnQuestion&&$('#decision')){$('#decision').scrollIntoView({block:'nearest'});s.focusOnQuestion=false}
- if(s.popup==='search')$('#find')?.focus()
- if(s.popup==='new')$('#newTitle')?.focus()
- if(!s.popup&&wasDraft&&$('#draft')){$('#draft').focus();$('#draft').setSelectionRange(startAt,endAt)}
- if(s.live)afterNative()
+function overlay() {
+  $('#overlay').innerHTML =
+    `${s.nav ? '<div class="veil" data-a="back"></div><div class="drawer">' + sidebar() + '</div>' : ''}${s.popup ? '<div class="veil popveil" data-a="dismiss"></div><section role="dialog" class="menu menu-' + s.popup + '">' + menu(s.popup) + '</section>' : ''}`
+}
+function positionSlot(slot, q) {
+  const target = $(q)
+  if (!target) {
+    slot.hidden = true
+    return
+  }
+  const a = app.getBoundingClientRect(),
+    b = target.getBoundingClientRect(),
+    f = a.width / app.offsetWidth || 1
+  slot.hidden = false
+  Object.assign(slot.style, {
+    left: (b.left - a.left) / f + 'px',
+    top: (b.top - a.top) / f + 'px',
+    width: b.width / f + 'px',
+    height: b.height / f + 'px',
+  })
+}
+function geometry() {
+  positionSlot($('#plugslot'), '#plugin-rect')
+  positionSlot($('#tty'), '#term-rect')
+  if (s.terminal && !$('#tty').hidden) sizeTerminal()
+}
+function draw() {
+  const scroll = $('#tree')?.scrollTop || 0
+  const thread = $('.transcript')
+  const save = thread && $('#shell').dataset.current === s.id ? thread.scrollTop : 0
+  document.documentElement.classList.toggle('dark', s.dark)
+  if (android() && ls.dark !== s.dark) {
+    window.CoveAndroid.appearance(nativeTicket, s.dark)
+    ls.dark = s.dark
+  }
+  renderLab()
+  const l = getLayout(),
+    c = current()
+  app.className = [
+    l.left ? 'show-left' : '',
+    l.right ? 'show-right' : '',
+    l.full ? 'full' : '',
+    small() ? 'phone' : '',
+    compact() ? 'compact' : '',
+    width() < 390 ? 'tiny' : '',
+    width() < 1120 ? 'medium' : '',
+    s.view === 'solo' ? 'alone' : '',
+  ].join(' ')
+  app.style.setProperty('--lw', l.lw + 'px')
+  app.style.setProperty('--rw', l.rw + 'px')
+  app.style.setProperty('--zoom', s.scale)
+  $('#shell').dataset.current = s.id
+  $('#shell').innerHTML =
+    `${l.left ? sidebar() + '<div class="resize l-grip" data-drag="left" role="separator"></div>' : l.rail ? focusRail() : ''}
+ ${!l.full ? `<section class="main">${head(c, l)}${s.terminal ? '<div id="term-rect"></div>' : conversation(c)}</section>` : ''}
+ ${l.right ? (!l.full ? '<div class="resize r-grip" data-drag="right" role="separator"></div>' : '') + pluginBox(l) : ''}`
+  overlay()
+  geometry()
+  if ($('#tree')) $('#tree').scrollTop = scroll
+  if ($('.transcript')) $('.transcript').scrollTop = save
+  if ($('#draft')) growDraft($('#draft'))
+  syncPanel()
+  syncTerminal()
+  animateArt()
+  loadBody(c)
+  if (s.live && s.panel === 'myness') syncMyness()
 }

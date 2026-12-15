@@ -1,147 +1,357 @@
-let toastId,drag,viewportTimer
-function toast(t){
- if(!$('#toast'))return
- $('#toast').textContent=t;clearTimeout(toastId);toastId=setTimeout(()=>{if($('#toast'))$('#toast').textContent=''},2600)
+let toastId, drag, viewportTimer
+function toast(t) {
+  $('#toast').textContent = t
+  clearTimeout(toastId)
+  toastId = setTimeout(() => {
+    $('#toast').textContent = ''
+  }, 3100)
 }
-function back(){
- if(s.popup)s.popup=''
- else if(s.nav)s.nav=false
- else if(s.live)return nativeBack()
- else if(s.preview)s.preview=false
- else if(s.panel==='tasks'){s.panel=small()?'':'progress';s.full=false;s.view='studio'}
- else if(s.full&&!small())s.full=false
- else if(s.panel)closePanel()
- else if(s.recording)s.recording=false
- else return false
- draw();return true
+function back() {
+  if (s.popup) s.popup = ''
+  else if (s.nav) s.nav = false
+  else if (s.preview) s.preview = false
+  else if (s.full && !small()) s.full = false
+  else if (s.panel) closePanel()
+  else if (s.voice) s.voice = false
+  else if (s.terminal) {
+    s.terminal = null
+    if (small()) s.nav = true
+  } else return false
+  draw()
+  return true
 }
-function demoTerminal(input){
- const c=current(),k=input.trim()
- if(k==='clear')s.term=s.term.filter(v=>v[0]!==c.id)
- else if(k)s.term.push([c.id,k,({help:'Демо · pwd, ls, clear, help',pwd:'~/'+c.project,ls:'assets  src  tests  Cargo.toml'})[k]||'Демо · Введите help'])
- draw();$('#term')?.focus();if($('.term-log'))$('.term-log').scrollTop=1e6
+function growDraft(el) {
+  el.style.height = 'auto'
+  el.style.height = Math.min(el.scrollHeight, 128) + 'px'
 }
-function action(a){
- const [k,v]=a.split(':'),n=Number(v),c=current()
- let msg='',scrollEnd=false
- if(k==='reset'){location.reload();return}
- if(k==='variant')variant(v)
- else if(k==='device')setDevice(v)
- else if(k==='dark'){s.dark=!s.dark}
- else if(k==='scale'){s.scale=s.scale>1.16?1:s.scale+.1}
- else if(s.live)return nativeAction(k,v)
- else if(k==='left'){
-  if(small()||(s.panel&&width()<1030)){if(s.nav)s.nav=false;else if(!small()){closePanel();s.left=true}else s.nav=true}
-  else s.left=!s.left
- }
- else if(k==='toggle'){let p=[...new Set(chats.map(c=>c.project))][n];if(s.folded.has(p))s.folded.delete(p);else s.folded.add(p)}
- else if(k==='chat'){switchChat(n)}
- else if(k==='question'||k==='q'){if(k==='q')switchChat(n);openPanel('progress');s.focusOnQuestion=true}
- else if(k==='create'){
-  const title=$('#newTitle').value.trim()
-  if(!title){$('#newTitle').focus();return toast('Укажи название задачи')}
-  const id=chats.length
-  chats.push({title,project:$('#prj').value,host:Number($('#n0').value),agent:Number($('#n1').value),id,draft:'',account:0,messages:[],subtitle:'Новый чат',detail:'Напиши первое сообщение. В демонстрации оно останется здесь.',status:1,steps:0,time:'сейчас'})
-  s.folded.delete(chats[id].project);s.host=-1;switchChat(id)
- }
- else if(k==='host'){
-  s.host=n;s.popup=''
-  if(n!==-1&&n!==c.host&&s.panel!=='tasks'){switchChat(chats.find(x=>x.host===n).id)}
- }
- else if(k==='panel'){openPanel(v)}
- else if(k==='tab')s.tab=v
- else if(k==='board-filter')s.boardFilter=n
- else if(k==='expand')s.expanded=!s.expanded
- else if(k==='answer')c.choice=n
- else if(k==='confirm'){
-  const text=c.choice===2?$('#ownAnswer')?.value.trim():[c.a,c.b][c.choice]
-  if(!text)return toast('Напиши свой вариант')
-  if(c.status!==0)return
-  c.answered=text;c.status=1;c.steps=4;c.subtitle='Собираю результат';msg='Демо · Ответ принят на '+hostName(c)
- }
- else if(k==='close'){if(s.panel==='tasks')return back();closePanel()}
- else if(k==='full')s.full=!s.full
- else if(k==='pickhost'){s.deviceHost=n;s.preview=false}
- else if(k==='sim'){
-  const h=s.panel==='myness'?(s.deviceHost??c.host):c.host
-  openPanel('myness',s.full);s.preview=true;s.deviceHost=h
- }
- else if(k==='gallery')s.preview=false
- else if(k==='sim-toggle')s.simStep=1-s.simStep
- else if(k==='dismiss'||k==='shade')s.popup=''
- else if(k==='account'){c.account=n;s.popup=''}
- else if(k==='agent'){c.agent=n;c.account=0;s.popup='model'}
- else if(k==='voice'){
-  s.popup=''
-  if(edition==='native'){return nativeVoice()}
-  if(s.recording)c.draft+=(c.draft?' ':'')+'Покажи сборку на этом Маке'
-  s.recording=!s.recording
- }
- else if(k==='cancel-voice'){s.recording=false}
- else if(k==='context'){s.popup='';c.draft+=(v==='agent'?'@'+model(c):'['+c.title+']')+' '}
- else if(k==='send'){
-  const t=c.draft.trim()
-  if(!t){$('#draft')?.focus();return toast('Напиши сообщение')}
-  c.draft=''
-  if(/^(\/tasks|покажи задачи)/i.test(t))openPanel('tasks')
-  else if(/^(\/progress|покажи прогресс)/i.test(t))openPanel('progress')
-  else if(/^(\/terminal|открой терминал)/i.test(t))openPanel('terminal')
-  else if(/^(\/myness|покажи сборку|дай потыкать)/i.test(t)){openPanel('myness');s.preview=c.host!==3}
-  else{c.messages.push(t);scrollEnd=true;msg='Демо · Сообщение осталось в этом окне'}
- }
- else if(k==='term-clear')return demoTerminal('clear')
- else if(k==='term-key')return demoTerminal(v==='↵'?$('#term').value:v)
- else if(k==='connect')return enterNative()
- else{s.popup=a}
- draw()
- if(k==='answer'&&n===2)$('#ownAnswer')?.focus()
- if(scrollEnd&&$('.chat-scroll'))$('.chat-scroll').scrollTop=1e6
- if(msg)toast(msg)
-}
-function start(){
- launchConfig()
- document.addEventListener('click',e=>{
-  const b=e.target.closest('[data-a]')
-  if(!b||b.disabled||(b.dataset.a==='shade'&&b!==e.target))return
-  action(b.dataset.a)
- })
- document.addEventListener('keydown',e=>{
-  if(e.isComposing||e.defaultPrevented)return
-  if(e.key==='Escape'){e.preventDefault();back();return}
-  if(s.live)return
-  if(e.key==='k'&&(e.metaKey||e.ctrlKey)){e.preventDefault();action('search');return}
-  if(e.key==='Enter'&&!e.shiftKey){
-    const id=e.target.id
-    if(id==='draft'&&(e.code==='Enter'||e.code==='NumpadEnter'||e.metaKey||e.ctrlKey)&&!e.repeat){e.preventDefault();action('send')}
-    if(id==='term')demoTerminal(e.target.value)
-    if(id==='newTitle')action('create')
-    if(id==='ownAnswer')action('confirm')
+function action(a) {
+  const [k, v] = a.split(':'),
+    n = Number(v),
+    c = current(),
+    p = s.terminal?.p || hostOf(c)
+  let bottom = false
+  if (k.startsWith('usage') || k === 'pin-limit') return doUsage(k, v)
+  if (k === 'reset') {
+    location.reload()
+    return
   }
- })
- document.addEventListener('input',e=>{
-  const v=e.target.value
-  if(e.target.id==='draft')current().draft=v
-  if(e.target.id==='ownAnswer')current().custom=v
-  if(e.target.id==='find'){
-   const q=v.toLowerCase().trim()
-   $$('.find-row').forEach((el,i)=>{const c=chats[i];el.hidden=![c.title,c.project,model(c),hostName(c)].join(' ').toLowerCase().includes(q)})
+  if (k === 'back') return back()
+  if (k === 'menu') {
+    if (['agents', 'models', 'profiles'].includes(v)) s.creating = macs().indexOf(p)
+    s.popup = s.popup === v ? '' : v
+    if (!s.popup) s.nav = false
+    overlay()
+    return
   }
- })
- app.addEventListener('pointerdown',e=>{
-   const g=e.target.closest('[data-grip]');if(!g)return
-   drag={start:e.clientX,dir:g.dataset.grip,sz:g.dataset.grip==='left'?s.leftSize:s.rightSize}
-   app.setPointerCapture(e.pointerId)
- })
- app.addEventListener('pointermove',e=>{
-   if(!drag)return
-   const dx=(e.clientX-drag.start)*width()/app.getBoundingClientRect().width
-   if(drag.dir==='left'){s.leftSize=Math.max(202,Math.min(360,drag.sz+dx))}
-   else s.rightSize=Math.max(282,Math.min(width()*.56,drag.sz-dx))
-   let l=getLayout()
-   app.style.setProperty('--lw',l.lw+'px');app.style.setProperty('--rw',l.rw+'px')
- })
- app.addEventListener('lostpointercapture',()=>{if(drag){drag=null;draw()}})
- window.addEventListener('resize',()=>{clearTimeout(viewportTimer);viewportTimer=setTimeout(()=>{sizeSurface();if(s.live&&nativeResize())return;draw()},90)})
- draw()
- if(edition==='native')initNative()
+  if (k === 'dismiss') {
+    s.popup = ''
+    overlay()
+    return
+  }
+  s.popup = ''
+  if (k === 'variant') variant(v)
+  else if (k === 'device') setDevice(v)
+  else if (k === 'dark') {
+    s.dark = !s.dark
+    remember('dark', s.dark)
+  } else if (k === 'scale') {
+    s.scale = s.scale > 1.16 ? 1 : s.scale + 0.1
+    remember('scale', s.scale)
+  } else if (k === 'left') {
+    if (s.nav) s.nav = false
+    else if (small() || (s.panel && width() < 1040)) {
+      s.nav = true
+      s.left = true
+    } else {
+      s.left = !s.left
+      s.view = s.left ? 'studio' : 'solo'
+    }
+  } else if (k === 'home') {
+    closePanel()
+    s.nav = false
+    s.terminal = null
+  } else if (k === 'clear') {
+    s.search = ''
+  } else if (k === 'fold') {
+    const id = macs()[n].host
+    s.folded.has(id) ? s.folded.delete(id) : s.folded.add(id)
+  } else if (k === 'chat') {
+    switchChat(v)
+  } else if (k === 'host-chats') {
+    s.target = n
+    s.popup = 'hostChats'
+  } else if (k === 'machine') {
+    s.target = n
+    s.popup = 'host'
+  } else if (k === 'toggle') {
+    if (s.panel === v && !s.nav) {
+      closePanel()
+    } else openPanel(v, v === 'tasks' || s.full)
+    s.view = v === 'tasks' ? 'board' : 'studio'
+  } else if (k === 'full-current') {
+    if (!s.panel) openPanel('progress', true)
+    else s.full = true
+  } else if (k === 'question') {
+    openPanel('progress')
+    s.ask = true
+    frameKind = ''
+  } else if (k === 'all') {
+    openPanel('progress')
+    s.all = true
+    frameKind = ''
+  } else if (k === 'close') {
+    closePanel()
+    s.view = 'studio'
+  } else if (k === 'full') {
+    s.full = !s.full
+  } else if (k === 'steps') {
+    s.actionsOpen = !s.actionsOpen
+  } else if (k === 'copy-context') {
+    navigator.clipboard?.writeText(c?.project || '').catch(() => {})
+    toast('Папка · ' + c.project)
+  } else if (k === 'agent') {
+    if (!c) return action('create')
+    c.provider = providers[n]
+    c.model = models[n]
+    c.account = 0
+    if (n === 1) s.popup = 'accounts'
+  } else if (k === 'account') {
+    c.account = n - 1
+  } else if (k === 'voice') {
+    if (edition === 'native') {
+      overlay()
+      return nativeVoice()
+    }
+    if (s.terminal) return toast('Голосовой ввод доступен в приложении Android')
+    s.voice = true
+  } else if (k === 'voiceok' || k === 'voicecancel') {
+    s.voice = false
+    if (k === 'voiceok' && c) c.draft = 'Покажи плеер на планшете'
+  } else if (k === 'send') {
+    if (!c?.draft.trim()) return toast('Введи сообщение')
+    if (c.agentChat) return sendTurn(c)
+    if (c.live) return giveAnswer(c, c.rev, c.draft.trim()).catch((e) => toast(e.message))
+    c.messages.push(c.draft.trim())
+    c.draft = ''
+    bottom = true
+    toast('Демонстрация · отправка агенту отключена')
+  } else if (k === 'play' || k === 'next' || k === 'previous' || k === 'louder') {
+    if (k === 'play') s.playing = !s.playing
+    if (k === 'louder') s.muted = !s.muted
+    if (k === 'next' || k === 'previous') s.player = (s.player + (k === 'next' ? 1 : 2)) % 3
+    sound()
+  } else if (k === 'mh') {
+    if (s.panel !== 'myness') openPanel('myness')
+    s.deviceHost = macs()[n].host
+    s.preview = false
+  } else if (k === 'viewer') {
+    openPanel('myness', true)
+    s.sim = 0
+    s.preview = true
+  } else if (k === 'from-view') {
+    s.preview = false
+    s.sim = 0
+    ls.activeDevice = null
+  } else if (k === 'simlist')
+    return $('#devices')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  else if (k === 'dev') {
+    if (s.live) {
+      ls.activeDevice = ls.devices[n]
+      if (!ls.activeDevice) return
+    }
+    s.preview = true
+    s.sim = n
+  } else if (k === 'reload-devices' || k === 'rotate') {
+    if (s.live && s.preview) return frame()
+  } else if (k === 'desktop' || k === 'fav') {
+    if (k === 'fav' && n === 0) {
+      s.preview = true
+      s.sim = 0
+    } else
+      return toast(s.live ? 'Доступны только активные симуляторы' : 'В примере доступен плеер Aurora')
+  } else if (k === 'quality') s.popup = 'quality'
+  else if (k === 'mygrid') s.list = !s.list
+  else if (k === 'terminal' || k === 'create') {
+    const target = macs()[n] || p
+    if (!target) return action('pair')
+    s.creating = macs().indexOf(target)
+    const shell = target.profiles.find((f) => f.id === 'shell')
+    if (k === 'terminal' && shell) openTerminal(target, shell)
+    else s.popup = 'profiles'
+  } else if (k === 'resume') {
+    const t = Array.from(ls.sessions.values()).find((t) => String(t.sid) === v)
+    if (t) openTerminal(t.p, t.profile)
+  } else if (k === 'run') {
+    const target = macs()[s.creating] || p,
+      profile = target.profiles[n]
+    if (s.live && profile.tools) return startAgent(target, profile)
+    openTerminal(target, profile)
+  } else if (k === 'agent-stop') return stopAgent(c)
+  else if (k === 'key') return keyTerminal(v)
+  else if (k === 'end') return endTerminal()
+  else if (k === 'demo') return toggleDemo()
+  else if (k === 'pair') {
+    s.popup = 'pair'
+    s.nav = false
+    discover()
+  } else if (k === 'join') {
+    s.popup = 'pair'
+    return pairHost()
+  } else if (k === 'scan') {
+    s.popup = 'pair'
+    return window.CoveAndroid?.scan(nativeTicket)
+  } else if (k === 'host') {
+    overlay()
+    return window.webkit?.messageHandlers.host.postMessage('host')
+  } else if (k === 'disconnect') {
+    s.popup = 'host'
+    return disconnect(macs()[s.target])
+  } else if (k === 'refresh') return refreshAll().then(() => toast('Состояние проверено'))
+  else if (k === 'nearby') return describeMac(n)
+  else return
+  draw()
+  if (bottom) {
+    $('.transcript').scrollTop = 1e7
+    $('#draft')?.focus()
+  }
+}
+function start() {
+  initNative()
+  launchConfig()
+  s.used = fromStore('used', false)
+  s.scale = fromStore('scale', 1)
+  draw()
+  document.addEventListener('click', (e) => {
+    const target = e.target.closest('[data-a]')
+    if (target && !target.disabled) action(target.dataset.a)
+  })
+  document.addEventListener('input', (e) => {
+    const el = e.target
+    if (el.id === 'draft' && current()) {
+      current().draft = el.value
+      growDraft(el)
+    } else if (el.id === 'find') {
+      s.search = el.value
+      $('#tree').innerHTML =
+        macs().map(macList).join('') || '<div class="empty-row">Совпадений нет</div>'
+    } else if (el.id === 'appsearch')
+      $$('.favorite').forEach(
+        (n) => (n.hidden = !n.textContent.toLowerCase().includes(el.value.toLowerCase())),
+      )
+  })
+  document.addEventListener('keydown', (e) => {
+    if (e.isComposing) return
+    if (e.key === 'Escape' && (s.popup || s.nav || !s.terminal)) {
+      e.preventDefault()
+      return back()
+    }
+    if (e.key === 'Enter' && e.target.id === 'draft' && !e.shiftKey) {
+      e.preventDefault()
+      action('send')
+    }
+    if (e.key === 'Enter' && e.target.id === 'join-code') {
+      e.preventDefault()
+      action('join')
+    }
+    if (e.metaKey || (e.ctrlKey && !s.terminal)) {
+      if (e.key === 'k') {
+        e.preventDefault()
+        if (!$('#find')) {
+          s.nav = true
+          overlay()
+        }
+        $('#find')?.focus()
+      }
+      if (e.key === '1' || e.key === '2' || e.key === '3') {
+        e.preventDefault()
+        action('toggle:' + ['progress', 'tasks', 'myness'][Number(e.key) - 1])
+      }
+      if (e.key === 'Enter' && s.panel && e.target.id !== 'draft') {
+        e.preventDefault()
+        action('full')
+      }
+      if (e.key === '\x60') {
+        e.preventDefault()
+        action('terminal')
+      }
+    }
+  })
+  document.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('#tty button')) e.preventDefault()
+    const handle = e.target.closest('[data-drag]')
+    if (handle) {
+      e.preventDefault()
+      handle.setPointerCapture(e.pointerId)
+      drag = { key: handle.dataset.drag, handle }
+    }
+  })
+  document.addEventListener('pointermove', (e) => {
+    if (!drag) return
+    const rect = app.getBoundingClientRect(),
+      factor = app.clientWidth / rect.width
+    const left = drag.key === 'left'
+    s[drag.key + 'Size'] = Math.max(
+      left ? 201 : 280,
+      Math.min(
+        (left ? e.clientX - rect.left : rect.right - e.clientX) * factor,
+        left ? 372 : width() * 0.56,
+      ),
+    )
+    const layout = getLayout()
+    app.style.setProperty(left ? '--lw' : '--rw', (left ? layout.lw : layout.rw) + 'px')
+    geometry()
+  })
+  for (const key of ['pointerup', 'pointercancel', 'lostpointercapture'])
+    document.addEventListener(key, () => {
+      if (drag) {
+        remember(drag.key, s[drag.key + 'Size'])
+        drag = null
+      }
+    })
+  let swipe
+  document.addEventListener(
+    'touchstart',
+    (e) => {
+      const pt = e.touches[0],
+        x = pt.clientX - app.getBoundingClientRect().left
+      swipe =
+        (s.nav || x < 26) && !s.popup && !s.preview && small() ? { x: pt.clientX, y: pt.clientY } : null
+    },
+    { passive: true },
+  )
+  document.addEventListener('touchend', (e) => {
+    if (!swipe) return
+    const { clientX, clientY } = e.changedTouches[0]
+    if (Math.abs(clientY - swipe.y) < 60 && Math.abs(clientX - swipe.x) > 55) {
+      s.nav = clientX > swipe.x
+      overlay()
+    }
+    swipe = null
+  })
+  let previous = width()
+  window.addEventListener('resize', () => {
+    clearTimeout(viewportTimer)
+    viewportTimer = setTimeout(() => {
+      sizeSurface()
+      if (previous === width()) {
+        geometry()
+        return
+      }
+      previous = width()
+      if (!small() && getLayout().left) s.nav = false
+      draw()
+    }, 45)
+  })
+  new ResizeObserver(geometry).observe(app)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && ambient) {
+      s.playing = false
+      sound()
+    }
+    if (!document.hidden) {
+      if (ls.peers.length) refreshAll()
+      if (s.terminal) pump(s.terminal)
+      animateArt()
+    }
+  })
 }
