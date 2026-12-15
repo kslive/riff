@@ -77,7 +77,10 @@ impl Terminal {
         // A host can itself be started from a chat. Never forward its session binding.
         for (k, _) in std::env::vars_os() {
             let name = k.to_string_lossy();
-            if name.starts_with("ORCA_") || name.starts_with("COVE_INVITE") {
+            if name.starts_with("ORCA_")
+                || name.starts_with("COVE_INVITE")
+                || name == "COVE_CONTROL"
+            {
                 cmd.env_remove(k)
             }
         }
@@ -105,6 +108,9 @@ impl Terminal {
             last_input: 0,
             size,
         })
+    }
+    pub fn closed(&self) -> bool {
+        self.log.lock().unwrap().closed
     }
     pub fn exchange(&mut self, req: &Value) -> Result<Value> {
         let next = size(req);

@@ -12,3 +12,5 @@
 .foot>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body:has(.foot) .toast{bottom:calc(10px + var(--dock-size))}
 @media(pointer:coarse){:root{--dock-size:47px}.foot .link{min-height:43px}}
+/* The client receives an immutable snapshot, with no path to reveal in Finder. */
+[data-act="reveal-file"]{display:none!important}

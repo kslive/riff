@@ -167,6 +167,7 @@ impl Channel {
 pub struct Client {
     endpoint: Invitation,
     session: String,
+    pub(crate) metadata: Value,
 }
 impl Client {
     pub fn pair(raw: &str) -> Result<(Self, Value)> {
@@ -185,7 +186,49 @@ impl Client {
         }
         endpoint.token.fill(0);
         reply["host"] = json!(endpoint.host_key());
-        Ok((Self { endpoint, session }, reply))
+        ensure!(
+            reply["profiles"].is_array() && reply["name"].is_string(),
+            "invalid host"
+        );
+        Ok((
+            Self {
+                endpoint,
+                session,
+                metadata: reply.clone(),
+            },
+            reply,
+        ))
+    }
+    // Only the native key store may serialize this. Never return it from the JS bridge.
+    pub(crate) fn saved(&self) -> Value {
+        json!({"address":self.endpoint.addr.to_string(),"host":self.endpoint.host_key(),"access":self.session,"meta":self.metadata})
+    }
+    pub(crate) fn restore(v: &Value) -> Result<Self> {
+        let addr: SocketAddr = v["address"].as_str().context("missing address")?.parse()?;
+        ensure!(addr.port() != 0 && allowed(addr), "invalid stored address");
+        let pin: Secret = URL
+            .decode(v["host"].as_str().context("missing public key")?)?
+            .try_into()
+            .map_err(|_| anyhow::anyhow!("invalid public key"))?;
+        let session = v["access"].as_str().context("missing grant")?.to_owned();
+        ensure!(URL.decode(&session)?.len() == 32, "invalid grant");
+        let metadata = v["meta"].clone();
+        ensure!(
+            metadata["host"] == v["host"]
+                && metadata["profiles"].is_array()
+                && metadata["name"].is_string()
+                && metadata.get("access").is_none(),
+            "invalid stored host"
+        );
+        Ok(Self {
+            endpoint: Invitation {
+                addr,
+                pin,
+                token: [0; 32],
+            },
+            session,
+            metadata,
+        })
     }
     pub fn call(&self, request: Value) -> Result<Value> {
         // Each exchange is independent. A lost reply never triggers a replay of input.

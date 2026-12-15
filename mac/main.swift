@@ -14,10 +14,14 @@ func invokeRust(_ message: String) -> String {
 
 final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate
 {
+  let exports=Transfers()
   var web: WKWebView!
   var window: NSWindow!
   var process: Process?
   var pending: [String] = []
+  var requests: FileHandle?
+  var replies: FileHandle?
+  var issuing = false
   var until = Date.distantPast
   let bridgeQueue = DispatchQueue(
     label: "Cove client", qos: .userInitiated, attributes: .concurrent)
@@ -39,6 +43,7 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
     config.userContentController.add(self, name: "host")
     web = WKWebView(frame: box, configuration: config)
     web.navigationDelegate = self
+    web.uiDelegate=self
     window.contentView = web
     window.center()
     let main = NSMenu()
@@ -133,12 +138,15 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
       return
     }
     guard let data = message.body as? [String: Any], let id = data["id"] as? Int,
-      let text = data["message"] as? String, text.utf8.count <= 65536
+      let text = data["message"] as? String, text.utf8.count <= 3_200_000
     else { return }
     bridgeQueue.async { [weak self] in
-      let r = invokeRust(text)
-      let js = "window.coveReply(\(id),\(jsonString(r)))"
-      DispatchQueue.main.async { self?.web.evaluateJavaScript(js) }
+      if let cmd=try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String:Any],
+        let op=cmd["op"] as? String, op.hasPrefix("file_") {
+         self?.receiveFile(cmd,id)
+         return
+      }
+      self?.reply(id,invokeRust(text))
     }
   }
   @objc func pair() { web.evaluateJavaScript("window.enterNative();nativeGo('pair')") }
@@ -156,7 +164,9 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
     a.addButton(withTitle: "Отмена")
     a.addButton(withTitle: "Остановить")
     if a.runModal() == .alertSecondButtonReturn {
-      p.terminate()
+      requests?.closeFile()
+      requests = nil
+      replies = nil
       process = nil
       pending = []
     }
@@ -164,14 +174,31 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
 
   @objc func share() {
     if process?.isRunning == true {
-      guard !pending.isEmpty, until > Date() else {
-        alert(
-          "Приглашения закончились",
-          "Подключённые устройства продолжают работать. Для нового приглашения в этой версии останови хост в меню Cove и создай новый."
-        )
-        return
+      guard !issuing, let requests, let replies, let running = process else { return }
+      issuing = true
+      bridgeQueue.async { [weak self] in
+        let code: String? = {
+          do { try requests.write(contentsOf: Data("invite\n".utf8)) } catch { return nil }
+          var data = Data()
+          while !data.contains(10) && data.count < 4096 {
+            guard let part = try? replies.read(upToCount: 4096), !part.isEmpty else { return nil }
+            data.append(part)
+          }
+          return (try? JSONSerialization.jsonObject(with: data) as? [String:Any])?["code"] as? String
+        }()
+        DispatchQueue.main.async {
+          guard let self else { return }
+          self.issuing = false
+          guard self.process === running, running.isRunning else { return }
+          guard let code else {
+            self.alert("Не удалось создать QR", "Уже подключённые устройства сохраняют доступ.")
+            return
+          }
+          self.pending = [code]
+          self.until = Date().addingTimeInterval(180)
+          self.showCode()
+        }
       }
-      showCode()
       return
     }
     let chooser = NSOpenPanel()
@@ -201,6 +228,7 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
       checkboxWithTitle: "Терминал и агенты · полные права пользователя", target: nil, action: nil)
     let devices = NSButton(
       checkboxWithTitle: "Снимки симуляторов и тапы Android", target: nil, action: nil)
+    devices.state = .on
     let stack = NSStackView(views: [
       NSTextField(labelWithString: "Имя"), label, NSTextField(labelWithString: "Сеть"), address,
       shell, devices,
@@ -223,7 +251,7 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
     let addr = ip + ":0"
     var args = [
       "host", "--bind", addr, "--project", project.path, "--name", label.stringValue, "--clients",
-      "4", "--json",
+      "2", "--json", "--control",
     ]
     if shell.state == .on { args += ["--terminal", "--agents", "--usage"] }
     if devices.state == .on { args.append("--devices") }
@@ -242,13 +270,17 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
       ].joined(separator: ":")
       host.environment = env
       host.arguments = args
+      let control = Pipe()
+      host.standardInput = control
       host.standardOutput = pipe
       host.standardError = FileHandle.nullDevice
       try host.run()
       process = host
+      requests = control.fileHandleForWriting
+      replies = pipe.fileHandleForReading
       var data = Data()
       let file = pipe.fileHandleForReading
-      while data.filter({ $0 == 10 }).count < 4 && data.count < 2_000_000 {
+      while data.filter({ $0 == 10 }).count < 2 && data.count < 2_000_000 {
         let bytes = file.availableData
         if bytes.isEmpty { break }
         data.append(bytes)
@@ -256,7 +288,7 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
       pending = data.split(separator: 10).compactMap { chunk in
         (try? JSONSerialization.jsonObject(with: Data(chunk)) as? [String: Any])?["code"] as? String
       }
-      guard pending.count == 4 else {
+      guard pending.count == 2 else {
         if host.isRunning { host.terminate() }
         alert("Не удалось запустить хост", "Проверь выбранную сеть и права на папку проекта.")
         return
@@ -296,7 +328,7 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
   }
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
   func applicationWillTerminate(_ n: Notification) {
-    if process?.isRunning == true { process?.terminate() }
+    requests?.closeFile()
   }
 }
 let application = NSApplication.shared

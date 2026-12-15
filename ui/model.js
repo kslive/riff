@@ -65,7 +65,7 @@ const demos = [
   updated: ago(mins),
   draft: '',
   messages: [],
-  prompt: 'Проверь, как работает «' + title + '», и собери результат.',
+  prompt: ['', 'Найди, почему поиск пропускает фразы на стыках транскриптов.', 'Подготовь подписанную сборку для проверки на Маке.', 'Проверь одновременное изменение одной заметки с двух устройств.', 'Дай переключать станции с экрана блокировки.', 'Подготовь дорожки эфира к передаче звукорежиссёру.', 'Уменьши размер обложек. Проверь обе темы.', 'Проверь длинные названия станций при увеличенном тексте.', 'Обнови сочетания клавиш в редакторе заметок.'][i],
   tickets: [
     { title: 'Проверить исходники', status: 'done', minutes: 4 },
     { title, status: status < 2 ? 'working' : 'done', minutes: 10 },
@@ -80,7 +80,7 @@ Object.assign(demos[0], {
   ],
   prompt:
     'Собери экран эфира для Fold. Хочу живую обложку в цвет звука. Покажи, как выглядит на раскрытом экране.',
-  subtitle: 'Плеер для Android',
+  progressTitle: 'Адаптировать плеер к сгибу экрана',
   note: 'Проверяю переход между экранами Fold.',
   subject: 'При складывании',
   question: 'Как продолжать эфир на внешнем экране?',
@@ -308,6 +308,7 @@ function renderLab() {
  ${act('usage', icon('chart-no-axes-column', 15) + 'Лимиты', 'lab-usage')}${btn('dark', s.dark ? 'sun' : 'moon', 'Сменить тему')}${btn('reset', 'rotate-ccw', 'Сбросить пример')}`
 }
 function launchConfig() {
+  if(edition!=='native')window.addEventListener('hashchange',()=>location.reload())
   if (edition === 'design') {
     document.body.classList.add('design')
     renderLab()
@@ -343,22 +344,19 @@ function launchConfig() {
     s.preview = true
   }
   if (cfg.has('nav')) s.nav = true
-  for (const name of ['plugins','settings','agents']) if (cfg.has(name)) s.popup=name
+  for (const name of ['plugins','settings']) if (cfg.has(name)) s.popup=name
   if(s.popup==='settings')s.prefs=true
-  if(cfg.has('voice')||cfg.has('agents-edit')){s.prefs=true;s.popup='settings';s.prefPage=cfg.has('voice')?'voice':'agents'}
+  if(cfg.has('voice')||cfg.has('agents-edit')||cfg.has('agents')){s.prefs=true;s.popup='settings';s.prefPage=cfg.has('voice')?'voice':'agents'}
   if(cfg.has('mac-edit'))libraryAction('lib-custom:0')
   if(cfg.has('updates')){if(!getLayout().left&&!getLayout().rail)s.nav=true;s.popup='updates'}
   if(cfg.has('folders')&&!org(demoMacs[0]).folders.length)applyOrg(demoMacs[0],{folders:[{id:'audio',kind:'folder',name:'Аудиоплеер',parent:'',icon:'headphones',color:'#7554d9',pinned:true}],chats:{run0:'audio',run1:'audio'}})
   if(cfg.has('team')){teamExample();if(!cfg.has('folded'))s.popup='workers'}
+  if(cfg.has('handoff')){const c=demos[1];switchChat(c.id);closePanel();c.offer={id:'continue',label:'Подтверждение артефакта',resume:true,argv:[],status:'offered'};c.status=3}
+  if(cfg.has('approval')){const c=demos[1];switchChat(c.id);closePanel();c.permission={id:'one',tool:'Сохранить отчёт о проверке',detail:'reports/search.md'} }
   if(cfg.has('slash'))current().draft='/'
   if(cfg.has('branch')||cfg.has('permissions')||cfg.has('models')||cfg.has('context'))s.popup=cfg.has('branch')?'branch':cfg.has('models')?'models':cfg.has('context')?'contextUsage':'access'
   if (cfg.has('limits')) s.popup = 'usage'
-  if (cfg.has('accounts')) {
-    demos[0].provider = 'Claude'
-    demos[0].model = models[1]
-    demos[0].account = 0
-    s.popup = 'accounts'
-  }
+  if (cfg.has('accounts')) {s.creating=0;s.popup='profiles'}
   if(cfg.has('tabs')||cfg.has('term')) openTerminal(demoMacs[0], demoMacs[0].profiles[0])
   if(cfg.has('tabs')||cfg.has('html'))presentDoc(demos[0],'D1')
   if(cfg.has('tabs')||cfg.has('video'))presentDoc(demos[0],'D2')

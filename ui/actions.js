@@ -26,6 +26,11 @@ function back() {
   return true
 }
 function growDraft(el) {
+  const button=el.closest('.composer')?.querySelector('[data-a="send"]')
+  const c=current()
+  if(button)button.disabled=!!c?.submitting||(!el.value.trim()&&!c?.files?.length)
+  const hub=el.closest('.composer')?.querySelector('[data-a="hub-send"]')
+  if(hub)hub.disabled=!el.value.trim()||!!assistantRoom()?.sending
   el.style.height = 'auto'
   el.style.height = Math.min(el.scrollHeight, 128) + 'px'
 }
@@ -43,9 +48,17 @@ function action(a,anchor) {
     location.reload()
     return
   }
+  if(k==='offer-open'||k==='offer-decline')return terminalDecision(c,v,k==='offer-open')
+  if(k==='decision')return resolvePermission(c,a.split(':')[2],v==='yes')
   if(k.startsWith('team-'))return teamChange(k,v,c,anchor)
   if(k.startsWith('file-')||['grant-access','branch-ok','copy-checkout','copy-branch','pick-model','set-access','select-branch'].includes(k))return fieldAction(k,v,c,anchor)
   if(k==='command')return executeCommand(v)
+  if(k==='create-profile'){
+    s.prefHost=macs()[s.creating]?.host
+    s.nav=false
+    s.profileForNew=true
+    return preferenceAction('prefs','edit')
+  }
   if(k==='mode'||k==='effort'){
      if(!c)return
      if(k==='mode'){c.plan=v==='plan';if(c.plan)c.delegate=false}
@@ -59,7 +72,7 @@ function action(a,anchor) {
   if (k === 'menu') {
     s.askBranch=null;s.accessConfirm=null
     if(v==='updates')s.cliConfirm=null
-    if(v==='settings'){s.prefPage='';s.prefs=true;s.prefHost=activeMac()?.host;s.nav=false}
+    if(v==='settings'){s.profileForNew=false;s.prefPage='';s.prefs=true;s.prefHost=activeMac()?.host;s.nav=false}
     else if(!s.popup)s.prefs=false
     if (['agents', 'models', 'profiles'].includes(v)) s.creating = macs().indexOf(popupMac())
     if(s.popup===v)return hidePopup()
@@ -88,12 +101,12 @@ function action(a,anchor) {
   if(k==='place-plugin'){s.editingPlugin=v;s.popup='placement';overlay();return}
   if(k==='place')return setPlacement({place:v})
   if(k==='expand')return setPlacement({full:!!n})
-  if(s.prefs&&s.popup&&['agent','account','toggle','voice'].includes(k)) {
+  if(s.prefs&&s.popup&&['toggle','voice'].includes(k)) {
     visitMac(popupMac())
     c=current()
     p=activeMac()
   }
-  if(!['machine','pair','create','join','scan','disconnect','nearby','agent','host'].includes(k))s.prefs=false
+  if(!['machine','pair','create','join','scan','disconnect','forget-confirm','nearby','host'].includes(k))s.prefs=false
   s.popup = ''
   if (k === 'variant') variant(v)
   else if (k === 'device') setDevice(v)
@@ -112,10 +125,6 @@ function action(a,anchor) {
       s.left = !s.left
       s.view = s.left ? 'studio' : 'solo'
     }
-  } else if (k === 'home') {
-    closePanel()
-    s.nav = false
-    s.terminal = null
   } else if (k === 'clear') {
     s.search = ''
   } else if (k === 'fold') {
@@ -152,19 +161,6 @@ function action(a,anchor) {
     if(s.panel!=='tasks')s.full = !s.full
   } else if (k === 'steps') {
     s.actionsOpen = !s.actionsOpen
-  } else if (k === 'copy-context') {
-    navigator.clipboard?.writeText(c?.project || '').catch(() => {})
-    toast('Папка · ' + c.project)
-  } else if(k==='sample-profile' && !s.live && c){const f=p.profiles[n]; c.profile=f.id;c.provider=f.label;c.model=f.model||f.label;c.account=0
-  } else if (k === 'agent') {
-    if (!c) return action('create')
-    c.profile=null
-    c.provider = providers[n]
-    c.model = models[n]
-    c.account = 0
-    if (n === 1) s.popup = 'accounts'
-  } else if (k === 'account') {
-    c.account = n - 1
   } else if (k === 'voice') {
     if (edition === 'native') {
       draw()
@@ -181,15 +177,19 @@ function action(a,anchor) {
     draw();$('#draft')?.focus();return
   } else if (k === 'send') {
     if(c&&submitCommand(c))return
-    if (!c?.draft.trim()) return toast('Введи сообщение')
+    if (!c?.draft.trim()&&!c?.files?.length) return
     if (c.agentChat) return sendTurn(c)
     if (c.live) return giveAnswer(c, c.rev, c.draft.trim()).catch((e) => toast(e.message))
     if(requestsWorkers(c))teamExample(c,c.delegate?c.teamProfiles:null,false)
     c.delegate=false
-    c.messages.push(c.draft.trim())
+    const files=c.files?.map(f=>f.name).join(' · ')
+    const lineText=[c.draft.trim(),files].filter(Boolean).join('\n')
+    c.messages.push(lineText)
+    c.files=[]
+    if(c.sample&&!c.fromChat&&c.messages.length===1)c.title=lineText.slice(0,42)
     c.draft = ''
     bottom = true
-    toast('Демонстрация · отправка агенту отключена')
+    c.updated=Date.now()
   } else if (k === 'play' || k === 'next' || k === 'previous' || k === 'louder') {
     if (k === 'play') s.playing = !s.playing
     if (k === 'louder') s.muted = !s.muted
@@ -206,8 +206,7 @@ function action(a,anchor) {
     s.preview = false
     s.sim = 0
     ls.activeDevice = null
-  } else if (k === 'simlist')
-    return $('#devices')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }
   else if (k === 'dev') {
     if (s.live) {
       ls.activeDevice = ls.devices[n]
@@ -216,17 +215,9 @@ function action(a,anchor) {
     }
     s.preview = true
     s.sim = n
-  } else if (k === 'reload-devices' || k === 'rotate') {
-    if (s.live && s.preview) return frame()
+  } else if (k === 'reload-devices') {
     if(s.live&&peer())return refreshOne(peer(),true).then(syncMyness)
-  } else if (k === 'desktop' || k === 'fav') {
-    if (k === 'fav' && n === 0) {
-      s.preview = true
-      s.sim = 0
-    } else
-      return toast(s.live ? 'Доступны только активные симуляторы' : 'В примере доступен плеер Aurora')
-  } else if (k === 'quality') s.popup = 'quality'
-  else if (k === 'mygrid') s.list = !s.list
+  }
   else if(k==='term-hide'||(k==='terminal'&&s.terminal))returnToThread(c)
   else if (k === 'terminal' || k === 'create') {
     s.newFolder=''
@@ -243,12 +234,20 @@ function action(a,anchor) {
   } else if (k === 'run') {
     const target = macs()[s.creating] || p,
       profile = target.profiles[n]
-    if (s.live && profile.tools) return startAgent(target, profile)
-    if(!s.live&&profile.id!=='shell')return sampleChat(target,profile)
-    openTerminal(target, profile)
+    if(!profile||profile.id==='shell')return
+    s.prefs=false
+    if(s.live&&profile.tools)return startAgent(target,profile)
+    if(!s.live)return sampleChat(target,profile,a.split(':')[2]||0)
   } else if (k === 'agent-stop') return stopAgent(c)
   else if (k === 'key') return keyTerminal(v)
-  else if (k === 'end') return endTerminal()
+  else if(k==='end'){
+    if(!s.terminal)return
+    if(!s.terminal.live||s.terminal.closed)return endTerminal()
+    popupOrigin(a,anchor)
+    s.popup='endTerminal'
+    return overlay()
+  }
+  else if(k==='end-confirm')return endTerminal()
   else if (k === 'demo') return toggleDemo()
   else if (k === 'pair') {
     s.popup = 'pair'
@@ -258,14 +257,17 @@ function action(a,anchor) {
     s.popup = 'pair'
     return pairHost()
   } else if (k === 'scan') {
+    if(!$('#join-code')){s.popup='pair';s.nav=false;overlay()}
     s.popup = 'pair'
     if(appleMobile())return window.webkit.messageHandlers.scan.postMessage('scan')
     return window.CoveAndroid?.scan(nativeTicket)
   } else if (k === 'host') {
     overlay()
     return window.webkit?.messageHandlers.host.postMessage('host')
-  } else if (k === 'disconnect') {
-    s.popup = 'host'
+  } else if(k==='disconnect'){
+    s.popup='disconnect';return overlay()
+  } else if(k==='forget-confirm'){
+    s.popup='disconnect'
     return disconnect(macs()[s.target])
   } else if (k === 'refresh') return refreshAll().then(() => toast('Состояние проверено'))
   else if (k === 'nearby') return describeMac(n)
@@ -304,10 +306,7 @@ function start() {
       s.search = el.value
       $('#tree').innerHTML =
         macs().map(macList).join('') || '<div class="empty-row">Совпадений нет</div>'
-    } else if (el.id === 'appsearch')
-      $$('.favorite').forEach(
-        (n) => (n.hidden = !n.textContent.toLowerCase().includes(el.value.toLowerCase())),
-      )
+    }
   })
   document.addEventListener('keydown', (e) => {
     if (e.isComposing||commandKeys(e)) return

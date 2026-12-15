@@ -90,8 +90,12 @@
   background: #0005;
 }
 .phone .context-bar {
-  display: none;
+  display:flex;
+  gap:2px;
+  padding:4px 1px 0;
 }
+.phone .context-bar .inline {font-size:11.5px;max-width:38%;padding:6px;gap:4px}
+.phone .context-bar:not(:has(button)){display:none}
 .phone .compose-wrap {
   padding-bottom: 11px;
 }

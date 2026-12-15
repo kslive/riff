@@ -24,6 +24,7 @@ pub struct Catalog {
     servers: BTreeMap<String, Entry>,
     disabled: BTreeSet<String>,
     pub unavailable: usize,
+    pub(crate) control: Option<PathBuf>,
 }
 fn home() -> PathBuf {
     std::env::var_os("HOME")
@@ -84,6 +85,14 @@ impl Catalog {
     }
     pub fn load() -> Self {
         Self::read(&home(), &directory())
+    }
+    pub fn names(opt: &super::Options) -> Vec<String> {
+        if !opt.profiles.iter().any(|p| p.adapter().is_some()) {
+            return vec![];
+        }
+        std::iter::once("Cove".to_string())
+            .chain(Self::load().servers.into_keys())
+            .collect()
     }
     fn import(&mut self, raw: &Value, explicit: bool) {
         let Some(items) = raw.as_object() else { return };
@@ -147,6 +156,12 @@ impl Catalog {
             "cove".into(),
             json!({"command":executable,"args":["mcp","--state",state,"--run",run]}),
         );
+        if let Some(path) = &self.control {
+            servers.get_mut("cove").unwrap()["args"]
+                .as_array_mut()
+                .unwrap()
+                .extend([json!("--control"), json!(path)]);
+        }
         for name in self.servers.keys() {
             servers.insert(
                 name.clone(),

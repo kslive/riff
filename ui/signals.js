@@ -19,7 +19,7 @@ function runSignal(p=activeMac()){
 function taskSignal(){
  const total=[0,0,0,0]
  for(const c of chats())if(!c.local&&!c.parent&&!hostOf(c)?.offline){
-   const lane=c.failed?3:c.permission?0:c.status
+   const lane=c.failed?3:c.permission||workersOf(c).some(m=>m.status===0||m.permission)?0:c.status
    if(lane<3||c.failed)total[lane]++
  }
  const words=['Ждут ответа','В работе','Проверить','Ошибки']

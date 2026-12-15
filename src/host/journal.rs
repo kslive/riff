@@ -147,12 +147,8 @@ pub fn change(dir: &Path, key: &str, op: &str, arg: &Value) -> Result<Value> {
                     &project,
                     Path::new(&field(arg, "path")?),
                 )?;
-                let kind = if name.ends_with(".md") || name.ends_with(".txt") {
-                    "report"
-                } else {
-                    "screenshot"
-                };
-                r.events.push(json!({"type":"deliverable.add","id":id,"at":now,"title":title,"path":name,"kind":kind}));
+                let kind = super::artifacts::kind(&name);
+                r.events.push(json!({"type":"deliverable.add","id":id,"at":now,"title":title,"path":name,"kind":kind,"present":arg["present"]==true}));
             }
             "progress_report" => {
                 let step = arg["step"].as_u64().context("missing step")?;
@@ -247,6 +243,10 @@ pub fn agent_call(dir: &Path, key: &str, name: &str, args: &Value) -> Result<Val
             std::time::Duration::from_millis(1500)
         )?)),
         "tasks_list" => Ok(json!(load(dir)?)),
+        "terminal_request" | "terminal_status" | "plugin_publish" | "plugin_list"
+        | "worker_list" | "worker_start" | "worker_read" | "worker_stop" => {
+            super::chats::control::call(key, name, args)
+        }
         "progress_read" => Ok(json!(load(dir)?.into_iter().find(|r| r.id == key))),
         "answer" => bail!("only the connected user answers"),
         _ => change(dir, key, name, args),
@@ -267,10 +267,33 @@ pub fn tools() -> Vec<Value> {
  tool("progress_report","Report completed step count and a short update. Обновить шаги.",json!({"step":num,"note":text})),
  tool("progress_question","Ask the user. Read progress_read before continuing dependent work. Задать вопрос.",json!({"question":text,"options":{"type":"array","items":text,"minItems":2,"maxItems":5}})),
  tool("myness_open","Offer the active emulator gallery of the build host when asked to show or try a build. Предложить открыть симулятор на этом Маке. Does not grant control or launch a device.",json!({"note":text})),
- tool("progress_attach","Publish a project-relative md, txt, PNG, WebP or JPEG result to this run only",json!({"title":text,"path":text})),
+ tool("progress_attach","Publish a project-relative result to this chat’s Files and Progress. Supports HTML, video, audio, images, reports and archives up to 128 MiB.",json!({"title":text,"path":text})),
  tool("progress_finish","Finish and attach a short final report. Завершить с итогом.",json!({"note":text}))];
+    if std::env::var_os("COVE_CONTROL").is_some() {
+        list.extend([
+          tool("terminal_status","Check this chat's interactive terminal request. No terminal output or keystrokes.",json!({})),
+          tool("terminal_request","Propose an interactive tab in this chat. The user must start it. Pass a program and literal args. For Claude resume, pass resume=true and argv=[] and finish the current turn.",json!({"label":text,"argv":{"type":"array","items":text,"maxItems":22},"resume":{"type":"boolean"}})),
+          tool("plugin_list","List the current Mac's custom plugins. Список плагинов этого Мака.",json!({})),
+          tool("plugin_publish","Create and install a data panel on this Mac when the user asks for a plugin. It appears automatically on every paired client. Never put secrets into rows.",json!({"title":{"type":"string","maxLength":48},"rows":{"type":"array","maxItems":20,"items":{"type":"object","properties":{"label":{"type":"string","maxLength":50},"value":{"type":"string","maxLength":256}},"required":["label","value"],"additionalProperties":false}}})),
+          tool("worker_list","List this chat's subagents, allowed profiles and the current delegation grant.",json!({})),
+          tool("worker_start","Delegate an explicitly authorized task to an agent on this Mac. Reuse nonce only when retrying the same task.",json!({"profile":text,"nonce":text,"task":{"type":"string","maxLength":16000}})),
+          tool("worker_read","Read the status and latest reply of a worker of this chat.",json!({"id":text})),
+          tool("worker_stop","Stop a worker of this chat.",json!({"id":text}))
+        ]);
+    }
     for t in &mut list {
         match t["name"].as_str().unwrap_or("") {
+            "progress_attach" => {
+                t["inputSchema"]["properties"]["present"] = json!({"type":"boolean","description":"When the user asks to see this file, open a background tab in this chat. No outside application is started."})
+            }
+            "plugin_publish" => {
+                let fields = &mut t["inputSchema"]["properties"];
+                fields["icon"] = json!({"type":"string","maxLength":48,"description":"Optional built-in Lucide name such as globe, audio-lines, box, radio, blocks, sparkles or activity."});
+                fields["glyph"] = json!({"type":"string","maxLength":640,"description":"Optional custom outline path in a 24 x 24 view box. Path commands and numbers only."});
+                fields["motion"] =
+                    json!({"type":"string","enum":["none","pulse","float","spin","rock"]});
+                fields["color"] = json!({"type":"string","pattern":"^#[0-9a-fA-F]{6}$"});
+            }
             "progress_start" => {
                 t["inputSchema"]["properties"]["steps"] = json!({"type":"array","maxItems":64,"items":{"type":"string","maxLength":320},"description":"Optional names for each of the total steps, in order"});
                 t["inputSchema"]["properties"]["minutes"] = json!({"type":"array","maxItems":64,"items":{"type":"integer","minimum":1,"maximum":1440},"description":"Expected minutes for the corresponding steps"});

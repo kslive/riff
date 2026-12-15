@@ -19,3 +19,5 @@ local.properties
 **/build/
 credentials*
 private/
+.cove-layout*
+.cove-preferences*

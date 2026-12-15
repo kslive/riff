@@ -2,7 +2,7 @@ function navPanel(k) {
   return act('toggle:'+k,toolMark(k,20)+`<span class="grow">${esc(panelName(k))}</span>`+signalTail(k),
     'nav-tool '+(s.panel===k?'opened':''),signalTitle(k))
 }
-function chatMark(c){return c.failed?'<span class="failed-state" title="Остановлено или завершено с ошибкой">'+icon('circle-stop',15)+'</span>':mark(c.status)}
+function chatMark(c){return c.permission||c.offer?.status==='offered'||(!c.parent&&workersOf(c).some(m=>m.permission||m.status===0))?mark(0):c.failed?'<span class="failed-state" title="Остановлено или завершено с ошибкой">'+icon('circle-stop',15)+'</span>':mark(c.status)}
 function row(c) {
   const selected = c.id === s.id
   return act(
@@ -10,7 +10,7 @@ function row(c) {
     agentIcon(c.provider, 16) +
       `<span class="grow">${esc(c.title)}</span>` +
       (pinnedChat(c)?'<span class="tiny-pin">'+icon('pin',12)+'</span>':'')+
-      (c.status < 3 ? chatMark(c) : pinnedChat(c)?'':hint(since(c.updated))),
+      (c.status<3||c.offer?.status==='offered'||workersOf(c).some(m=>m.permission||m.status===0) ? chatMark(c) : pinnedChat(c)?'':hint(since(c.updated))),
     'chat-row ' + (c.parent?'is-child ':'')+(selected ? 'active' : ''),
     c.title + ' · ' + c.provider,
   )
@@ -34,7 +34,7 @@ function macList(p, i) {
 function sidebar() {
   const tree = macs().map(macList).join('')
   return `<aside class="sidebar">
- <div class="sidebar-top">${act('home', logo(), 'brand')}<span class="spacer"></span>${btn('left', 'panel-left', 'Скрыть список Маков', '', 17)}${btn('create', 'square-pen', 'Новый чат', '', 17)}</div>
+ <div class="sidebar-top"><div class="brand">${logo()}</div><span class="spacer"></span>${btn('left', 'panel-left', 'Скрыть список Маков', '', 17)}${btn('create', 'square-pen', 'Новый чат', '', 17)}</div>
  <div class="find">${icon('search', 15)}<input id="find" type="search" autocomplete="off" placeholder="Поиск" value="${esc(s.search)}" aria-label="Поиск по Макам и чатам">${s.search ? btn('clear', 'x', 'Очистить', '', 14) : '<kbd>⌘ K</kbd>'}</div>
  <div class="nav-tools">${leftShortcuts()}</div>
  <div class="macs-title"><span>Маки</span>${btn('pair', 'plus', 'Добавить Mac', '', 16)}</div>
@@ -59,28 +59,23 @@ function composer(c) {
   const transcript = s.voice
     ? `<div class="listen">${btn('voicecancel', 'x', 'Отменить диктовку')}${wave(56, true)}${btn('voiceok', 'check', 'Вставить пример', 'send')}</div>`
     : `<textarea id="draft" rows="1" autocapitalize="off" autocomplete="off" placeholder="${c.live && !c.agentChat ? 'Ответить на вопрос…' : 'Написать сообщение…'}" aria-label="Сообщение">${esc(c.draft)}</textarea>
- <div class="compose-tools">${btn('file-choose','plus','Прикрепить файл','',19)}
+ <div class="compose-tools">${!c.live||c.agentChat?btn('file-choose','plus','Прикрепить файл','',19):''}
  ${!c.live||c.agentChat?permissionButton(c):''}
  <span class="spacer"></span>
- ${act('menu:models', agentIcon(c.provider, 16) + `<span>${esc(c.model || c.provider)}${c.account ? ' · ' + (c.account + 1) : ''}</span>` + icon('chevron-down', 13), 'model-choice')}
- ${contextMeter(c)}${btn('voice', 'mic', 'Голосовое управление', '', 18)}
+ ${!c.live||c.agentChat?act('menu:models', agentIcon(c.provider, 16) + `<span>${esc(c.model || c.provider)}${c.account ? ' · ' + (c.account + 1) : ''}</span>` + icon('chevron-down', 13), 'model-choice'):''}
+ ${contextMeter(c)}${btn('voice', 'mic', voiceMode()?'Команда или диктовка':'Диктовка', '', 18)}
  ${btn('send', 'arrow-up', 'Отправить', 'send', 18)}</div>`
   return `<div class="compose-wrap"><div id="worker-area">${workerDock(c)}</div><div class="composer">${attachments(c)}${c.plan?act('mode:default',icon('list-checks',14)+'Планирование'+icon('x',13),'delegate-chip plan-active','Выйти из планирования'):''}${c.delegate?act('delegate',icon('workflow',15)+(c.teamProfiles?.length?'Субагенты · '+c.teamProfiles.length:'До 3 субагентов')+icon('x',13),'delegate-chip','Отменить делегирование'):''}${transcript}</div>
- <div class="context-bar">${checkoutControls(c)}<span class="spacer"></span>${teamControl(c)}</div></div>`
+ <div class="context-bar">${!c.live||c.agentChat?checkoutControls(c):''}<span class="spacer"></span>${teamControl(c)}</div></div>`
 }
-function workItem(ic, t, meta, a = 'steps') {
-  return act(
-    a,
-    icon(ic, 15) +
-      `<span class="grow">${esc(t)}</span><span class="meta">${esc(meta)}</span>` +
-      icon('check', 15),
-    'work-item',
-  )
+function workItem(ic,t,meta,a){
+ const content=icon(ic,15)+'<span class="grow">'+esc(t)+'</span><span class="meta">'+esc(meta)+'</span>'+icon('check',15)
+ return a?act(a,content,'work-item'):'<div class="work-item">'+content+'</div>'
 }
 function sampleResult(c) {
   if(c.teamExample)return `<p>Звук в фоне проверен. Идёт проверка поворота и внешнего экрана.</p>`
   if (c !== demos[0])
-    return `<p>${esc(c.note)}</p>${c.status === 0 ? act('question', icon('circle-help', 16) + esc(c.question) + icon('chevron-right', 16), 'question-link') : ''}`
+    return `<p>${esc(c.note)}</p>${c.status === 0 && s.panel!=='progress' ? act('question', icon('circle-help', 16) + esc(c.question) + icon('chevron-right', 16), 'question-link') : ''}`
   return `<p>Собрал плеер. Обложка движется в ритм эфира, а при сгибе звук продолжает играть.</p>
  <div class="artifact">
  ${recordArt()}
@@ -98,8 +93,7 @@ function conversation(c) {
       ? `<p>${esc(c.note)}</p>`
       : ''
     : `<div class="tools">${act('steps', icon(s.actionsOpen ? 'chevron-down' : 'chevron-right', 15) + 'Работал ' + (hero ? '2 мин 18 с' : '1 мин 24 с'), 'elapsed')}
- ${s.actionsOpen ? workItem('search', 'Проверил структуру', c.project) + workItem('code-xml', 'Обновил компоненты', '+116 −32') : ''}
- ${hero ? workItem('file-code', 'PlayerScreen.kt', '+84 −12','steps') + workItem('terminal', 'Проверил плеер', '18 тестов', 'terminal') : ''}</div>`
+ ${s.actionsOpen ? workItem('search','Проверил структуру',c.project)+(hero?workItem('file-code','PlayerScreen.kt','+84 −12')+workItem('terminal','Проверил плеер','18 тестов','doc-show:D3'):workItem('code-xml','Обновил компоненты','+116 −32')):''}</div>`
   const extra = c.messages.map((v,i) => `<div class="bubble">${esc(v)}</div>`).join('')
   return `<div class="transcript"><div class="thread">
  ${c.prompt ? `<div class="bubble">${esc(c.prompt)}</div>` : ''}
@@ -108,15 +102,15 @@ function conversation(c) {
  ${c.live ? liveResult(c) : sampleResult(c)}
  </div>${branchNote(c)}${extra}
  </div></div>
- ${c.live && c.status !== 0 ? `<div class="compose-wrap">${line('menu:profiles', 'square-terminal', 'Открыть сессию на ' + c.hostLabel, icon('chevron-right', 15), 'open-live')}</div>` : composer(c)}`
+ ${c.live && c.status !== 0 ? `<div class="compose-wrap">${line('menu:profiles', 'square-pen', 'Новый чат на ' + c.hostLabel, icon('chevron-right', 15), 'open-live')}</div>` : composer(c)}`
 }
 function panelHead(layout) {
   const name = panelName(s.panel)
   return `<header class="panel-top">
  ${layout.full&&small()?btn('left','panel-left','Маки'):''}${layout.full ? btn('close', 'arrow-left', 'К диалогу') : ''}
- ${s.panel==='tasks'?toolMark('tasks',21)+'<b>Задачи</b>'+(small()?'':hint('Все Маки'))+(layout.left?'':taskCounters()):act('menu:plugins', toolMark(s.panel, 21) + `<b>${esc(name)}</b>` + icon('chevron-down', 13), 'panel-picker',signalTitle(s.panel))}
+ ${s.panel==='tasks'?toolMark('tasks',21)+'<b>Задачи</b>':act('menu:plugins', toolMark(s.panel, 21) + `<b>${esc(name)}</b>` + icon('chevron-down', 13), 'panel-picker',signalTitle(s.panel))}
  <div class="spacer"></div>
- ${s.panel === 'myness' ? btn('reload-devices', 'refresh-cw', 'Обновить', '', 16) : ''}
+ ${s.panel === 'myness' && s.live && !s.preview ? btn('reload-devices', 'refresh-cw', 'Обновить', '', 16) : ''}
  ${small()||s.panel==='tasks' ? '' : btn('full', layout.full ? 'minimize-2' : 'maximize-2', layout.full ? 'Рядом с чатом' : 'На весь экран', '', 16)}
  ${layout.full ? '' : btn('close', 'x', 'Закрыть панель', '', 18)}
  </header>`

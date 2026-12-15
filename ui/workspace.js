@@ -43,16 +43,6 @@ function extensions(){
  if(!v)return '<article class="extra"><p>На этом Маке плагин недоступен.</p></article>'
  return `<article class="extra"><section><div class="extension-origin">${macGlyph(p,21)}${esc(p.name)} ${hint('v'+v.version)}</div>${v.rows.map(t=>`<div class="stat"><strong>${esc(t.label)}</strong><span>${esc(t.value)}</span></div>`).join('')||'<p>Здесь пока нет данных.</p>'}</section></article>`
 }
-function agentPicker(p,c){
- const profilesAtHost=orderedProfiles(p).filter(v=>v.id!=='shell')
- const rows=profilesAtHost.map(v=>{
- const i=v.id.startsWith('agent')&&/^agent\d+$/.test(v.id)&&!v.edited?Number(v.id.slice(5)):-1, selected=s.live||c?.profile?c?.profile===v.id:c?.provider===v.label
- const pinned=macPins(p,'models').includes(v.id)
- const choice=act(s.live?'run:'+v.i:i>=0?'agent:'+i:'sample-profile:'+v.i,agentIcon(v.tools||v.label,19)+`<span class="grow">${esc(v.label)}${v.model&&v.label!==v.model?hint(v.model):''}</span>`+quotaTag(profileUsage(p,v.label,v,selected?c?.account||0:0))+(selected?icon('check',15):'<i class="tick-gap"></i>'),'line'+(selected?' current-choice':''))
- return s.prefs?'<div class="agent-row">'+choice+btn('model-pin:'+v.i,pinned?'pin-off':'pin',pinned?'Открепить профиль':'Закрепить профиль','pin-place'+(pinned?' is-pinned':''),16)+'</div>':choice
- }).join('')
- return `<header><b>${s.live?'Новая сессия':'Агенты'}</b><span class="spacer"></span>${p?hint(p.name):''}</header>${rows||'<p>На этом Маке нет доступных агентов.</p>'}${c&&!s.live&&c.provider==='Claude'?line('menu:accounts','layers','Аккаунт Claude',hint(c.account+1)+icon('chevron-right',14),'agent-account'):''}`
-}
 function themeSample(dark){
  const active=s.dark===dark
  return act('theme:'+(dark?1:0),`<span class="theme-sample ${dark?'night':''}"><i></i><i></i><i></i></span>${dark?'Тёмная':'Светлая'}<span class="spacer"></span>${active?icon('check',16):''}`,'theme-option'+(active?' selected':''))
@@ -158,7 +148,9 @@ function visitMac(p){
  else { s.id=''; s.hostId=p.host; closePanel() }
 }
 function hidePopup(){
- if(s.popup==='settings'&&s.prefPage==='mac'&&s.fastEdit){s.popup='';s.prefPage='';s.prefs=false}
+ if(s.popup==='disconnect')s.popup='host'
+ else if(s.popup==='settings'&&s.prefPage==='edit'&&s.profileForNew){s.profileForNew=false;s.profileEdit=null;s.prefPage='';s.prefs=false;s.popup='profiles'}
+ else if(s.popup==='settings'&&s.prefPage==='mac'&&s.fastEdit){s.popup='';s.prefPage='';s.prefs=false}
  else if(s.popup==='settings'&&s.prefPage){s.prefPage=s.prefPage==='edit'?'agents':'';s.profileEdit=null}
  else if(s.popup==='placement')s.popup='plugins'
  else if(s.popup!=='settings'&&s.prefs)s.popup='settings'

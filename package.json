@@ -3,7 +3,8 @@
   "private": true,
   "scripts": {
     "build": "node scripts/assemble.mjs",
-    "test": "npm run build && node --test test/*.test.mjs"
+    "test": "npm run build && node --test test/*.test.mjs",
+    "test:ui": "npm test && node test/flows.mjs chromium && node test/flows.mjs webkit"
   },
   "devDependencies": {
     "@fontsource-variable/geist": "5.3.1",
@@ -11,6 +12,7 @@
     "@xterm/xterm": "6.0.0",
     "esbuild": "0.28.2",
     "lucide-static": "1.92.0",
+    "playwright": "1.66.0",
     "prettier": "3.10.3"
   }
 }

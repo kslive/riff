@@ -151,8 +151,10 @@ async function fieldAction(k,v,c,anchor){
    const target=branchList(c)[i]
    if(!target)return
    if(target!==(c.branch||p?.snapshot?.git?.current)){
-      if(p?.snapshot?.git?.busy)return toast('Рабочая копия занята')
-      s.askBranch=target;overlay();return
+      if(p?.snapshot?.git?.busy)return toast('Сначала дождись агента и заверши терминал')
+      s.askBranch=target
+      if(s.live){overlay();return}
+      return fieldAction('branch-ok','',c)
    }
  }
  if(k==='branch-ok'&&s.askBranch){
@@ -160,7 +162,7 @@ async function fieldAction(k,v,c,anchor){
    if(!s.live){
       for(const row of chats())if(row.hostId===c.hostId&&row.project===c.project)row.branch=target
    }else try{await rpc(p,{type:'switch_branch',branch:target,previous:c.branch||p.snapshot?.git?.current});await refreshOne(p)}
-   catch{return toast('Не удалось переключить. Проверь изменения и работу агентов.')}
+   catch(e){s.askBranch=null;overlay();return toast(e.message||'Не удалось переключить ветку')}
  }
  s.popup='';s.askBranch=null;s.accessConfirm=null
  draw()

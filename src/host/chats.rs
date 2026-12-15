@@ -1,5 +1,9 @@
 //! Agent conversations are owned by the Mac and multiplexed to paired clients.
 //! Remote clients select a profile id. Only local configuration chooses argv.
+mod approval;
+pub(crate) mod control;
+mod handoff;
+mod turn;
 use super::{catalog::Catalog, journal, rpc::StdioClient, usage::now, Options, Profile};
 use anyhow::{bail, ensure, Context, Result};
 use serde::Serialize;
@@ -10,6 +14,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use turn::{Receipt, Turn};
 
 #[derive(Clone, Serialize)]
 struct Message {
@@ -17,7 +22,18 @@ struct Message {
     text: String,
 }
 #[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Session {
+    fork: Option<String>,
+    branch_type: String,
+    permission_mode: String,
+    permission: Option<approval::Approval>,
+    terminal: Option<handoff::Offer>,
+    plan: bool,
+    effort: String,
+    last_public: String,
+    context_pct: Option<u64>,
+    context: Value,
     id: String,
     profile: String,
     agent: String,
@@ -60,7 +76,13 @@ impl Session {
 }
 struct Task {
     session: Session,
-    queue: VecDeque<String>,
+    queue: VecDeque<Turn>,
+    receipts: VecDeque<Receipt>,
+    workers: Vec<String>,
+    pending: Option<approval::Pending>,
+    delegating: bool,
+    delegated: u8,
+    control: Option<control::Control>,
     stop: Arc<AtomicBool>,
     running: bool,
     acp: Option<Acp>,
@@ -69,6 +91,8 @@ struct Task {
 struct Acp {
     client: StdioClient,
     id: String,
+    config: Value,
+    model: Option<String>,
 }
 #[derive(Default, Clone)]
 pub struct Chats(Arc<Mutex<BTreeMap<String, Task>>>);
@@ -78,6 +102,8 @@ struct Launch {
     id: String,
     root: PathBuf,
     state: PathBuf,
+    control: Option<PathBuf>,
+    chats: Chats,
 }
 impl Chats {
     pub fn list(&self) -> Vec<Session> {
@@ -99,26 +125,40 @@ impl Chats {
         let task = all.get(id).context("unknown session")?;
         Ok(json!({"session":task.session,"messages":task.session.history}))
     }
+    pub fn busy(&self) -> bool {
+        self.0.lock().unwrap().values().any(|t| t.running)
+    }
     pub fn stop(&self, id: &str) -> Result<Value> {
         let mut all = self.0.lock().unwrap();
-        let t = all.get_mut(id).context("no session")?;
-        t.queue.clear();
-        t.session.queued = 0;
-        t.stop.store(true, Ordering::Relaxed);
-        t.acp = None;
+        ensure!(all.contains_key(id), "no session");
+        for t in all
+            .values_mut()
+            .filter(|t| t.session.id == id || t.session.parent.as_deref() == Some(id))
+        {
+            t.drain();
+            t.stop.store(true, Ordering::Relaxed);
+            if t.running {
+                t.acp = None
+            }
+            t.pending = None;
+            t.session.permission = None;
+            if let Some(o) = t
+                .session
+                .terminal
+                .as_mut()
+                .filter(|o| o.status == "offered")
+            {
+                o.status = "cancelled"
+            }
+        }
         Ok(json!(true))
     }
     pub fn submit(&self, opt: &Options, v: &Value, parent: Option<String>) -> Result<Value> {
         let get = |k: &str| v[k].as_str().unwrap_or("");
         let id = get("id");
         let nonce = get("nonce");
-        let text = get("text").trim();
         ensure!(
-            journal::id(id)
-                && id.starts_with("chat-")
-                && journal::id(nonce)
-                && !text.is_empty()
-                && text.len() <= 16_384,
+            journal::id(id) && id.starts_with("chat-") && journal::id(nonce),
             "invalid turn"
         );
         let profile = opt
@@ -126,11 +166,17 @@ impl Chats {
             .iter()
             .find(|p| p.id == get("profile") && p.adapter().is_some())
             .context("profile unavailable")?;
+        let mut turn = Turn::parse(opt, profile, v, parent.is_none())?;
         let mut all = self.0.lock().unwrap();
         if let Some(ref parent) = parent {
             let root = all.get(parent).context("unknown coordinator")?;
             ensure!(
-                root.session.parent.is_none()
+                root.running
+                    && root.delegating
+                    && root.delegated < 3
+                    && !root.stop.load(Ordering::Relaxed)
+                    && root.session.parent.is_none()
+                    && (root.workers.is_empty() || root.workers.contains(&profile.id))
                     && all
                         .values()
                         .filter(|v| v.session.parent.as_ref() == Some(parent) && v.running)
@@ -141,80 +187,143 @@ impl Chats {
         }
         ensure!(all.len() < 48 || all.contains_key(id), "session limit");
         if let Some(t) = all.get(id) {
-            ensure!(t.session.profile == profile.id, "profile mismatch");
+            ensure!(
+                t.session.profile == profile.id && t.session.parent == parent,
+                "profile mismatch"
+            );
             if t.session.requests.iter().any(|r| r == nonce) {
                 return Ok(json!({"id":id,"duplicate":true}));
             }
+            ensure!(
+                !t.session
+                    .terminal
+                    .as_ref()
+                    .is_some_and(|o| o.resume && o.status == "running"),
+                "Claude сейчас работает во вкладке терминала"
+            );
+            ensure!(t.queue.len() < 6, "message queue is full");
+            ensure!(
+                !t.running || !t.stop.load(Ordering::Relaxed),
+                "Агент останавливается"
+            );
         }
         ensure!(
             all.values().filter(|t| t.running).count() < 8
                 || all.get(id).is_some_and(|t| t.running),
             "all agent slots busy"
         );
-        let t = all.entry(id.into()).or_insert_with(|| Task {
+        let source = get("fork");
+        let history = if !source.is_empty() {
+            ensure!(
+                !all.contains_key(id) && parent.is_none() && !source.starts_with("chat-hub-"),
+                "invalid branch source"
+            );
+            let src = all.get(source).context("source unavailable")?;
+            turn.fork(&src.session, v)?
+        } else {
+            VecDeque::new()
+        };
+        let title = turn
+            .label()
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .chars()
+            .take(52)
+            .collect();
+        if let Some(ref parent) = parent {
+            all.get_mut(parent).unwrap().delegated += 1
+        }
+        let task = all.entry(id.into()).or_insert_with(|| Task {
             session: Session {
                 id: id.into(),
                 agent: profile.label.clone(),
-                model: profile.model.clone(),
-                title: text
-                    .lines()
-                    .next()
-                    .unwrap_or_default()
-                    .chars()
-                    .take(52)
-                    .collect(),
+                title,
+                profile: profile.id.clone(),
+                model: turn.model.clone(),
+                parent,
                 project: opt
                     .root
                     .file_name()
                     .unwrap_or_default()
                     .to_string_lossy()
                     .to_string(),
-                profile: profile.id.clone(),
                 status: "working",
                 started: now(),
                 updated: now(),
                 rev: 0,
                 queued: 0,
-                parent,
-                history: VecDeque::new(),
+                history,
                 requests: VecDeque::new(),
+                fork: if source.is_empty() {
+                    None
+                } else {
+                    Some(source.into())
+                },
+                branch_type: get("branchType").into(),
+                permission_mode: "ask".into(),
+                permission: None,
+                terminal: None,
+                plan: false,
+                effort: String::new(),
+                context: Value::Null,
+                context_pct: None,
+                last_public: String::new(),
             },
             queue: VecDeque::new(),
+            receipts: VecDeque::new(),
+            delegating: false,
+            delegated: 0,
+            workers: Vec::new(),
+            control: None,
             stop: Arc::default(),
             running: false,
             acp: None,
             external: None,
+            pending: None,
         });
-        ensure!(t.queue.len() < 6, "message queue is full");
-        t.session.requests.push_back(nonce.into());
-        if t.session.requests.len() > 256 {
-            t.session.requests.pop_front();
+        if task.session.parent.is_none() && task.control.is_none() {
+            task.control = Some(control::Control::spawn(id.to_string(), self, opt.clone())?);
         }
-        t.queue.push_back(text.into());
-        t.session.queued = t.queue.len();
-        t.session.rev += 1;
-        if !t.running {
-            t.running = true;
-            t.stop = Arc::default();
-            t.session.status = "working";
+        task.session.requests.push_back(nonce.into());
+        if task.session.requests.len() > 256 {
+            task.session.requests.pop_front();
+        }
+        task.receipts.push_back(Receipt {
+            nonce: nonce.into(),
+            status: "queued",
+            result: String::new(),
+        });
+        if task.receipts.len() > 32 {
+            task.receipts.pop_front();
+        }
+        task.queue.push_back(turn);
+        task.session.queued = task.queue.len();
+        task.session.rev += 1;
+        if !task.running {
+            task.running = true;
+            task.stop = Arc::default();
+            task.session.status = "working";
             let launch = Launch {
                 profile: profile.clone(),
                 id: id.into(),
                 root: opt.root.clone(),
                 state: opt.state.clone(),
                 slot: profile.slot(&opt.profiles),
+                control: task.control.as_ref().map(|c| c.path.clone()),
+                chats: self.clone(),
             };
             let handle = self.clone();
             std::thread::spawn(move || handle.work(launch));
         }
         Ok(json!({"id":id}))
     }
-    fn work(&self, launch: Launch) {
+    fn work(&self, mut launch: Launch) {
         loop {
-            let (text, stop, mut acp, mut external) = {
+            let (turn, stop, mut acp, mut external) = {
                 let mut all = self.0.lock().unwrap();
                 let item = all.get_mut(&launch.id).unwrap();
-                let Some(text) = item.queue.pop_front() else {
+                let Some(turn) = item.queue.pop_front() else {
                     item.running = false;
                     if item.session.status == "working" {
                         item.session.status = "done"
@@ -223,24 +332,41 @@ impl Chats {
                     item.session.updated = now();
                     return;
                 };
+                item.delegating = turn.delegate;
+                item.workers = turn.workers.clone();
+                item.delegated = 0;
                 item.session.queued = item.queue.len();
                 item.session.status = "working";
-                item.session.push("user", &text, false);
+                item.session.plan = turn.plan;
+                item.session.effort = turn.effort.clone();
+                item.session.permission_mode = turn.permission_mode.clone();
+                item.session.model = turn.model.clone();
+                item.session.push("user", &turn.label(), false);
+                item.set_receipt(&turn.nonce, "working", "");
                 (
-                    text,
+                    turn,
                     item.stop.clone(),
                     item.acp.take(),
                     item.external.take(),
                 )
             };
+            let mut reply = String::new();
+            launch.profile.model = turn.model.clone();
             let result = launch.turn(
-                &text,
+                &turn,
                 &stop,
                 &mut acp,
                 &mut external,
                 |role, body, delta| {
                     if body.is_empty() {
                         return;
+                    }
+                    if role == "assistant" {
+                        if !delta {
+                            reply.clear()
+                        }
+                        let remaining = 4000usize.saturating_sub(reply.chars().count());
+                        reply.extend(body.chars().take(remaining));
                     }
                     if let Some(task) = self.0.lock().unwrap().get_mut(&launch.id) {
                         task.session.push(role, body, delta);
@@ -249,24 +375,47 @@ impl Chats {
             );
             let mut all = self.0.lock().unwrap();
             let t = all.get_mut(&launch.id).unwrap();
+            t.delegating = false;
+            t.workers.clear();
             t.external = external;
+            t.pending = None;
+            t.session.permission = None;
             if result.is_err() || stop.load(Ordering::Relaxed) {
+                let note = if stop.load(Ordering::Relaxed) {
+                    "Остановлено"
+                } else {
+                    "Не удалось завершить ход. Проверь вход и разрешения профиля на Маке."
+                };
                 t.session.status = "error";
-                t.queue.clear();
-                t.session.queued = 0;
-                t.session.push(
-                    "notice",
-                    if stop.load(Ordering::Relaxed) {
-                        "Остановлено"
-                    } else {
-                        "Не удалось завершить ход. Проверь вход и разрешения профиля на Маке."
-                    },
-                    false,
-                );
+                t.set_receipt(&turn.nonce, "error", note);
+                t.drain();
+                t.session.push("notice", note, false);
             } else {
-                t.acp = acp
+                t.session.last_public = reply.chars().take(350).collect();
+                t.set_receipt(&turn.nonce, "done", &reply);
+                t.acp = acp;
             }
         }
+    }
+}
+impl Task {
+    fn set_receipt(&mut self, nonce: &str, status: &'static str, text: &str) {
+        if let Some(r) = self.receipts.iter_mut().find(|r| r.nonce == nonce) {
+            r.status = status;
+            r.result = text.to_string();
+        }
+    }
+    fn drain(&mut self) {
+        for receipt in self
+            .receipts
+            .iter_mut()
+            .filter(|v| matches!(v.status, "queued" | "working"))
+        {
+            receipt.status = "error";
+            receipt.result = "Отменено".into();
+        }
+        self.queue.clear();
+        self.session.queued = 0;
     }
 }
 fn remember_id(external: &mut Option<String>, id: &Value) {
@@ -287,6 +436,11 @@ impl Launch {
             {
                 cmd.env_remove(key);
             }
+        }
+        if let Some(path) = &self.control {
+            cmd.env("COVE_CONTROL", path);
+        } else {
+            cmd.env_remove("COVE_CONTROL");
         }
         cmd.env("COVE_PROJECT", &self.root);
         cmd.env("COVE_RUN", &self.id)
@@ -310,98 +464,217 @@ impl Launch {
             .as_str()
             .context("no ACP session")?
             .to_owned();
-        if let Some(model) = &self.profile.model {
-            let config = start["configOptions"].as_array().and_then(|list| {
-                list.iter()
-                    .find(|c| c["category"] == "model" || c["id"] == "model")
-            });
-            if let Some(config) = config {
-                if config["currentValue"] != model.as_str() {
-                    let result = acp.call(
-                        "session/set_config_option",
-                        json!({"sessionId":id,"configId":config["id"],"value":model}),
-                        Duration::from_secs(30),
-                    )?;
-                    ensure!(
-                        result["configOptions"]
-                            .as_array()
-                            .is_some_and(|opts| opts
-                                .iter()
-                                .any(|v| v["id"] == config["id"]
-                                    && v["currentValue"] == model.as_str())),
-                        "ACP did not confirm the requested model"
-                    )
-                }
-            } else if start["models"]["currentModelId"] != model.as_str() {
-                ensure!(
-                    start["models"]["availableModels"]
-                        .as_array()
-                        .is_some_and(|opts| opts.iter().any(|v| v["modelId"] == model.as_str())),
-                    "requested ACP model is unavailable"
-                );
-                acp.call(
-                    "session/set_model",
-                    json!({"sessionId":id,"modelId":model}),
+        Ok(Acp {
+            client: acp,
+            id,
+            config: start,
+            model: None,
+        })
+    }
+    fn configure_acp(&self, s: &mut Acp) -> Result<()> {
+        if self.profile.model == s.model {
+            return Ok(());
+        }
+        let model = self.profile.model.as_ref().context("missing model")?;
+        let config = s.config["configOptions"].as_array().and_then(|list| {
+            list.iter()
+                .find(|c| c["category"] == "model" || c["id"] == "model")
+        });
+        if let Some(config) = config {
+            if config["currentValue"] != model.as_str() {
+                let result = s.client.call(
+                    "session/set_config_option",
+                    json!({"sessionId":s.id,"configId":config["id"],"value":model}),
                     Duration::from_secs(30),
                 )?;
+                ensure!(
+                    result["configOptions"].as_array().is_some_and(|opts| opts
+                        .iter()
+                        .any(|v| v["id"] == config["id"] && v["currentValue"] == model.as_str())),
+                    "ACP did not confirm the requested model"
+                );
+                s.config["configOptions"] = result["configOptions"].clone();
             }
+        } else if s.config["models"]["currentModelId"] != model.as_str() {
+            ensure!(
+                s.config["models"]["availableModels"]
+                    .as_array()
+                    .is_some_and(|opts| opts.iter().any(|v| v["modelId"] == model.as_str())),
+                "requested ACP model is unavailable"
+            );
+            s.client.call(
+                "session/set_model",
+                json!({"sessionId":s.id,"modelId":model}),
+                Duration::from_secs(30),
+            )?;
+            s.config["models"]["currentModelId"] = json!(model);
         }
-        Ok(Acp { client: acp, id })
+        s.model = Some(model.clone());
+        Ok(())
+    }
+    fn usage(&self, used: Option<u64>, window: Option<u64>) {
+        let (Some(used), Some(total)) = (used, window) else {
+            return;
+        };
+        if total == 0 || used > total.saturating_mul(2) {
+            return;
+        }
+        if let Some(t) = self.chats.0.lock().unwrap().get_mut(&self.id) {
+            t.session.context_pct = Some(
+                used.saturating_mul(100)
+                    .checked_div(total)
+                    .unwrap_or_default()
+                    .min(100),
+            );
+            t.session.context = json!({"window":total,"used":used,"estimated":true});
+            t.session.rev += 1;
+        }
     }
     fn turn(
         &self,
-        text: &str,
+        turn: &Turn,
         stop: &AtomicBool,
         acp: &mut Option<Acp>,
         external: &mut Option<String>,
         mut push: impl FnMut(&'static str, &str, bool),
     ) -> Result<()> {
-        let catalog = Catalog::load();
+        let mut catalog = Catalog::load();
+        catalog.control = self.control.clone();
         let adapter = self.profile.adapter().context("missing adapter")?;
+        let text = turn.prompt();
+        let confirm = |name: &str, input: &Value| self.chats.confirm(&self.id, name, input);
         if matches!(adapter, "omp" | "kimi") {
             let first = acp.is_none();
             if first {
                 *acp = Some(self.acp(&catalog)?)
             }
             let s = acp.as_mut().unwrap();
+            self.configure_acp(s)?;
             let prompt = if first {
                 format!("{}\n\n{}", include_str!("../../agents/guide.md"), text)
             } else {
-                text.to_string()
+                text
             };
-            return s.client.prompt(&s.id,&prompt,|chunk|{
-         match chunk["sessionUpdate"].as_str(){
-            Some("agent_message_chunk") if chunk["content"]["type"]=="text"=>push("assistant",chunk["content"]["text"].as_str().unwrap_or_default(),true),
-            Some("permission_required")=>push("notice","Агент запросил разрешение. Запрос отклонён. Открой интерактивную сессию для ручного подтверждения.",false),
-            Some("tool_call")=>push("tool","Вызов инструмента",false),
-            _=>{}
-         }
-         Ok(())
-       },stop);
+            return s.client.prompt(
+                &s.id,
+                &prompt,
+                |chunk| {
+                    match chunk["sessionUpdate"].as_str() {
+                        Some("agent_message_chunk") if chunk["content"]["type"] == "text" => push(
+                            "assistant",
+                            chunk["content"]["text"].as_str().unwrap_or_default(),
+                            true,
+                        ),
+                        Some("permission_unavailable") => push(
+                            "notice",
+                            "Агент не предложил разовое разрешение. Запрос отклонён.",
+                            false,
+                        ),
+                        Some("tool_call") => push(
+                            "tool",
+                            chunk["title"].as_str().unwrap_or("Вызов инструмента"),
+                            false,
+                        ),
+                        Some("usage_update") => {
+                            self.usage(chunk["used"].as_u64(), chunk["size"].as_u64())
+                        }
+                        _ => {}
+                    }
+                    Ok(())
+                },
+                confirm,
+                stop,
+            );
         }
         let argv = catalog.launch(&self.profile, &self.state, &self.id, self.slot)?;
         let mut cli = self.command(&argv)?;
+        let mut interactive = None;
         match adapter {
             "codex" => {
-                cli.args(["exec", "--sandbox", "workspace-write"]);
+                if !turn.effort.is_empty() {
+                    cli.args([
+                        "-c",
+                        &format!("model_reasoning_effort={}", json!(turn.effort)),
+                    ]);
+                }
+                cli.args([
+                    "exec",
+                    "--sandbox",
+                    if turn.plan {
+                        "read-only"
+                    } else {
+                        "workspace-write"
+                    },
+                ]);
                 if let Some(id) = external.as_ref() {
                     cli.args(["resume", id]);
+                }
+                for path in turn.files.images() {
+                    cli.arg("--image").arg(path);
                 }
                 cli.args(["--json", "--skip-git-repo-check", "-"]);
             }
             "claude" => {
-                cli.args(["--print", "--output-format", "stream-json", "--verbose"]);
+                let mode = if turn.plan {
+                    "plan"
+                } else if turn.permission_mode == "accept-edits" {
+                    "acceptEdits"
+                } else {
+                    "default"
+                };
+                cli.args([
+                    "--print",
+                    "--input-format",
+                    "stream-json",
+                    "--output-format",
+                    "stream-json",
+                    "--verbose",
+                    "--permission-mode",
+                    mode,
+                    "--permission-prompt-tool",
+                    "stdio",
+                ]);
+                if !turn.effort.is_empty() {
+                    cli.args(["--effort", &turn.effort]);
+                }
                 if let Some(id) = external.as_ref() {
                     cli.args(["--resume", id]);
                 }
+                let mut parts = vec![];
+                let mut size = 0;
+                for path in turn.files.images() {
+                    use base64::{engine::general_purpose::STANDARD, Engine};
+                    let bytes = std::fs::read(path)?;
+                    size += bytes.len();
+                    if size > 2_200_000 {
+                        break;
+                    }
+                    let content_type = match path
+                        .extension()
+                        .unwrap_or_default()
+                        .to_ascii_lowercase()
+                        .to_str()
+                    {
+                        Some("png") => "image/png",
+                        Some("webp") => "image/webp",
+                        _ => "image/jpeg",
+                    };
+                    parts.push(json!({"type":"image","source":{"type":"base64","media_type":content_type,"data":STANDARD.encode(bytes)}}))
+                }
+                parts.push(json!({"type":"text","text":text}));
+                interactive = Some(
+                    json!({"type":"user","message":{"role":"user","content":parts},"parent_tool_use_id":null,"session_id":""}),
+                );
             }
             _ => bail!("unsupported provider"),
-        };
+        }
         let mut process = StdioClient::spawn(&mut cli)?;
         let mut complete = false;
         let mut output = false;
+        let mut used = None;
         process.stream(
-            text,
+            interactive,
+            &text,
             |e| {
                 if adapter == "codex" {
                     match e["type"].as_str() {
@@ -413,12 +686,31 @@ impl Launch {
                         Some("item.completed") if e["item"]["type"] == "command_execution" => {
                             push("tool", "Выполнена команда на Маке", false)
                         }
-                        Some("turn.completed") => complete = true,
+                        Some("turn.completed") => {
+                            complete = true;
+                            self.usage(
+                                e["usage"]["input_tokens"].as_u64(),
+                                super::preferences::model_window(&self.profile),
+                            )
+                        }
                         _ => {}
                     }
                 } else {
                     remember_id(external, &e["session_id"]);
                     if e["type"] == "assistant" {
+                        let usage = &e["message"]["usage"];
+                        used = usage["input_tokens"].as_u64().map(|n| {
+                            n.saturating_add(
+                                usage["cache_read_input_tokens"]
+                                    .as_u64()
+                                    .unwrap_or_default(),
+                            )
+                            .saturating_add(
+                                usage["cache_creation_input_tokens"]
+                                    .as_u64()
+                                    .unwrap_or_default(),
+                            )
+                        });
                         if let Some(parts) = e["message"]["content"].as_array() {
                             for part in parts {
                                 if part["type"] == "text" {
@@ -432,6 +724,11 @@ impl Launch {
                         }
                     }
                     if e["type"] == "result" && e["is_error"] != true {
+                        let window = e["modelUsage"]
+                            .as_object()
+                            .and_then(|m| m.values().next())
+                            .and_then(|r| r["contextWindow"].as_u64());
+                        self.usage(used, window);
                         if !output {
                             push("assistant", e["result"].as_str().unwrap_or(""), false)
                         }
@@ -440,6 +737,7 @@ impl Launch {
                 }
                 Ok(())
             },
+            confirm,
             stop,
         )?;
         ensure!(complete, "incomplete agent turn");

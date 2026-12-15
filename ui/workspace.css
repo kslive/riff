@@ -327,3 +327,5 @@
  .chat-link:hover .chat-options,.chat-link:focus-within .chat-options{display:none}
  .chat-link:hover .chat-row>:last-child,.chat-link:focus-within .chat-row>:last-child{visibility:visible}
 }
+.new-session-profile .hint{margin-left:8px;font-size:12px}.compose-tools .send:disabled{opacity:.3;cursor:default;pointer-events:none}
+.device-grid>small{font-size:13px;color:var(--soft);line-height:1.5}

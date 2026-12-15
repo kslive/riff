@@ -39,6 +39,55 @@ def progress(text):
 
     result = send(messages)
     assert "macs_list" in {t["name"] for t in result[1]["tools"]}
+    allowed={t["name"] for t in result[1]["tools"]}
+    if text=="worker":
+        assert "worker_start" not in allowed
+    if text in ("delegate","denied","publish","restricted","interactive","continue-claude"):
+        def tool(name,ok=True,**args):
+            r=send([{"id":24,"method":"tools/call","params":{"name":name,"arguments":args}}])[0]
+            assert bool(r["isError"])!=ok
+            if ok:return json.loads(r["content"][0]["text"])
+        if text in ("interactive","continue-claude"):
+            assert tool("terminal_status")["available"]
+            resume=text=="continue-claude"
+            tool("terminal_request",False,label="invalid",argv=["sh","-c","not executed"],resume=False)
+            proposed=tool("terminal_request",label="Interactive test",argv=[] if resume else ["cat"],resume=resume)
+            assert tool("terminal_status")["request"]["id"]==proposed["id"]
+            return "waiting to open"
+        if text=="publish":
+            assert "plugin_publish" in allowed
+            published=tool("plugin_publish",title="QA",rows=[{"label":"Tests","value":"18"}])
+            assert published in tool("plugin_list")
+            return "Плагин добавлен"
+        assert "worker_start" in allowed
+        initial=tool("worker_list")
+        assert "argv" not in json.dumps(initial)
+        if text=="restricted":
+            assert initial["canStart"] and [t["id"] for t in initial["profiles"]]==["kimi"]
+            tool("worker_start",False,nonce="ignoreRestriction",profile="omp",task="worker")
+            return "grant enforced"
+        assert initial["canStart"]==(text=="delegate")
+        if text=="denied":
+            tool("worker_start",False,nonce="denied",profile="codex",task="worker")
+            return "no delegation"
+        one=tool("worker_start",nonce="helper1",profile="claude",task="worker")
+        again=tool("worker_start",nonce="helper1",profile="claude",task="worker")
+        assert again["id"]==one["id"] and again["duplicate"]
+        two=tool("worker_start",nonce="helper2",profile="omp",task="worker")
+        tool("worker_read",False,id="chat-kimi")
+        tool("worker_stop",False,id="chat-kimi")
+        for worker in (one,two):
+            deadline=time.monotonic()+4
+            while time.monotonic()<deadline:
+                answer=tool("worker_read",id=worker["id"])
+                if answer["worker"]["status"]=="done":break
+                time.sleep(.045)
+            assert answer["latest"]=="ok-worker"
+        assert tool('worker_list')['remainingThisTurn']==1
+        three=tool("worker_start",nonce="helper3",profile="kimi",task="slow")
+        tool("worker_start",False,nonce="helper4",profile="codex",task="worker")
+        tool("worker_stop",id=three["id"])
+        return "Получил два отчёта. У каждого агента свой диалог."
     state = json.loads(result[2]["content"][0]["text"])
     if not state:
         send(
@@ -165,7 +214,14 @@ if adapter in ("kimi", "omp"):
             assert selected
             assert item["params"]["sessionId"] == sid
             text = item["params"]["prompt"][0]["text"].splitlines()[-1]
-            answer = progress(text)
+            if text in ("approve","deny","pending"):
+                emit(jsonrpc="2.0",method="session/request_permission",id=911,params={"sessionId":sid,"toolCall":{"title":"Write test","rawInput":{"path":"demo.txt"}},"options":[{"optionId":"forever","kind":"allow_always"},{"optionId":"this-call","kind":"allow_once"}]})
+                response=json.loads(sys.stdin.readline())
+                out=response["result"]["outcome"]
+                assert response["id"]==911 and (out=={"outcome":"selected","optionId":"this-call"} if text=="approve" else out=={"outcome":"cancelled"})
+                answer="decision-"+text
+            else:
+                answer = progress(text)
             for part in (answer[:2], answer[2:]):
                 emit(
                     jsonrpc="2.0",
@@ -180,11 +236,32 @@ if adapter in ("kimi", "omp"):
                 )
             emit(jsonrpc="2.0", id=item["id"], result={"stopReason": "end_turn"})
 else:
-    text = sys.stdin.read().strip()
+    if adapter=="claude" and "--print" not in args:
+        assert args[args.index("--resume")+1]==sid
+        print("RESUMED",os.environ["COVE_RUN"],flush=True)
+        sys.stdin.readline()
+        sys.exit()
+    if adapter=="claude":
+        msg=json.loads(sys.stdin.readline())
+        assert msg["message"]["role"]=="user" and "--permission-prompt-tool" in args
+        full_input=msg["message"]["content"][-1]["text"]
+    else:
+        full_input=sys.stdin.read().strip()
+    text=full_input.splitlines()[-1]
     assert "secret_marker" not in str(args)
     if text.lower() in ("two", "tablet"):
         assert sid in args
-    assert args[args.index("--model") + 1] == "demo/" + adapter
+    if text=="choose":
+        assert args[args.index("--model")+1]=="sonnet" and "--effort" in args and args[args.index("--permission-mode")+1]=="acceptEdits"
+    else:
+        assert args[args.index("--model") + 1] == "demo/" + adapter
+    if text=="side-question":
+        assert "ok-two" in full_input and "ok-one" in full_input and sid not in args
+    if text=="with-files":
+        input_files=json.loads(next(l.split(": ",1)[1] for l in full_input.splitlines() if l.startswith("Cove attachments")))
+        assert [open(n,encoding="utf-8").read() for n in input_files]==["sent safely","workspace"]
+    if text=="plan":
+        assert "read-only" in args and 'model_reasoning_effort="high"' in args
     if adapter == "codex":
         assert "exec" in args and any("mcp_servers.fixture." in a for a in args)
         emit(type="thread.started", thread_id=sid)
@@ -200,14 +277,23 @@ else:
             "fixture",
         }
         assert "--settings" in args
+        if text in ("approve","deny","pending"):
+            params={"file_path":"demo.txt","content":"test"}
+            emit(type="control_request",request_id="provider1",request={"subtype":"can_use_tool","tool_name":"Write","input":params})
+            response=json.loads(sys.stdin.readline())
+            assert response["type"]=="control_response" and response["response"]["request_id"]=="provider1"
+            decision=response["response"]["response"]
+            assert decision["behavior"]==("allow" if text=="approve" else "deny")
+            assert "updatedPermissions" not in decision and (text=="deny" or decision["updatedInput"]==params)
         emit(
             type="assistant",
             session_id=sid,
             message={
+                "usage":{"input_tokens":23000,"cache_read_input_tokens":11000},
                 "content": [
                     {"type": "thinking", "thinking": "private-fixture"},
                     {"type": "text", "text": progress(text)},
                 ]
             },
         )
-        emit(type="result", session_id=sid, is_error=False, result="duplicate")
+        emit(type="result", session_id=sid, is_error=False, result="duplicate",modelUsage={"demo":{"contextWindow":200000}})

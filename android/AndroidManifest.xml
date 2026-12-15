@@ -11,6 +11,7 @@
     <category android:name="android.intent.category.LAUNCHER"/>
    </intent-filter>
   </activity>
+  <provider android:name=".PublishedFiles" android:authorities="app.cove.workspace.results" android:exported="false" android:grantUriPermissions="true"/>
   <activity android:name=".ScanActivity" android:exported="false"/>
  </application>
 </manifest>

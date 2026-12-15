@@ -11,8 +11,8 @@ function loadDemoProfiles(){
     applyOrg(p,fromStore('organization.'+p.host,null))
   }
 }
-function sampleChat(p,f){
- const chat={account:0,rev:1,branch:'main',project:'',began:Date.now(),options:[],tickets:[],id:'preview-'+randomId(),hostId:p.host,hostLabel:p.name,provider:f.label,model:f.model||f.label,profile:f.id,
+function sampleChat(p,f,account=0){
+ const chat={account:Number(account),rev:1,branch:'main',project:'',began:Date.now(),options:[],tickets:[],id:'preview-'+randomId(),hostId:p.host,hostLabel:p.name,provider:f.label,model:f.model||f.label,profile:f.id,
     title:'Новый чат',note:'',prompt:'',updated:Date.now(),status:3,draft:'',messages:[],sample:true}
  demos.push(chat)
  if(s.newFolder)storeOrg(p,{type:'file_chat',chat:chat.id,folder:s.newFolder});s.newFolder=''
@@ -36,10 +36,10 @@ function preferenceDetail(p,page){
    const pins=macPins(p,'models')
    const rows=orderedProfiles(p).filter(v=>v.id!=='shell'&&driverFor(v)).map(v=>{
     const yes=pins.includes(v.id)
-    return `<div class="pref-profile">${act('prefs:edit:'+v.i,agentIcon(v.label===profileDrivers[driverFor(v)]||['GLM','DeepSeek'].includes(v.label)?v.label:driverFor(v),22)+`<span class="grow">${esc(v.label)}<small>${esc([profileDrivers[driverFor(v)],v.model||'По умолчанию',v.separate?'Отдельный вход':''].filter(Boolean).join(' · '))}</small></span>`,'profile-select')}${btn('model-pin:'+v.i,yes?'pin-off':'pin',yes?'Открепить':'Закрепить профиль','pin-place'+(yes?' is-pinned':''),16)}${btn('prefs:edit:'+v.i,'chevron-right','Изменить '+v.label,'',16)}</div>`
+    return `<div class="pref-profile">${act('prefs:edit:'+v.i,agentIcon(v.label===profileDrivers[driverFor(v)]||['GLM','DeepSeek'].includes(v.label)?v.label:driverFor(v),22)+`<span class="grow">${esc(v.label)}<small>${esc([profileDrivers[driverFor(v)]!==v.label?profileDrivers[driverFor(v)]:'',v.model===v.label?'':v.model||'По умолчанию',v.separate?'Отдельный вход':''].filter(Boolean).join(' · '))}</small></span>`,'profile-select')}${btn('model-pin:'+v.i,yes?'pin-off':'pin',yes?'Открепить':'Закрепить профиль','pin-place'+(yes?' is-pinned':''),16)}${btn('prefs:edit:'+v.i,'chevron-right','Изменить '+v.label,'',16)}</div>`
    }).join('')
    const allowed=agentTypes(p).length>0
-   body=group(p.name,rows+(allowed?line('prefs:edit','plus','Добавить агента','','add-agent'):'<p class="pref-note">Запусти хост с доступом к агентам.</p>'),'Закреплённые профили идут первыми при выборе агента на этом Маке.')
+   body=group(p.name,rows+(allowed?line('prefs:edit','plus','Добавить агента','','add-agent'):'<p class="pref-note">Запусти хост с доступом к агентам.</p>'),'')
  }else if(page==='edit'&&s.profileEdit){
    const f=s.profileEdit
    const provider=`<div class="driver-list">${agentTypes(p).filter(k=>!f.id||k===f.tools).map(k=>act('profile-driver:'+k,agentIcon(k,19)+profileDrivers[k],k===f.tools?'selected':'')).join('')}</div>`
@@ -100,8 +100,9 @@ async function saveProfile(p,remove){
    remember('profiles.'+p.host,p.profiles)
  }
  if(s.profileEdit===form){
-   s.prefPage='agents';s.profileEdit=null;draw()
-   toast((remove?'Профиль удалён':'Профиль сохранён')+' · '+p.name)
+   if(s.profileForNew){s.prefPage='';s.profileForNew=false;s.prefs=false;s.popup='profiles'}
+   else s.prefPage='agents'
+   s.profileEdit=null;draw()
  }
  }catch(e){toast(e.message||'Не удалось сохранить профиль')}
  finally{form.busy=false}

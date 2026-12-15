@@ -17,9 +17,14 @@ import java.util.concurrent.*;
 public final class MainActivity extends Activity {
     static { System.loadLibrary("cove_core"); }
     static native String call(String input);
+    static native String saveNative();
+    static native boolean loadNative(String data);
     private final ExecutorService background = Executors.newFixedThreadPool(4);
     private WebView web;
     private Nearby nearby;
+    private Transfers exports;
+    private ValueCallback<android.net.Uri[]> chooser;
+    static final int PICK_FILE=3,SAVE_FILE=4;
     private final String ticket=java.util.UUID.randomUUID().toString();
     private static final String ORIGIN = "https://cove.invalid/";
     private static final int SCAN=1, DICTATE=2;
@@ -28,6 +33,7 @@ public final class MainActivity extends Activity {
         super.onCreate(b);
         FrameLayout root=new FrameLayout(this);
         nearby=new Nearby(this);
+        exports=new Transfers(this);
         web=new WebView(this);
         root.addView(web);
         setContentView(root);
@@ -54,7 +60,21 @@ public final class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest r){ return true; }
         });
-        // Bundled scripts are hash-allowlisted. No remote pages or user-supplied HTML.
+        // Only the app's bundled scripts run. HTML results use an isolated, scriptless frame.
+        web.setWebChromeClient(new WebChromeClient(){
+            @Override public boolean onShowFileChooser(WebView w, ValueCallback<android.net.Uri[]> callback,FileChooserParams params){
+                if(chooser!=null)chooser.onReceiveValue(null);
+                chooser=callback;
+                Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                pick.addCategory(Intent.CATEGORY_OPENABLE);
+                String[] types=params.getAcceptTypes();
+                pick.setType(types.length==1 && types[0].startsWith("image/")?"image/*":"*/*");
+                pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,params.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE);
+                try{startActivityForResult(pick,PICK_FILE);}
+                catch(ActivityNotFoundException e){chooser=null;callback.onReceiveValue(null);notice("Нет приложения для выбора файлов");}
+                return true;
+            }
+        });
         web.addJavascriptInterface(new Bridge(),"CoveAndroid");
         try (InputStream in=getAssets().open("cove.html")) {
             ByteArrayOutputStream data=new ByteArrayOutputStream();
@@ -67,14 +87,27 @@ public final class MainActivity extends Activity {
     private void evaluate(String script) {
         runOnUiThread(()->{ if(!isDestroyed()&&web!=null)web.evaluateJavascript(script,null); });
     }
-    private void notice(String t) {
+    void notice(String t) {
         evaluate("window.toast("+JSONObject.quote(t)+")");
     }
     final class Bridge {
         @JavascriptInterface public void send(String auth,int id,String message) {
-            if(!ticket.equals(auth)||message==null||message.length()>65536)return;
+            if(!ticket.equals(auth)||message==null||message.length()>3200000)return;
             background.submit(()->{
+                if(message.startsWith("{\"op\":\"file_")){
+                    try{
+                        String response=exports.process(new JSONObject(message));
+                        evaluate("window.coveReply("+id+","+JSONObject.quote(response)+")");
+                    }catch(org.json.JSONException e){notice("Не удалось принять файл");}
+                    return;
+                }
+                if(!PairingStore.restore(MainActivity.this)) notice("Подключи Mac заново по QR");
                 String res="{\"op\":\"peers\"}".equals(message)?nearby.result():call(message);
+                try {
+                    String op=new JSONObject(message).optString("op");
+                    if(("join".equals(op)||"forget".equals(op)) && res!=null && new JSONObject(res).has("data")
+                        && !PairingStore.save(MainActivity.this)) notice("Не удалось сохранить доступ на этом устройстве");
+                } catch(org.json.JSONException ignored) {}
                 if(res!=null)evaluate("window.coveReply("+id+","+JSONObject.quote(res)+")");
             });
         }
@@ -97,11 +130,12 @@ public final class MainActivity extends Activity {
                 }
             });
         }
-        @JavascriptInterface public void voice(String auth){
+        @JavascriptInterface public void voice(String auth,String language){
             if(!ticket.equals(auth))return;
             runOnUiThread(()->{
                 Intent i=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
                 i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                if("ru-RU".equals(language)||"en-US".equals(language))i.putExtra(RecognizerIntent.EXTRA_LANGUAGE,language);
                 i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true);
                 i.putExtra(RecognizerIntent.EXTRA_PROMPT,"Cove · Диктовка в черновик");
                 try { startActivityForResult(i,DICTATE); }
@@ -111,6 +145,23 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==SAVE_FILE){exports.complete(result==RESULT_OK&&data!=null?data.getData():null);return;}
+        if(request==PICK_FILE){
+            ValueCallback<android.net.Uri[]> receiver=chooser;chooser=null;
+            if(receiver!=null){
+                ArrayList<android.net.Uri> selected=new ArrayList<>();
+                if(result==RESULT_OK&&data!=null){
+                    if(data.getClipData()!=null){
+                        for(int i=0;i<Math.min(6,data.getClipData().getItemCount());i++){
+                            android.net.Uri u=data.getClipData().getItemAt(i).getUri();
+                            if(u!=null&&"content".equals(u.getScheme()))selected.add(u);
+                        }
+                    }else if(data.getData()!=null&&"content".equals(data.getData().getScheme()))selected.add(data.getData());
+                }
+                receiver.onReceiveValue(selected.isEmpty()?null:selected.toArray(new android.net.Uri[0]));
+            }
+            return;
+        }
         if(result!=RESULT_OK||data==null)return;
         if(request==SCAN){
             String code=data.getStringExtra("result");
@@ -122,6 +173,22 @@ public final class MainActivity extends Activity {
     }
     @Override public void onBackPressed(){
         web.evaluateJavascript("window.back()",result->{if(!"true".equals(result))moveTaskToBack(true);});
+    }
+    // A fold can change the physical display during IME resize.
+    @Override public void onConfigurationChanged(android.content.res.Configuration config) {
+        super.onConfigurationChanged(config);
+        if(web==null)return;
+        final WebView view=web;
+        view.requestApplyInsets();
+        view.postDelayed(()->{
+            if(view!=web||!view.isAttachedToWindow())return;
+            view.evaluateJavascript("window.coveWindowChanged?.()",ignored->{
+                if(view!=web||!view.isAttachedToWindow())return;
+                view.postVisualStateCallback(0,new WebView.VisualStateCallback(){
+                    @Override public void onComplete(long id) { if(web==view) view.postInvalidateOnAnimation(); }
+                });
+            });
+        },125);
     }
     @Override protected void onPause(){nearby.stop();super.onPause();web.onPause();}
     @Override protected void onResume(){super.onResume();web.onResume();nearby.start();}

@@ -16,7 +16,7 @@ function selectedDoc(c=current()){
  return w?.items.find(i=>i.ref===w.active)
 }
 function terminalIn(c){
- return c?[...ls.sessions.values()].find(t=>t.chatId===c.id&&t.p.host===c.hostId&&!t.closed&&!t.detached):null
+ return c?[...ls.sessions.values()].find(t=>t.chatId===c.id&&t.p.host===c.hostId&&(!t.closed||s.terminal===t)&&!t.detached):null
 }
 function rememberThread(c){
  const thread=$('.transcript'),w=workspaceFor(c)
@@ -51,7 +51,7 @@ function compactTabs(layout=getLayout()){
 function tabSwitcher(c,p){
  const w=workspaceFor(c),d=selectedDoc(c),t=terminalIn(c)
  const row=(id,ic,name,on)=>`<div class="result-line">${line('doc-focus:'+id,ic,name,on?icon('check',16):'')}${id==='chat'?'':btn('doc-close:'+id,'x',id==='term'?'Скрыть терминал':'Закрыть '+name,'',16)}</div>`
- const active=d?line('doc-save:'+d.ref,'download','Скачать файл')+line('doc-external:'+d.ref,'external-link','Открыть в браузере'):s.terminal?line('end','power','Завершить процесс'):''
+ const active=d?.blob?line('doc-save:'+d.ref,'download','Скачать файл')+(browserFile(d)?line('doc-external:'+d.ref,'external-link','Открыть в браузере'):'')+(d.mime==='text/html'?line('doc-code:'+d.ref,'file-code',d.source?'Просмотр страницы':'Исходный код'):''):s.terminal?line('end','power','Завершить процесс'):''
  const additions=(resultList(c).length?line('menu:documents','files','Файлы чата'):'')+(!t&&p?.profiles?.some(v=>v.id==='shell')?line('terminal','square-terminal','Терминал'):'')
  return row('chat','message-square',c.title,!d&&!s.terminal)+(t?row('term','square-terminal','Терминал',!!s.terminal):'')+
  w.items.map(i=>row(i.ref,tabIcon(i.name),i.name,i===d)).join('')+(active||additions?'<hr>'+active+additions:'')
@@ -80,13 +80,15 @@ function headContent(c,p,t,layout){
  ${terminal?tab('term','Терминал','square-terminal',!!t,terminal.profile.label+' · '+p.name):''}
  ${w.items.map(d=>tab(d.ref,d.name,tabIcon(d.name),!t&&w.active===d.ref,d.title)).join('')}</div>`
 }
+const browserFile=d=>!!d&&/^(text\/html|video\/|audio\/|image\/|application\/pdf|text\/plain)/.test(d.mime)
 function headActions(c,p,t){
  const d=selectedDoc(c)
  if(compactTabs()&&(terminalIn(c)||workspaceFor(c)?.items.length))return ''
- const external=d&&/^(text\/html|video\/|audio\/|image\/|application\/pdf|text\/plain)/.test(d.mime)
+ const external=browserFile(d)
  const files=resultList(c)
  return (t?btn('end','power','Завершить процесс','',16):!terminalIn(c)&&p?terminalActions(c,p,null):'')+
   (files.length?btn('menu:documents','files','Файлы чата','',17):'')+
+  (d?.mime==='text/html'?btn('doc-code:'+d.ref,d.source?'globe':'file-code',d.source?'Просмотр страницы':'Исходный код','',16):'')+
   (d&&d.blob?(external?btn('doc-external:'+d.ref,'external-link','Открыть в браузере','doc-external',16):'')+btn('doc-save:'+d.ref,'download','Скачать '+d.name,'doc-save',17):'')
 }
 function baseBytes(raw){
@@ -116,7 +118,7 @@ async function loadPublished(c,e,info){
    if(info.disposed)throw Error('Загрузка отменена')
    const block=await rpc(p,{type:'artifact',id:c.remote,ref:e.id,offset})
    if(offset===0){mime=block.mime;size=block.size}
-   if(block.offset!==offset||block.size!==size||block.mime!==mime||!Number.isSafeInteger(size)||size>128*1024*1024||size<0)throw Error('Неверный размер файла')
+   if(block.name!==e.path||block.offset!==offset||block.size!==size||block.mime!==mime||!Number.isSafeInteger(size)||size>128*1024*1024||size<0)throw Error('Неверный размер файла')
    const part=baseBytes(block.body)
    if((!part.length&&size)||offset+part.length>size)throw Error('Получена только часть файла')
    parts.push(part)
@@ -135,7 +137,7 @@ function docNode(d){
    n.append(node)
    return node
  }
- if(d.mime==='text/html'){
+ if(d.mime==='text/html'&&!d.source){
    const frame=document.createElement('iframe')
    frame.setAttribute('sandbox','')
    frame.setAttribute('title',d.name)
@@ -198,7 +200,7 @@ function discardDoc(d){
  d.node?.remove()
  d.node=d.blob=null
 }
-function presentDoc(c,ref){
+function presentDoc(c,ref,source){
  const record=resultList(c).find(v=>v.id===ref)
  if(!record)throw Error('Результат недоступен')
  if(current()?.id!==c.id)switchChat(c.id)
@@ -207,6 +209,12 @@ function presentDoc(c,ref){
  if(!d){
    d={ref,name:record.path,title:record.title}
    w.items.push(d)
+ }
+ if(source!==undefined&&!!d.source!==source){
+   d.source=source
+   d.node?.remove()
+   d.node=null
+   if(onScreenDoc===d)onScreenDoc=null
  }
  rememberThread(c)
  hideTerminal()
@@ -235,12 +243,14 @@ async function exportDoc(c,ref,external){
  const blob=d?.blob||await loadPublished(c,record,{})
  if(android()||appleClient()){
    const key=randomId()
+   try{
    await bridge({op:'file_begin',key,size:blob.size,name:record.path,mime:blob.type})
    for(let i=0;i<blob.size;i+=262144){
      const bytes=new Uint8Array(await blob.slice(i,i+262144).arrayBuffer())
      await bridge({op:'file_append',key,offset:i,body:fileBytes(bytes)})
    }
    await bridge({op:external?'file_open':'file_save',key})
+   }catch(e){bridge({op:'file_abort',key}).catch(()=>{});throw e}
    return
  }
  const url=URL.createObjectURL(blob)
@@ -256,10 +266,12 @@ function docAction(k,ref,c){
  if(!w)return
  if(s.popup){s.popup='';overlay()}
  const term=terminalIn(c)
+ if(k==='doc-code'&&selectedDoc()?.ref===ref){presentDoc(c,ref,!selectedDoc().source);return}
  if(k==='doc-focus'&&ref==='chat'){returnToThread(c);draw();return}
  if(k==='doc-focus'&&ref==='term'&&term){openTerminal(term.p,term.profile,c);draw();return}
  if(k==='doc-close'){
    if(ref==='term'&&term){
+     if(term.closed&&s.terminal===term)return endTerminal()
      if(s.terminal===term)returnToThread(c)
      term.detached=true
    }else{
@@ -269,7 +281,7 @@ function docAction(k,ref,c){
      discardDoc(closed)
      if(w.active===ref){
        const adjacent=w.items[i]||w.items[i-1]
-       if(adjacent)w.active=adjacent.ref
+       if(adjacent){presentDoc(c,adjacent.ref);return}
        else returnToThread(c)
      }
    }
@@ -289,4 +301,22 @@ function samplePage(){
  <style>*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#100f1a;color:#fff;font:15px -apple-system,system-ui,sans-serif;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:clamp(20px,5.5vw,55px)}main{width:min(100%,760px)}header,footer,.row{display:flex;align-items:center;justify-content:space-between}header{font-weight:620;font-size:23px;margin-bottom:32px;letter-spacing:-.7px}small{letter-spacing:1px;font-size:11px;color:#b1aabd}article{position:relative;overflow:hidden;background:radial-gradient(ellipse at 75% 4%,#713755,transparent 58%),linear-gradient(124deg,#161833,#262443);border-radius:24px;padding:clamp(22px,6vw,48px);isolation:isolate}svg{position:absolute;width:135%;height:100%;inset:0 auto 0 -12%;z-index:-1}h1{font-size:clamp(36px,8vw,78px);margin:clamp(58px,16vw,160px) 0 0;letter-spacing:-.061em;line-height:1.04}p{color:#d8d2e8;margin:10px 0 0}.row{padding:21px 0;border-bottom:1px solid #ffffff20}.row:last-child{border:0}.row span{font-variant-numeric:tabular-nums;color:#b087fc}footer{margin:31px 0 4px;color:#a099b0}footer strong{color:#fff;font-weight:555}b{color:#b281ff;font-size:15px;font-weight:500;letter-spacing:1.6px}</style>
  <main><header>aurora<small>FM &nbsp; / &nbsp; 01</small></header><article><b>● &nbsp; В ЭФИРЕ</b><svg viewBox="0 0 900 304" preserveAspectRatio="xMidYMid slice" fill="none">${waves}</svg><h1>Afterglow</h1><p>Solstice &nbsp; · &nbsp; Ambient</p></article>
  <footer><strong>Дальше в эфире</strong><small>МОСКВА</small></footer><div class="row">Ultraviolet &nbsp;·&nbsp; Blue Hour<span>18:30</span></div><div class="row">Daybreak &nbsp;·&nbsp; Low Tide<span>19:00</span></div></main></html>`
+}
+// An explicit presentation from the agent adds a tab once, without changing focus,
+// playing media, opening an external app or loading the file over the network.
+function acceptPresentations(c){
+ if(!c?.live||c.parent||c.local)return
+ const w=workspaceFor(c)
+ w.offered ||=new Set()
+ for(const e of resultList(c)){
+    if(!e.present||w.offered.has(e.id))continue
+    w.offered.add(e.id)
+    if(!w.items.some(v=>v.ref===e.id))w.items.push({ref:e.id,name:e.path,title:e.title})
+ }
+}
+function releaseDocuments(host){
+ for(const [key,w] of documentsByChat)if(key.startsWith('host/'+host+'/')){
+   w.items.forEach(discardDoc)
+   documentsByChat.delete(key)
+ }
 }

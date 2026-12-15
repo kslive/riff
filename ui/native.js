@@ -97,19 +97,24 @@ window.coveVoice = (t) => {
   if(s.assistant)return receiveAssignment(t)
   if(voiceMode()&&/^(?:ков|cove|ассистент)[\s,]/iu.test(key)&&assistantMac())return receiveAssignment(t.replace(/^(ков|cove|ассистент)[ ,]+/iu,''))
   if(!voiceMode())return dictate(t)
-  const p = macs().find((m) => key.includes(m.name.toLowerCase()))
-  if (p) {
-    s.hostId = p.host
-    s.terminal = null
-    s.id = chats().find((c) => c.hostId === p.host)?.id || ''
+  // Voice actions require a complete command. A Mac name inside a sentence is just text.
+  const target=macs().filter(m=>key.endsWith(' на '+m.name.toLowerCase()))
+  const match=target.length===1 ? key.slice(0,-(4+target[0].name.length)) : key
+  const request=match.replace(/^(открой|покажи) /,'')
+  const destination={
+   'лимиты':'usage','баланс':'usage','остаток':'usage','задачи':'tasks','таски':'tasks','доску':'tasks','прогресс':'progress','вопросы':'progress',
+   'симулятор':'myness','симуляторы':'myness','майнес':'myness','myness':'myness','экран':'myness','все маки':'macs','маки':'macs',
+   'терминал':'terminal','запусти агента':'create'
   }
-  if (/^(открой |покажи )?(лимиты|баланс|остаток)/.test(key)) return action('usage')
-  if (/^(открой |покажи )?(задачи|таски|доску)/.test(key)) return action('toggle:tasks')
-  if (/^(открой |покажи )?(прогресс|вопросы)/.test(key)) return action('toggle:progress')
-  if (/^(открой |покажи )?(симулятор|экран|майнес|myness)/.test(key)) return action('toggle:myness')
-  if (/^(открой |покажи )?(все )?маки/.test(key)) return action('menu:connections')
-  if (/^(открой |покажи )?терминал/.test(key)) return s.terminal?null:action('terminal')
-  if (/^запусти агента/.test(key)) return action('create')
+  if(Object.hasOwn(destination,request)){
+    const command=destination[request]
+    if(target.length===1&&command!=='tasks'&&command!=='macs')visitMac(target[0])
+    if(command==='macs')return action('menu:connections')
+    if(command==='terminal'&&s.terminal)return
+    if(command==='usage'||command==='terminal'||command==='create')return action(command)
+    if(s.panel===command){draw();return}
+    return action('toggle:'+command)
+  }
   return dictate(t)
 }
 function dictate(t){
@@ -157,7 +162,7 @@ function welcome() {
  ${act('toggle:myness', toolMark('myness') + 'Myness', 'cta flat')}</div></div>`
   return `<div class="welcome"><section class="connect-card"><span class="logo"></span><h2>Подключить Mac</h2>
  <p>Открой Cove на Маке. Устройства должны быть в одной сети Wi-Fi или в Tailscale.</p>
- ${desktop() ? act('host', icon('qr-code') + 'Показать QR этого Мака', 'cta primary') : act('pair', icon('qr-code') + 'Подключиться по QR', 'cta primary')}
+ ${desktop() ? act('host', icon('qr-code') + 'Показать QR этого Мака', 'cta primary') : act('scan', icon('qr-code') + 'Сканировать QR', 'cta primary')}
  ${act('pair', icon('link-2') + 'Ввести код приглашения', 'cta flat')}
  <div id="nearby">${nearbyList()}</div>
  ${act('demo', 'Посмотреть пример' + icon('arrow-up-right', 14), 'try-demo')}</section></div>`
@@ -211,15 +216,14 @@ async function pairHost() {
   }
 }
 async function disconnect(p) {
-  if (ls.forget?.id !== p.host || Date.now() - ls.forget.at > 4500) {
-    ls.forget = { id: p.host, at: Date.now() }
-    return toast('Завершатся все процессы подключения. Нажми ещё раз, чтобы отключить.')
-  }
-  ls.forget = null
+  if(!p||p.disconnecting)return
+  p.disconnecting=true
+  let revoked=false
   try {
-    await rpc(p, { type: 'forget' })
+    try{await rpc(p, { type: 'forget' });revoked=true}catch{}
     await bridge({ op: 'forget', host: p.host })
     ls.peers = ls.peers.filter((m) => m !== p)
+    releaseDocuments(p.host)
     for (const [k, t] of ls.sessions)
       if (t.p === p) {
         t.closed = true
@@ -227,10 +231,11 @@ async function disconnect(p) {
         ls.sessions.delete(k)
       }
     rebuildRuns()
-    enterNative()
-  } catch {
-    toast('Нет подтверждения. Для отзыва останови хост.')
-  }
+    if(!current()||s.hostId===p.host||s.terminal?.p===p)enterNative()
+    else{s.popup='';s.prefs=false;draw()}
+    if(!revoked)toast('Удалено с устройства. Для отзыва доступа перезапусти хост на Маке.')
+  }catch{toast('Не удалось удалить подключение')}
+  finally{p.disconnecting=false}
 }
 function rebuildRuns() {
   const old = new Map(ls.runs.map((r) => [r.id, r]))
@@ -239,6 +244,7 @@ function rebuildRuns() {
     (r) => r.local && ls.peers.some((p) => r.hostId === p.host) && !rows.some((a) => a.id === r.id),
   )
   ls.runs = drafts.concat(rows)
+  for(const c of rows)acceptPresentations(c)
 }
 async function refreshOne(p,scan=false) {
   if (p.loading) return p.loading
@@ -294,10 +300,10 @@ function refreshAll() {
   return Promise.all(ls.peers.map(p=>refreshOne(p)))
 }
 function liveResult(c) {
-  return `<p>${esc(c.title)}</p>${c.status === 0 ? act('question', icon('circle-help', 16) + esc(c.question) + icon('chevron-right', 16), 'question-link') : ''}
+  return `${c.status === 0 && s.panel!=='progress' ? act('question', icon('circle-help', 16) + esc(c.question) + icon('chevron-right', 16), 'question-link') : ''}
  ${c.answer ? `<div class="bubble">${esc(c.answer)}</div>` : ''}
  ${c.view === 'myness' ? line('toggle:myness', 'smartphone', 'Открыть Myness') : ''}
- ${line('toggle:progress', 'gauge', 'Прогресс', hint(c.step + ' / ' + c.total))}`
+ ${s.panel==='progress'?'':line('toggle:progress', 'gauge', 'Прогресс', hint(c.step + ' / ' + c.total))}`
 }
 async function liveAnswer(c, answer) {
   const p = ls.peers.find((m) => m.host === c.hostId)
@@ -463,11 +469,11 @@ function liveChats(p, previous) {
       live: true,
       title: t.title,
       project: t.project || '',
-      branch: t.branch || '',
+      branch: p.snapshot?.git?.current || t.branch || '',
       provider: t.agent || 'Cove',
       account: 0,
-      model: old?.modelChoice??t.model??'', modelChoice:old?.modelChoice, permissionMode:old?.permissionMode??t.permissionMode, files:old?.files||[],context:t.context,
-      agentChat: hasProfile,
+      model: old?.modelChoice??t.model??'', modelChoice:old?.modelChoice, permissionMode:old?.permissionMode??t.permissionMode,context:t.context,permission:t.permission,
+      agentChat: hasProfile,offer:t.terminal,working:t.status==='working',
       profile: t.profile,
       parent: t.parent?p.host+'.'+t.parent:null,
       plan:old?.plan??t.plan,effort:old?.effort??t.effort,contextPct:t.contextPct,
@@ -495,6 +501,7 @@ function liveChats(p, previous) {
       total: r?.total,
       step: r?.step,
       events: r?.events,
+      files:old?.files||[],replyDraft:old?.replyDraft||'',
       draft: hasProfile || !changed ? old?.draft || '' : '',
       messages: old?.messages || [],
     }
@@ -513,7 +520,7 @@ function typedMessages(c) {
     .join('')
   return (
     content + branchNote(c)+(c.view==='myness'?line('toggle:myness','smartphone','Открыть симуляторы на '+c.hostLabel):'')+
-    (c.status === 0 && s.panel!=='progress'
+    (c.permission?'':c.status === 0 && s.panel!=='progress'
       ? act(
           'question',
           icon('circle-help', 15) + esc(c.question) + icon('chevron-right', 15),
@@ -586,6 +593,7 @@ async function sendTurn(c) {
     c.submitting = false
     const latest=ls.runs.find(a=>a.id===c.id)
     if(latest)latest.submitting=false
+    if(s.id===c.id&&$('#draft'))growDraft($('#draft'))
   }
 }
 async function stopAgent(c) {

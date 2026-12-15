@@ -1,6 +1,7 @@
 """Run the real local host and encrypted client twice. No network model calls."""
 
 import json
+import base64
 import os
 from pathlib import Path
 import subprocess
@@ -63,10 +64,191 @@ def until(client, sid, expected):
     raise RuntimeError("timeout: " + sid)
 
 
+def rejected(client, **body):
+    client.stdin.write(json.dumps(body)+"\n")
+    client.stdin.flush()
+    reply=json.loads(client.stdout.readline())
+    assert "error" in reply, str(reply)[:45]
+
+def check_files(base,env,left,right):
+    source=Path('ui/demo-transition.mp4').read_bytes()*7
+    path=base/'film.mp4'
+    path.write_bytes(source)
+    html=base/'demo.html'
+    html.write_text("<p>Готово</p>")
+    def report(tool,**args):
+        return json.loads(subprocess.check_output([exe,'report','--state',base,'--run','sample-docs',tool,json.dumps(args)],cwd=base,env={**env,'COVE_PROJECT':str(base)}))
+    report("progress_start",title="File exchange",total=2)
+    report("progress_attach",title="Movie",path="film.mp4",present=True)
+    report("progress_attach",title="Page",path="demo.html")
+    path.write_bytes(b'changed later')
+    state=next(x for x in request(left,type="snapshot")["runs"] if x["id"]=="sample-docs")
+    assert any(e.get("present") and e["id"]=="D1" for e in state["events"])
+    out=bytearray()
+    while len(out)<len(source):
+        part=request(right,type="artifact",id="sample-docs",ref="D1",offset=len(out))
+        assert part["mime"]=="video/mp4" and part["size"]==len(source) and part["offset"]==len(out)
+        new=base64.b64decode(part["body"],validate=True)
+        assert 0<len(new)<=393216
+        out.extend(new)
+    assert source==out and len(out)>1500000
+    file=request(left,type="artifact",id="sample-docs",ref="D2",offset=0)
+    assert file["mime"]=="text/html" and base64.b64decode(file["body"]).decode()==html.read_text()
+    for rid,key,n in [("other","D1",0),("sample-docs","../D1",0),("sample-docs","D1",len(out)+1),("sample-docs","D1",-1)]:
+        rejected(left,type="artifact",id=rid,ref=key,offset=n)
+    print("PASS immutable HTML and video in bounded chunks across two clients")
+
+def check_shell(left):
+    def terminal(chat,**kw):
+        return request(left,type="terminal",profile="shell",chat=chat,**kw)
+    first,second="chat-first","chat-second"
+    for c in [first,second]:
+        terminal(c,open=True,rows=21,cols=80,input="printf 'run=%s\\n' \"$COVE_RUN\"\n",seq=1)
+    for c in [first,second]:
+        for _ in range(50):
+            res=terminal(c)
+            raw=base64.b64decode(res["output"]).decode(errors="replace")
+            if "run="+c in raw:break
+            time.sleep(.03)
+        assert ("run="+c) in raw and not (("run="+first) in raw and ("run="+second) in raw)
+    terminal(first,close=True)
+    assert terminal(second)["ack"]==1
+    terminal(second,close=True)
+    rejected(left,type="terminal",profile="shell",chat="../x",open=True)
+    print("PASS two terminals on one Mac use distinct parent chats")
+
+def check_preferences(left,right):
+    glyph={"name":"Studio ✨","kind":"emoji","color":"#337bea","emoji":"🎧","photo":""}
+    request(left,type="appearance",identity=glyph)
+    assert request(right,type="snapshot")["organization"]["identity"]==glyph
+    item=dict(type="folder_save",id="",name="Музыка",parent="",kind="folder",color="#7554d9",icon="headphones",pinned=True)
+    first=request(left,**item)["folders"][-1]
+    sub=request(right,**{**item,"kind":"project","parent":first["id"],"name":"Mobile"})["folders"][-1]
+    request(left,type="file_chat",chat="chat-plugin",folder=sub["id"])
+    rejected(right,**{**item,"id":first["id"],"parent":sub["id"]})
+    request(right,**{**item,"id":first["id"],"icon":"rocket","emoji":"🚀","color":"#eb714a"})
+    stored=request(left,type="snapshot")["organization"]
+    assert stored["folders"][0]["emoji"]=="🚀" and stored["folders"][0]["pinned"]
+    request(right,type="folder_remove",id=sub["id"])
+    assert request(left,type="snapshot")["organization"]["chats"]["chat-plugin"]==first["id"]
+    request(left,type="folder_remove",id=first["id"])
+    assert not request(right,type="snapshot")["organization"]["chats"]
+    rejected(right,type="appearance",identity={**glyph,"color":"url(file)"})
+    print("PASS cross-client Mac identity, nested folders, chat moves, pin, cycle rejection and dissolution")
+    item=dict(type="profile_save",tools="claude",model="demo/claude",label="Studio 2",separate=True)
+    rejected(right,**item,argv=["bad"])
+    rejected(right,**{**item,"tools":"other"})
+    profiles=request(right,**item)
+    added=next(p for p in profiles if p.get("custom"))
+    assert added["separate"] and "argv" not in str(profiles)
+    assert added in request(left,type="snapshot")["profiles"]
+    request(left,type="turn",id="chat-profile",profile=added["id"],nonce="custom",text="Profile check")
+    until(right,"chat-profile","done")
+    request(left,**{**item,"id":added["id"],"label":"Profile 2"})
+    rejected(right,type="turn",id="chat-profile",profile="codex",nonce="mismatch",text="bad")
+    rejected(left,type="profile_remove",id="claude")
+    profiles=request(right,type="profile_remove",id=added["id"])
+    assert not any(t["id"]==added["id"] for t in profiles)
+    print("PASS one additional Claude account, profile controls and immutable agent binding")
+
+def check_composer(base,left,right):
+    def send(sid,label,agent="codex",**body):
+        return request(left,type="turn",id=sid,text=label,profile=agent,nonce=label,**body)
+    def reject(sid,label,**body):
+        return rejected(right,type="turn",id=sid,text=label,profile="codex",nonce=label,**body)
+    s=request(right,type="chat",id="chat-codex")["session"]
+    fork=dict(fork=s["id"],branchType="side",cutRev=s["rev"])
+    send("chat-side","side-question",**fork)
+    transcript=until(right,"chat-side","done")
+    assert [m["text"] for m in transcript]==["one","ok-one","two","ok-two","attach","ok-attach","side-question","ok-side-question"]
+    assert request(left,type="chat",id=s["id"])["session"]["rev"]==s["rev"]
+    reject("chat-other","outdated",**{**fork,"cutRev":s["rev"]+3})
+    reject("chat-codex","wrong",model="haiku")
+    reject("chat-codex","mode",permissionMode="full-access")
+    send("chat-codex","plan",effort="high",plan=True)
+    until(right,"chat-codex","done")
+    send("chat-choose","choose","claude",model="sonnet",effort="medium",permissionMode="accept-edits")
+    until(right,"chat-choose","done")
+    state=request(right,type="chat",id="chat-choose")["session"]
+    assert state["contextPct"]==17 and state["model"]=="sonnet" and state["permissionMode"]=="accept-edits"
+    print("PASS independent fork, stale source rejection, model validation, permissions, plan and context")
+    (base/"doc.md").write_text("workspace")
+    (base/"unsafe").symlink_to(base/"doc.md")
+    (base/".env").write_text("exclude")
+    paths=request(left,type="project_files")
+    assert "doc.md" in paths and ".env" not in paths and "unsafe" not in paths
+    for value in [".env","unsafe","../doc.md","traits/../doc.md","profiles.json"]:
+        reject("chat-files","invalid",files=[{"name":value.split("/")[-1],"path":value}])
+    files=[dict(name="тест.txt",body=base64.b64encode(b"sent safely").decode()),dict(name="doc.md",path="doc.md")]
+    send("chat-files","with-files",files=files)
+    m=until(right,"chat-files","done")
+    assert "тест.txt" in m[0]["text"] and "sent safely" not in m[0]["text"]
+    assert str(base) not in str(m)
+    send("chat-workers","restricted",delegate=True,workers=["kimi"])
+    assert until(right,"chat-workers","done")[-1]["text"]=="grant enforced"
+    reject("chat-workers","cant-delegate",delegate=True,plan=True)
+    print("PASS scoped delegation and local files, rejected hidden paths, symlinks, overrides and traversal")
+    for adapter in ["claude","omp"]:
+        name="chat-approval-"+adapter
+        for choice in ["approve","deny","pending"]:
+            send(name,choice,adapter)
+            until_at=time.monotonic()+3
+            while time.monotonic()<until_at:
+                perm=request(right,type="chat",id=name)["session"]["permission"]
+                if perm:break
+                time.sleep(.025)
+            assert perm and "demo.txt" in perm["detail"]
+            decision=dict(type="decision",id=name,request=perm["id"],approve=choice=="approve")
+            rejected(right,**{**decision,"request":"old"})
+            rejected(left,**{**decision,"id":"chat-files"})
+            if choice=="pending":
+                request(left,type="stop",id=name)
+                until(right,name,"error")
+            else:
+                request(right,**decision)
+                until(left,name,"done")
+            rejected(right,**decision)
+    print("PASS Claude and ACP approval, denial, wrong chat, replay and cancellation from a second client")
+    def offer(sid,agent,task):
+        send(sid,task,agent)
+        until(left,sid,"done")
+        cmd=request(right,type="chat",id=sid)["session"]["terminal"]
+        assert cmd["status"]=="offered"
+        return dict(type="terminal",profile="shell",chat=sid,offer=cmd["id"])
+    denied=offer("chat-declined","codex","interactive")
+    request(left,type="terminal_decline",id=denied["chat"],offer=denied["offer"])
+    rejected(right,**denied,open=True)
+    for sid,agent,task in (("chat-tty","codex","interactive"),("chat-continue","claude","continue-claude")):
+        pending=offer(sid,agent,task)
+        rejected(left,**{**pending,"chat":"chat-files"},open=True)
+        request(right,**pending,open=True)
+        rejected(left,**pending,open=True)
+        if agent=="claude":
+            rejected(left,type="turn",id=sid,profile=agent,text="two",nonce="two")
+            needle="RESUMED "+sid
+        else:
+            needle="input applied"
+            request(right,**pending,input=needle+"\n",seq=1)
+        for _ in range(60):
+            res=request(right,**pending)
+            if needle in base64.b64decode(res["output"]).decode(errors="ignore"):break
+            time.sleep(.025)
+        else: raise RuntimeError("interactive timeout")
+        request(right,**pending,close=True)
+        for _ in range(30):
+            if request(left,type="chat",id=sid)["session"]["terminal"]["status"]=="closed":break
+            time.sleep(.05)
+        else: raise RuntimeError("terminal still open")
+        rejected(right,**pending,open=True)
+    print("PASS terminal request, decline, cross-chat and second-terminal rejection, interactive I/O, Claude resume and exit")
+
+
 def main():
     with TemporaryDirectory() as tmp:
         base = Path(tmp).resolve()
         config(base)
+        panels = base / "panels"
+        panels.mkdir()
         env = {
             "COVE_CONFIG_DIR": str(base),
             "HOME": str(base),
@@ -83,13 +265,15 @@ def main():
                 base,
                 "--bind",
                 "127.0.0.1:0",
+                "--panels", panels,
                 "--profiles",
                 base / "profiles.json",
                 "--clients",
                 "2",
-                "--json",
+                "--json","--control",
             ],
             env=env,
+            stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             text=True,
         )
@@ -110,6 +294,39 @@ def main():
                 meta = json.loads(client.stdout.readline())
                 assert "access" not in meta and "argv" not in json.dumps(meta)
             left, right = clients
+            check_shell(left)
+            check_preferences(left,right)
+            check_files(base,env,left,right)
+            host.stdin.write("invite\ninvite\n")
+            host.stdin.flush()
+            previous = json.loads(host.stdout.readline())["code"]
+            fresh = json.loads(host.stdout.readline())["code"]
+            assert previous != fresh
+            probe = subprocess.run([exe,"client"],env=env,text=True,input=previous+"\n",capture_output=True,timeout=8)
+            assert probe.returncode!=0
+            probe = subprocess.run([exe,"client"],env=env,text=True,input=fresh+'\n{"type":"snapshot"}\n',capture_output=True,timeout=8)
+            assert probe.returncode==0 and len(probe.stdout.splitlines())==2
+            print("Rotated an unused invitation without revoking the active clients")
+            left.stdin.write(json.dumps({"type":"plugin_create","title":"Test","rows":[]})+"\n")
+            left.stdin.flush()
+            assert "error" in json.loads(left.stdout.readline())
+            request(left,type="turn",id="chat-plugin",profile="codex",nonce="publish",text="publish")
+            until(left,"chat-plugin","done")
+            snap=request(right,type="snapshot")
+            assert len(snap["panels"])==1
+            panel=snap["panels"][0]
+            assert panel["title"]=="QA" and panel["rows"]==[{"label":"Tests","value":"18"}]
+            key="ext."+panel["id"]
+            request(right,type="place",key=key,place="bottom",full=False)
+            request(left,type="place",key="progress",place="left",full=True)
+            for family,item in [("models","codex"),("chats","chat-codex"),("limits","codex.0")]:
+                request(left,type="pin",key=family,item=item,on=True)
+                assert request(right,type="snapshot")["pins"][family]==[item]
+            assert request(left,type="snapshot")["placements"][key]=={"place":"bottom","full":False}
+            (panels/(panel["id"]+".json")).unlink()
+            snap=request(right,type="snapshot")
+            assert not snap["panels"] and key not in snap["placements"]
+            print("Only the agent can publish. Two clients saw the panel and pin groups on this host")
             for adapter in adapters:
                 sid = "chat-" + adapter
                 first = dict(
@@ -188,6 +405,15 @@ def main():
             print(
                 "PASS independent chat and Progress, immutable snapshot and two questions"
             )
+            request(left,type="turn",id="chat-lead",profile="codex",nonce="deny",text="denied")
+            assert until(right,"chat-lead","done")[-1]["text"]=="no delegation"
+            request(left,type="turn",id="chat-lead",profile="codex",nonce="allow",text="delegate",delegate=True)
+            assert "два отчёта" in until(right,"chat-lead","done")[-1]["text"]
+            workers=[r for r in request(right,type="snapshot")["chats"] if r.get("parent")=="chat-lead"]
+            assert len(workers)==3 and {t["profile"] for t in workers}=={"claude","omp","kimi"}
+            request(left,type="turn",id="chat-lead",profile="codex",nonce="denyAgain",text="denied")
+            assert until(right,"chat-lead","done")[-1]["text"]=="no delegation"
+            print("PASS per-turn worker grant, separate profiles, worker results, no recursion and scoped cancellation")
             request(
                 left,
                 type="turn",
@@ -200,6 +426,7 @@ def main():
             request(right, type="stop", id="chat-kimi")
             assert until(left, "chat-kimi", "error")[-1]["text"] == "Остановлено"
             print("PASS stop from a second client")
+            check_composer(base,left,right)
         finally:
             for p in clients:
                 p.stdin.close()

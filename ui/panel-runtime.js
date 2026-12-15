@@ -98,7 +98,7 @@ function childRows(r){
  }))
 }
 function asCard(r) {
-  const lane = LANE_ORDER[r.status],
+  const lane = LANE_ORDER[r.permission||data.runs.some(v=>v.parent===r.id&&(v.status===0||v.permission))?0:r.status],
     updated = date(r.updated),
     created = date(r.began)
   return {
@@ -124,8 +124,8 @@ function asCard(r) {
       projectName: r.project,
       projectIcon: null,
       workspaceId: r.project,
-      workspaceTitle: r.branch,
-      workspaceName: r.branch,
+      workspaceTitle: null,
+      workspaceName: null,
       workspaceKind: 'directory',
       branch: r.branch,
       git: null,
@@ -218,7 +218,7 @@ async function request(method, arg = {}) {
     }
     case 'attachment.open': {
        if(!r||arg.href||arg.reveal)throw Error('Доступен просмотр файла на этом устройстве')
-       return ask('full-result',r,arg.ref)
+       return ask(arg.source?'result-source':'full-result',r,arg.ref)
     }
     case 'attachment.preview': {
       if (!r || !r.live) throw Error('Для просмотра нужен подключённый Mac')
@@ -294,14 +294,16 @@ window.orca = {
 // In Cove a result opens in its chat. Source and copy actions still belong to Progress.
 document.addEventListener('click',e=>{
  const item=e.target.closest('[data-act]')
- if(!item||item.dataset.act!=='nav'||item.dataset.to!=='preview'||!item.dataset.ref)return
+ if(!item||!item.dataset.ref)return
+ const source=item.dataset.act==='open-file'&&item.dataset.source!==undefined
+ if(!source&&(item.dataset.act!=='nav'||item.dataset.to!=='preview'))return
  const r=data?.runs.find(r=>r.id===(view?.target?.sessionId||data.active))
  if(!r)return
  const ref=item.dataset.ref
  if(![...r.results||[],...r.events||[]].some(a=>a.id===ref&&a.path))return
  e.preventDefault()
  e.stopImmediatePropagation()
- ask('full-result',r,ref).catch(()=>{})
+ ask(source?'result-source':'full-result',r,ref).catch(()=>{})
 },true)
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !e.defaultPrevented && document.activeElement?.tagName !== 'TEXTAREA')

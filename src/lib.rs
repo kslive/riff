@@ -1,4 +1,4 @@
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod host;
 pub mod wire;
 use anyhow::{bail, Context, Result};
@@ -9,16 +9,65 @@ use std::{
 };
 
 type Devices = Mutex<HashMap<String, Arc<wire::Client>>>;
-fn dispatch(input: &str) -> Result<Value> {
+fn clients() -> &'static Devices {
     static DEVICES: OnceLock<Devices> = OnceLock::new();
-    let devices = DEVICES.get_or_init(Default::default);
+    DEVICES.get_or_init(Default::default)
+}
+fn save_native() -> String {
+    let list = clients()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .values()
+        .map(|client| client.saved())
+        .collect::<Vec<_>>();
+    json!({"v":1,"clients":list}).to_string()
+}
+fn load_native(text: &str) -> Result<()> {
+    anyhow::ensure!(text.len() < 1_048_576, "saved data too large");
+    let v: Value = serde_json::from_str(text)?;
+    let list = v["clients"].as_array().context("invalid data")?;
+    anyhow::ensure!(v["v"] == 1 && list.len() <= 64, "unknown data");
+    let mut parsed = HashMap::new();
+    for record in list {
+        let c = wire::Client::restore(record)?;
+        parsed.insert(
+            c.metadata["host"]
+                .as_str()
+                .context("missing host")?
+                .to_string(),
+            Arc::new(c),
+        );
+    }
+    let mut store = clients().lock().unwrap_or_else(|e| e.into_inner());
+    if store.is_empty() {
+        *store = parsed;
+    }
+    Ok(())
+}
+fn dispatch(input: &str) -> Result<Value> {
+    let devices = clients();
     let cmd: Value = serde_json::from_str(input)?;
     let host = cmd["host"].as_str().unwrap_or("");
     match cmd["op"].as_str() {
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         Some("peers") => Ok(json!(host::network::nearby()?)),
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         Some("interfaces") => Ok(json!(host::network::interfaces())),
+        Some("hosts") => {
+            let mut list = devices
+                .lock()
+                .unwrap()
+                .values()
+                .map(|c| c.metadata.clone())
+                .collect::<Vec<_>>();
+            list.sort_by(|a, b| {
+                a["name"]
+                    .as_str()
+                    .cmp(&b["name"].as_str())
+                    .then(a["host"].as_str().cmp(&b["host"].as_str()))
+            });
+            Ok(Value::Array(list))
+        }
         Some("join") => {
             let (client, meta) =
                 wire::Client::pair(cmd["code"].as_str().context("missing invite")?)?;
@@ -51,8 +100,8 @@ pub fn invoke(input: &str) -> String {
     .to_string()
 }
 
-#[cfg(target_os = "macos")]
-mod mac {
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+mod apple {
     use std::ffi::{c_char, CStr, CString};
     /// # Safety
     /// Input must be a live, NUL-terminated string for the duration of this call.
@@ -65,6 +114,21 @@ mod mac {
         CString::new(super::invoke(&s))
             .unwrap_or_default()
             .into_raw()
+    }
+    #[no_mangle]
+    pub extern "C" fn cove_save_native() -> *mut c_char {
+        CString::new(super::save_native())
+            .unwrap_or_default()
+            .into_raw()
+    }
+    /// # Safety
+    /// Pass a valid NUL-terminated string obtained from the OS key store.
+    #[no_mangle]
+    pub unsafe extern "C" fn cove_load_native(input: *const c_char) -> bool {
+        if input.is_null() {
+            return false;
+        }
+        super::load_native(&CStr::from_ptr(input).to_string_lossy()).is_ok()
     }
     /// # Safety
     /// Only pass a pointer returned by cove_call, exactly once.
@@ -83,6 +147,26 @@ mod android {
         JNIEnv,
     };
     #[no_mangle]
+    pub extern "system" fn Java_app_cove_workspace_MainActivity_saveNative(
+        env: JNIEnv,
+        _: JClass,
+    ) -> jstring {
+        env.new_string(super::save_native())
+            .map(|s| s.into_raw())
+            .unwrap_or_default()
+    }
+    #[no_mangle]
+    pub extern "system" fn Java_app_cove_workspace_MainActivity_loadNative(
+        mut env: JNIEnv,
+        _: JClass,
+        s: JString,
+    ) -> jni::sys::jboolean {
+        let Ok(input) = env.get_string(&s) else {
+            return 0;
+        };
+        u8::from(super::load_native(&input.to_string_lossy()).is_ok())
+    }
+    #[no_mangle]
     pub extern "system" fn Java_app_cove_workspace_MainActivity_call(
         mut env: JNIEnv,
         _: JClass,
@@ -94,5 +178,18 @@ mod android {
         env.new_string(super::invoke(&text.to_string_lossy()))
             .map(|s| s.into_raw())
             .unwrap_or_default()
+    }
+}
+#[test]
+fn no_private_storage_via_webview() {
+    for method in [
+        "save",
+        "load",
+        "backup",
+        "saveNative",
+        "loadNative",
+        "access",
+    ] {
+        assert!(dispatch(&json!({"op":method}).to_string()).is_err());
     }
 }

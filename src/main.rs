@@ -14,7 +14,7 @@ use std::path::PathBuf;
 const HELP: &str = r#"Cove preview
 
 cove host [--bind 127.0.0.1:0] [--name Mac] [--project DIR] [--state DIR]
-          [--clients 1] [--panels DIR] [--profiles FILE] [--terminal] [--agents] [--devices] [--usage] [--json]
+          [--clients 1] [--panels DIR] [--profiles FILE] [--terminal] [--agents] [--devices] [--usage] [--json] [--control]
 cove catalog                        local MCP and agent counts without credentials
 cove peers                          discover Cove Macs on this LAN without MCP
 cove usage                          normalized quotas from Codex and OMP
@@ -107,6 +107,9 @@ fn main() -> Result<()> {
             journal::id(&key) && dir.is_dir(),
             "invalid host state or run id"
         );
+        if let Some(path) = parse(&mut args, "--control")? {
+            std::env::set_var("COVE_CONTROL", path)
+        }
         if op == "mcp" {
             return journal::serve(&dir, &key);
         }
@@ -170,6 +173,8 @@ fn main() -> Result<()> {
             .iter()
             .any(|p| matches!(p.tools.as_deref(), Some("codex" | "omp")));
     let machine = flag(&mut args, "--json");
+    let control = flag(&mut args, "--control");
+    ensure!(!control || machine, "--control requires --json");
     ensure!(args.is_empty(), "unexpected argument, see --help");
     let tmp = tempfile::Builder::new().prefix("cove-").tempdir()?;
     let state = base.unwrap_or_else(|| tmp.path().into());
@@ -210,5 +215,5 @@ fn main() -> Result<()> {
         }
     }
     std::io::stdout().flush()?;
-    host.run(socket)
+    host.serve(socket, control)
 }

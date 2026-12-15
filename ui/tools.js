@@ -70,9 +70,9 @@ window.addEventListener('message', async (event) => {
     draw()
     return
   }
-  if (op==='full-result'&&frameKind==='progress'&&typeof answer==='string'){
+  if (['full-result','result-source'].includes(op)&&frameKind==='progress'&&typeof answer==='string'){
     if(!resultList(r).some(e=>e.id===answer))return postToPanel({seq,error:'Вложение недоступно'})
-    postToPanel({seq,result:{opened:'tab'}});presentDoc(r,answer);return
+    postToPanel({seq,result:{opened:'tab'}});presentDoc(r,answer,op==='result-source');return
   }
   if (op === 'preview' && frameKind === 'progress' && s.live && typeof answer === 'string') {
     try {
@@ -119,30 +119,26 @@ function myness() {
   const p=peer()
   if (!p) return noMac()
   if (s.preview) return viewer(p)
+  const devices=demoDevices[macs().indexOf(p)]||[]
   return `<article class="myness"><div class="my-inner">
- <div class="my-host">${macGlyph(p,27)}<b class="grow">${esc(p.name)}</b>${hint(p.offline?'Нет связи':'В сети')}</div>
- <div class="my-targets">${act('desktop', `<i class="screen-art"></i>${icon('arrow-up-right', 15)}<strong>Рабочий стол</strong><small>${s.live ? 'Недоступно' : 'Весь экран'}</small>`, 'target')}
- ${act('simlist', `<i class="sim-art"></i>${icon('arrow-up-right', 15)}<strong>Симуляторы</strong><small>Только активные</small>`, 'target')}</div>
- <h4>Открытые симуляторы</h4>
- <div id="devices" class="device-grid ${s.live?'connected-devices':''}">${s.live ? '<small>Проверяю устройства…</small>' : demoDevices[macs().indexOf(p)].map(([name, size, ico], i) => deviceRow(name, size, ico, i)).join('') || '<small>Нет запущенных устройств</small>'}</div>
- ${s.live||p!==demoMacs[0] ? '' : `<div class="app-search">${icon('search', 15)}<input type="search" id="appsearch" placeholder="Поиск приложений" aria-label="Поиск приложений">${btn('mygrid', s.list ? 'layout-grid' : 'list', 'Вид', '', 16)}</div><h4>Избранное</h4><div class="faves ${s.list ? 'as-list' : ''}">${['Aurora', 'Simulator', 'Sonar', 'Draft'].map((a, i) => act('fav:' + i, `<i class="app-icon a${i}">${icon(['audio-lines', 'smartphone', 'radio', 'feather'][i], 25)}</i><span>${a}</span>`, 'favorite')).join('')}</div>`}
- </div></article>`
+    <div class="my-host">${macGlyph(p,23)}<b class="grow">${esc(p.name)}</b>${p.offline?hint('Нет связи'):''}</div>
+    <h4>Открытые симуляторы</h4>
+    <div id="devices" class="device-grid">${s.live?'<small>Проверяю устройства…</small>':devices.map(([name,size,ico],i)=>deviceRow(name,size,ico,i)).join('')||'<small>Нет запущенных устройств</small>'}</div>
+  </div></article>`
 }
 function deviceRow(name, size, ico, i) {
-  return act(
-    'dev:' + i,
-    `<i>${icon(ico, 17)}</i><span class="grow"><b>${esc(name)}</b>${hint(size)}</span>${icon('chevron-right', 13)}`,
-    'device-row',
-  )
+  const shape=/fold/i.test(name)?'folded':ico==='tablet'?'wide':'pocket'
+  return act('dev:'+i,`<i class="model-art ${shape}"><i></i></i><span class="grow"><b>${esc(name)}</b>${hint(size)}</span>${icon('chevron-right',15)}`,'device-row','Открыть '+name)
 }
 function viewer(p) {
-  const name = s.live
-    ? [ls.activeDevice?.name,ls.activeDevice?.detail].filter(Boolean).join(' · ')
-    : demoDevices[macs().indexOf(p)]?.[s.sim || 0]?.[0] || 'Aurora'
+  const identity=ls.activeDevice
+  const demo=demoDevices[macs().indexOf(p)]?.[s.sim||0]
+  const name=s.live?[identity?.name,identity?.detail].filter(Boolean).join(' · '):demo?.[0]
+  const kind=demo?.[2]==='tablet'?'tablet-frame':/fold/i.test(name)?'':'slim'
   return `<div class="viewer">
- <header>${btn('from-view', 'chevron-left', 'Все устройства')}<div><b>${esc(name)}</b><small><i class="led"></i>${esc(p.name)}</small></div><div class="spacer"></div>${btn('quality', 'ellipsis', 'Качество и статистика')}${btn('from-view', 'power', 'Отключиться', 'stop')}</header>
- <div class="monitor">${s.live ? '<img id="frame" hidden alt="Последний кадр устройства"><span id="loading">Загружаю кадр…</span>' : `<div class="bezel ${s.sim === 2 ? 'slim' : ''}">${recordArt(true)}</div>`}</div>
- <footer>${btn('rotate', 'rotate-ccw', 'Обновить')}${s.live ? hint(ls.activeDevice?.control ? 'Тапы и свайпы' : 'Просмотр') : btn('from-view', 'house', 'К устройствам')}<div class="spacer"></div>${act('quality', 'Авто', 'quality-picker')}${btn('full', s.full ? 'minimize-2' : 'maximize-2', 'Размер')}</footer></div>`
+   <header>${btn('from-view','chevron-left','К симуляторам')}<b class="grow">${esc(name)}</b>${s.live&&!identity?.control?hint('Просмотр'):''}</header>
+   <div class="monitor">${s.live?'<img id="frame" hidden alt="Последний кадр устройства"><span id="loading">Загружаю кадр…</span>':`<div class="bezel ${kind}">${recordArt(true)}</div>`}</div>
+  </div>`
 }
 function menu(title) {
   const c = current(),
@@ -165,10 +161,7 @@ function menu(title) {
       return pluginMenu(title)
     case 'settings':
       return settingsScreen()
-    case 'agents':return agentPicker(p,c)
     case 'models':return modelMenu(c,p)
-    case 'accounts':
-      return h('Профиль Claude') + claudePicker(p, c)
     case 'connections':
       return (
         h('Маки') +
@@ -194,41 +187,34 @@ function menu(title) {
     case 'branch':return branchMenu(c)
     case 'projectFiles':return projectFilesMenu(c)
     case 'contextUsage':return contextCard(c)
-    case 'quality':
-      return (
-        h('Myness') +
-        `<p>${s.live ? 'Кадры обновляются автоматически, пока открыт просмотр. На эмуляторах Android работают касания, удержание и свайпы.' : 'Автоматическое качество · 2208 × 1840<br>Показан пример устройства.'}</p>`
-      )
     case 'pair':
       return h('Подключить Mac') + pairing()
     case 'hostChats':
       return hostChats(macs()[s.target])
-    case 'host':
-      return (
-        h(macs()[s.target]?.name || 'Mac') +
-        line('lib-custom:'+s.target,'pencil','Оформление Мака')+
-        line('create:' + s.target, 'plus', 'Новая сессия') +
-        line('mh:' + s.target, 'smartphone', 'Симуляторы') +
-        (s.live ? line('disconnect', 'link-2-off', 'Отключить Mac') : '')
-      )
+    case 'endTerminal':
+      return `<header><b>Завершить процесс?</b></header><p>${esc(s.terminal?.profile.label)} · ${esc(s.terminal?.p.name)}</p><div class="team-go">${act('dismiss','Отмена','cancel-agent')}${act('end-confirm','Завершить','remove-agent')}</div>`
+    case 'disconnect':{
+      const target=macs()[s.target]
+      return `<header><b>${esc(target?.name)}</b></header><p>${target?.offline?'Мак недоступен. Подключение будет удалено с этого устройства.':'Терминалы этого подключения закроются. Чтобы вернуться, понадобится новый QR-код.'}</p><div class="team-go">${act('dismiss','Отмена','cancel-agent')}${act('forget-confirm',target?.offline?'Удалить':'Отключить','remove-agent')}</div>`
+    }
+    case 'host':{
+      const m=macs()[s.target]
+      return h(m?.name||'Mac')+line('lib-custom:'+s.target,'pencil','Название и значок')+
+        (!m?.offline?line('mh:'+s.target,'smartphone','Симуляторы'):'')+
+        (s.live ? line('disconnect','link-2-off',m?.offline?'Убрать с устройства':'Отключить Mac'):'')
+    }
     default:
       return h('Cove')
   }
 }
 function profiles(p) {
-  if (!p) return line('pair', 'qr-code', 'Подключить Mac')
-  return (
-    orderedProfiles(p)
-      .map((profile) =>
-        act(
-          'run:' + profile.i,
-          (profile.id === 'shell' ? icon('square-terminal') : agentIcon(profile.label)) +
-            `<span class="grow">${esc(profile.label)}</span>` +
-            quotaTag(profileUsage(p, profile.label, profile), true) +
-            icon('chevron-right', 14),
-          'line',
-        ),
-      )
-      .join('') || '<p>Для этого подключения запуск программ не разрешён.</p>'
-  )
+  if (!p) return line('pair','qr-code','Подключить Mac')
+  const rows=orderedProfiles(p).filter(v=>v.id!=='shell'&&(!s.live||v.tools))
+  const choices=rows.map(v=>{
+    const provider=['Kimi','GLM','DeepSeek','OMP','Claude','Codex'].includes(v.label)?v.label:driverFor(v)||v.label
+    const model=v.model&&v.model!==v.label?v.model:''
+    const accounts=!s.live&&p===demoMacs[0]&&v.label==='Claude'
+    return (accounts?[0,1,2]:[0]).map(n=>act('run:'+v.i+(n?':'+n:''),agentIcon(provider,18)+'<span class="grow">'+esc(v.label)+(accounts?' '+(n+1):'')+(model?hint(model):'')+'</span>','line new-session-profile')).join('')
+  }).join('')
+  return choices+(agentTypes(p).length?line('create-profile','plus','Добавить агента','','add-agent'):(!choices?'<p>На этом Маке нет доступных агентов.</p>':''))
 }

@@ -5,7 +5,9 @@ function openTerminal(p,profile,c=current()){
   if(!c||p.host!==c.hostId)c=chats().find(m=>m.hostId===p.host)
   if(c && c.id!==s.id)switchChat(c.id)
   const chatId=c?.id||'', remote=c?.remote||c?.id||''
-  const key=p.host+'/'+remote+'/'+profile.id
+  const key=p.host+'/'+remote+'/'+profile.id+'/'+(profile.offer||'')
+  for(const other of ls.sessions.values())if(other.chatId===chatId&&other.p===p&&other.key!==key){other.detached=true;other.visible=false}
+  if(ls.sessions.get(key)?.closed){const old=ls.sessions.get(key);old.view?.dispose();old.node?.remove();ls.sessions.delete(key)}
   if(!ls.sessions.has(key)){
     ls.sessions.set(key,{sid:++sessionCount,key,profile,p,chatId,remote,live:s.live,ack:0,queue:'',opened:false,cursor:0,history:[]})
   }
@@ -30,7 +32,7 @@ function hideTerminal(){
  s.terminal=null
 }
 function terminalFor(c){
- return c?Array.from(ls.sessions.values()).find(t=>t.chatId===c.id&&t.p.host===c.hostId&&t.visible)||null:null
+ return c?Array.from(ls.sessions.values()).find(t=>t.chatId===c.id&&t.p.host===c.hostId&&t.visible&&!t.closed)||null:null
 }
 function terminalActions(c,p,t){
  if(!t)return p.profiles?.some(v=>v.id==='shell')?btn('terminal','square-terminal','Показать терминал · '+p.name,'',18):''
@@ -57,6 +59,7 @@ function demoSend(t, input) {
     term.writeln('running 18 tests')
     term.writeln('\x1b[32m..................\x1b[0m')
     term.writeln('test result: \x1b[32mok\x1b[0m. 18 passed; 0 failed')
+    if (t.profile.offer)term.writeln('Пример · '+t.profile.label+' · интерактивная сессия')
     if (t.profile.id !== 'shell')
       term.writeln('Профиль ' + t.profile.label + ' · пример без вызова модели')
     prompt()
@@ -178,24 +181,21 @@ function keyTerminal(k) {
 async function endTerminal() {
   const t = s.terminal
   if (!t) return
-  if (!t.end || Date.now() - t.end > 4000) {
-    t.end = Date.now()
-    return toast('Завершить процесс? Нажми ещё раз.')
-  }
+  if(t.ending)return
+  t.ending=true
   try {
-    if (t.live) await rpc(t.p, { type: 'terminal', profile: t.profile.id, chat:t.remote, close: true })
+    if (t.live&&!t.closed) await rpc(t.p, { type: 'terminal', profile: t.profile.id, chat:t.remote, offer:t.profile.offer,close: true })
     ls.sessions.delete(t.key)
     t.closed = true
     t.view?.dispose()
     t.node?.remove()
-    s.terminal = null
-    displayed = null
-    s.popup = ''
+    if(!t.live&&current()?.offer?.id===t.profile.offer&&t.profile.offer)current().offer=null
+    if(s.terminal===t){s.terminal = null; displayed = null;s.popup = ''}
     if (!current()&&chats().length) switchChat(chats().find(m=>m.hostId===t.p.host)?.id)
     draw()
   } catch (e) {
     toast(e.message)
-  }
+  }finally{t.ending=false}
 }
 function sizeTerminal() {
   const t = s.terminal
@@ -331,7 +331,7 @@ async function pump(t) {
     const out = await rpc(t.p, {
       type: 'terminal',
       profile: t.profile.id,
-      chat:t.remote,
+      chat:t.remote,offer:t.profile.offer,
       open: !t.opened,
       rows: term.rows,
       cols: term.cols,
@@ -340,6 +340,7 @@ async function pump(t) {
       seq: t.ack + 1,
     })
     t.opened = true
+    if(t.closed||t.ending)return
     t.ack = out.ack
     if (out.gap) term.writeln('\r\n[Часть истории вытеснена]\r\n')
     if (out.output) term.write(Uint8Array.from(atob(out.output), (c) => c.charCodeAt(0)))
@@ -351,6 +352,11 @@ async function pump(t) {
     }
     t.err = false
   } catch (e) {
+    if(t.profile.offer&&!t.opened){
+       t.closed=true
+       term.writeln('\r\n['+String(e.message).replace(/[\x00-\x1f]/g,' ')+']')
+       return
+    }
     if (!t.err) term.writeln('\r\n[Связь прервана. Неподтверждённый ввод не повторяется.]\r\n')
     t.err = true
     t.queue = ''
@@ -359,4 +365,36 @@ async function pump(t) {
     if (!t.closed && t === s.terminal)
       t.timer = setTimeout(() => pump(t), t.err ? 2500 : t.queue ? 0 : 145)
   }
+}
+function terminalProposal(c){
+ const o=c?.offer
+ if(!o||!['offered','running','failed'].includes(o.status))return ''
+ const session=[...ls.sessions.values()].find(t=>t.chatId===c.id&&t.p.host===c.hostId&&t.profile.offer===o.id&&!t.closed)
+ const waiting=o.status==='offered'&&!session
+ const busy=waiting&&o.resume&&c.working
+ const state=o.status==='failed'?'Не удалось запустить':busy?'Доступно после ответа Claude':session?'':o.status==='running'?'Открыто на другом устройстве':''
+ if(session&&!session.detached)return ''
+ const command=o.resume?'Claude Code · продолжить эту сессию':o.argv.map(a=>/^[A-Za-z0-9._+/@:-]+$/.test(a)?a:JSON.stringify(a)).join(' ')
+ return `<section class="worker-question permission-request terminal-proposal"><header>${icon('square-terminal',15)}<span>${esc(c.hostLabel)} · ${esc(o.label)}</span></header>
+   <pre dir="ltr">${esc(command)}</pre>
+   ${state?hint(state):''}
+   ${waiting||session?`<footer>${!session?act('offer-decline:'+o.id,'Отклонить','worker-choice'):''}${!busy?act('offer-open:'+o.id,session?'Вернуться в терминал':o.resume?'Продолжить в терминале':'Запустить в терминале','worker-choice allow-once'):''}</footer>`:''}
+ </section>`
+}
+async function terminalDecision(c,id,launch){
+ const p=hostOf(c)
+ if(!c||!p||c.offer?.id!==id||p.host!==c.hostId)return
+ if(p.offline)return toast('Мак не в сети')
+ if(!launch){
+    try{
+       if(c.live){await rpc(p,{type:'terminal_decline',id:c.remote,offer:id});await refreshOne(p)}
+       else{c.offer=null;draw()}
+    }catch(e){toast(e.message)}
+    return
+ }
+ const shell=p.profiles.find(v=>v.id==='shell')
+ if(!shell)return toast('Терминал отключён')
+ if(!c.live)c.offer.status='running'
+ openTerminal(p,{...shell,offer:id,label:c.offer.resume?'Claude Code':c.offer.argv[0]},c)
+ draw()
 }

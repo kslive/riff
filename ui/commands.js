@@ -3,12 +3,12 @@ const commands = [
  ['side','<вопрос>','Задать вопрос в отдельной ветке этого чата'],
  ['btw','<вопрос>','Спросить в стороне, сохранив основной диалог'],
  ['fork','','Создать ветку от последнего ответа'],
- ['usage','','Показать лимиты аккаунта этого чата'],
+ ['usage','','Открыть лимиты этого Мака'],
  ['plan','','Перейти к планированию'],
  ['default','','Вернуться к обычной работе'],
  ['model','','Выбрать модель этого агента'],
  ['effort','','Изменить глубину рассуждения'],
- ['permissions','','Проверить режим и доступы сессии'],
+ ['permissions','','Посмотреть разрешения чата'],
  ['mcp','','Посмотреть инструменты этого Мака'],
  ['new','','Начать чат с тем же агентом'],
  ['clear','','Начать с чистого контекста и сохранить старый чат'],
@@ -155,7 +155,7 @@ function branchChat(c,k,body){
  // A fork gets an independent session and a stable snapshot of the public transcript.
  // Keep the new id local until the first turn succeeds.
  if(c.live)startAgent(p,profile)
- else sampleChat(p,profile)
+ else sampleChat(p,profile,c.account)
  const fresh=current()
  if(fresh===c)return
  Object.assign(fresh,{fromChat:c.id,branchType:side?'side':'fork',cutRev:c.loaded||c.turnRev,project:c.project,branch:c.branch,
@@ -195,7 +195,7 @@ function executeCommand(name,body=''){
  editDraft(c,'',false)
  if(name==='new'||name==='clear'){
    const p=hostOf(c),f=profileOf(c)
-   return c.live?startAgent(p,f):sampleChat(p,f)
+   return c.live?startAgent(p,f):sampleChat(p,f,c.account)
  }
  if(name==='plan'||name==='default'){
     c.plan=name==='plan'
@@ -229,7 +229,7 @@ function commandSettings(what,c,p){
  }
  if(what==='mcp'){
    const names=s.live?(p.snapshot?.mcp||['Cove']):['Cove','Браузер','Почта','Календарь']
-   return top+names.map(v=>`<div class="cmd-info">${icon('blocks',15)}<span class="grow">${esc(v)}</span></div>`).join('')+'<p class="mode-note">Этот список доступен всем поддерживаемым агентам на Маке.</p>'
+   return top+names.map(v=>`<div class="cmd-info">${icon('blocks',15)}<span class="grow">${esc(v)}</span></div>`).join('')+''
  }
  const amount=contextAmount(c)
  return top+`<div class="cmd-info">${agentIcon(c.provider)}${esc(c.provider)}<span class="spacer"></span>${hint(c.model||'')}</div>`+

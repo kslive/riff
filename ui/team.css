@@ -48,3 +48,8 @@
  .worker-reply input{font-size:16px}
 }
 @media(max-height:500px){.worker-question{max-height:98px}}
+.permission-request{margin-bottom:10px}
+.permission-request pre{margin:8px 0 0;font:12.5px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+.permission-request .allow-once{background:var(--primary);color:var(--primary-foreground)}
+.permission-request footer{position:sticky;bottom:-14px;background:var(--tint);padding-block:8px}
+.permission-request .worker-choice:disabled{opacity:.5}

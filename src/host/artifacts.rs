@@ -2,16 +2,44 @@
 use anyhow::{bail, ensure, Context, Result};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::{json, Value};
-use std::io::{Read, Write};
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Component, Path};
 
+const MAX_FILE: u64 = 128 * 1024 * 1024;
+const PART: u64 = 384 * 1024;
 fn format(ext: &str) -> Option<&'static str> {
-    match ext {
-        "txt" | "md" => Some("text"),
-        "png" => Some("image/png"),
-        "webp" => Some("image/webp"),
-        "jpg" | "jpeg" => Some("image/jpeg"),
-        _ => None,
+    Some(match ext.to_ascii_lowercase().as_str() {
+        "txt" | "md" | "rs" | "toml" | "js" | "css" | "tsx" | "ts" | "py" | "java" | "diff"
+        | "swift" | "kt" | "csv" | "log" | "xml" | "yaml" | "yml" => "text/plain",
+        "json" => "application/json",
+        "html" | "htm" => "text/html",
+        "png" => "image/png",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "jpg" | "jpeg" => "image/jpeg",
+        "mp4" | "m4v" => "video/mp4",
+        "mov" => "video/quicktime",
+        "webm" => "video/webm",
+        "mp3" => "audio/mpeg",
+        "m4a" => "audio/mp4",
+        "wav" => "audio/wav",
+        "ogg" => "audio/ogg",
+        "pdf" => "application/pdf",
+        "zip" | "tar" | "gz" | "apk" | "xlsx" | "docx" | "pptx" | "pages" | "numbers" | "svg" => {
+            "application/octet-stream"
+        }
+        _ => return None,
+    })
+}
+pub fn kind(name: &str) -> &'static str {
+    let ext = Path::new(name)
+        .extension()
+        .and_then(|v| v.to_str())
+        .unwrap_or("");
+    match format(ext) {
+        Some("text/plain") => "report",
+        Some(mime) if mime.starts_with("image/") => "screenshot",
+        _ => "file",
     }
 }
 fn blob(dir: &Path, run: &str, id: &str) -> Result<std::path::PathBuf> {
@@ -29,34 +57,50 @@ pub fn publish(dir: &Path, run: &str, id: &str, project: &Path, file: &Path) -> 
                 .all(|v| matches!(v,Component::Normal(c) if !c.to_string_lossy().starts_with('.'))),
         "use a relative project file"
     );
-    let target = project.join(file).canonicalize()?;
+    let root = project.canonicalize()?;
+    let mut target = root.clone();
+    for component in file.components() {
+        target.push(component);
+        ensure!(
+            !target.symlink_metadata()?.file_type().is_symlink(),
+            "cannot publish symlink"
+        );
+    }
+    let source = target.canonicalize()?;
     ensure!(
-        target.starts_with(project.canonicalize()?) && target.is_file(),
+        source.starts_with(root) && source.is_file(),
         "outside the project"
     );
     let name = file
         .file_name()
         .and_then(|v| v.to_str())
         .context("missing file name")?;
+    ensure!(
+        name.len() <= 224
+            && !name.contains(['\\', ':'])
+            && !name.chars().any(|ch| ch.is_control()
+                || matches!(ch,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}')),
+        "invalid result name"
+    );
     let ext = file
         .extension()
         .and_then(|v| v.to_str())
         .context("missing extension")?;
-    let mime = format(ext).context("publish md, txt, png, webp or jpeg")?;
-    let mut data = Vec::new();
-    std::fs::File::open(target)?
-        .take(1_500_001)
-        .read_to_end(&mut data)?;
-    ensure!(data.len() <= 1_500_000, "preview exceeds 1.5 MB");
-    if mime == "text" {
-        std::str::from_utf8(&data)?;
-    }
+    format(ext).context("unsupported file type")?;
+    let mut file = std::fs::File::open(source)?;
+    let len = file.metadata()?.len();
+    ensure!(len <= MAX_FILE, "result exceeds 128 MiB");
     let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
-    tmp.write_all(&data)?;
+    let n = std::io::copy(
+        &mut std::io::Read::by_ref(&mut file).take(MAX_FILE + 1),
+        &mut tmp,
+    )?;
+    ensure!(n == len, "result changed during copy");
+    tmp.as_file_mut().sync_data()?;
     tmp.persist(blob(dir, run, id)?)?;
-    Ok(name.to_string())
+    Ok(name.into())
 }
-pub fn preview(dir: &Path, run: &str, id: &str) -> Result<Value> {
+fn snapshot(dir: &Path, run: &str, id: &str) -> Result<(String, &'static str, std::fs::File)> {
     let state = super::journal::load(dir)?
         .into_iter()
         .find(|r| r.id == run)
@@ -66,33 +110,53 @@ pub fn preview(dir: &Path, run: &str, id: &str) -> Result<Value> {
         .iter()
         .find(|e| e["type"] == "deliverable.add" && e["id"] == id)
         .context("no such result")?;
-    let filename = event["path"].as_str().context("missing preview")?;
-    let ext = Path::new(filename)
+    let name = event["path"].as_str().context("missing result name")?;
+    let ext = Path::new(name)
         .extension()
-        .and_then(|s| s.to_str())
-        .context("invalid preview")?;
-    let target = blob(dir, run, id)?;
+        .and_then(|v| v.to_str())
+        .context("invalid result name")?;
+    let mime = format(ext).context("unsupported result")?;
+    let file = blob(dir, run, id)?;
     ensure!(
-        target.symlink_metadata()?.file_type().is_file(),
+        file.symlink_metadata()?.file_type().is_file(),
         "missing snapshot"
     );
+    Ok((name.into(), mime, std::fs::File::open(file)?))
+}
+/// Return a bounded, seekable part of an immutable publication, never an arbitrary path.
+pub fn read_part(dir: &Path, req: &Value) -> Result<Value> {
+    let id = req["ref"].as_str().context("missing result")?;
+    let run = req["id"].as_str().context("missing run")?;
+    let (name, mime, mut file) = snapshot(dir, run, id)?;
+    let size = file.metadata()?.len();
+    let offset = req["offset"].as_u64().context("missing offset")?;
+    ensure!(
+        size <= MAX_FILE && (offset < size || offset == 0),
+        "offset outside result"
+    );
+    file.seek(SeekFrom::Start(offset))?;
+    let mut bytes = vec![0; PART.min(size - offset) as usize];
+    file.read_exact(&mut bytes)?;
+    Ok(json!({"offset":offset,"size":size,"name":name,"mime":mime,"body":STANDARD.encode(bytes)}))
+}
+pub fn preview(dir: &Path, run: &str, id: &str) -> Result<Value> {
+    let (name, mime, file) = snapshot(dir, run, id)?;
     let mut bytes = Vec::new();
-    std::fs::File::open(target)?
-        .take(1_500_001)
-        .read_to_end(&mut bytes)?;
-    ensure!(bytes.len() <= 1_500_000, "preview too large");
-    match format(ext) {
-        Some("text") => {
-            let text = std::str::from_utf8(&bytes)?;
-            Ok(
-                json!({"kind":"text","text":text.chars().take(100_000).collect::<String>(),"markdown":ext=="md","truncated":text.chars().count()>100_000}),
-            )
-        }
-        Some(mime) => Ok(
-            json!({"kind":"image","dataUrl":format!("data:{mime};base64,{}",STANDARD.encode(bytes))}),
-        ),
-        None => bail!("unsupported preview"),
+    if mime.starts_with("text/") || mime == "application/json" {
+        file.take(400_001).read_to_end(&mut bytes)?;
+        let text = String::from_utf8_lossy(&bytes);
+        return Ok(
+            json!({"kind":"text","text":text.chars().take(100_000).collect::<String>(),"markdown":name.ends_with(".md"),"truncated":text.chars().count()>100_000}),
+        );
     }
+    if mime.starts_with("image/") {
+        file.take(1_500_001).read_to_end(&mut bytes)?;
+        ensure!(bytes.len() <= 1_500_000, "open the full result");
+        return Ok(
+            json!({"kind":"image","dataUrl":format!("data:{mime};base64,{}",STANDARD.encode(bytes))}),
+        );
+    }
+    bail!("open this result in a chat tab")
 }
 #[cfg(test)]
 mod tests {

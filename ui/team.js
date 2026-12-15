@@ -18,11 +18,12 @@ function workerGlyph(list){
 }
 function workerDock(c){
  const list=workersOf(c)
- if(!list.length)return ''
+ const card=permissionCard(c)||terminalProposal(c)
+ if(!list.length)return card
  const waiting=list.filter(m=>m.status===0&&!m.permission&&m.question)
  const m=waiting[0]
  const done=list.filter(m=>m.status===3).length
- const state=m?'ask':list.some(v=>v.failed)?'error':done===list.length?'ok':'working'
+ const state=m||list.some(v=>v.permission)?'ask':list.some(v=>v.failed)?'error':done===list.length?'ok':'working'
  const chip=act('menu:workers',workerGlyph(list)+'Субагенты <span>'+done+' / '+list.length+'</span>'+icon('chevron-up',13),'worker-pill '+state,'Субагенты · готово '+done+' из '+list.length)
  let ask=''
  if(m){
@@ -31,7 +32,7 @@ function workerDock(c){
    const other=own?`<div class="worker-reply"><input id="worker-answer" type="text" autocomplete="off" placeholder="Ответить" aria-label="Свой ответ" value="${esc(m.replyDraft||'')}">${btn('team-answer:own','arrow-up','Отправить ответ','send',16)}</div>`:act('team-write','Свой ответ','worker-write')
    ask=`<div class="worker-question"><header>${agentIcon(m.provider,15)}<span>${esc(m.provider)} · ${esc(m.title)}</span>${waiting.length>1?hint('1 / '+waiting.length):''}</header><div>${esc(m.question)}</div><footer>${options}${other}</footer></div>`
  }
- return `<div class="worker-dock">${chip}${ask}</div>`
+ return `<div class="worker-dock">${chip}${card||ask}</div>`
 }
 function workersMenu(c){
  const list=workersOf(c)
@@ -130,4 +131,39 @@ function teamExample(c=demos[0],profiles=null,fixture=true){
  s.popup='';switchChat(c.id)
  if(fixture&&c===demos[0]){c.status=1;c.question='';c.note='Проверяю поведение плеера на Fold.';c.prompt='Запусти субагентов. Проверь фоновый звук, поворот и внешний экран Fold.'}
  closePanel()
+}
+// Resolve against the live chat and request ID on click. Never reuse a previous answer.
+function permissionCard(c){
+ const pending=[c,...workersOf(c)].find(v=>v?.permission)
+ if(!pending)return ''
+ const r=pending.permission
+ const origin=pending===c?pending.provider:pending.provider+' · '+pending.title
+ const label=origin+' · '+pending.hostLabel
+ return `<section class="worker-question permission-request" aria-label="Запрос разрешения"><header>${agentIcon(pending.provider,16)}<span>${esc(label)}</span></header>
+   <div><b>${esc(r.tool)}</b></div><pre>${esc(r.detail)}</pre>
+   <footer>${act('decision:no:'+r.id,'Отклонить','worker-choice')}${act('decision:yes:'+r.id,'Разрешить один раз','worker-choice allow-once')}</footer>
+ </section>`
+}
+async function resolvePermission(c,request,approve){
+ const item=[c,...workersOf(c)].find(v=>v?.permission?.id===request)
+ if(!item||item.deciding)return
+ item.deciding=true
+ for(const btn of $$('.permission-request button'))btn.disabled=true
+ try{
+    if(item.live){
+       const p=hostOf(item)
+       if(!p||p.host!==item.hostId||p.offline)throw Error('Мак не в сети')
+       await rpc(p,{type:'decision',id:item.remote,request,approve})
+       if(p.loading)await p.loading
+       await refreshOne(p)
+    }else{
+       item.permission=null
+       item.note=approve?'Запрос разрешён':'Запрос отклонён'
+       draw()
+    }
+ }catch(e){toast(e.message||'Запрос уже закрыт')}
+ finally{
+    item.deciding=false
+    for(const btn of $$('.permission-request button'))btn.disabled=false
+ }
 }

@@ -171,20 +171,6 @@ function quotaTag(q, explain = false) {
   if (!w) return ''
   return `<span class="quota-tag" title="${esc([uLabel(q), limitTitle(w), remaining(w), w.reset ? until(w.reset) : ''].filter(Boolean).join(' · '))}">${explain && w.reset ? hint('через ' + tinyReset(w)) : ''}${meter(w, true)}<strong>${remaining(w)}</strong></span>`
 }
-function claudePicker(p, c) {
-  return [1, 2, 3]
-    .map((n) =>
-      act(
-        'account:' + n,
-        agentIcon('Claude') +
-          `<span class="grow">Claude ${n}</span>` +
-          quotaTag(profileUsage(p, 'Claude', null, n - 1), true) +
-          (c?.account === n - 1 ? icon('check', 15) : '<i style="width:15px"></i>'),
-        'line',
-      ),
-    )
-    .join('')
-}
 function usageModal() {
   const p = usageHost()
   if (!p) return noMac()
@@ -193,7 +179,7 @@ function usageModal() {
   const cards = reportsFor(p)
     .map((q) => {
       const parts = rows.filter((w) => w.q.id === q.id)
-      return `<article class="usage-card"><header>${agentIcon(q.provider, 18)}<b>${esc(uLabel(q))}</b>${q.plan ? hint(q.plan) : ''}<div class="spacer"></div>${hint(!s.live ? 'Пример' : p.offline ? 'Нет связи' : q.at ? since(q.at) : '')}</header>
+      return `<article class="usage-card"><header>${agentIcon(q.provider, 18)}<b>${esc(uLabel(q))}</b>${q.plan ? hint(q.plan) : ''}<div class="spacer"></div>${hint(!s.live ? '' : p.offline ? 'Нет связи' : q.at ? since(q.at) : '')}</header>
    ${
      parts
        .map((w) => {
@@ -207,12 +193,11 @@ function usageModal() {
    }</article>`
     })
     .join('')
-  return `<header class="usage-header"><b>Лимиты</b>${act('usage-units', s.used ? 'Использовано' : 'Осталось', 'use-units')}<div class="spacer"></div>${btn('usage-reload', 'refresh-cw', 'Обновить', '', 16)}${btn('dismiss', 'x', 'Закрыть', '', 17)}</header>
+  return `<header class="usage-header"><b>Лимиты</b>${act('usage-units', s.used ? 'Использовано' : 'Осталось', 'use-units')}<div class="spacer"></div>${s.live?btn('usage-reload', 'refresh-cw', 'Обновить', '', 16):''}${btn('dismiss', 'x', 'Закрыть', '', 17)}</header>
  <div class="mac-switch">${macs()
    .map((m, i) => act('usage-mac:' + i, macGlyph(m, 19) + esc(m.name), p === m ? 'on' : ''))
    .join('')}</div>
- <div class="usage-cards">${cards || '<p>На этом Маке пока нет данных о лимитах.</p>'}</div>
- <small class="usage-hint">${icon('pin', 13)} Нажми на период, чтобы закрепить его в боковой панели.</small>`
+ <div class="usage-cards">${cards || '<p>На этом Маке пока нет данных о лимитах.</p>'}</div>`
 }
 function doUsage(k, v) {
   const p = usageHost()

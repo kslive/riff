@@ -45,20 +45,49 @@ impl StdioClient {
     }
     pub fn stream(
         &mut self,
+        interactive: Option<Value>,
         prompt: &str,
         mut event: impl FnMut(&Value) -> Result<()>,
+        mut confirm: impl FnMut(&str, &Value) -> bool,
         cancel: &std::sync::atomic::AtomicBool,
     ) -> Result<()> {
-        let mut input = self.input.take().context("missing stdin")?;
-        input.write_all(prompt.as_bytes())?;
-        drop(input);
+        let structured = interactive.is_some();
+        if let Some(message) = interactive {
+            self.send(message)?;
+        } else {
+            let mut input = self.input.take().context("missing stdin")?;
+            input.write_all(prompt.as_bytes())?;
+        }
         loop {
             ensure!(
                 !cancel.load(std::sync::atomic::Ordering::Relaxed),
                 "cancelled"
             );
             match self.replies.recv_timeout(Duration::from_millis(250)) {
-                Ok(item) => event(&item)?,
+                Ok(item) if structured && item["type"] == "control_request" => {
+                    let id = &item["request_id"];
+                    let req = &item["request"];
+                    let reply = if req["subtype"] == "can_use_tool" && req["input"].is_object() {
+                        let allow =
+                            confirm(req["tool_name"].as_str().unwrap_or_default(), &req["input"]);
+                        let result = if allow {
+                            json!({"behavior":"allow","updatedInput":req["input"]})
+                        } else {
+                            json!({"behavior":"deny","message":"Permission was not granted by the user."})
+                        };
+                        json!({"subtype":"success","request_id":id,"response":result})
+                    } else {
+                        json!({"subtype":"error","request_id":id,"error":"Unsupported control request"})
+                    };
+                    self.send(json!({"type":"control_response","response":reply}))?
+                }
+                Ok(item) => {
+                    event(&item)?;
+                    if structured && item["type"] == "result" {
+                        self.input.take();
+                        break;
+                    }
+                }
                 Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
                 Err(_) => continue,
             }
@@ -75,6 +104,7 @@ impl StdioClient {
         session: &str,
         prompt: &str,
         mut event: impl FnMut(&Value) -> Result<()>,
+        mut confirm: impl FnMut(&str, &Value) -> bool,
         cancel: &std::sync::atomic::AtomicBool,
     ) -> Result<()> {
         self.seq += 1;
@@ -95,8 +125,30 @@ impl StdioClient {
             } else if !item["method"].is_null() {
                 if let Some(id) = item.get("id") {
                     if item["method"] == "session/request_permission" {
-                        self.send(json!({"jsonrpc":"2.0","id":id,"result":{"outcome":{"outcome":"cancelled"}}}))?;
-                        event(&json!({"sessionUpdate":"permission_required"}))?;
+                        let params = &item["params"];
+                        let tool = &params["toolCall"];
+                        let mut outcome = json!({"outcome":"cancelled"});
+                        if params["sessionId"] == session {
+                            if let Some(choice) = params["options"].as_array().and_then(|l| {
+                                l.iter().find(|x| {
+                                    x["kind"] == "allow_once" && x["optionId"].is_string()
+                                })
+                            }) {
+                                let title = tool["title"].as_str().unwrap_or_default();
+                                let detail = if tool.get("rawInput").is_some() {
+                                    &tool["rawInput"]
+                                } else {
+                                    tool
+                                };
+                                if confirm(title, detail) {
+                                    outcome =
+                                        json!({"outcome":"selected","optionId":choice["optionId"]});
+                                }
+                            } else {
+                                event(&json!({"sessionUpdate":"permission_unavailable"}))?;
+                            }
+                        }
+                        self.send(json!({"jsonrpc":"2.0","id":id,"result":{"outcome":outcome}}))?;
                     } else {
                         self.send(json!({"jsonrpc":"2.0","id":id,"error":{"code":-32601,"message":"unsupported client request"}}))?
                     }
