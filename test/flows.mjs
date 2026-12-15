@@ -18,6 +18,25 @@ await pilot(engine, async ({ page, goto, a, click }) => {
       width,
     )
   }
+  await goto('limits')
+  await view(376, 766)
+  await check('$(".usage-macs .selected").textContent.includes("Mac Studio")')
+  await dom('.usage-cards').evaluate((el) => (el.scrollTop = el.scrollHeight))
+  const beforePin = await dom('.usage-cards').evaluate((el) => el.scrollTop)
+  assert.ok(beforePin > 100)
+  await dom('.window-row').last().click()
+  assert.ok(Math.abs((await dom('.usage-cards').evaluate((el) => el.scrollTop)) - beforePin) < 3)
+  await dom('.window-row').last().click()
+  await click('usage-mac:1')
+  await check(
+    '$(".usage-cards").scrollTop===0 && $(".usage-macs .selected").textContent.includes("MacBook Pro")',
+  )
+  await click('usage-units')
+  await check('$(".usage-macs [aria-pressed=true]").textContent.includes("MacBook Pro")')
+  await click('usage-units')
+  await dom('.usage-header button[data-a="dismiss"]').click()
+  await view(1440, 920)
+  console.log('Limits selection and scroll persist on pin, reset on Mac change')
   await goto()
   await a('chat:run0').click({ button: 'right' })
   await click('lib-title')

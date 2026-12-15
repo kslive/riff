@@ -362,6 +362,13 @@ function launchConfig() {
     closePanel()
     return
   }
+  if (cfg.has('welcome') && edition !== 'native') {
+    s.live = true
+    s.id = ''
+    s.hostId = ''
+    closePanel()
+    return
+  }
   if (Object.hasOwn(panels, cfg.get('panel'))) openPanel(cfg.get('panel'), cfg.has('full'))
   if (cfg.has('ask')) {
     openPanel('progress', cfg.has('full'))

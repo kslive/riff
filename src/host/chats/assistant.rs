@@ -99,6 +99,53 @@ fn named_sessions<'a>(rows: &'a [Value], text: &str) -> Vec<&'a Value> {
         .filter(|r| (!named_host || mentions(r, "mac")) && mentions(r, "title"))
         .collect()
 }
+// Search before slicing so a rarely used chat can always be addressed.
+// Bound both row count and serialized size for the local control channel.
+fn session_page(rows: Vec<Value>, args: &Value, assistant: bool) -> Result<Value> {
+    let query = args["query"].as_str().unwrap_or("");
+    ensure!(query.chars().count() <= 160, "search too long");
+    let clean = |s: &str| s.to_lowercase().replace('ё', "е");
+    let q = clean(query);
+    let offset = args["offset"].as_u64().unwrap_or(0).min(65536) as usize;
+    let host = args["host"].as_str().filter(|s| !s.is_empty());
+    let mut page = Vec::new();
+    let mut bytes = 0;
+    for mut item in rows
+        .into_iter()
+        .filter(|row| {
+            if host.is_some_and(|h| row["host"] != h)
+                || (args["waiting"] == true && row["status"] != "waiting")
+            {
+                return false;
+            }
+            if q.is_empty() {
+                return true;
+            }
+            let search = clean(
+                &["title", "mac", "project", "provider"]
+                    .iter()
+                    .filter_map(|k| row[k].as_str())
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            );
+            q.split_whitespace().all(|word| search.contains(word))
+        })
+        .skip(offset)
+        .take(48)
+    {
+        if !assistant && item["status"] != "waiting" {
+            if let Some(obj) = item.as_object_mut() {
+                obj.remove("summary");
+            }
+        }
+        bytes += serde_json::to_vec(&item)?.len() + 1;
+        if bytes > 108 * 1024 {
+            break;
+        }
+        page.push(item);
+    }
+    Ok(Value::Array(page))
+}
 struct Remote {
     at: Instant,
     loading: bool,
@@ -498,6 +545,19 @@ impl Chats {
             Ok(job)
         }
     }
+    pub(super) fn visible_tasks(&self, opt: &Options, args: &Value) -> Result<Value> {
+        let entries = if let Some(h) = self.1.get() {
+            h.sessions(self, opt, true)
+        } else {
+            self.index(opt, "local", &[])["sessions"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+        };
+        // A regular agent sees identifiers, task state and outstanding questions,
+        // never the latest reply of an unrelated conversation.
+        session_page(entries, args, false)
+    }
     pub(super) fn assistant_action(
         &self,
         opt: &Options,
@@ -512,11 +572,7 @@ impl Chats {
             "requires the assistant room"
         );
         match name {
-            "workspace_sessions" => Ok(json!(h
-                .sessions(self, opt, true)
-                .into_iter()
-                .take(96)
-                .collect::<Vec<_>>())),
+            "workspace_sessions" => session_page(h.sessions(self, opt, true), args, true),
             "workspace_prompt" => h.propose(self, opt, parent, user, args),
             "workspace_status" => {
                 let _ = self.dashboard(opt, false);
@@ -566,6 +622,24 @@ impl Chats {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn search_first_and_bound_cross_mac_metadata() {
+        let rows=(0..185).map(|i|json!({"host":"abc","mac":"Mini","title":if i==180 {"Лёша Fold"}else{"Work"},"chat":i,"summary":"reply","status":if i==39{"waiting"}else{"done"}})).collect::<Vec<_>>();
+        let by_name = session_page(rows.clone(), &json!({"query":"MINI лЕШа"}), false).unwrap();
+        assert_eq!(by_name[0]["chat"], 180);
+        assert!(by_name[0].get("summary").is_none());
+        let next = session_page(rows.clone(), &json!({"offset":48}), true).unwrap();
+        assert_eq!(next[0]["chat"], 48);
+        assert_eq!(next[0]["summary"], "reply");
+        assert_eq!(next.as_array().unwrap().len(), 48);
+        let pending = session_page(rows.clone(), &json!({"waiting":true}), false).unwrap();
+        assert_eq!(pending[0]["chat"], 39);
+        assert_eq!(pending[0]["summary"], "reply");
+        assert_eq!(
+            session_page(rows, &json!({"host":"other"}), false).unwrap(),
+            json!([])
+        );
+    }
     #[test]
     fn exact_target_and_command() {
         for text in [

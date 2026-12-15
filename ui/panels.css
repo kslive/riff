@@ -396,8 +396,75 @@
   font-size: 16px;
   gap: 7px;
 }
-.menu-usage .mac-switch {
+.usage-macs {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 0;
   flex: none;
+  padding: 4px;
+  background: var(--muted);
+  border-radius: 14px;
+  overflow: auto hidden;
+  overscroll-behavior: contain;
+}
+.usage-macs .host-option {
+  min-width: 0;
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+  font-weight: 475;
+  text-align: left;
+  height: 36px;
+  padding: 0 10px;
+}
+.usage-macs .host-option.selected {
+  color: var(--ink);
+  background: var(--background);
+  box-shadow:
+    0 1px 5px #0000000c,
+    0 0 0 1px #00000008;
+}
+.dark .usage-macs .host-option.selected {
+  background: #303030;
+}
+.usage-macs.many .host-option {
+  flex: none;
+  max-width: 180px;
+}
+.usage-macs .host-option .grow {
+  flex: 0 1 auto;
+}
+.usage-macs .host-option:only-child {
+  padding-left: 3px;
+  background: transparent;
+  box-shadow: none;
+  height: 26px;
+  cursor: default;
+}
+.usage-macs:has(.host-option:only-child) {
+  background: none;
+}
+@container (max-width:540px) {
+  .usage-macs:not(.many) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .usage-macs .host-option {
+    height: 40px;
+    padding-inline: 9px;
+  }
+}
+@media (max-height: 500px) {
+  .usage-macs:not(.many) {
+    display: flex;
+  }
+  .usage-macs .host-option {
+    flex: none;
+    max-width: 184px;
+  }
 }
 .use-units {
   margin-left: 5px;

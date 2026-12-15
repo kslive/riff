@@ -1,9 +1,0 @@
-{
-  "id": "builds",
-  "title": "Сборки · пример",
-  "version": 1,
-  "rows": [
-    { "label": "Android", "value": "Сборка 15 · готова" },
-    { "label": "macOS", "value": "Ожидает проверки" }
-  ]
-}

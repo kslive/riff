@@ -81,6 +81,11 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
     window.center()
     let main = NSMenu()
     let actions = NSMenu()
+    actions.addItem(withTitle: "Показать Cove", action: #selector(reopenWindow), keyEquivalent: "0")
+      .target = self
+    actions.addItem(
+      withTitle: "Закрыть окно", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+    actions.addItem(.separator())
     actions.addItem(withTitle: "Подключить Mac…", action: #selector(pair), keyEquivalent: "n")
       .target = self
     actions.addItem(
@@ -262,7 +267,15 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
       try? requests.write(contentsOf: Data(("links " + raw + "\n").utf8))
     }
   }
-  @objc func pair() { web.evaluateJavaScript("window.enterNative();nativeGo('pair')") }
+  @objc func reopenWindow() {
+    if window.isMiniaturized { window.deminiaturize(nil) }
+    window.makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps: true)
+  }
+  @objc func pair() {
+    reopenWindow()
+    web.evaluateJavaScript("window.enterNative();nativeGo('pair')")
+  }
   func alert(_ title: String, _ description: String) {
     let a = NSAlert()
     a.messageText = title
@@ -335,7 +348,7 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
     let box = NSAlert()
     box.messageText = "Разрешить подключение к этому Mac"
     box.informativeText =
-      "Устройства подключаются по одноразовому QR. При запуске Cove доступ возобновится. Остановить хост и отозвать привязки можно в меню Cove."
+      "Подключение по одноразовому QR. После закрытия окна Mac остаётся доступен до выхода из Cove. Отозвать доступ можно через «Остановить хост»."
     let response = invokeRust("{\"op\":\"interfaces\"}")
     let network =
       (try? JSONSerialization.jsonObject(with: Data(response.utf8)) as? [String: Any])?["data"]
@@ -481,7 +494,7 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
     let alert = NSAlert()
     alert.messageText = "Подключить устройство к Cove"
     alert.informativeText =
-      "Одноразовый доступ. Осталось \(max(0,Int(until.timeIntervalSinceNow))) с. Не пересылай код и не показывай его другим."
+      "Сканируй QR на своём устройстве. Для другого Мака скопируй код и вставь его в Cove через ⌘N."
     let container = NSView(frame: NSRect(x: 0, y: 0, width: 312, height: 312))
     container.wantsLayer = true
     container.layer?.backgroundColor = NSColor.white.cgColor
@@ -491,12 +504,52 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
     alert.accessoryView = container
     alert.addButton(withTitle: "Готово")
     alert.addButton(withTitle: "Скопировать код")
-    if alert.runModal() == .alertSecondButtonReturn && until > Date() {
+    alert.addButton(withTitle: "Новый QR")
+    let expires = until
+    let render: () -> Void = {
+      let seconds = max(0, Int(ceil(expires.timeIntervalSinceNow)))
+      img.isHidden = seconds == 0
+      alert.buttons[1].isEnabled = seconds > 0
+      alert.messageText =
+        seconds > 0
+        ? String(format: "Приглашение · %d:%02d", seconds / 60, seconds % 60)
+        : "Срок приглашения истёк"
+    }
+    render()
+    let timer = Timer(timeInterval: 1, repeats: true) { _ in render() }
+    RunLoop.main.add(timer, forMode: .common)
+    let choice = alert.runModal()
+    timer.invalidate()
+    if choice == .alertThirdButtonReturn {
+      share()
+      return
+    }
+    if choice == .alertSecondButtonReturn && expires > Date() {
       NSPasteboard.general.clearContents()
       NSPasteboard.general.setString(code, forType: .string)
     }
   }
-  func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+  // Closing a workspace window must not interrupt a phone's turn or remote PTY.
+  func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+    process?.isRunning != true
+  }
+  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
+  {
+    if !flag || window.isMiniaturized { reopenWindow() }
+    return true
+  }
+  func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+    guard process?.isRunning == true else { return nil }
+    let menu = NSMenu()
+    menu.addItem(withTitle: "Показать Cove", action: #selector(reopenWindow), keyEquivalent: "")
+      .target = self
+    menu.addItem(withTitle: "Пригласить устройство…", action: #selector(share), keyEquivalent: "")
+      .target = self
+    menu.addItem(.separator())
+    menu.addItem(withTitle: "Остановить хост…", action: #selector(stop), keyEquivalent: "").target =
+      self
+    return menu
+  }
   func applicationDidResignActive(_ notification: Notification) {
     if !smoke { dictation.pauseIfRecording() }
   }

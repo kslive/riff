@@ -196,10 +196,13 @@ function usageModal() {
     })
     .join('')
   return `<header class="usage-header"><b>Лимиты</b>${act('usage-units', s.used ? 'Использовано' : 'Осталось', 'use-units')}<div class="spacer"></div>${s.live ? btn('usage-reload', 'refresh-cw', 'Обновить', '', 16) : ''}${btn('dismiss', 'x', 'Закрыть', '', 17)}</header>
- <div class="mac-switch">${macs()
-   .map((m, i) => act('usage-mac:' + i, macGlyph(m, 19) + esc(m.name), p === m ? 'on' : ''))
+ <div class="usage-macs ${macs().length > 4 ? 'many' : ''}" role="group" aria-label="Лимиты Мака">${macs()
+   .map(
+     (m, i) =>
+       `<button data-a="usage-mac:${i}" class="host-option${p === m ? ' selected' : ''}" aria-pressed="${p === m}" title="${esc(m.name)}">${macGlyph(m, 20)}<span class="grow">${esc(m.name)}</span></button>`,
+   )
    .join('')}</div>
- <div class="usage-cards">${cards || '<p>На этом Маке пока нет данных о лимитах.</p>'}</div>`
+ <div class="usage-cards" data-limits="${esc(p.host)}">${cards || '<p>На этом Маке пока нет данных о лимитах.</p>'}</div>`
 }
 function doUsage(k, v) {
   const p = usageHost()
@@ -231,9 +234,7 @@ function doUsage(k, v) {
     reloadUsage(p)
     return
   }
-  const last = $('.usage-cards')?.scrollTop || 0
   draw()
-  if ($('.usage-cards')) $('.usage-cards').scrollTop = last
 }
 async function reloadUsage(p) {
   if (!p || p.offline) return toast('Мак не в сети')

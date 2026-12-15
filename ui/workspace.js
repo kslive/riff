@@ -84,7 +84,7 @@ function settingsScreen() {
  ${group('Оформление', '<div class="theme-options">' + themeSample(false) + themeSample(true) + '</div>' + textSize)}
  ${group(
    'Маки',
-   macPicker +
+   (p ? macPicker : '') +
      (p
        ? entry('lib-custom:' + macs().indexOf(p), 'pencil', 'Оформление Мака') +
          entry(
@@ -388,7 +388,5 @@ async function togglePin(p, key, item, initial = []) {
       .catch(() => toast('Не удалось изменить закрепление на ' + p.name))
     await p.savingPins
   }
-  const scroller = $('.usage-cards')?.scrollTop || 0
   draw()
-  if ($('.usage-cards')) $('.usage-cards').scrollTop = scroller
 }

@@ -166,6 +166,15 @@
       if (!getLayout().left) click('left')
       click('usage')
       check($$('.usage-card').length === 7, w + ' usage breakdown')
+      const chosen = $('.usage-macs [aria-pressed=true]')
+      check(
+        chosen &&
+          $$('.usage-macs .host-option').length === 4 &&
+          chosen.clientHeight >= 34 &&
+          getComputedStyle(chosen).backgroundColor !==
+            getComputedStyle($('.usage-macs')).backgroundColor,
+        w + ' selected Mac',
+      )
       verify(w + ' limits')
       click('dismiss')
     }

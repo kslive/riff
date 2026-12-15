@@ -334,8 +334,10 @@ function action(a, anchor) {
       overlay()
     }
     s.popup = 'pair'
-    return window.CoveAndroid?.scan(nativeTicket)
+    if (!android()) return toast('Сканирование доступно в приложении Cove')
+    return window.CoveAndroid.scan(nativeTicket)
   } else if (k === 'host') {
+    if (!desktop()) return toast('Выбор папки доступен в приложении для Mac')
     overlay()
     return window.webkit?.messageHandlers.host.postMessage('host')
   } else if (k === 'disconnect') {

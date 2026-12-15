@@ -56,6 +56,7 @@ function initNative() {
     if (!document.hidden && s.live && ls.peers.length) refreshAll()
   }, 950)
   if (edition === 'native') {
+    ls.starting = true
     watchUpdates()
     discover()
     if (!desktop()) restoreMacs()
@@ -74,8 +75,13 @@ function enterNative() {
   s.live = true
   s.nav = false
   s.terminal = null
-  s.id = ls.runs[0]?.id || ''
-  s.hostId = ls.peers[0]?.host || ''
+  const recent = fromStore('recent', {})
+  const chat =
+    ls.runs.find((c) => c.id === recent.chat && c.hostId === recent.host) ||
+    ls.runs.find((c) => !c.parent)
+  s.id = chat?.id || ''
+  s.hostId =
+    chat?.hostId || ls.peers.find((p) => p.host === recent.host)?.host || ls.peers[0]?.host || ''
   closePanel()
   draw()
 }
@@ -226,7 +232,7 @@ async function discover() {
     const found = await bridge({ op: 'peers' })
     if (Array.isArray(found)) {
       ls.nearby = found
-      if ($('#nearby')) $('#nearby').innerHTML = nearbyList()
+      for (const node of $$('[data-nearby]')) node.innerHTML = nearbyList()
     }
   } catch {}
 }
@@ -245,12 +251,26 @@ function welcome() {
  ${p.profiles.length ? act('create', 'Новая сессия' + icon('plus', 17), 'cta primary') : ''}
  ${act('toggle:tasks', toolMark('tasks') + 'Задачи', 'cta flat')}
  ${act('toggle:myness', toolMark('myness') + 'Myness', 'cta flat')}</div></div>`
-  return `<div class="welcome"><section class="connect-card"><span class="logo"></span><h2>Подключить Mac</h2>
- <p>${desktop() ? 'Открой доступ к этому Маку или подключи другой.' : 'Отсканируй QR основного Мака. Остальные Маки появятся автоматически.'}</p>
- ${desktop() ? act('host', icon('qr-code') + 'Показать QR этого Мака', 'cta primary') : act('scan', icon('qr-code') + 'Сканировать QR', 'cta primary')}
- ${act('pair', icon('link-2') + 'Ввести код приглашения', 'cta flat')}
- <div id="nearby">${nearbyList()}</div>
- ${act('demo', 'Посмотреть пример' + icon('arrow-up-right', 14), 'try-demo')}</section></div>`
+  return welcomeStart()
+}
+// New installations have one decision to make. Keep empty navigation and
+// workspace tools out of the way until a host has been selected.
+function welcomeStart() {
+  const local = desktop() || (edition !== 'native' && (s.device === 'mac' || width() >= 1080)),
+    scan = android() || edition !== 'native'
+  const symbol = `<div class="welcome-art" aria-hidden="true"><div class="waves"></div><span class="logo"></span></div>`
+  if (ls.starting && !ls.peers.length)
+    return `<div class="welcome restoring" aria-label="Подключение">${symbol}</div>`
+  const details = local
+    ? 'Выбери рабочую папку, чтобы начать на этом Маке и подключить другие устройства.'
+    : 'На основном Маке открой Cove и нажми <kbd>⌘I</kbd>. Один QR подключит все твои Маки.'
+  return `<div class="welcome intro"><nav>${btn('dark', s.dark ? 'sun' : 'moon', 'Сменить тему') + btn('menu:settings', 'settings', 'Настройки')}</nav>
+  <section class="connect-card">${symbol}<h1>${local ? 'Начать в Cove' : 'Подключить Mac'}</h1>
+  <p>${details}</p>
+  ${local ? act('host', icon('monitor') + 'Настроить этот Mac', 'cta primary') : act(scan ? 'scan' : 'pair', icon('qr-code') + 'Сканировать QR', 'cta primary')}
+  ${act('pair', icon('link-2') + (local ? 'Подключить другой Mac' : 'Ввести код приглашения'), 'cta flat')}
+  <div data-nearby>${nearbyList()}</div>
+  ${act('demo', 'Посмотреть пример' + icon('arrow-up-right', 14), 'try-demo')}</section></div>`
 }
 function pairing() {
   if (edition !== 'native')
@@ -262,17 +282,20 @@ function pairing() {
  <label for="join-code">Код приглашения</label><input id="join-code" type="password" placeholder="cove1/…" aria-label="Код приглашения" autocomplete="off" spellcheck="false">
  ${act('join', 'Подключиться' + icon('arrow-right', 16), 'cta flat')}
  <p id="join-help" role="status">Код действует 3 минуты. Одно подключение для чатов, плагинов и Myness.</p>
- <div id="nearby">${nearbyList()}</div></section>`
+ <div data-nearby>${nearbyList()}</div></section>`
 }
 window.coveScan = (code) => {
-  if (!$('#join-code')) return
+  if (!$('#join-code') || !code?.startsWith('cove1/')) return
   $('#join-code').value = code
-  $('#join-help').textContent = 'QR распознан. Подключайся только к своему Маку.'
+  $('#join-help').textContent = 'Подключаюсь к Маку из QR…'
+  pairHost()
 }
 async function pairHost() {
   const b = $('[data-a="join"]'),
     code = $('#join-code')?.value.trim()
   if (!code?.startsWith('cove1/')) return toast('Вставь код приглашения Cove')
+  if (ls.pairing || !b) return
+  ls.pairing = true
   b.disabled = true
   b.textContent = 'Подключаюсь…'
   try {
@@ -299,7 +322,11 @@ async function pairHost() {
   } catch (e) {
     b.disabled = false
     b.textContent = 'Ещё раз'
-    toast('Проверь код и сеть · ' + e.message)
+    const message = 'Не удалось подключиться. Проверь сеть и срок действия кода.'
+    if ($('#join-help')) $('#join-help').textContent = message
+    else toast(message)
+  } finally {
+    ls.pairing = false
   }
 }
 async function disconnect(p) {
@@ -958,7 +985,8 @@ async function restoreMacs() {
     if (next) switchChat(next.id)
   } catch {
   } finally {
-    if (ls.restoring) {
+    if (ls.restoring || ls.starting) {
+      ls.starting = false
       ls.restoring = false
       if (s.live && !s.popup && !s.assistant) draw()
     }

@@ -19,7 +19,8 @@ cargo build --locked --lib --release --target aarch64-linux-android
 export RUSTFLAGS="$host_flags"
 cp target/aarch64-linux-android/release/libcove_core.so "$build/lib/arm64-v8a/"
 cp out/native.html "$build/assets/cove.html"
-cp out/NOTICE.txt "$build/assets/NOTICE.txt"
+node scripts/notices.mjs aarch64-linux-android
+cp out/aarch64-linux-android-NOTICE.txt "$build/assets/NOTICE.txt"
 cp vendor/zxing/LICENSE "$build/assets/ZXing-3.5.3-LICENSE.txt"
 zxing="$PWD/out/zxing.jar"
 if [ ! -f "$zxing" ]; then
@@ -44,4 +45,5 @@ fi
 fi
 "$bt/zipalign" -c -P 16 4 out/Cove-arm64.apk
 "$bt/apksigner" verify --verbose out/Cove-arm64.apk
+python3 scripts/check-package.py out/Cove-arm64.apk
 sign_feed_asset android-arm64

@@ -5,10 +5,20 @@ import { once } from 'node:events'
 import assert from 'node:assert/strict'
 
 export async function pilot(name, test) {
-  const sources = { demo: await readFile('out/demo.html'), design: await readFile('out/design.html') }
+  const sources = {
+    native: await readFile('out/native.html'),
+    demo: await readFile('out/demo.html'),
+    design: await readFile('out/design.html'),
+  }
   const host = createServer((req, res) => {
     res.setHeader('content-type', 'text/html;charset=utf-8')
-    res.end(req.url.startsWith('/design') ? sources.design : sources.demo)
+    res.end(
+      req.url.startsWith('/native')
+        ? sources.native
+        : req.url.startsWith('/design')
+          ? sources.design
+          : sources.demo,
+    )
   })
   host.listen(0, '127.0.0.1')
   await once(host, 'listening')
@@ -30,7 +40,11 @@ export async function pilot(name, test) {
     let navigation = 0
     const goto = async (hash = '', design = false) => {
       await page.goto(
-        url + (design ? '/design' : '/demo') + '?test=' + ++navigation + (hash ? '#' + hash : ''),
+        url +
+          (design === 'native' ? '/native' : design ? '/design' : '/demo') +
+          '?test=' +
+          ++navigation +
+          (hash ? '#' + hash : ''),
       )
       await page.locator('#shell').waitFor()
     }

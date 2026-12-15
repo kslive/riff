@@ -480,3 +480,160 @@
   background: var(--active);
   color: var(--ink);
 }
+.intro,
+.restoring {
+  position: relative;
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-start;
+  flex-direction: column;
+  gap: 20px;
+  overflow: auto;
+  overflow-x: hidden;
+  padding: 0 clamp(18px, 5vw, 42px) clamp(30px, 8vh, 80px);
+  text-align: center;
+}
+.intro > nav {
+  display: flex;
+  gap: 4px;
+  padding-top: 14px;
+  align-self: flex-end;
+  margin-right: -8px;
+}
+.intro .connect-card {
+  margin: auto;
+  isolation: isolate;
+  width: min(100%, 328px);
+}
+.intro h1 {
+  font-size: clamp(26px, 4.4vw, 32px);
+  line-height: 1.15;
+  letter-spacing: -0.055em;
+  font-weight: 625;
+  margin: 30px 0 12px;
+}
+.intro p {
+  font-size: 15px;
+  line-height: 1.54;
+  letter-spacing: -0.012em;
+  margin-bottom: 26px;
+  text-wrap: pretty;
+  max-width: 302px;
+}
+.intro kbd {
+  font-weight: 550;
+  color: var(--ink);
+  font-size: 14px;
+  font-family: inherit;
+  white-space: nowrap;
+  letter-spacing: 0.015em;
+}
+.intro .cta {
+  min-height: 48px;
+  line-height: 20px;
+  font-size: 15px;
+  font-weight: 515;
+  gap: 9px;
+  justify-content: center;
+  border-radius: 14px;
+}
+.intro .try-demo {
+  font-size: 14px;
+}
+.intro [data-nearby]:not(:empty) {
+  border-top: 1px solid var(--hair);
+  margin-top: 16px;
+  text-align: left;
+}
+.intro [data-nearby] p {
+  font-size: 13px;
+  font-weight: 500;
+  margin: 16px auto 4px;
+  max-width: none;
+  padding-inline: 10px;
+}
+.welcome-art {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  display: grid;
+  place-items: center;
+  margin: auto;
+  pointer-events: none;
+  isolation: isolate;
+}
+.welcome-art .logo {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 10px 24px #1215221f);
+}
+.dark .welcome-art .logo {
+  filter: drop-shadow(0 0 18px #eff4ff18);
+}
+.waves {
+  position: absolute;
+  inset: auto;
+  z-index: -1;
+  width: min(94vw, 540px);
+  aspect-ratio: 1;
+  background: repeating-radial-gradient(
+    circle,
+    transparent 0 14px,
+    color-mix(in srgb, var(--ink) 12%, transparent) 14.8px,
+    transparent 15.8px 18px
+  );
+  mask-image:
+    radial-gradient(ellipse 52% 43% at 50% 40%, #000, transparent 90%),
+    linear-gradient(to top, transparent 0 34%, #000 50% 100%);
+  mask-composite: intersect;
+  opacity: 0.73;
+  animation: cove-connect 7s ease-in-out infinite alternate;
+}
+@keyframes cove-connect {
+  from {
+    transform: scale(0.92);
+    opacity: 0.54;
+  }
+  to {
+    transform: scale(1.05);
+    opacity: 0.89;
+  }
+}
+.restoring {
+  padding: 0;
+  justify-content: center;
+}
+.restoring .welcome-art {
+  animation: wait-for-reconnect 0.45s ease both;
+}
+@keyframes wait-for-reconnect {
+  0%,
+  55% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+@media (max-height: 550px) {
+  .welcome-art {
+    width: 47px;
+    height: 47px;
+  }
+  .intro h1 {
+    margin-top: 14px;
+  }
+  .intro {
+    gap: 7px;
+  }
+  .intro p {
+    margin-bottom: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .waves,
+  .restoring .welcome-art {
+    animation: none;
+  }
+}

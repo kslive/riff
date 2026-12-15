@@ -85,6 +85,14 @@ def progress(text):
             targets = tool("workspace_sessions")
             assert all("messages" not in t and "argv" not in t for t in targets)
             target = next(t for t in targets if t["chat"] == "chat-shared")
+            filtered = tool(
+                "workspace_sessions", host=target["host"], query=target["title"]
+            )
+            assert any(row["chat"] == "chat-shared" for row in filtered)
+            overview = tool("tasks_list", host=target["host"])
+            own = next(row for row in overview if row["chat"] == "chat-shared")
+            assert own["title"] == target["title"]
+            assert own["status"] == "waiting" or "summary" not in own
             action = {
                 "host": target["host"],
                 "chat": target["chat"],

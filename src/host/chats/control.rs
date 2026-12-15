@@ -124,6 +124,10 @@ impl Chats {
                 json!({"connected":rows,"nearby":crate::host::network::scan(Duration::from_millis(650)).unwrap_or_default()}),
             );
         }
+        if name == "tasks_list" {
+            drop(all);
+            return self.visible_tasks(options, arg);
+        }
         if name.starts_with("workspace_") {
             let user = owner
                 .session

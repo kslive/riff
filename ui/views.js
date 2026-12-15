@@ -165,11 +165,28 @@ function overlay() {
   if (!s.popup || s.popup === 'settings') origin = null
   const pos = $('.preferences-body')?.scrollTop || 0
   const panelScroll = $('.menu-plugins .plugin-rows')?.scrollTop || 0
+  const limits = $('.usage-cards')
+  const lastLimit = limits?.dataset.limits,
+    limitTop = limits?.scrollTop,
+    limitLeft = $('.usage-macs')?.scrollLeft
   $('#overlay').innerHTML =
     `${s.nav ? '<div class="veil" data-a="back"></div><div class="drawer">' + sidebar() + '</div>' : ''}${s.popup === 'settings' || (s.prefs && s.popup) ? settingsScreen() : ''}${s.popup && s.popup !== 'settings' ? '<div class="veil popveil" data-a="dismiss"></div><section role="dialog" class="menu menu-' + s.popup + '">' + menu(s.popup) + '</section>' : ''}`
   if ($('.preferences-body')) $('.preferences-body').scrollTop = pos
   if ($('.menu-plugins .plugin-rows')) $('.menu-plugins .plugin-rows').scrollTop = panelScroll
   positionPopup()
+  const cards = $('.usage-cards'),
+    strip = $('.usage-macs')
+  if (cards && strip) {
+    if (lastLimit && cards.dataset.limits === lastLimit) {
+      cards.scrollTop = limitTop
+      strip.scrollLeft = limitLeft
+    } else {
+      const current = strip.querySelector('.selected')
+      if (current && strip.scrollWidth > strip.clientWidth)
+        strip.scrollLeft =
+          current.offsetLeft - strip.offsetLeft - (strip.clientWidth - current.offsetWidth) / 2
+    }
+  }
 }
 function positionSlot(slot, q) {
   const target = $(q)
@@ -237,7 +254,9 @@ function draw() {
   app.style.setProperty('--zoom', s.scale)
   $('#shell').dataset.current = s.id
   $('#shell').innerHTML =
-    `${l.left ? sidebar() + '<div class="resize l-grip" data-drag="left" role="separator"></div>' : l.rail ? focusRail() : ''}
+    s.live && !ls.peers.length && !s.assistant && !s.terminal && !s.panel
+      ? welcomeStart()
+      : `${l.left ? sidebar() + '<div class="resize l-grip" data-drag="left" role="separator"></div>' : l.rail ? focusRail() : ''}
  ${!l.full ? `<section class="main">${s.assistant ? assistantScreen(l) : head(c, l) + workArea(c) + shelf('bottom')}</section>` : ''}
  ${l.right ? (!l.full ? '<div class="resize r-grip" data-drag="right" role="separator"></div>' : '') + pluginBox(l) : ''}${shelf('right')}`
   overlay()

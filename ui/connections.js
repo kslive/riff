@@ -69,6 +69,10 @@ function forgetEveryone(p) {
 // Local owner responses contain only public metadata. The self-grant stays in Swift and Rust.
 window.coveHostStarted = async () => {
   if (!s.live) enterNative()
+  if (window.coveOwner && s.popup === 'pair') {
+    s.popup = ''
+    s.prefs = false
+  }
   for (const p of ls.peers) p.local = p.host === window.coveOwner
   await restoreMacs()
   if (current()) draw()
