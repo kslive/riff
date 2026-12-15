@@ -10,7 +10,7 @@ function pluginData() {
   }))
   const runs = chats()
     .filter((c) => !c.local)
-    .map(({ messages, draft, retry, submitting, ...safe }) => safe)
+    .map(({ messages, draft, retry, submitting, files, inherited, ...safe }) => safe)
   return {
     runs,
     macs: macList,
@@ -70,6 +70,10 @@ window.addEventListener('message', async (event) => {
     draw()
     return
   }
+  if (op==='full-result'&&frameKind==='progress'&&typeof answer==='string'){
+    if(!resultList(r).some(e=>e.id===answer))return postToPanel({seq,error:'Вложение недоступно'})
+    postToPanel({seq,result:{opened:'tab'}});presentDoc(r,answer);return
+  }
   if (op === 'preview' && frameKind === 'progress' && s.live && typeof answer === 'string') {
     try {
       const p = ls.peers.find((p) => p.host === r.hostId)
@@ -112,27 +116,16 @@ const demoDevices = [
   [],
 ]
 function myness() {
-  const p = macs().find((m) => m.host === s.deviceHost) || hostOf(current())
+  const p=peer()
   if (!p) return noMac()
   if (s.preview) return viewer(p)
-  const list = macs()
-    .map((m, i) =>
-      act(
-        'mh:' + i,
-        icon(/book/i.test(m.name) ? 'laptop' : 'monitor', 14) +
-          esc(m.name) +
-          `<i class="led ${m.offline ? 'off' : ''}"></i>`,
-        m === p ? 'on' : '',
-      ),
-    )
-    .join('')
   return `<article class="myness"><div class="my-inner">
- <div class="mac-switch">${list}</div>
+ <div class="my-host">${macGlyph(p,27)}<b class="grow">${esc(p.name)}</b>${hint(p.offline?'Нет связи':'В сети')}</div>
  <div class="my-targets">${act('desktop', `<i class="screen-art"></i>${icon('arrow-up-right', 15)}<strong>Рабочий стол</strong><small>${s.live ? 'Недоступно' : 'Весь экран'}</small>`, 'target')}
  ${act('simlist', `<i class="sim-art"></i>${icon('arrow-up-right', 15)}<strong>Симуляторы</strong><small>Только активные</small>`, 'target')}</div>
  <h4>Открытые симуляторы</h4>
- <div id="devices" class="device-grid">${s.live ? '<small>Проверяю устройства…</small>' : demoDevices[macs().indexOf(p)].map(([name, size, ico], i) => deviceRow(name, size, ico, i)).join('') || '<small>Нет запущенных устройств</small>'}</div>
- ${s.live ? '' : `<div class="app-search">${icon('search', 15)}<input type="search" id="appsearch" placeholder="Поиск приложений" aria-label="Поиск приложений">${btn('mygrid', s.list ? 'layout-grid' : 'list', 'Вид', '', 16)}</div><h4>Избранное</h4><div class="faves ${s.list ? 'as-list' : ''}">${['Aurora', 'Simulator', 'Sonar', 'Draft'].map((a, i) => act('fav:' + i, `<i class="app-icon a${i}">${icon(['audio-lines', 'smartphone', 'radio', 'feather'][i], 25)}</i><span>${a}</span>`, 'favorite')).join('')}</div>`}
+ <div id="devices" class="device-grid ${s.live?'connected-devices':''}">${s.live ? '<small>Проверяю устройства…</small>' : demoDevices[macs().indexOf(p)].map(([name, size, ico], i) => deviceRow(name, size, ico, i)).join('') || '<small>Нет запущенных устройств</small>'}</div>
+ ${s.live||p!==demoMacs[0] ? '' : `<div class="app-search">${icon('search', 15)}<input type="search" id="appsearch" placeholder="Поиск приложений" aria-label="Поиск приложений">${btn('mygrid', s.list ? 'layout-grid' : 'list', 'Вид', '', 16)}</div><h4>Избранное</h4><div class="faves ${s.list ? 'as-list' : ''}">${['Aurora', 'Simulator', 'Sonar', 'Draft'].map((a, i) => act('fav:' + i, `<i class="app-icon a${i}">${icon(['audio-lines', 'smartphone', 'radio', 'feather'][i], 25)}</i><span>${a}</span>`, 'favorite')).join('')}</div>`}
  </div></article>`
 }
 function deviceRow(name, size, ico, i) {
@@ -144,83 +137,36 @@ function deviceRow(name, size, ico, i) {
 }
 function viewer(p) {
   const name = s.live
-    ? ls.activeDevice?.name
+    ? [ls.activeDevice?.name,ls.activeDevice?.detail].filter(Boolean).join(' · ')
     : demoDevices[macs().indexOf(p)]?.[s.sim || 0]?.[0] || 'Aurora'
   return `<div class="viewer">
  <header>${btn('from-view', 'chevron-left', 'Все устройства')}<div><b>${esc(name)}</b><small><i class="led"></i>${esc(p.name)}</small></div><div class="spacer"></div>${btn('quality', 'ellipsis', 'Качество и статистика')}${btn('from-view', 'power', 'Отключиться', 'stop')}</header>
  <div class="monitor">${s.live ? '<img id="frame" hidden alt="Последний кадр устройства"><span id="loading">Загружаю кадр…</span>' : `<div class="bezel ${s.sim === 2 ? 'slim' : ''}">${recordArt(true)}</div>`}</div>
- <footer>${btn('rotate', 'rotate-ccw', 'Обновить')}${s.live ? hint(ls.activeDevice?.control ? 'Нажатия' : 'Просмотр') : btn('from-view', 'house', 'К устройствам')}<div class="spacer"></div>${act('quality', s.live ? 'Кадр PNG' : 'Авто', 'quality-picker')}${btn('full', s.full ? 'minimize-2' : 'maximize-2', 'Размер')}</footer></div>`
-}
-function extensions() {
-  const items = macs().flatMap((p, i) =>
-    (p.snapshot?.panels || []).map((v, j) => ({ ...v, mac: p.name, i, j })),
-  )
-  return `<article class="extra">${items.map((v) => `<section><h3>${esc(v.title)}</h3>${hint(v.mac + ' · ' + v.version)}${(v.rows || []).map((t) => `<div class="stat"><strong>${esc(t.label)}</strong><span>${esc(t.value)}</span></div>`).join('')}</section>`).join('') || '<p>Новые панели появятся здесь, когда Mac опубликует их для подключённых устройств.</p>'}</article>`
+ <footer>${btn('rotate', 'rotate-ccw', 'Обновить')}${s.live ? hint(ls.activeDevice?.control ? 'Тапы и свайпы' : 'Просмотр') : btn('from-view', 'house', 'К устройствам')}<div class="spacer"></div>${act('quality', 'Авто', 'quality-picker')}${btn('full', s.full ? 'minimize-2' : 'maximize-2', 'Размер')}</footer></div>`
 }
 function menu(title) {
   const c = current(),
-    p = hostOf(c)
+    p = popupMac()
   const h = (t) =>
-    `<header><b>${esc(t)}</b><span class="spacer"></span>${btn('dismiss', 'x', 'Закрыть', '', 16)}</header>`
+    `<header><b class="grow">${esc(t)}</b><span class="spacer"></span>${btn('dismiss', 'x', 'Закрыть', '', 16)}</header>`
   switch (title) {
+    case 'chatMenu':case 'library':case 'destination':case 'folderForm':return libraryMenu(title)
+    case 'access':case 'status':case 'effort':case 'mcp':return commandSettings(title,c,p)
+    case 'hubProfiles':case 'hubModels':case 'hubTargets':return hubMenu(title)
+    case 'workers':return workersMenu(c)
+    case 'team':return teamMenu(c,p)
+    case 'tabSwitcher':return tabSwitcher(c,p)
+    case 'documents':return fileListMenu(c)
+    case 'updates':return versions()
     case 'usage':
       return usageModal()
     case 'plugins':
-      return (
-        h('Плагины') +
-        Object.keys(panels)
-          .map((k) =>
-            act(
-              'toggle:' + k,
-              toolMark(k) +
-                `<span class="grow">${k === 'extensions' ? 'Свои панели' : panelName(k)}</span>` +
-                (s.panel === k ? icon('check', 15) : ''),
-              'line',
-            ),
-          )
-          .join('') +
-        line('full-current', 'maximize-2', 'На весь экран')
-      )
-    case 'context':
-      return (
-        h(c?.title || p?.name || 'Cove') +
-        line('menu:connections', 'monitor', p?.name || 'Маки') +
-        (c ? line('copy-context', 'folder', c.project || c.title, hint(c.branch || '')) : '') +
-        line('terminal', 'square-terminal', 'Терминал')
-      )
+    case 'placement':
+      return pluginMenu(title)
     case 'settings':
-      return (
-        h('Настройки') +
-        line('dark', s.dark ? 'moon' : 'sun', 'Тема', hint(s.dark ? 'Тёмная' : 'Светлая')) +
-        line('scale', 'type', 'Текст', hint(Math.round(100 * s.scale) + '%')) +
-        line('menu:connections', 'monitor', 'Маки', hint(macs().length)) +
-        line('menu:agents', 'bot', 'Агенты') +
-        (edition === 'native'
-          ? line('demo', 'panels-top-left', s.live ? 'Посмотреть пример' : 'К своим Макам')
-          : '')
-      )
-    case 'agents':
-    case 'models':
-      return (
-        h('Агенты') +
-        (s.live
-          ? profiles(p)
-          : providers
-              .map((name, i) =>
-                act(
-                  'agent:' + i,
-                  agentIcon(name) +
-                    `<span class="grow">${name}</span>` +
-                    quotaTag(profileUsage(p, name)) +
-                    (c?.provider === name ? icon('check', 15) : ''),
-                  'line',
-                ),
-              )
-              .join('')) +
-        (c && !s.live && c.provider === 'Claude'
-          ? line('menu:accounts', 'layers', 'Аккаунт Claude', hint(c.account + 1))
-          : '')
-      )
+      return settingsScreen()
+    case 'agents':return agentPicker(p,c)
+    case 'models':return modelMenu(c,p)
     case 'accounts':
       return h('Профиль Claude') + claudePicker(p, c)
     case 'connections':
@@ -244,27 +190,14 @@ function menu(title) {
       return (
         h(macs()[s.creating]?.name || p?.name || 'Новая сессия') + profiles(macs()[s.creating] || p)
       )
-    case 'add':
-      return (
-        h('Добавить') +
-        line('toggle:myness', 'smartphone', 'Симулятор') +
-        line('toggle:progress', 'gauge', 'Прогресс') +
-        line('menu:agents', 'workflow', 'Агент')
-      )
-    case 'more':
-      return (
-        h('Cove') +
-        line('create', 'square-pen', 'Новая сессия') +
-        line('menu:connections', 'monitor', 'Маки') +
-        line('usage', 'gauge', 'Лимиты') +
-        line('voice', 'mic', 'Голосовое управление') +
-        line('menu:settings', 'settings', 'Настройки') +
-        (edition === 'native' && !s.live ? line('pair', 'qr-code', 'Подключить Mac') : '')
-      )
+    case 'add':return attachMenu(c)
+    case 'branch':return branchMenu(c)
+    case 'projectFiles':return projectFilesMenu(c)
+    case 'contextUsage':return contextCard(c)
     case 'quality':
       return (
         h('Myness') +
-        `<p>${s.live ? 'Передаётся текущий кадр выбранного устройства. Нажатия доступны на эмуляторах Android.' : 'Автоматическое качество · 2208 × 1840<br>Показан пример устройства.'}</p>`
+        `<p>${s.live ? 'Кадры обновляются автоматически, пока открыт просмотр. На эмуляторах Android работают касания, удержание и свайпы.' : 'Автоматическое качество · 2208 × 1840<br>Показан пример устройства.'}</p>`
       )
     case 'pair':
       return h('Подключить Mac') + pairing()
@@ -273,6 +206,7 @@ function menu(title) {
     case 'host':
       return (
         h(macs()[s.target]?.name || 'Mac') +
+        line('lib-custom:'+s.target,'pencil','Оформление Мака')+
         line('create:' + s.target, 'plus', 'Новая сессия') +
         line('mh:' + s.target, 'smartphone', 'Симуляторы') +
         (s.live ? line('disconnect', 'link-2-off', 'Отключить Mac') : '')
@@ -284,10 +218,10 @@ function menu(title) {
 function profiles(p) {
   if (!p) return line('pair', 'qr-code', 'Подключить Mac')
   return (
-    p.profiles
-      .map((profile, i) =>
+    orderedProfiles(p)
+      .map((profile) =>
         act(
-          'run:' + i,
+          'run:' + profile.i,
           (profile.id === 'shell' ? icon('square-terminal') : agentIcon(profile.label)) +
             `<span class="grow">${esc(profile.label)}</span>` +
             quotaTag(profileUsage(p, profile.label, profile), true) +

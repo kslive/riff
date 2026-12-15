@@ -26,7 +26,6 @@ const panels = {
   progress: ['gauge', 'Прогресс'],
   tasks: ['layers', 'Задачи'],
   myness: ['monitor-smartphone', 'Myness'],
-  extensions: ['blocks', 'Плагины'],
 }
 const demoMacs = ['Mac Studio', 'MacBook Pro', 'Mac mini', 'MacBook Air'].map((name, i) => ({
   name,
@@ -34,7 +33,7 @@ const demoMacs = ['Mac Studio', 'MacBook Pro', 'Mac mini', 'MacBook Air'].map((n
   local: i === 0,
   profiles: [
     { id: 'shell', label: 'zsh' },
-    ...providers.map((label, j) => ({ id: 'agent' + j, label })),
+    ...providers.map((label, j) => ({ id: 'agent' + j, label, model: models[j] })).filter((_,j)=>[[0,1,2,3,4,5],[0,1,5],[2,4,5],[0,3]][i].includes(j)),
   ],
 }))
 const baseTime = Date.now()
@@ -74,6 +73,11 @@ const demos = [
   ],
 }))
 Object.assign(demos[0], {
+  results:[
+   {id:'D1',title:'Страница эфира',path:'aurora.html',kind:'file'},
+   {id:'D2',title:'Переход между экранами',path:'fold.mp4',kind:'file'},
+   {id:'D3',title:'Результаты тестов плеера',path:'tests.txt',kind:'report'}
+  ],
   prompt:
     'Собери экран эфира для Fold. Хочу живую обложку в цвет звука. Покажи, как выглядит на раскрытом экране.',
   subtitle: 'Плеер для Android',
@@ -132,6 +136,7 @@ const s = {
   left: true,
   leftSize: fromStore('left', 264),
   rightSize: fromStore('right', 398),
+  termSize:fromStore('term',277),
   nav: false,
   popup: '',
   tab: '',
@@ -141,7 +146,6 @@ const s = {
   folded: new Set(),
   search: '',
   preview: false,
-  deviceHost: null,
   view: 'studio',
   player: 0,
   playing: false,
@@ -166,7 +170,7 @@ const logo = () => '<span class="logo"></span><strong class="word">Cove</strong>
 const mark = (k) =>
   `<span class="mark ${cNames[k]}" title="${labels[k]}" aria-label="${labels[k]}">${k === 0 ? '' : k === 1 ? '' : icon(k === 2 ? 'circle-dot' : 'check', 14)}</span>`
 function panelName(name) {
-  return panels[name]?.[1] || 'Плагин'
+  return panels[name]?.[1] || customPlugin(name)?.title || 'Плагин'
 }
 function since(time) {
   const m = Math.max(0, Math.floor((Date.now() - time) / 60000))
@@ -182,41 +186,46 @@ function getLayout() {
   const w = width(),
     right = !!s.panel,
     full = right && (s.full || small())
-  const left = !full && s.left && !small() && (!right || w >= 1040)
-  const rail = !left && !s.left && !full && w >= (right ? 720 : 640)
-  const lw = left ? Math.max(201, Math.min(s.leftSize, w - (right ? 685 : 355), 372)) : 0
+  const left = s.left && !small() && (full || !right || w >= 1040)
+  const rail = !left && !s.left && w >= (right && !full ? 720 : 640)
+  const lw = left ? Math.max(201, Math.min(s.leftSize, w - (right && !full ? 685 : 355), 372)) : 0
   const rw =
     right && !full
-      ? Math.max(280, Math.min(s.rightSize, w - lw - 326 - (rail ? 58 : 0), Math.floor(w * 0.56)))
+      ? Math.max(280, Math.min(s.rightSize, w - lw - 314 - (rail ? 58 : 0) - (pinnedAt('right').length ? 44 : 0), Math.floor(w * 0.56)))
       : 0
   return { w, left, rail, full, lw, rw, right }
 }
 function switchChat(id) {
   const c = chats().find((c) => c.id === id)
   if (!c) return
+  if(c.parent)return switchChat(c.parent)
+  s.assistant=false;assistantState.listening=false;s.voice=false
+  rememberThread(current())
   s.id = id
+  if(workspaceFor(c).scroll!=null)c.restoreScroll=workspaceFor(c).scroll
   s.hostId = c.hostId
-  s.terminal = null
+  s.terminal = terminalFor(c)
   s.popup = ''
   s.full = false
   s.nav = false
   s.preview = false
-  s.deviceHost = null
+  ls.activeDevice=null
   s.ask = false
   s.all = false
   s.actionsOpen = false
   s.view = 'studio'
+  if(s.panel?.startsWith('ext.'))closePanel()
   if (small() || s.panel === 'tasks') s.panel = small() ? '' : 'progress'
 }
 function openPanel(p, full = false) {
   s.nav = false
   s.popup = ''
   s.panel = p
-  s.full = full
+  s.full = full||p==='tasks'
   s.preview = false
   s.ask = false
   s.all = false
-  s.deviceHost = null
+  ls.activeDevice=null
 }
 function closePanel() {
   s.panel = ''
@@ -233,6 +242,7 @@ function variant(mode) {
   s.terminal = null
   s.left = true
   switchChat(demos[0].id)
+  returnToThread(current())
   s.view = mode
   s.left = mode !== 'solo'
   openPanel(mode === 'board' ? 'tasks' : mode === 'solo' || small() ? '' : 'progress', mode === 'board')
@@ -295,7 +305,7 @@ function renderLab() {
  ]
    .map(([k, t]) => act('device:' + k, t, s.device === k ? 'on' : ''))
    .join('')}</div>
- ${act('usage', icon('gauge', 15) + 'Лимиты', 'lab-usage')}${btn('dark', s.dark ? 'sun' : 'moon', 'Сменить тему')}${btn('reset', 'rotate-ccw', 'Сбросить пример')}`
+ ${act('usage', icon('chart-no-axes-column', 15) + 'Лимиты', 'lab-usage')}${btn('dark', s.dark ? 'sun' : 'moon', 'Сменить тему')}${btn('reset', 'rotate-ccw', 'Сбросить пример')}`
 }
 function launchConfig() {
   if (edition === 'design') {
@@ -333,6 +343,15 @@ function launchConfig() {
     s.preview = true
   }
   if (cfg.has('nav')) s.nav = true
+  for (const name of ['plugins','settings','agents']) if (cfg.has(name)) s.popup=name
+  if(s.popup==='settings')s.prefs=true
+  if(cfg.has('voice')||cfg.has('agents-edit')){s.prefs=true;s.popup='settings';s.prefPage=cfg.has('voice')?'voice':'agents'}
+  if(cfg.has('mac-edit'))libraryAction('lib-custom:0')
+  if(cfg.has('updates')){if(!getLayout().left&&!getLayout().rail)s.nav=true;s.popup='updates'}
+  if(cfg.has('folders')&&!org(demoMacs[0]).folders.length)applyOrg(demoMacs[0],{folders:[{id:'audio',kind:'folder',name:'Аудиоплеер',parent:'',icon:'headphones',color:'#7554d9',pinned:true}],chats:{run0:'audio',run1:'audio'}})
+  if(cfg.has('team')){teamExample();if(!cfg.has('folded'))s.popup='workers'}
+  if(cfg.has('slash'))current().draft='/'
+  if(cfg.has('branch')||cfg.has('permissions')||cfg.has('models')||cfg.has('context'))s.popup=cfg.has('branch')?'branch':cfg.has('models')?'models':cfg.has('context')?'contextUsage':'access'
   if (cfg.has('limits')) s.popup = 'usage'
   if (cfg.has('accounts')) {
     demos[0].provider = 'Claude'
@@ -340,5 +359,14 @@ function launchConfig() {
     demos[0].account = 0
     s.popup = 'accounts'
   }
-  if (cfg.has('term')) openTerminal(demoMacs[0], demoMacs[0].profiles[0])
+  if(cfg.has('tabs')||cfg.has('term')) openTerminal(demoMacs[0], demoMacs[0].profiles[0])
+  if(cfg.has('tabs')||cfg.has('html'))presentDoc(demos[0],'D1')
+  if(cfg.has('tabs')||cfg.has('video'))presentDoc(demos[0],'D2')
+  if(cfg.has('files'))s.popup='documents'
+  if(cfg.has('assistant')){
+    openAssistant()
+    if(cfg.has('job')){hubAction('hub-sample','1');sendAssistant()}
+    if(cfg.has('targets'))s.popup='hubTargets'
+    if(cfg.has('profiles'))s.popup='hubProfiles'
+  }
 }

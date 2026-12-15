@@ -74,7 +74,7 @@ const panels = Object.fromEntries(
         '../Geist-Variable.woff2',
         uri(fs.readFileSync(dir + 'Geist-Variable.woff2'), 'font/woff2'),
       ) +
-      read(dir + folder + '.css')
+      read(dir + folder + '.css')+(name==='progress'?read('ui/progress-shell.css'):'')
     const html = read(dir + 'index.html')
       .replace(/<link [^>]+>/g, '')
       .replace('</head>', () => '<style>' + css + '</style></head>')
@@ -86,9 +86,10 @@ const style =
   font +
   theme() +
   `:root{--logo:url(${uri(read('ui/mark.svg'))})}` +
-  ['ui', 'panels', 'focus', 'mobile', 'native'].map((k) => read('ui/' + k + '.css')).join('\n') +
+  ['ui', 'panels', 'focus', 'mobile', 'native', 'workspace','signals','commands','team','tabs','assistant'].map((k) => read('ui/' + k + '.css')).join('\n') +
   read('node_modules/@xterm/xterm/css/xterm.css')
-const source = ['model', 'art', 'usage', 'focus', 'views', 'tools', 'actions', 'native', 'terminal']
+const panelMetrics=buildSync({entryPoints:['ui/progress-data.js'],format:'iife',globalName:'runMetrics',bundle:true,write:false,minify:true}).outputFiles[0].text
+const source = ['model', 'signals', 'art', 'usage', 'focus', 'workspace','preferences','library','updates','commands','compose','team','tabs','assistant','views', 'tools', 'actions', 'native', 'terminal']
   .map((k) => read('ui/' + k + '.js'))
   .join('\n')
 const licenses = [
@@ -106,15 +107,15 @@ for (const d of ['progress', 'tasks', 'oled']) {
 }
 const license = licenses.join('\n\n')
 function render(kind) {
-  const js = `'use strict';\nconst edition='${kind}', originalPanels=${json(panels)}, termThemes=${json(termThemes)};\n${source}\nstart();`
+  const js = `'use strict';\nconst sampleClip=${json(fs.readFileSync('ui/demo-transition.mp4').toString('base64'))}; const edition='${kind}', originalPanels=${json(panels)}, termThemes=${json(termThemes)};\n${panelMetrics}\n${source}\nstart();`
   new Script(js)
   const term = ['xterm/lib/xterm', 'addon-fit/lib/addon-fit'].map((n) =>
     read('node_modules/@xterm/' + n + '.js').replace(/^\/\/# sourceMappingURL=.*/gm, ''),
   )
   const scripts = [...term, js]
-  const csp = `default-src 'none'; script-src ${[...scripts.map(hash), ...hashes].join(' ')}; style-src 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'; frame-src 'self' about:; object-src 'none'`
+  const csp = `default-src 'none'; script-src ${[...scripts.map(hash), ...hashes].join(' ')}; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'; frame-src 'self' about:; object-src 'none'`
   return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta http-equiv="Content-Security-Policy" content="${csp}"><title>Cove</title><link rel="icon" href="${uri(read('ui/mark.svg'))}"><style>${style}</style></head>
-<body><svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>${body}</defs></svg><div id="lab"></div><div id="surface"><main id="app"><div id="shell"></div><div id="plugslot" hidden></div><div id="tty" hidden></div><div id="overlay"></div><div id="toast" role="status"></div></main></div>
+<body><svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>${body}</defs></svg><div id="lab"></div><div id="surface"><main id="app"><div id="shell"></div><div id="plugslot" hidden></div><div id="docslot" hidden></div><div id="tty" hidden></div><div id="overlay"></div><div id="toast" role="status"></div></main></div>
 <template id="licenses">${license.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</template>
 ${scripts.map((code) => '<script>' + code + '</script>').join('')}</body></html>`
 }

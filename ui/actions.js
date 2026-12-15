@@ -7,12 +7,17 @@ function toast(t) {
   }, 3100)
 }
 function back() {
-  if (s.popup) s.popup = ''
+  if($('#commands')){clearSlash(true);return true}
+  if (s.popup) { hidePopup(); return true }
   else if (s.nav) s.nav = false
+  else if(s.terminal?.max)s.terminal.max=false
+  else if(s.terminal&&!getLayout().full)hideTerminal()
+  else if(selectedDoc()&&!getLayout().full)returnToThread()
   else if (s.preview) s.preview = false
   else if (s.full && !small()) s.full = false
   else if (s.panel) closePanel()
   else if (s.voice) s.voice = false
+  else if(s.assistant){leaveAssistant();return true}
   else if (s.terminal) {
     s.terminal = null
     if (small()) s.nav = true
@@ -24,30 +29,71 @@ function growDraft(el) {
   el.style.height = 'auto'
   el.style.height = Math.min(el.scrollHeight, 128) + 'px'
 }
-function action(a) {
-  const [k, v] = a.split(':'),
+function action(a,anchor) {
+  let [k, v] = a.split(':'),
     n = Number(v),
     c = current(),
     p = s.terminal?.p || hostOf(c)
   let bottom = false
+  if(['menu','create','pair','host-chats','quality','terminal','machine'].includes(k))popupOrigin(a,anchor)
+  if(k.startsWith('hub-'))return hubAction(k,v,anchor)
+  if(k.startsWith('doc-'))return docAction(k,v,c)
   if (k.startsWith('usage') || k === 'pin-limit') return doUsage(k, v)
   if (k === 'reset') {
     location.reload()
     return
   }
+  if(k.startsWith('team-'))return teamChange(k,v,c,anchor)
+  if(k.startsWith('file-')||['grant-access','branch-ok','copy-checkout','copy-branch','pick-model','set-access','select-branch'].includes(k))return fieldAction(k,v,c,anchor)
+  if(k==='command')return executeCommand(v)
+  if(k==='mode'||k==='effort'){
+     if(!c)return
+     if(k==='mode'){c.plan=v==='plan';if(c.plan)c.delegate=false}
+     else c.effort=v==='auto'?'':v
+     s.popup='';draw();$('#draft')?.focus();return
+  }
+  if(k.startsWith('cli-'))return cliAction(k,v,a.split(':')[2])
+  if(k.startsWith('lib-'))return libraryAction(a,anchor)
   if (k === 'back') return back()
+  if(k==='prefs'||k.startsWith('profile-')||k==='voice-mode'||k==='voice-lang')return preferenceAction(k,v,a.split(':')[2])
   if (k === 'menu') {
-    if (['agents', 'models', 'profiles'].includes(v)) s.creating = macs().indexOf(p)
-    s.popup = s.popup === v ? '' : v
-    if (!s.popup) s.nav = false
+    s.askBranch=null;s.accessConfirm=null
+    if(v==='updates')s.cliConfirm=null
+    if(v==='settings'){s.prefPage='';s.prefs=true;s.prefHost=activeMac()?.host;s.nav=false}
+    else if(!s.popup)s.prefs=false
+    if (['agents', 'models', 'profiles'].includes(v)) s.creating = macs().indexOf(popupMac())
+    if(s.popup===v)return hidePopup()
+    s.popup=v
+    overlay()
+    if(v==='hubTargets')$('#hub-search')?.focus()
+    return
+  }
+  if(k==='dismiss'||k==='plugin-back')return hidePopup()
+  if(k==='chat-pin'){
+    s.popup=''
+    return togglePin(p,'chats',c?.remote||c?.id)
+  }
+  if(k==='model-pin')return togglePin(popupMac(),'models',popupMac()?.profiles[n]?.id)
+  if(k==='pref-host'){
+    s.prefHost=macs()[n]?.host
     overlay()
     return
   }
-  if (k === 'dismiss') {
-    s.popup = ''
-    overlay()
+  if(k==='theme'||k==='font'){
+    if(k==='theme'){s.dark=!!n; remember('dark',s.dark)}
+    else {s.scale=Math.min(1.4,Math.max(.9,Math.round((s.scale+n*.1)*10)/10));remember('scale',s.scale)}
+    draw()
     return
   }
+  if(k==='place-plugin'){s.editingPlugin=v;s.popup='placement';overlay();return}
+  if(k==='place')return setPlacement({place:v})
+  if(k==='expand')return setPlacement({full:!!n})
+  if(s.prefs&&s.popup&&['agent','account','toggle','voice'].includes(k)) {
+    visitMac(popupMac())
+    c=current()
+    p=activeMac()
+  }
+  if(!['machine','pair','create','join','scan','disconnect','nearby','agent','host'].includes(k))s.prefs=false
   s.popup = ''
   if (k === 'variant') variant(v)
   else if (k === 'device') setDevice(v)
@@ -59,7 +105,7 @@ function action(a) {
     remember('scale', s.scale)
   } else if (k === 'left') {
     if (s.nav) s.nav = false
-    else if (small() || (s.panel && width() < 1040)) {
+    else if (small() || (s.panel && !s.full && width() < 1040)) {
       s.nav = true
       s.left = true
     } else {
@@ -86,7 +132,7 @@ function action(a) {
   } else if (k === 'toggle') {
     if (s.panel === v && !s.nav) {
       closePanel()
-    } else openPanel(v, v === 'tasks' || s.full)
+    } else openPanel(v, placement(v).full)
     s.view = v === 'tasks' ? 'board' : 'studio'
   } else if (k === 'full-current') {
     if (!s.panel) openPanel('progress', true)
@@ -103,14 +149,16 @@ function action(a) {
     closePanel()
     s.view = 'studio'
   } else if (k === 'full') {
-    s.full = !s.full
+    if(s.panel!=='tasks')s.full = !s.full
   } else if (k === 'steps') {
     s.actionsOpen = !s.actionsOpen
   } else if (k === 'copy-context') {
     navigator.clipboard?.writeText(c?.project || '').catch(() => {})
     toast('Папка · ' + c.project)
+  } else if(k==='sample-profile' && !s.live && c){const f=p.profiles[n]; c.profile=f.id;c.provider=f.label;c.model=f.model||f.label;c.account=0
   } else if (k === 'agent') {
     if (!c) return action('create')
+    c.profile=null
     c.provider = providers[n]
     c.model = models[n]
     c.account = 0
@@ -119,18 +167,25 @@ function action(a) {
     c.account = n - 1
   } else if (k === 'voice') {
     if (edition === 'native') {
-      overlay()
+      draw()
       return nativeVoice()
     }
-    if (s.terminal) return toast('Голосовой ввод доступен в приложении Android')
+    if (s.terminal?.max) s.terminal.max=false
     s.voice = true
   } else if (k === 'voiceok' || k === 'voicecancel') {
     s.voice = false
     if (k === 'voiceok' && c) c.draft = 'Покажи плеер на планшете'
+  } else if (k === 'delegate') {
+    if(!c||c.parent||c.submitting)return
+    c.delegate=!c.delegate
+    draw();$('#draft')?.focus();return
   } else if (k === 'send') {
+    if(c&&submitCommand(c))return
     if (!c?.draft.trim()) return toast('Введи сообщение')
     if (c.agentChat) return sendTurn(c)
     if (c.live) return giveAnswer(c, c.rev, c.draft.trim()).catch((e) => toast(e.message))
+    if(requestsWorkers(c))teamExample(c,c.delegate?c.teamProfiles:null,false)
+    c.delegate=false
     c.messages.push(c.draft.trim())
     c.draft = ''
     bottom = true
@@ -141,8 +196,7 @@ function action(a) {
     if (k === 'next' || k === 'previous') s.player = (s.player + (k === 'next' ? 1 : 2)) % 3
     sound()
   } else if (k === 'mh') {
-    if (s.panel !== 'myness') openPanel('myness')
-    s.deviceHost = macs()[n].host
+    visitMac(macs()[n]);openPanel('myness')
     s.preview = false
   } else if (k === 'viewer') {
     openPanel('myness', true)
@@ -157,12 +211,14 @@ function action(a) {
   else if (k === 'dev') {
     if (s.live) {
       ls.activeDevice = ls.devices[n]
-      if (!ls.activeDevice) return
+      if (!ls.activeDevice || ls.activeDevice.host!==peer()?.host) return
+      if(ls.activeDevice.host!==activeMac()?.host)return
     }
     s.preview = true
     s.sim = n
   } else if (k === 'reload-devices' || k === 'rotate') {
     if (s.live && s.preview) return frame()
+    if(s.live&&peer())return refreshOne(peer(),true).then(syncMyness)
   } else if (k === 'desktop' || k === 'fav') {
     if (k === 'fav' && n === 0) {
       s.preview = true
@@ -171,12 +227,15 @@ function action(a) {
       return toast(s.live ? 'Доступны только активные симуляторы' : 'В примере доступен плеер Aurora')
   } else if (k === 'quality') s.popup = 'quality'
   else if (k === 'mygrid') s.list = !s.list
+  else if(k==='term-hide'||(k==='terminal'&&s.terminal))returnToThread(c)
   else if (k === 'terminal' || k === 'create') {
+    s.newFolder=''
     const target = macs()[n] || p
     if (!target) return action('pair')
     s.creating = macs().indexOf(target)
     const shell = target.profiles.find((f) => f.id === 'shell')
     if (k === 'terminal' && shell) openTerminal(target, shell)
+    else if(k==='terminal'){overlay();return toast('Терминал выключен на '+target.name)}
     else s.popup = 'profiles'
   } else if (k === 'resume') {
     const t = Array.from(ls.sessions.values()).find((t) => String(t.sid) === v)
@@ -185,6 +244,7 @@ function action(a) {
     const target = macs()[s.creating] || p,
       profile = target.profiles[n]
     if (s.live && profile.tools) return startAgent(target, profile)
+    if(!s.live&&profile.id!=='shell')return sampleChat(target,profile)
     openTerminal(target, profile)
   } else if (k === 'agent-stop') return stopAgent(c)
   else if (k === 'key') return keyTerminal(v)
@@ -199,6 +259,7 @@ function action(a) {
     return pairHost()
   } else if (k === 'scan') {
     s.popup = 'pair'
+    if(appleMobile())return window.webkit.messageHandlers.scan.postMessage('scan')
     return window.CoveAndroid?.scan(nativeTicket)
   } else if (k === 'host') {
     overlay()
@@ -210,26 +271,35 @@ function action(a) {
   else if (k === 'nearby') return describeMac(n)
   else return
   draw()
-  if (bottom) {
+  if (bottom&&$('.transcript')) {
     $('.transcript').scrollTop = 1e7
     $('#draft')?.focus()
   }
 }
 function start() {
+  libraryEvents()
+  fieldEvents()
+  loadDemoProfiles()
   initNative()
   launchConfig()
   s.used = fromStore('used', false)
   s.scale = fromStore('scale', 1)
   draw()
+  document.addEventListener('pointerdown', e=>{if($('#commands')&&!e.target.closest('#commands,#draft'))clearSlash(true)})
   document.addEventListener('click', (e) => {
     const target = e.target.closest('[data-a]')
-    if (target && !target.disabled) action(target.dataset.a)
+    if (target && !target.disabled) action(target.dataset.a,target)
   })
   document.addEventListener('input', (e) => {
     const el = e.target
+    if(el.id==='assistant-note'){const r=assistantRoom();if(r)r.text=el.value;growDraft(el);return}
+    if(el.id==='hub-search'){$('.hub-results').innerHTML=targetOptions(s.routeList||[],el.value);return}
+    if(el.id==='worker-answer'){const m=workersOf(current()).find(m=>m.status===0&&m.question&&!m.permission);if(m)m.replyDraft=el.value;return}
+    if(el.id==='find-project'||el.id==='find-branch'){$$(el.id==='find-project'?'.project-item':'.branch-row').forEach(v=>v.hidden=!v.textContent.toLowerCase().includes(el.value.toLowerCase()));return}
+    if(el.dataset.profileField&&s.profileEdit){s.profileEdit[el.dataset.profileField]=el.value;return}
     if (el.id === 'draft' && current()) {
       current().draft = el.value
-      growDraft(el)
+      growDraft(el);commandMenu(el,true);geometry()
     } else if (el.id === 'find') {
       s.search = el.value
       $('#tree').innerHTML =
@@ -240,11 +310,14 @@ function start() {
       )
   })
   document.addEventListener('keydown', (e) => {
-    if (e.isComposing) return
-    if (e.key === 'Escape' && (s.popup || s.nav || !s.terminal)) {
+    if (e.isComposing||commandKeys(e)) return
+    if (e.key === 'Escape' && (s.popup || s.nav || !e.target.closest('#tty'))) {
       e.preventDefault()
       return back()
     }
+    if(e.key==='Enter'&&e.target.id==='assistant-note'&&!e.shiftKey){e.preventDefault();return sendAssistant()}
+    if(e.key==='Enter'&&e.target.id==='worker-answer'){e.preventDefault();return action('team-answer:own')}
+    if(e.key==='Enter'&& e.target.id==='folder-name'){e.preventDefault();return action('lib-save')}
     if (e.key === 'Enter' && e.target.id === 'draft' && !e.shiftKey) {
       e.preventDefault()
       action('send')
@@ -253,7 +326,8 @@ function start() {
       e.preventDefault()
       action('join')
     }
-    if (e.metaKey || (e.ctrlKey && !s.terminal)) {
+    if (e.metaKey || (e.ctrlKey && !e.target.closest('#tty'))) {
+      if(e.key===','||e.code==='Comma'){e.preventDefault();return action('menu:settings')}
       if (e.key === 'k') {
         e.preventDefault()
         if (!$('#find')) {
@@ -282,18 +356,23 @@ function start() {
     if (handle) {
       e.preventDefault()
       handle.setPointerCapture(e.pointerId)
-      drag = { key: handle.dataset.drag, handle }
+      drag = { key: handle.dataset.drag, handle, y:e.clientY,height:$('.terminal-panel')?.offsetHeight }
     }
   })
   document.addEventListener('pointermove', (e) => {
     if (!drag) return
     const rect = app.getBoundingClientRect(),
       factor = app.clientWidth / rect.width
+    if(drag.key==='term'){
+       s.termSize=Math.round(Math.max(144,Math.min(app.clientHeight*.69,drag.height+(drag.y-e.clientY)*factor)))
+       $('.terminal-panel')?.style.setProperty('--term-size',s.termSize+'px')
+       geometry();return
+    }
     const left = drag.key === 'left'
     s[drag.key + 'Size'] = Math.max(
       left ? 201 : 280,
       Math.min(
-        (left ? e.clientX - rect.left : rect.right - e.clientX) * factor,
+        (left ? e.clientX - rect.left : rect.right - e.clientX) * factor - (left ? 0 : $('.shelf-right')?.offsetWidth||0),
         left ? 372 : width() * 0.56,
       ),
     )
@@ -315,7 +394,7 @@ function start() {
       const pt = e.touches[0],
         x = pt.clientX - app.getBoundingClientRect().left
       swipe =
-        (s.nav || x < 26) && !s.popup && !s.preview && small() ? { x: pt.clientX, y: pt.clientY } : null
+        (s.nav || x < 26 || app.getBoundingClientRect().right-pt.clientX<26) && !s.popup && !s.preview && small() && !e.target.closest('#tty') ? { x: pt.clientX, y: pt.clientY, right:!s.nav&&x>=26 } : null
     },
     { passive: true },
   )
@@ -323,8 +402,8 @@ function start() {
     if (!swipe) return
     const { clientX, clientY } = e.changedTouches[0]
     if (Math.abs(clientY - swipe.y) < 60 && Math.abs(clientX - swipe.x) > 55) {
-      s.nav = clientX > swipe.x
-      overlay()
+      if(swipe.right){if(clientX<swipe.x&&$('.plugin-trigger'))action('menu:plugins',$('.plugin-trigger'))}
+      else {s.nav = clientX > swipe.x;overlay()}
     }
     swipe = null
   })
@@ -334,6 +413,7 @@ function start() {
     viewportTimer = setTimeout(() => {
       sizeSurface()
       if (previous === width()) {
+        positionPopup()
         geometry()
         return
       }
@@ -351,6 +431,7 @@ function start() {
     if (!document.hidden) {
       if (ls.peers.length) refreshAll()
       if (s.terminal) pump(s.terminal)
+      if(s.live&&s.preview)frame()
       animateArt()
     }
   })

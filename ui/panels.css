@@ -235,16 +235,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.menu-settings,
-.menu-agents,
-.menu-models,
-.menu-accounts,
-.menu-add {
-  top: auto;
-  bottom: 40px;
-  left: calc(var(--lw) + 32px);
-  right: auto;
-}
 #toast {
   z-index: 19;
   bottom: 18px;

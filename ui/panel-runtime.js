@@ -1,6 +1,6 @@
 // Runtime for the bundled, unmodified Orca panels. The parent only accepts a
 // small set of data operations. Never pass a native request or a pairing code.
-import { reduceProgress } from '../vendor/progress/src/shared/dashboard.ts'
+import {dashboard as runDashboard} from './progress-data.js'
 import { summarizeRun } from '../vendor/progress/src/shared/runs.ts'
 import { WHATS_NEW } from '../vendor/progress/src/view/whats-new.ts'
 import { composeBoard } from '../vendor/tasks/src/shared/board.ts'
@@ -45,10 +45,11 @@ function ask(op, entry, answer) {
 }
 const date = (n) => new Date(n).toISOString()
 const focused = () => data.runs.find((a) => a.id === data.active)
+const remoteId=r=>data?.macs.find(p=>p.id===r?.hostId)?.local?null:r?.hostId??null
 const followed = () => ({
   sessionId: focused()?.id ?? null,
-  hostId: focused()?.hostId ?? null,
-  remote: !!focused(),
+  hostId: remoteId(focused()),
+  remote: !!remoteId(focused()),
 })
 window.addEventListener('message', (e) => {
   if (e.source !== parent || e.data?.coveShell !== 1) return
@@ -89,70 +90,12 @@ function chat(r) {
     state: ['waiting', 'working', 'done', 'done'][r.status],
   }
 }
-function dashboard(r) {
-  if (r.events?.[0]?.type === 'run.start') {
-    return reduceProgress(
-      {
-        events: r.events.map((event, i) => ({
-          line: i + 1,
-          event: { ...event, v: 1, ts: date(event.at) },
-        })),
-        issues: [],
-      },
-      new Date(),
-    ).dashboard
-  }
-  r = { ...r, status: r.progressStatus ?? r.status }
-  const events = []
-  const push = (type, at, value) =>
-    events.push({ line: events.length + 1, event: { type, ts: date(at), v: 1, ...value } })
-  push('run.start', r.began, {
-    title: r.progressTitle || r.title,
-    subtitle: r.subtitle,
-    itemLabel: 'Шаг',
-  })
-  const known = r.tickets?.length
-  const entries = known ? r.tickets : [{ title: r.title, status: r.status === 3 ? 'done' : 'working' }]
-  entries.forEach((v, i) => {
-    const id = 'T' + String(i + 1).padStart(2, '0')
-    push('ticket.add', r.began, { id, title: v.title, estimateMin: v.minutes || 1 })
-    if (v.status !== 'not_started') {
-      push('ticket.update', v.at || r.began, { id, status: v.status, stage: v.stage, note: v.note })
-    }
-    if (!known && r.total > 1)
-      push('ticket.update', r.updated, {
-        id,
-        detail: r.step + ' / ' + r.total,
-        progress: Math.round((100 * r.step) / r.total),
-      })
-  })
-  for (const [i, activity] of (r.activities || []).entries())
-    push('activity.add', activity.at, {
-      text: activity.text,
-      id: 'A' + (i + 1),
-      ticket: activity.ticket,
-    })
-  if (r.note)
-    push(r.status === 3 ? 'activity.add' : 'ticker.set', r.updated, { id: 'A0', text: r.note })
-  if (r.question) {
-    push('question.ask', r.asked || r.updated, {
-      id: 'Q1',
-      question: r.question,
-      title: r.subject || r.title,
-      options: r.options.map((label, i) => ({
-        letter: String.fromCharCode(i + 65),
-        label,
-        consequence: r.consequences?.[i],
-      })),
-      mode: preferences['questions.mode'] || 'work-around',
-      recommend: r.recommend,
-      background: r.background,
-      ticket: r.ticket,
-    })
-    if (r.answer) push('question.answer', r.updated, { id: 'Q1', choice: r.answer })
-  }
-  if (r.status === 3) push('run.finish', r.updated, { outcome: r.note || 'Готово' })
-  return reduceProgress({ events, issues: [] }, new Date()).dashboard
+const dashboard=(r)=>runDashboard(r,preferences)
+function childRows(r){
+ return data.runs.filter(child=>child.parent===r.id&&child.hostId===r.hostId).map(child=>({
+   id:child.id,kind:'agent',title:child.title,provider:child.provider.toLowerCase(),modelLabel:child.model,
+   status:child.failed?'failed':LANE_STATUS[LANE_ORDER[child.status]],lane:LANE_ORDER[child.status],
+ }))
 }
 function asCard(r) {
   const lane = LANE_ORDER[r.status],
@@ -167,7 +110,7 @@ function asCard(r) {
     kind: r.terminal ? 'terminal' : 'chat',
     title: r.title,
     lane,
-    status: LANE_STATUS[lane],
+    status:r.failed?'failed':LANE_STATUS[lane],
     provider: r.provider.toLowerCase(),
     providerLabel: r.provider,
     providerMark: null,
@@ -203,10 +146,10 @@ function asCard(r) {
     },
     context: null,
     usage: null,
-    error: null,
+    error:r.failed?'Остановлено или завершено с ошибкой':null,
     permission: null,
-    parent: null,
-    children: [],
+    parent:r.parent?{id:r.parent,title:data.runs.find(p=>p.id===r.parent)?.title||null,missing:!data.runs.some(p=>p.id===r.parent),archived:false}:null,
+    children:childRows(r),
     openTab: true,
     stoppable: false,
     firstPrompt: r.prompt || null,
@@ -239,7 +182,7 @@ async function request(method, arg = {}) {
       if (version === arg.since) return { unchanged: true, version }
       return {
         sessionId: r.id,
-        hostId: r.hostId,
+        hostId: remoteId(r),
         chat: chat(r),
         dashboard: dashboard(r),
         configured: true,
@@ -273,6 +216,10 @@ async function request(method, arg = {}) {
       if (!answer) throw Error('Выбери вариант или напиши ответ')
       return ask('answer', r, answer)
     }
+    case 'attachment.open': {
+       if(!r||arg.href||arg.reveal)throw Error('Доступен просмотр файла на этом устройстве')
+       return ask('full-result',r,arg.ref)
+    }
     case 'attachment.preview': {
       if (!r || !r.live) throw Error('Для просмотра нужен подключённый Mac')
       return ask('preview', r, arg.ref)
@@ -287,13 +234,13 @@ async function request(method, arg = {}) {
       const hosts = data.macs.map((m) => ({
         ...m,
         status: m.status === 'online' ? 'ok' : 'offline',
-        cards: data.runs.filter((r) => r.hostId === m.id).length,
+        cards: data.runs.filter((r) => !r.parent&&r.hostId === m.id).length,
         lastSeenAt: now,
         note: null,
         environment: null,
       }))
       return {
-        ...composeBoard(data.runs.map(asCard), settings, filters, hosts, now, arg.archiveLimit || 50),
+        ...composeBoard(data.runs.filter(r=>!r.parent).map(asCard), settings, filters, hosts, now, arg.archiveLimit || 50),
         settings,
         hosts,
         filters,
@@ -309,7 +256,7 @@ async function request(method, arg = {}) {
       if (!item) throw Error('Диалог закрыт')
       return {
         card: asCard(item),
-        children: [],
+        children: childRows(item),
         texts: { firstPrompt: item.prompt || null, lastPrompt: null, lastReply: item.note || null },
       }
     }
@@ -344,6 +291,18 @@ window.orca = {
     onDidChange: (fn) => on('settings', fn),
   },
 }
+// In Cove a result opens in its chat. Source and copy actions still belong to Progress.
+document.addEventListener('click',e=>{
+ const item=e.target.closest('[data-act]')
+ if(!item||item.dataset.act!=='nav'||item.dataset.to!=='preview'||!item.dataset.ref)return
+ const r=data?.runs.find(r=>r.id===(view?.target?.sessionId||data.active))
+ if(!r)return
+ const ref=item.dataset.ref
+ if(![...r.results||[],...r.events||[]].some(a=>a.id===ref&&a.path))return
+ e.preventDefault()
+ e.stopImmediatePropagation()
+ ask('full-result',r,ref).catch(()=>{})
+},true)
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !e.defaultPrevented && document.activeElement?.tagName !== 'TEXTAREA')
     post({ op: 'escape' })

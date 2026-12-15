@@ -1,6 +1,9 @@
 function macGlyph(p, n = 25) {
-  const portable = /book|air|pro/i.test(p.name)
-  return `<span class="hardware ${portable ? 'notebook' : /mini/i.test(p.name) ? 'mini' : 'studio'}" style="--hardware:${n}px" aria-hidden="true"><i></i><b></b><em class="${p.offline ? 'away' : ''}"></em></span>`
+  const f=p.identity, label=p.defaultName||p.name, type=f?.kind&&f.kind!=='auto'?f.kind:/book|air|pro/i.test(label)?'notebook':/mini/i.test(label)?'mini':'studio'
+  const color=swatches.includes(f?.color)?f.color:swatches[0]
+  const tint=f&&color!==swatches[0]?' tinted':''
+  const content=type==='photo'&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(f?.photo)?'<img alt="" src="'+f.photo+'">':type==='emoji'?'<span>'+esc(f?.emoji)+'</span>':'<i></i><b></b>'
+  return `<span class="hardware ${esc(type)}${tint}" style="--hardware:${n}px;--mac-color:${color}" aria-hidden="true">${content}<em class="${p.offline?'away':''}"></em></span>`
 }
 function agentIcon(provider, n = 18) {
   const k = provider?.toLowerCase() || 'shell'
@@ -23,10 +26,17 @@ function agentIcon(provider, n = 18) {
   else return icon('square-terminal', n)
   return `<svg class="provider" aria-label="${esc(provider)}" viewBox="0 0 24 24" width="${n}" height="${n}">${mark}</svg>`
 }
-function toolMark(name, n = 18) {
-  if (name === 'myness')
-    return `<svg width="${n}" height="${n}" viewBox="0 0 28 24" aria-hidden="true"><path d="M2 19Q4 19 6.8 7T12 12T18 11T23 9T26 19" fill="none" stroke="#9678e9" stroke-width="3.3" stroke-linecap="round"/><path d="m8 6 4.2 12 4.1-9 3.2 8" stroke="currentColor" stroke-linecap="round" stroke-width="2.1" fill="none"/></svg>`
-  return icon(panels[name]?.[0] || 'box', n)
+function toolMark(name,n=18,p=activeMac()){
+ const svg=(tone,body)=>`<svg class="icon live-glyph ${tone}" width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`
+ if(name==='progress')return runGlyph(svg,p)
+ if(name==='tasks')return boardGlyph(svg)
+ if(name==='myness')return svg('live-myness '+(s.preview&&s.panel==='myness'?'watching':simulatorSignal(p).amount?'has-sim':'idle'),'<path d="M2 19Q3.4 19 6.1 7T11 12T16 10T20 10T22 19" stroke="#9978f2" stroke-width="3"/><path d="m7 6 4.1 12 4-9 3.2 8" stroke-width="2"/><circle cx="12" cy="17" r="1.8" fill="#b5a2ff" stroke="none"/>')
+ const f=customPlugin(name,p)
+ const motion=['pulse','float','spin','rock'].includes(f?.motion)?f.motion:'none'
+ const color=/^#[0-9a-f]{6}$/i.test(f?.color)?f.color:'currentColor'
+ const k=/^[a-z0-9-]{1,48}$/.test(f?.icon)&&$('#i-'+f.icon)?f.icon:'blocks'
+ const path=typeof f?.glyph==='string'&&/^[MLHVCSQTAZmlhvcsqtaz0-9 ,.+-]{1,640}$/.test(f.glyph)?f.glyph:null
+ return `<span class="custom-glyph motion-${motion}" style="color:${color}">${path?svg('custom','<path d="'+esc(path)+'"/>'):icon(k,n)}</span>`
 }
 function wave(n = 44, animated = false) {
   return `<span class="audio-bars ${animated ? 'wave-on' : ''}">${Array.from({ length: n }, (_, i) => `<i style="height:${Math.floor(16 + 76 * Math.abs(Math.sin(0.46 * i + 0.31) * Math.cos(0.13 * i + 0.3)))}%;animation-delay:-${(i % 9) * 0.081}s"></i>`).join('')}</span>`

@@ -1,0 +1,66 @@
+.assistant-shortcut{display:flex;align-items:center;gap:2px;min-height:36px;border-radius:9px;padding-right:4px}
+.assistant-shortcut.active{background:var(--active)}
+.assistant-shortcut:hover{background:var(--tint)}
+.assistant-shortcut .hub-button{font-size:13.6px;font-weight:475;flex:1;min-width:0;gap:10px;justify-content:flex-start;padding:0 6px 0 11px;height:36px;background:none}
+.assistant-shortcut .btn{color:var(--soft);width:29px;height:30px}
+.assistant-shortcut .btn:hover{color:var(--ink);background:var(--active)}
+.hub-news{line-height:1.55;font-size:11.5px;background:var(--active)}
+.assistant-mark{color:var(--ink)}
+.assistant-feed{display:flex;flex-direction:column;min-height:0}
+.assistant-empty{display:flex;flex-direction:column;align-items:center;text-align:center;min-height:min-content;margin:auto;padding:34px 22px 50px;justify-content:center}
+.assistant-orbit{color:var(--ink);width:clamp(84px,14dvh,130px);height:auto;overflow:visible}
+@media (prefers-reduced-motion:no-preference){
+ .assistant-orbit{animation:orbit-turn 75s linear infinite}
+ @keyframes orbit-turn{to{transform:rotate(360deg)}}
+ .route-state.working>.icon{animation:orbit-turn 1.4s linear infinite}
+}
+.assistant-empty h1{font-size:clamp(24px,4.7cqw,35px);letter-spacing:-.05em;line-height:1.13;font-weight:565;margin:10px 0 27px}
+.assistant-empty>div{display:flex;align-items:center;flex-direction:column;gap:6px;max-width:530px}
+.hub-sample{color:var(--soft);font-size:13.6px;font-weight:420;letter-spacing:-.008em;gap:9px;text-align:left;line-height:1.46;padding:9px 13px}
+.hub-sample:hover{color:var(--ink)}
+.assistant-entry{padding-bottom:clamp(17px,4dvh,42px)}
+.assistant-entry .route-chip{max-width:100%;margin-bottom:9px;white-space:normal;overflow-wrap:anywhere;line-height:1.3}
+.hub-top{gap:7px}
+.hub-top .chat-info{margin-left:3px}
+.hub-thread{gap:17px}
+.hub-thread .bubble{margin:0 0 3px auto}
+.hub-thread .agent-text{margin:3px 0}
+.hub-job{margin:6px 0 0;border:1px solid var(--hair);border-radius:16px;box-shadow:0 1px 5px #00000005;padding:8px;font-size:14px}
+.hub-job+.hub-job{margin-top:-7px}
+.route-head,.route-state,.hub-job aside{display:flex;align-items:center;gap:8px}
+.route-head{width:100%;padding:5px 8px;min-height:37px;justify-content:flex-start;text-align:left;font-weight:540;min-width:0;line-height:1.5}
+.route-head .icon{color:var(--soft)}
+.route-head .hint{font-size:12px;font-weight:430;max-width:38%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.route-state{font-size:12.4px;font-weight:490;color:var(--soft);margin:7px 10px 6px}
+.route-state .icon{color:var(--blue)}
+.route-state.done .icon{color:var(--green)}
+.route-state.waiting .icon,.route-state.proposal .icon{color:var(--amber)}
+.route-state.error .icon{color:#d24432}
+.hub-job p{margin:6px 10px 11px;line-height:1.6;overflow-wrap:anywhere;white-space:pre-wrap}
+.hub-job aside{justify-content:flex-end;margin:6px}
+.hub-job aside button{padding:9px 14px}
+.hub-results{overflow:auto;overscroll-behavior:contain}
+.menu-hubTargets .find{margin:5px 6px 8px;flex-shrink:0}
+.menu-hubTargets{min-height:180px;display:flex;flex-direction:column}
+.hub-target.line{height:auto;min-height:50px;text-align:left;padding-block:6px}
+.hub-target b,.hub-target small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.53}
+.hub-target b{font-size:13.6px;font-weight:490}
+.hub-target small{font-size:12px;font-weight:420;color:var(--soft)}
+.hub-target>.icon{color:var(--quiet)}
+.hub-choices .line{max-width:400px;border:1px solid var(--hair);margin:6px 0;border-radius:12px}
+.menu-hubProfiles .line,.menu-hubModels .line{min-height:37px}
+@container(max-width:520px){
+ .assistant-empty{padding:22px 26px}
+ .assistant-empty>div{max-width:310px;align-items:stretch}
+ .assistant-empty .hub-sample{background:var(--tint);padding:11px 12px;border-radius:14px}
+ .hub-job{margin:0;padding:6px}
+ .hub-job .route-head{font-size:13.6px;gap:6px}
+ .hub-top .chat-info{padding-inline:3px}
+ .assistant-entry{padding-bottom:13px}
+}
+.phone .assistant-shortcut .hub-button,.phone .assistant-shortcut .btn{height:42px}
+.phone .assistant-shortcut .hub-button{font-size:14.8px}
+@media(max-height:500px){
+ .assistant-empty h1{margin-top:0;font-size:21px}
+ .assistant-orbit{display:none}
+}

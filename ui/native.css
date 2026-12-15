@@ -333,7 +333,9 @@
 #frame {
   max-height: 100%;
   max-width: 100%;
-  touch-action: manipulation;
+  touch-action: none;
+  user-select:none;
+  -webkit-touch-callout:none;
 }
 .quality-picker {
   font-size: 12px;
@@ -475,9 +477,6 @@
 .real-thread .bubble {
   margin: 0 0 0 auto;
 }
-.real-thread .agent-byline {
-  margin: 6px 0 -7px;
-}
 .agent-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -506,3 +505,11 @@
   font-size: 13px;
   color: var(--soft);
 }
+.delegate-chip,.related-chat{padding:7px 10px;display:flex;align-items:center;font-size:13px;border-radius:10px;gap:8px;color:var(--soft);background:var(--tint);margin:3px 0 7px;max-width:100%}
+.related-chat{width:100%;min-height:42px}
+.delegate-chip{font-weight:490}
+.is-child{padding-left:24px}
+@container(max-width:550px){.connected-devices{grid-template-columns:1fr}}
+.connected-devices .device-row b{font-size:13px}
+.failed-state{color:#d55645;display:inline-flex}
+ .related-chat .grow{color:var(--ink)}

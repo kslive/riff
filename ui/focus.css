@@ -41,13 +41,6 @@
   top: 6px;
   border-radius: 5px;
 }
-.menu-hostChats {
-  left: 60px;
-  top: clamp(64px, 25%, 240px);
-  right: auto;
-  max-height: 68%;
-  min-width: 276px;
-}
 .alone .main > .topbar {
   border-color: transparent;
 }

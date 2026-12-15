@@ -68,7 +68,7 @@ function usageHost() {
   return macs().find((m) => m.host === wanted) || s.terminal?.p || hostOf(current())
 }
 function reportsFor(p) {
-  return s.live ? p?.snapshot?.usage?.reports || [] : samples
+  return s.live ? p?.snapshot?.usage?.reports || [] : samples.filter(q=>!p || p.profiles.some(x=>x.label===q.provider))
 }
 function uLabel(q) {
   return q.provider + (q.account ? ' ' + q.account : '')
@@ -116,7 +116,7 @@ function allWindows(host) {
 }
 function usagePins(p) {
   const rows = allWindows(p)
-  const saved = fromStore('pins.' + p.host, null)
+  const saved = macPins(p,'limits',null)
   return Array.isArray(saved)
     ? rows.filter((r) => saved.includes(r.key))
     : rows.filter((r, i) => rows.findIndex((x) => x.q.id === r.q.id) === i).slice(0, 4)
@@ -149,7 +149,7 @@ function profileUsage(p, label, profile, index = 0) {
     if (profile.tools === 'claude') {
       index = same.findIndex((f) => f.id === profile.id)
       provider = 'claude'
-    } else if (profile.tools === 'codex' && same[0] !== profile) return
+    } else if (profile.tools === 'codex' && same[0]?.id !== profile.id) return
   }
   return reports.find(
     (r) => r.provider.toLowerCase() === provider && Number(r.account || 1) === index + 1,
@@ -170,35 +170,6 @@ function quotaTag(q, explain = false) {
   const w = mainWindow(q)
   if (!w) return ''
   return `<span class="quota-tag" title="${esc([uLabel(q), limitTitle(w), remaining(w), w.reset ? until(w.reset) : ''].filter(Boolean).join(' · '))}">${explain && w.reset ? hint('через ' + tinyReset(w)) : ''}${meter(w, true)}<strong>${remaining(w)}</strong></span>`
-}
-function capChip(c) {
-  const p = hostOf(c)
-  const r = profileUsage(
-    p,
-    c.provider,
-    p?.profiles?.find((v) => v.id === c.profile),
-    c.account || 0,
-  )
-  const win = mainWindow(r)
-  const hintText = win
-    ? [
-        uLabel(r),
-        limitTitle(win),
-        s.used ? 'Использовано' : 'Осталось',
-        remaining(win),
-        win.reset ? until(win.reset) : '',
-      ]
-        .filter(Boolean)
-        .join(' · ')
-    : ''
-  return act(
-    'usage',
-    win
-      ? `${meter(win, true)}<b>${remaining(win)}</b>${win.reset ? `<span class="limit-time">· ${tinyReset(win)}</span>` : ''}`
-      : icon('gauge', 16),
-    'usage-chip',
-    'Лимиты' + (r ? ' · ' + hintText : ''),
-  )
 }
 function claudePicker(p, c) {
   return [1, 2, 3]
@@ -247,7 +218,7 @@ function doUsage(k, v) {
   const p = usageHost()
   s.popup = 'usage'
   if (k === 'usage') {
-    s.usageHost = null
+    s.usageHost = popupMac()?.host || null
     s.nav = false
   }
   if (k === 'usage-mac') s.usageHost = macs()[Number(v)].host
@@ -256,12 +227,9 @@ function doUsage(k, v) {
     remember('used', s.used)
   }
   if (k === 'pin-limit') {
-    const pins = new Set(usagePins(p).map((w) => w.key)),
-      row = allWindows(p)[Number(v)]
-    if (!row) return
-    if (pins.has(row.key)) pins.delete(row.key)
-    else pins.add(row.key)
-    remember('pins.' + p.host, [...pins])
+    const row=allWindows(p)[Number(v)]
+    if(!row)return
+    return togglePin(p,'limits',row.key,usagePins(p).map(w=>w.key))
   }
   if (k === 'usage-reload') {
     if (!s.live) {

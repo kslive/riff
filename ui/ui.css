@@ -627,16 +627,6 @@ input[type='search']::-webkit-search-cancel-button {
   color: var(--green);
   stroke-width: 2;
 }
-.agent-byline {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-  margin-bottom: 5px;
-}
-.agent-byline b {
-  font-size: 14px;
-}
 .reply {
   min-width: 0;
 }
