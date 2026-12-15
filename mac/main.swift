@@ -2,7 +2,19 @@ import AppKit
 import CoreImage.CIFilterBuiltins
 import WebKit
 
-if CommandLine.arguments == [CommandLine.arguments[0], "--surface-service"] {Surfaces.serve()}
+if CommandLine.arguments == [CommandLine.arguments[0], "--surface-service"] { Surfaces.serve() }
+if CommandLine.arguments == [CommandLine.arguments[0], "--after-update"] {
+  AppRelease.waitForParent()
+}
+if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--test-upgrade" {
+  do {
+    try AppRelease.test(URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true))
+    exit(0)
+  } catch {
+    print("Update self-test failed", error)
+    exit(1)
+  }
+}
 let smoke = CommandLine.arguments.contains("--self-test")
 func jsonString(_ s: String) -> String {
   String(data: try! JSONEncoder().encode(s), encoding: .utf8)!
@@ -15,20 +27,22 @@ func invokeRust(_ message: String) -> String {
 
 final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate
 {
-  let exports=Transfers()
-  let dictation=Dictation()
-  let vault=WorkspaceVault()
-  var localKey:String?
-  var resume:Sharing?
-  var savedWarning=false
-  var firstLoad=true
-  func saveWorkspace(){
-    if smoke{return}
-    do {try vault.save(localKey,resume)}
-    catch{
-      if !savedWarning{
-        savedWarning=true
-        alert("Не удалось запомнить привязки","Проверь доступ Cove к Связке ключей. Для подключения после перезапуска может понадобиться QR.")
+  let exports = Transfers()
+  let dictation = Dictation()
+  let vault = WorkspaceVault()
+  var localKey: String?
+  var resume: Sharing?
+  var savedWarning = false
+  var firstLoad = true
+  func saveWorkspace() {
+    if smoke { return }
+    do { try vault.save(localKey, resume) } catch {
+      if !savedWarning {
+        savedWarning = true
+        alert(
+          "Не удалось запомнить привязки",
+          "Проверь доступ Cove к Связке ключей. Для подключения после перезапуска может понадобиться QR."
+        )
       }
     }
   }
@@ -38,7 +52,7 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
   var pending: [String] = []
   var requests: FileHandle?
   var replies: FileHandle?
-  let controlQueue = DispatchQueue(label:"Cove local host")
+  let controlQueue = DispatchQueue(label: "Cove local host")
   var primaryHost = false
   var issuing = false
   var until = Date.distantPast
@@ -62,7 +76,7 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
     config.userContentController.add(self, name: "host")
     web = WKWebView(frame: box, configuration: config)
     web.navigationDelegate = self
-    web.uiDelegate=self
+    web.uiDelegate = self
     window.contentView = web
     window.center()
     let main = NSMenu()
@@ -75,6 +89,10 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
     actions.addItem(withTitle: "Остановить хост…", action: #selector(stop), keyEquivalent: "")
       .target = self
     actions.addItem(.separator())
+    actions.addItem(
+      withTitle: "Загрузить обновление из папки…", action: #selector(selectRelease),
+      keyEquivalent: ""
+    ).target = self
     actions.addItem(
       withTitle: "Выйти из Cove", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"
     )
@@ -95,11 +113,13 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
     guard let path = Bundle.main.url(forResource: "cove", withExtension: "html"),
       let page = try? String(contentsOf: path, encoding: .utf8)
     else { exit(2) }
-    if !smoke{
-      do {resume=try vault.restore()}
-      catch{
-        savedWarning=true
-        alert("Привязки недоступны","Не удалось прочитать данные Cove из Связки ключей. Сохранённые данные оставлены без изменений.")
+    if !smoke {
+      do { resume = try vault.restore() } catch {
+        savedWarning = true
+        alert(
+          "Привязки недоступны",
+          "Не удалось прочитать данные Cove из Связки ключей. Сохранённые данные оставлены без изменений."
+        )
       }
     }
     web.loadHTMLString(page, baseURL: URL(string: "https://cove.invalid/"))
@@ -125,16 +145,17 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
     decisionHandler(ok ? .allow : .cancel)
   }
   func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
-    if !smoke{
+    if !smoke {
       // Restore saved peers only after the owner has rejoined. Otherwise the
       // first remote could replace the saved local chat before it is available.
-      let first=firstLoad
-      firstLoad=false
-      if first, let config=resume {
-          launch(config,quiet:true)
-          if localKey != nil {return}
+      let first = firstLoad
+      firstLoad = false
+      if first, let config = resume {
+        launch(config, quiet: true)
+        if localKey != nil { return }
       }
-      web.evaluateJavaScript("window.coveOwner=\(jsonString(localKey ?? ""));window.coveHostStarted()")
+      web.evaluateJavaScript(
+        "window.coveOwner=\(jsonString(localKey ?? ""));window.coveHostStarted()")
       return
     }
     view.callAsyncJavaScript(
@@ -177,52 +198,68 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
     guard let data = message.body as? [String: Any], let id = data["id"] as? Int,
       let text = data["message"] as? String, text.utf8.count <= 3_200_000
     else { return }
-    if let cmd=try? JSONSerialization.jsonObject(with:Data(text.utf8)) as? [String:Any],
-      cmd["op"] as? String=="open_url"{
-      guard !smoke, NSApp.isActive,window.isKeyWindow,
-            let link=cmd["url"] as? String,link.utf8.count<=4096,
-            let url=URL(string:link),let scheme=url.scheme,["https","http"].contains(scheme),
-            url.user==nil,url.password==nil,let host=url.host,!host.isEmpty,
-            NSWorkspace.shared.open(url) else{
-        reply(id,"{\"error\":\"Не удалось открыть ссылку\"}")
-        return
-      }
-      reply(id,"{\"data\":true}")
+    if let cmd = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
+      let op = cmd["op"] as? String, op.hasPrefix("ota_")
+    {
+      releaseRequest(text, id, op)
       return
     }
-    if !smoke,let cmd=try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String:Any],let op=cmd["op"] as? String,op.hasPrefix("voice_"){
-        if op=="voice_start",NSApp.isActive,window.isKeyWindow{
-            dictation.start(cmd["lang"] as? String ?? "system"){[weak self] value,error in
-                let result = error.isEmpty ? "{\"data\":\(jsonString(value))}" : "{\"error\":\(jsonString(error))}"
-                self?.reply(id,result)
-            }
-        }else{
-            if op=="voice_finish"{dictation.finish()}else{dictation.cancel()}
-            reply(id,"{\"data\":null}")
-        }
+    if let cmd = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
+      cmd["op"] as? String == "open_url"
+    {
+      guard !smoke, NSApp.isActive, window.isKeyWindow,
+        let link = cmd["url"] as? String, link.utf8.count <= 4096,
+        let url = URL(string: link), let scheme = url.scheme, ["https", "http"].contains(scheme),
+        url.user == nil, url.password == nil, let host = url.host, !host.isEmpty,
+        NSWorkspace.shared.open(url)
+      else {
+        reply(id, "{\"error\":\"Не удалось открыть ссылку\"}")
         return
+      }
+      reply(id, "{\"data\":true}")
+      return
+    }
+    if !smoke, let cmd = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
+      let op = cmd["op"] as? String, op.hasPrefix("voice_")
+    {
+      if op == "voice_start", NSApp.isActive, window.isKeyWindow {
+        dictation.start(cmd["lang"] as? String ?? "system") { [weak self] value, error in
+          let result =
+            error.isEmpty ? "{\"data\":\(jsonString(value))}" : "{\"error\":\(jsonString(error))}"
+          self?.reply(id, result)
+        }
+      } else {
+        if op == "voice_finish" { dictation.finish() } else { dictation.cancel() }
+        reply(id, "{\"data\":null}")
+      }
+      return
     }
     bridgeQueue.async { [weak self] in
-      if let cmd=try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String:Any],
-        let op=cmd["op"] as? String, op.hasPrefix("file_") {
-         self?.receiveFile(cmd,id)
-         return
+      if let cmd = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
+        let op = cmd["op"] as? String, op.hasPrefix("file_")
+      {
+        self?.receiveFile(cmd, id)
+        return
       }
-      let response=invokeRust(text)
-      if let cmd=try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String:Any],
-        let op=cmd["op"] as? String, ["join","forget"].contains(op) {
-           DispatchQueue.main.async{self?.syncLinks();self?.saveWorkspace()}
+      let response = invokeRust(text)
+      if let cmd = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
+        let op = cmd["op"] as? String, ["join", "forget"].contains(op)
+      {
+        DispatchQueue.main.async {
+          self?.syncLinks()
+          self?.saveWorkspace()
+        }
       }
-      self?.reply(id,response)
+      self?.reply(id, response)
     }
   }
   func syncLinks() {
-    guard !smoke,primaryHost,let requests,process?.isRunning==true else{return}
+    guard !smoke, primaryHost, let requests, process?.isRunning == true else { return }
     controlQueue.async {
-        guard let stored=cove_save_native() else {return}
-        defer {cove_release(stored)}
-        let raw=String(cString:stored)
-        try? requests.write(contentsOf:Data(("links "+raw+"\n").utf8))
+      guard let stored = cove_save_native() else { return }
+      defer { cove_release(stored) }
+      let raw = String(cString: stored)
+      try? requests.write(contentsOf: Data(("links " + raw + "\n").utf8))
     }
   }
   @objc func pair() { web.evaluateJavaScript("window.enterNative();nativeGo('pair')") }
@@ -236,21 +273,22 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
     guard let p = process, p.isRunning else { return }
     let a = NSAlert()
     a.messageText = "Остановить хост?"
-    a.informativeText = "Все подключения и удалённые терминалы закроются. Чтобы подключиться снова, понадобится новый QR."
+    a.informativeText =
+      "Все подключения и удалённые терминалы закроются. Чтобы подключиться снова, понадобится новый QR."
     a.addButton(withTitle: "Отмена")
     a.addButton(withTitle: "Остановить")
     if a.runModal() == .alertSecondButtonReturn {
-      let channel=requests
+      let channel = requests
       controlQueue.sync {
-        try? channel?.write(contentsOf:Data("revoke\n".utf8))
+        try? channel?.write(contentsOf: Data("revoke\n".utf8))
         try? channel?.close()
       }
-      if let owner=localKey {
-        _=invokeRust("{\"op\":\"forget\",\"host\":\(jsonString(owner))}")
+      if let owner = localKey {
+        _ = invokeRust("{\"op\":\"forget\",\"host\":\(jsonString(owner))}")
         web.evaluateJavaScript("window.coveOwner='';window.coveHostStopped(\(jsonString(owner)))")
       }
-      resume=nil
-      localKey=nil
+      resume = nil
+      localKey = nil
       saveWorkspace()
       requests = nil
       replies = nil
@@ -271,7 +309,8 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
             guard let part = try? replies.read(upToCount: 4096), !part.isEmpty else { return nil }
             data.append(part)
           }
-          return (try? JSONSerialization.jsonObject(with: data) as? [String:Any])?["code"] as? String
+          return (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["code"]
+            as? String
         }()
         DispatchQueue.main.async {
           guard let self else { return }
@@ -311,16 +350,18 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
       address.lastItem?.representedObject = ip
     }
     let label = NSTextField(string: Host.current().localizedName ?? "Mac")
-    let primary=NSButton(checkboxWithTitle:"Основной Mac · объединить подключённые Маки",target:nil,action:nil)
+    let primary = NSButton(
+      checkboxWithTitle: "Основной Mac · объединить подключённые Маки", target: nil, action: nil)
     primary.state = .on
     let shell = NSButton(
-      checkboxWithTitle: "Терминал, агенты и обновление CLI · полные права", target: nil, action: nil)
+      checkboxWithTitle: "Терминал, агенты и обновление CLI · полные права", target: nil,
+      action: nil)
     let devices = NSButton(
       checkboxWithTitle: "Myness · симуляторы, приложения и экраны", target: nil, action: nil)
     devices.state = .on
     let stack = NSStackView(views: [
       NSTextField(labelWithString: "Имя"), label, NSTextField(labelWithString: "Сеть"), address,
-      primary,shell, devices,
+      primary, shell, devices,
     ])
     stack.orientation = .vertical
     stack.alignment = .leading
@@ -332,12 +373,18 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
     box.addButton(withTitle: "Создать")
     box.addButton(withTitle: "Отмена")
     guard box.runModal() == .alertFirstButtonReturn else { return }
-    guard let ip=address.selectedItem?.representedObject as? String else{return}
-    let addr=ip.contains(":") ? "[\(ip)]:0" : ip+":0"
-    if devices.state == .on && !CGPreflightScreenCaptureAccess(){_ = CGRequestScreenCaptureAccess()}
-    launch(Sharing(address:addr,project:project.path,name:label.stringValue,primary:primary.state == .on,agents:shell.state == .on,devices:devices.state == .on),quiet:false)
+    guard let ip = address.selectedItem?.representedObject as? String else { return }
+    let addr = ip.contains(":") ? "[\(ip)]:0" : ip + ":0"
+    if devices.state == .on && !CGPreflightScreenCaptureAccess() {
+      _ = CGRequestScreenCaptureAccess()
+    }
+    launch(
+      Sharing(
+        address: addr, project: project.path, name: label.stringValue,
+        primary: primary.state == .on, agents: shell.state == .on, devices: devices.state == .on),
+      quiet: false)
   }
-  func launch(_ config:Sharing,quiet:Bool){
+  func launch(_ config: Sharing, quiet: Bool) {
     let host = Process()
     let pipe = Pipe()
     host.executableURL = Bundle.main.executableURL!.deletingLastPathComponent()
@@ -348,19 +395,24 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
       "2", "--json", "--control",
     ]
     primaryHost = config.primary
-    if primaryHost {args.append("--primary")}
-    if config.agents { args += ["--terminal", "--agents", "--usage","--updates"] }
-    if config.devices {args += ["--devices","--desktop"]}
+    if primaryHost { args.append("--primary") }
+    if config.agents { args += ["--terminal", "--agents", "--usage", "--updates"] }
+    if config.devices { args += ["--devices", "--desktop"] }
     let home = FileManager.default.homeDirectoryForCurrentUser
     let base = home.appendingPathComponent("Library/Application Support/Cove")
     let panels = base.appendingPathComponent("panels")
     do {
       try FileManager.default.createDirectory(
         at: panels, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-      let state=base.appendingPathComponent("workspaces").appendingPathComponent(config.scope)
-      let secret=try vault.derive(config)
-      try FileManager.default.createDirectory(at:state,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
-      args += ["--panels", panels.path,"--state",state.path,"--remember"]
+      let state = base.appendingPathComponent("workspaces").appendingPathComponent(config.scope)
+      let secret = try vault.derive(config)
+      try FileManager.default.createDirectory(
+        at: state, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+      try FileManager.default.createDirectory(
+        at: AppRelease.root, withIntermediateDirectories: true,
+        attributes: [.posixPermissions: 0o700])
+      args += ["--releases", AppRelease.root.path]
+      args += ["--panels", panels.path, "--state", state.path, "--remember"]
       var env = ProcessInfo.processInfo.environment
       env["PATH"] = [
         home.path + "/.local/bin", home.path + "/.bun/bin", home.path + "/.cargo/bin",
@@ -374,7 +426,7 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
       host.standardOutput = pipe
       host.standardError = FileHandle.nullDevice
       try host.run()
-      try control.fileHandleForWriting.write(contentsOf:secret)
+      try control.fileHandleForWriting.write(contentsOf: secret)
       process = host
       requests = control.fileHandleForWriting
       replies = pipe.fileHandleForReading
@@ -395,25 +447,27 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
       }
       until = Date().addingTimeInterval(180)
       let local = pending.removeFirst()
-      let parts=local.split(separator:"/")
-      guard parts.count==4 else{throw WorkspaceVault.Failure.damaged}
-      let owner=String(parts[2])
-      let join=invokeRust("{\"op\":\"join\",\"code\":\(jsonString(local))}")
-      guard let result=try JSONSerialization.jsonObject(with:Data(join.utf8)) as? [String:Any],
-        let meta=result["data"] as? [String:Any],meta["host"] as? String==owner else{
-          throw WorkspaceVault.Failure.damaged
+      let parts = local.split(separator: "/")
+      guard parts.count == 4 else { throw WorkspaceVault.Failure.damaged }
+      let owner = String(parts[2])
+      let join = invokeRust("{\"op\":\"join\",\"code\":\(jsonString(local))}")
+      guard let result = try JSONSerialization.jsonObject(with: Data(join.utf8)) as? [String: Any],
+        let meta = result["data"] as? [String: Any], meta["host"] as? String == owner
+      else {
+        throw WorkspaceVault.Failure.damaged
       }
-      localKey=owner
-      var saved=config
-      saved.address=String(parts[1])
-      resume=saved
+      localKey = owner
+      var saved = config
+      saved.address = String(parts[1])
+      resume = saved
       saveWorkspace()
       syncLinks()
       web.evaluateJavaScript("window.coveOwner=\(jsonString(owner));window.coveHostStarted()")
-      if !quiet {showCode()}else{pending.removeAll()}
+      if !quiet { showCode() } else { pending.removeAll() }
     } catch {
-      if host.isRunning{host.terminate()}
-      alert("Не удалось запустить хост","Проверь Связку ключей, выбранную сеть и доступ к проекту.")
+      if host.isRunning { host.terminate() }
+      alert(
+        "Не удалось запустить хост", "Проверь Связку ключей, выбранную сеть и доступ к проекту.")
     }
   }
   func showCode() {
@@ -444,7 +498,7 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
   }
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
   func applicationDidResignActive(_ notification: Notification) {
-      if !smoke {dictation.pauseIfRecording()}
+    if !smoke { dictation.pauseIfRecording() }
   }
   func applicationWillTerminate(_ n: Notification) {
     dictation.cancel()

@@ -1,0 +1,162 @@
+// App updates are independent from the CLI registry and plugin manifests.
+const appUpdate = {
+  busy: false,
+  install: false,
+  info: null,
+  error: '',
+  bytes: 0,
+  stamp: 0,
+  source: '',
+  preview: false,
+  onlineCheck: 0,
+}
+function appUpdateRow() {
+  const u = appUpdate,
+    mock = edition !== 'native' || !s.live
+  const info = mock
+    ? {
+        version: '0.1.0-preview',
+        current: 2,
+        available: u.preview
+          ? { version: '0.1.1-preview', build: 3, size: android() ? 2540000 : 9770000 }
+          : null,
+      }
+    : u.info
+  const next = info?.available
+  let label = 'Проверить',
+    note = info ? `Версия ${info.version} · ${info.current}` : '',
+    job = 'ota-check',
+    disabled = false
+  if (u.install && next) {
+    const percent = Math.max(0, Math.min(100, Math.trunc((100 * u.bytes) / next.size)))
+    label = percent === 100 ? 'Установка…' : percent + '%'
+    note = percent === 100 ? 'Пакет загружен' : 'Загружаю обновление'
+    disabled = true
+  } else if (u.busy) {
+    label = 'Проверяю…'
+    disabled = true
+  } else if (next) {
+    note = `${next.version} · ${next.build} · ${Number(next.size / 1048576)
+      .toFixed(1)
+      .replace('.', ',')} МБ`
+    label = desktop() ? 'Обновить и перезапустить' : 'Обновить'
+    job = 'ota-install'
+  } else if (info?.disabled) {
+    note = 'Сборка без канала обновлений'
+    label = ''
+  } else if (info?.source === 'unavailable') {
+    note = `Версия ${info.version} · GitHub недоступен`
+    label = 'Повторить'
+  } else if (info?.source === 'empty') {
+    note = 'На основном Маке ещё нет пакета'
+  } else if (u.stamp && !mock) {
+    note = `${info?.version || ''} · ${info?.current || ''} · актуальная`
+  }
+  if (u.error && !u.busy) {
+    note = u.error
+    label = next ? 'Повторить' : 'Проверить'
+  }
+  const button = label
+    ? `<button data-a="${job}" ${disabled ? 'disabled' : ''} class="ota-action ${next ? 'new' : ''}">${esc(label)}</button>`
+    : ''
+  return `<div class="pref-static ota-line">${icon('download', 18)}<div class="grow">Cove<small aria-live="polite">${esc(note)}</small></div>${button}</div>`
+}
+function showUpdates() {
+  const row = $('.ota-line')
+  if (row) row.outerHTML = appUpdateRow()
+  document.body.classList.toggle('has-update', !!appUpdate.info?.available)
+}
+function updateSource() {
+  return desktop() ? 'local' : mobilePrimary()?.host || ls.peers.find((p) => !p.via)?.host || ''
+}
+async function checkAppUpdate(explicit = false, localOnly = false) {
+  const u = appUpdate
+  if (u.busy) return
+  const mock = edition !== 'native' || !s.live
+  if (mock) {
+    if (!explicit) return
+    u.preview = true
+    u.error = ''
+    showUpdates()
+    return
+  }
+  const host = updateSource()
+  if (!host) {
+    if (explicit) {
+      u.error = 'Подключи основной Mac'
+      showUpdates()
+    }
+    return
+  }
+  if (
+    !explicit &&
+    u.source === host &&
+    Date.now() - u.stamp < (u.error ? 60000 : desktop() ? 90000 : 300000)
+  )
+    return
+  if (u.source !== host) u.info = null
+  u.source = host
+  u.busy = true
+  u.error = ''
+  showUpdates()
+  try {
+    const refresh = desktop() && !localOnly && (explicit || Date.now() - u.onlineCheck > 21600000)
+    const result = await bridge({ op: 'ota_check', host, refresh })
+    if (refresh) u.onlineCheck = Date.now()
+    else if (desktop() && !result.source) result.source = u.info?.source
+    u.info = result
+  } catch {
+    u.error = 'Проверка недоступна'
+  } finally {
+    u.busy = false
+    u.stamp = Date.now()
+    showUpdates()
+  }
+}
+async function installAppUpdate() {
+  const u = appUpdate
+  if (u.busy) return
+  if (edition !== 'native' || !s.live) {
+    u.error = 'Установка доступна в приложении'
+    showUpdates()
+    return
+  }
+  const next = u.info?.available,
+    host = updateSource()
+  if (!next || !host || host !== u.source) return checkAppUpdate(true)
+  u.error = ''
+  u.bytes = 0
+  u.busy = u.install = true
+  showUpdates()
+  const timer = setInterval(async () => {
+    try {
+      const b = await bridge({ op: 'ota_progress' })
+      if (u.install && b !== u.bytes) {
+        u.bytes = b
+        showUpdates()
+      }
+    } catch {}
+  }, 450)
+  try {
+    await bridge({ op: 'ota_prepare', host, build: next.build, sha256: next.sha256 })
+  } catch (e) {
+    u.error = e.message || 'Не удалось обновить приложение'
+  } finally {
+    clearInterval(timer)
+    u.busy = u.install = false
+    showUpdates()
+  }
+}
+window.covePackagesLoaded = async (message) => {
+  appUpdate.stamp = 0
+  await checkAppUpdate(true, true)
+  toast(message)
+}
+function watchUpdates() {
+  const wake = () => {
+    if (!document.hidden && s.live) checkAppUpdate()
+  }
+  setTimeout(wake, 2100)
+  setInterval(wake, 30000)
+  document.addEventListener('visibilitychange', wake)
+}

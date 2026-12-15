@@ -1,5 +1,6 @@
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod host;
+pub mod ota;
 pub mod wire;
 use anyhow::{bail, Context, Result};
 use serde_json::{json, Value};
@@ -115,6 +116,22 @@ mod apple {
             .unwrap_or_default()
             .into_raw()
     }
+    /// # Safety
+    /// Pass two NUL-terminated inputs. Only the native shell supplies the directory.
+    #[no_mangle]
+    pub unsafe extern "C" fn cove_update_native(
+        request: *const c_char,
+        storage: *const c_char,
+    ) -> *mut c_char {
+        if request.is_null() || storage.is_null() {
+            return std::ptr::null_mut();
+        }
+        let s = super::ota::native(
+            &CStr::from_ptr(request).to_string_lossy(),
+            &CStr::from_ptr(storage).to_string_lossy(),
+        );
+        CString::new(s).unwrap_or_default().into_raw()
+    }
     #[no_mangle]
     pub extern "C" fn cove_save_native() -> *mut c_char {
         CString::new(super::save_native())
@@ -146,6 +163,26 @@ mod android {
         sys::jstring,
         JNIEnv,
     };
+    #[no_mangle]
+    pub extern "system" fn Java_app_cove_workspace_MainActivity_updateNative(
+        mut env: JNIEnv,
+        _: JClass,
+        s: JString,
+        storage: JString,
+    ) -> jstring {
+        let Ok(cmd) = env.get_string(&s) else {
+            return std::ptr::null_mut();
+        };
+        let Ok(path) = env.get_string(&storage) else {
+            return std::ptr::null_mut();
+        };
+        env.new_string(super::ota::native(
+            &cmd.to_string_lossy(),
+            &path.to_string_lossy(),
+        ))
+        .map(|r| r.into_raw())
+        .unwrap_or_default()
+    }
     #[no_mangle]
     pub extern "system" fn Java_app_cove_workspace_MainActivity_saveNative(
         env: JNIEnv,
@@ -189,6 +226,8 @@ fn no_private_storage_via_webview() {
         "saveNative",
         "loadNative",
         "access",
+        "ota_prepare",
+        "updateNative",
     ] {
         assert!(dispatch(&json!({"op":method}).to_string()).is_err());
     }

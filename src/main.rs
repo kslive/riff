@@ -14,7 +14,12 @@ use std::path::PathBuf;
 const HELP: &str = r#"Cove preview
 
 cove host [--bind 127.0.0.1:0] [--name Mac] [--project DIR] [--state DIR]
-          [--primary] [--clients 1] [--panels DIR] [--profiles FILE] [--terminal] [--agents [--updates]] [--devices [--desktop]] [--usage] [--json] [--control]
+          [--primary] [--releases DIR] [--clients 1] [--panels DIR] [--profiles FILE] [--terminal] [--agents [--updates]] [--devices [--desktop]] [--usage] [--json] [--control]
+cove release key KEY                create or read the publisher public key
+cove release sign KEY TARGET DIR BUILD VERSION
+cove release verify TARGET DIR
+cove release import TARGET SOURCE DIR
+cove release fetch DIR
 cove catalog                        local MCP and agent counts without credentials
 cove peers                          discover Cove Macs on this LAN without MCP
 cove updates                        read-only CLI inventory and available versions
@@ -52,6 +57,9 @@ fn main() -> Result<()> {
         return Ok(());
     }
     let op = args.remove(0);
+    if op == "release" {
+        return cove_core::ota::command(&args);
+    }
     if op == "attach" {
         ensure!(args.len() == 1, "expected one server name");
         return catalog::Catalog::load().run(&args[0]);
@@ -177,6 +185,7 @@ fn main() -> Result<()> {
         }
     }
     let remember = flag(&mut args, "--remember");
+    let releases = parse(&mut args, "--releases")?.map(PathBuf::from);
     let primary = flag(&mut args, "--primary");
     let devices = flag(&mut args, "--devices");
     let desktop = flag(&mut args, "--desktop");
@@ -215,6 +224,9 @@ fn main() -> Result<()> {
     }
     let tools = !options.profiles.is_empty();
     let (mut host, mut codes) = Host::create(options, socket.local_addr()?, count)?;
+    if let Some(dir) = releases {
+        host.enable_releases(dir)?;
+    }
     if updates {
         host.enable_updates()?;
     }

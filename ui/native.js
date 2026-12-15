@@ -24,7 +24,7 @@ function bridge(cmd) {
         ls.pending.delete(id)
         fail(new Error('Нет ответа от хоста'))
       },
-      cmd.op === 'voice_start' ? 75000 : 22000,
+      cmd.op?.startsWith('ota_') ? 360000 : cmd.op === 'voice_start' ? 75000 : 22000,
     )
     ls.pending.set(id, { ok, fail, timeout })
     const message = JSON.stringify(cmd)
@@ -56,6 +56,7 @@ function initNative() {
     if (!document.hidden && s.live && ls.peers.length) refreshAll()
   }, 950)
   if (edition === 'native') {
+    watchUpdates()
     discover()
     if (!desktop()) restoreMacs()
     setInterval(() => {

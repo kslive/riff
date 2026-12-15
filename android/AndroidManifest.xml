@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.cove.workspace" android:versionName="0.1.0-preview" android:versionCode="1">
  <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="36"/>
  <uses-permission android:name="android.permission.INTERNET"/>
+ <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
  <uses-permission android:name="android.permission.CAMERA"/>
  <uses-feature android:name="android.hardware.camera" android:required="false"/>
  <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
@@ -11,6 +12,7 @@
     <category android:name="android.intent.category.LAUNCHER"/>
    </intent-filter>
   </activity>
+  <receiver android:name=".AppUpdate" android:exported="false"/>
   <provider android:name=".PublishedFiles" android:authorities="app.cove.workspace.results" android:exported="false" android:grantUriPermissions="true"/>
   <activity android:name=".ScanActivity" android:exported="false"/>
  </application>

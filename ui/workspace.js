@@ -107,7 +107,7 @@ function settingsScreen() {
        : entry('pair', 'qr-code', 'Подключить Mac')),
    act('menu:connections', 'Подключения' + arrow, 'pref-link'),
  )}
- ${group('Управление', entry('prefs:voice', 'mic', 'Голосовое управление') + (edition === 'native' ? entry('demo', 'panels-top-left', s.live ? 'Посмотреть пример' : 'К своим Макам') : ''))}
+ ${group('Управление', entry('prefs:voice', 'mic', 'Голосовое управление') + appUpdateRow() + (edition === 'native' ? entry('demo', 'panels-top-left', s.live ? 'Посмотреть пример' : 'К своим Макам') : ''))}
  </div></div></section>`
 }
 function pluginMenu(which) {

@@ -138,6 +138,7 @@ const source = [
   'preferences',
   'library',
   'updates',
+  'ota',
   'commands',
   'compose',
   'team',

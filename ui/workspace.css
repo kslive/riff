@@ -1584,3 +1584,53 @@
   color: var(--soft);
   line-height: 1.5;
 }
+.ota-line {
+  min-height: 64px;
+  height: auto;
+  padding-block: 8px;
+}
+.ota-line .grow {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ota-line small {
+  display: block;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  margin-top: 3px;
+  color: var(--soft);
+}
+.ota-action {
+  max-width: 48%;
+  padding: 7px 11px;
+  font-size: 13px;
+  font-weight: 535;
+  background: var(--tint);
+  border-radius: 9px;
+  justify-content: center;
+}
+.ota-action.new {
+  background: var(--foreground);
+  color: var(--background);
+}
+.ota-action:hover {
+  opacity: 0.78;
+}
+.ota-action:disabled {
+  opacity: 0.6;
+}
+.has-update [data-a='menu:settings'] {
+  position: relative;
+}
+.has-update [data-a='menu:settings']::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  background: #316ef6;
+  border: 1.5px solid var(--background);
+  height: 7px;
+  width: 7px;
+  border-radius: 50%;
+}

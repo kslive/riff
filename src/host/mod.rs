@@ -87,6 +87,9 @@ pub struct Host {
     owner_invite: Option<Secret>,
     snapshots: snapshot::Cache,
     quotas: usage::Cache,
+    maintenance: std::sync::RwLock<bool>,
+    release_inbox: crate::ota::Inbox,
+    releases: Option<std::path::PathBuf>,
     updates: Option<updates::Cache>,
     desktop: Option<desktop::Desktop>,
     simulators: devices::Catalog,
@@ -99,6 +102,11 @@ pub struct Host {
 impl Host {
     fn own_key(&self) -> String {
         URL.encode(&self.keys.public)
+    }
+    pub fn enable_releases(&mut self, dir: std::path::PathBuf) -> Result<()> {
+        ensure!(dir.is_dir(), "missing release feed");
+        self.releases = Some(dir.canonicalize()?);
+        Ok(())
     }
     pub fn enable_updates(&mut self) -> Result<()> {
         self.updates = Some(updates::Cache::system()?);
@@ -183,6 +191,9 @@ impl Host {
                 owner_invite: None,
                 snapshots: Default::default(),
                 quotas: Default::default(),
+                maintenance: std::sync::RwLock::new(false),
+                release_inbox: crate::ota::Inbox::default(),
+                releases: None,
                 updates: None,
                 desktop: None,
                 simulators: Default::default(),
@@ -268,6 +279,8 @@ impl Host {
             }
             registry.grants[i].device.clone()
         };
+        let guard = self.maintenance.read().unwrap();
+        ensure!(!*guard, "Cove is restarting");
         let req = &v["request"];
         let indirect = req["type"] == "through";
         let (device, req) = if indirect {
@@ -297,6 +310,14 @@ impl Host {
                     .unwrap()
                     .retain(|key, _| !key.starts_with(&owner));
                 Ok(json!(true))
+            }
+            Some("release_offer" | "release_push") if !indirect => self.release_inbox.accept(
+                self.releases.as_deref().context("updates not configured")?,
+                &device,
+                req,
+            ),
+            Some("release_info" | "release_chunk") if !indirect => {
+                crate::ota::serve(self.releases.as_deref(), req)
             }
             Some("snapshot") => self.snapshot(req, indirect),
             Some("panel" | "panel_action") => {
@@ -545,6 +566,17 @@ impl Host {
             &self.keys.public,
         );
         let shared = Arc::new(self);
+        if let (Some(dir), Some(peers)) = (shared.releases.clone(), shared.primary.clone()) {
+            let active = Arc::downgrade(&shared);
+            std::thread::spawn(move || {
+                let mut sender = crate::ota::Sender::default();
+                std::thread::sleep(Duration::from_secs(2));
+                while active.strong_count() > 0 {
+                    sender.tick(&dir, peers.all());
+                    std::thread::sleep(Duration::from_secs(45));
+                }
+            });
+        }
         let idle = Arc::downgrade(&shared);
         std::thread::spawn(move || loop {
             std::thread::sleep(Duration::from_secs(10));
@@ -573,6 +605,18 @@ impl Host {
                             .context("not primary")
                             .and_then(|d| d.pair(&owner.own_key(), invite))
                             .unwrap_or_else(|_| json!({"error":"link failed"}))
+                    } else if line == "prepare_update" {
+                        let mut hold = owner.maintenance.write().unwrap();
+                        let available = !*hold
+                            && !owner.busy()
+                            && !owner.updates.as_ref().is_some_and(updates::Cache::busy);
+                        if available {
+                            *hold = true;
+                        }
+                        json!({"ready":available})
+                    } else if line == "cancel_update" {
+                        *owner.maintenance.write().unwrap() = false;
+                        continue;
                     } else if line == "revoke" {
                         owner
                             .revoke_all()

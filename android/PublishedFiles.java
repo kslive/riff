@@ -28,7 +28,10 @@ public final class PublishedFiles extends ContentProvider {
         List<String> bits=uri.getPathSegments();
         if(bits.size()!=2 || !bits.get(0).matches("[a-f0-9-]{36}") || !filename(bits.get(1)))return null;
         File path=new File(new File(root(getContext()),bits.get(0)),bits.get(1));
-        try{return path.isFile() && path.getCanonicalFile().equals(path.getAbsoluteFile())?path:null;}
+        try{
+            File expected=new File(new File(new File(getContext().getCacheDir().getCanonicalFile(),"exported-results"),bits.get(0)),bits.get(1));
+            return path.isFile() && path.getCanonicalFile().equals(expected)?path:null;
+        }
         catch(java.io.IOException e){return null;}
     }
     @Override public boolean onCreate(){return true;}

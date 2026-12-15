@@ -382,6 +382,11 @@ function launchConfig() {
   }
   if (cfg.has('nav')) s.nav = true
   for (const name of ['plugins', 'settings']) if (cfg.has(name)) s.popup = name
+  if (cfg.has('ota')) {
+    appUpdate.preview = true
+    s.popup = 'settings'
+    setTimeout(() => $('.ota-line')?.scrollIntoView({ block: 'center' }), 80)
+  }
   if (s.popup === 'settings') s.prefs = true
   if (cfg.has('voice') || cfg.has('agents-edit') || cfg.has('agents')) {
     s.prefs = true

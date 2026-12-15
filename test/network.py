@@ -182,6 +182,21 @@ def check():
         assert wait(phone, host, sid)["messages"][-1]["text"] == "ok-check-alias"
         local_index = route(tablet, host, type="snapshot")["organization"]
         assert local_index["aliases"][sid] == named["name"]
+        until = time.monotonic() + 8
+        while time.monotonic() < until:
+            visible = request(phone, type="snapshot", assistant=True)["assistant"][
+                "sessions"
+            ]
+            if any(
+                row["host"] == host
+                and row["chat"] == sid
+                and row["title"] == named["name"]
+                for row in visible
+            ):
+                break
+            time.sleep(0.09)
+        else:
+            raise AssertionError("Cove assistant still sees stale chat title")
         route(tablet, host, **(named | {"name": "", "previous": named["name"]}))
         assert sid not in route(phone, host, type="snapshot")["organization"]["aliases"]
         print(
@@ -323,7 +338,9 @@ def check_assistant(phone, tablet, host, sid):
     )
     rejected(phone, type="route", host=host, request={"type": "assistant_turn"})
     target = {"host": host, "chat": sid}
-    listed = until(lambda v: v["sessions"])["sessions"]
+    listed = until(lambda v: v["sessions"] and v["sessions"][0]["title"] == "first")[
+        "sessions"
+    ]
     assert (
         len(listed) == 1 and listed[0]["host"] == host and listed[0]["title"] == "first"
     )

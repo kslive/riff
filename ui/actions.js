@@ -54,6 +54,8 @@ function action(a, anchor) {
   let bottom = false
   if (['menu', 'create', 'pair', 'host-chats', 'quality', 'terminal', 'machine'].includes(k))
     popupOrigin(a, anchor)
+  if (k === 'ota-check') return checkAppUpdate(true)
+  if (k === 'ota-install') return installAppUpdate()
   if (k === 'read-earlier') return readEarlier(c, anchor)
   if (k === 'read-url') return readURL(anchor)
   if (k === 'copy-snippet')
@@ -114,6 +116,7 @@ function action(a, anchor) {
     s.askBranch = null
     if (v === 'updates') s.cliConfirm = null
     if (v === 'settings') {
+      checkAppUpdate()
       s.profileForNew = false
       s.prefPage = ''
       s.prefs = true

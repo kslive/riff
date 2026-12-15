@@ -18,6 +18,10 @@ public final class MainActivity extends Activity {
     static { System.loadLibrary("cove_core"); }
     static native String call(String input);
     static native String saveNative();
+    static native String updateNative(String input,String storage);
+    private JSONObject pendingPackage;
+    private static final int INSTALL_ACCESS=5;
+    private int installReply;
     static native boolean loadNative(String data);
     private final ExecutorService background = Executors.newFixedThreadPool(4);
     private WebView web;
@@ -123,6 +127,19 @@ public final class MainActivity extends Activity {
                     return;
                 }
                 if(!PairingStore.restore(MainActivity.this)) notice("Подключи Mac заново по QR");
+                if(message.startsWith("{\"op\":\"ota_")){
+                    try {
+                        String reply=updateNative(message,AppUpdate.folder(MainActivity.this).getAbsolutePath());
+                        JSONObject response=new JSONObject(reply);
+                        if(new JSONObject(message).optString("op").equals("ota_prepare") && response.has("data")){
+                            JSONObject meta=response.getJSONObject("data");
+                            runOnUiThread(()->installPackage(id,meta));
+                            return;
+                        }
+                        evaluate("window.coveReply("+id+","+JSONObject.quote(reply)+")");
+                    }catch(Exception e){updateError(id,"Не удалось проверить пакет");}
+                    return;
+                }
                 String res="{\"op\":\"peers\"}".equals(message)?nearby.result():call(message);
                 try {
                     String op=new JSONObject(message).optString("op");
@@ -164,8 +181,36 @@ public final class MainActivity extends Activity {
             });
         }
     }
+    private void updateError(int id,String message){
+        String error="{\"error\":"+JSONObject.quote(message)+"}";
+        evaluate("window.coveReply("+id+","+JSONObject.quote(error)+")");
+    }
+    private void installPackage(int id,JSONObject info){
+        if(isFinishing()||isDestroyed()||pendingPackage!=null){updateError(id,"Открой Cove, чтобы продолжить установку");return;}
+        if(!getPackageManager().canRequestPackageInstalls()){
+            Intent settings=new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,android.net.Uri.parse("package:"+getPackageName()));
+            pendingPackage=info;
+            installReply=id;
+            try{startActivityForResult(settings,INSTALL_ACCESS);}
+            catch(RuntimeException e){pendingPackage=null;updateError(id,"Разреши установку приложений из Cove в настройках Android");}
+            return;
+        }
+        background.submit(()->{
+            try{
+                AppUpdate.submit(this,info);
+                evaluate("window.coveReply("+id+",'{\"data\":true}')");
+            }catch(Exception error){updateError(id,"Android не принял пакет. Проверь подпись и свободное место");}
+        });
+    }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==INSTALL_ACCESS){
+            JSONObject meta=pendingPackage;
+            pendingPackage=null;
+            if(meta!=null && getPackageManager().canRequestPackageInstalls())installPackage(installReply,meta);
+            else updateError(installReply,"Android не разрешил установку из Cove");
+            return;
+        }
         if(request==SAVE_FILE){exports.complete(result==RESULT_OK&&data!=null?data.getData():null);return;}
         if(request==PICK_FILE){
             ValueCallback<android.net.Uri[]> receiver=chooser;chooser=null;
