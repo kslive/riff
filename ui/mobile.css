@@ -1,0 +1,81 @@
+@container (max-width:1020px) {
+ .columns{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:24px}
+ .card-art{height:135px}
+}
+@container (max-width:610px){
+ .columns{grid-template-columns:minmax(0,1fr)}
+ .board-top{gap:7px;padding-top:20px}
+ .board-top h1{font-size:22px;letter-spacing:-.04em;margin:0}
+ .board-top .quiet{font-size:12px;padding:8px;gap:6px}
+ .board-top .eyebrow{display:none}
+ .board-filters{padding-top:14px;padding-bottom:8px;gap:2px}
+ .board-filters button{font-size:13px;padding:9px 10px}
+ .lane-head{margin:8px 0 12px}.card-art{height:145px}
+ .card-content{padding:15px}
+ .card-foot{margin-top:15px}
+ .board-scroll{padding-top:6px}
+ .card-answer{min-height:44px}
+}
+@container (max-width:500px){
+ .conversation,.compose-area{padding-inline:16px}
+ .conversation{font-size:calc(16px * var(--scale));padding-bottom:4px}
+ .chat-head,.panel-head{padding-inline:10px;gap:1px}
+ .chat-head .grow{padding:0 6px}
+ .title{font-size:15px}
+ .day{margin:11px 0}
+ .user-msg{max-width:94%;padding:12px 15px;margin-bottom:19px}
+ .identity{margin-bottom:7px}
+ .tool-summary{margin-bottom:8px}
+ .scene{padding:15px 16px;height:clamp(142px,20vh,176px)}
+ .reply{margin-bottom:14px}
+ .scene-bottom strong{font-size:24px}
+ .art-file{border-radius:13px}
+ .file-row{height:40px;font-size:12px;padding:0 12px}
+ .file-row>span{display:none}
+ .inline-actions{gap:6px;margin:12px 0 6px}
+ .inline-actions .quiet{padding:8px;gap:5px;font-size:12px;min-height:40px}
+ .inline-actions .quiet em{display:none}
+ .inquiry{min-height:44px}
+ .compose-area{padding:7px 12px 3px}
+ .composer{padding:10px 8px 6px;border-radius:17px}
+ .composer textarea{font-size:calc(16px * var(--scale));height:42px}
+ .composer .row,.composer-foot{gap:3px}
+ .composer-foot{margin:3px 4px 0}
+ .composer-foot button{font-size:11px}
+ .usage{font-size:11px}
+ .voice{gap:5px}
+ .wave{gap:2px}
+}
+@container(max-width:350px){
+ .usage,.composer-foot button:nth-child(3){display:none}
+ .panel-switch{font-size:14px;gap:7px;padding:5px}
+ #decision{padding:12px}
+ .inline-actions .quiet{font-size:11px}
+ .inline-actions .quiet .icon:last-child{display:none}
+ .option{padding:10px;min-height:42px}
+ .tabs{gap:14px}
+ .step{gap:8px;font-size:12px}
+ .step .hint{font-size:10px}
+ .decision-actions{gap:1px}
+ .quiet{gap:4px}
+ .board-top h1{font-size:18px}
+}
+#app.small{--header:61px}
+.small .btn,.compact .btn{width:44px;height:44px}.small .chat-head,.small .panel-head{padding-inline:6px}.small .chat-head .grow{padding-inline:3px}
+.small .line,.small .chat-row,.small .project-title,.small .option{min-height:45px}
+.small .chat-row,.small .line{font-size:16px}
+.small .chat-row{gap:11px}
+.small .mobile-side .side{background:var(--bg)}
+.small .shade{align-items:flex-end;padding:0}
+.small .modal{max-width:none;border-bottom:0;border-radius:22px 22px 0 0;padding-bottom:env(safe-area-inset-bottom)}
+.small .modal-body{padding-bottom:20px}
+.small .modal-body .line{height:50px}
+.small .panel-head{padding-inline:7px}
+.small .decision-actions .cta,.small .decision-actions .textlink{min-height:44px}
+.small .steps .step{min-height:39px;font-size:14px}
+.small .composer .primary,.compact .composer .primary{width:40px;height:40px}
+.small .host-pills button{min-height:43px;flex:1}
+@media (max-height:510px){
+ #app{--header:50px}.composer-foot{display:none}.compose-area{padding-bottom:6px}.composer{padding:5px 9px}.composer textarea{height:31px;min-height:31px}.sessions section+section{margin-top:6px}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
