@@ -7,19 +7,31 @@ function toast(t) {
   }, 3100)
 }
 function back() {
-  if(recording&&desktop()){endDictation(true);return true}
-  if($('#commands')){clearSlash(true);return true}
-  if (s.popup) { hidePopup(); return true }
-  else if (s.nav) s.nav = false
-  else if (s.preview) {s.preview=false;ls.activeDevice=null}
-  else if(s.terminal?.max)s.terminal.max=false
-  else if(s.terminal&&!getLayout().full)hideTerminal()
-  else if(selectedDoc()&&!getLayout().full)returnToThread()
+  if (recording && desktop()) {
+    endDictation(true)
+    return true
+  }
+  if ($('#commands')) {
+    clearSlash(true)
+    return true
+  }
+  if (s.popup) {
+    hidePopup()
+    return true
+  } else if (s.nav) s.nav = false
+  else if (s.preview) {
+    s.preview = false
+    ls.activeDevice = null
+  } else if (s.terminal?.max) s.terminal.max = false
+  else if (s.terminal && !getLayout().full) hideTerminal()
+  else if (selectedDoc() && !getLayout().full) returnToThread()
   else if (s.full && !small()) s.full = false
   else if (s.panel) closePanel()
   else if (s.voice) s.voice = false
-  else if(s.assistant){leaveAssistant();return true}
-  else if (s.terminal) {
+  else if (s.assistant) {
+    leaveAssistant()
+    return true
+  } else if (s.terminal) {
     s.terminal = null
     if (small()) s.nav = true
   } else return false
@@ -27,93 +39,144 @@ function back() {
   return true
 }
 function growDraft(el) {
-  const button=el.closest('.composer')?.querySelector('[data-a="send"]')
-  const c=current()
-  if(button)button.disabled=!!c?.submitting||(!el.value.trim()&&!c?.files?.length)
-  if(el.id==='assistant-note')updateHubButton(el)
+  const button = el.closest('.composer')?.querySelector('[data-a="send"]')
+  const c = current()
+  if (button) button.disabled = !!c?.submitting || (!el.value.trim() && !c?.files?.length)
+  if (el.id === 'assistant-note') updateHubButton(el)
   el.style.height = 'auto'
   el.style.height = Math.min(el.scrollHeight, 128) + 'px'
 }
-function action(a,anchor) {
+function action(a, anchor) {
   let [k, v] = a.split(':'),
     n = Number(v),
     c = current(),
     p = s.terminal?.p || hostOf(c)
   let bottom = false
-  if(['menu','create','pair','host-chats','quality','terminal','machine'].includes(k))popupOrigin(a,anchor)
-  if(k.startsWith('hub-'))return hubAction(k,v,anchor)
-  if(k.startsWith('doc-'))return docAction(k,v,c)
+  if (['menu', 'create', 'pair', 'host-chats', 'quality', 'terminal', 'machine'].includes(k))
+    popupOrigin(a, anchor)
+  if (k === 'read-earlier') return readEarlier(c, anchor)
+  if (k === 'read-url') return readURL(anchor)
+  if (k === 'copy-snippet')
+    return clipboardPut(
+      anchor?.closest('.snippet')?.querySelector('pre code')?.textContent,
+      'Код скопирован',
+    )
+  if (k.startsWith('hub-')) return hubAction(k, v, anchor)
+  if (k.startsWith('doc-')) return docAction(k, v, c)
   if (k.startsWith('usage') || k === 'pin-limit') return doUsage(k, v)
   if (k === 'reset') {
     location.reload()
     return
   }
-  if(k==='offer-open'||k==='offer-decline')return terminalDecision(c,v,k==='offer-open')
-  if(k==='dictate-reply')return nativeVoice(v)
-  if(k==='finish-reply')return endDictation(false)
-  if(k==='respond')return respondToQuestion(s.assistant?assistantPermission():c,v,a.split(':')[2])
-  if(k==='decision')return resolvePermission(s.assistant?assistantPermission():c,a.split(':')[2],v==='yes')
-  if(k.startsWith('team-'))return teamChange(k,v,c,anchor)
-  if(k.startsWith('file-')||['branch-ok','copy-branch','pick-model','set-access','select-branch'].includes(k))return fieldAction(k,v,c,anchor)
-  if(k==='command')return executeCommand(v)
-  if(k==='create-profile'){
-    s.prefHost=macs()[s.creating]?.host
-    s.nav=false
-    s.profileForNew=true
-    return preferenceAction('prefs','edit')
+  if (k === 'offer-open' || k === 'offer-decline') return terminalDecision(c, v, k === 'offer-open')
+  if (k === 'dictate-reply') return nativeVoice(v)
+  if (k === 'finish-reply') return endDictation(false)
+  if (k === 'respond')
+    return respondToQuestion(s.assistant ? assistantPermission() : c, v, a.split(':')[2])
+  if (k === 'decision')
+    return resolvePermission(s.assistant ? assistantPermission() : c, a.split(':')[2], v === 'yes')
+  if (k.startsWith('team-')) return teamChange(k, v, c, anchor)
+  if (
+    k.startsWith('file-') ||
+    ['branch-ok', 'copy-branch', 'pick-model', 'set-access', 'select-branch'].includes(k)
+  )
+    return fieldAction(k, v, c, anchor)
+  if (k === 'command') return executeCommand(v)
+  if (k === 'create-profile') {
+    s.prefHost = macs()[s.creating]?.host
+    s.nav = false
+    s.profileForNew = true
+    return preferenceAction('prefs', 'edit')
   }
-  if(k==='mode'||k==='effort'){
-     if(!c)return
-     if(k==='mode'){c.plan=v==='plan';if(c.plan)c.delegate=false}
-     else c.effort=v==='auto'?'':v
-     c.overrides={...c.overrides,[k==='mode'?'plan':'effort']:k==='mode'?c.plan:c.effort}
-     s.popup='';draw();$('#draft')?.focus();return
+  if (k === 'mode' || k === 'effort') {
+    if (!c) return
+    if (k === 'mode') {
+      c.plan = v === 'plan'
+      if (c.plan) c.delegate = false
+    } else c.effort = v === 'auto' ? '' : v
+    c.overrides = {
+      ...c.overrides,
+      [k === 'mode' ? 'plan' : 'effort']: k === 'mode' ? c.plan : c.effort,
+    }
+    s.popup = ''
+    draw()
+    $('#draft')?.focus()
+    return
   }
-  if(k.startsWith('cli-'))return cliAction(k,v,a.split(':')[2])
-  if(k.startsWith('cwd-'))return directoryAction(k,v,c)
-  if(k.startsWith('my-'))return myAction(k,v)
-  if(k.startsWith('lib-'))return libraryAction(a,anchor)
+  if (k.startsWith('cli-')) return cliAction(k, v, a.split(':')[2])
+  if (k.startsWith('cwd-')) return directoryAction(k, v, c)
+  if (k.startsWith('my-')) return myAction(k, v)
+  if (k.startsWith('lib-')) return libraryAction(a, anchor)
   if (k === 'back') return back()
-  if(k==='prefs'||k.startsWith('profile-')||k==='voice-mode'||k==='voice-lang')return preferenceAction(k,v,a.split(':')[2])
+  if (k === 'prefs' || k.startsWith('profile-') || k === 'voice-mode' || k === 'voice-lang')
+    return preferenceAction(k, v, a.split(':')[2])
   if (k === 'menu') {
-    s.askBranch=null
-    if(v==='updates')s.cliConfirm=null
-    if(v==='settings'){s.profileForNew=false;s.prefPage='';s.prefs=true;s.prefHost=activeMac()?.host;s.nav=false}
-    else if(!s.popup)s.prefs=false
+    s.askBranch = null
+    if (v === 'updates') s.cliConfirm = null
+    if (v === 'settings') {
+      s.profileForNew = false
+      s.prefPage = ''
+      s.prefs = true
+      s.prefHost = activeMac()?.host
+      s.nav = false
+    } else if (!s.popup) s.prefs = false
     if (['agents', 'models', 'profiles'].includes(v)) s.creating = macs().indexOf(popupMac())
-    if(s.popup===v)return hidePopup()
-    if(v==='cwd')return browseFolders(c,pathParent(cwdOf(c)))
-    s.popup=v
+    if (s.popup === v) return hidePopup()
+    if (v === 'cwd') return browseFolders(c, pathParent(cwdOf(c)))
+    s.popup = v
     overlay()
-    if(v==='hubTargets')$('#hub-search')?.focus()
+    if (v === 'hubTargets') $('#hub-search')?.focus()
     return
   }
-  if(k==='dismiss'||k==='plugin-back')return hidePopup()
-  if(k==='chat-pin'){
-    s.popup=''
-    return togglePin(p,'chats',c?.remote||c?.id)
+  if (k === 'dismiss' || k === 'plugin-back') return hidePopup()
+  if (k === 'chat-pin') {
+    s.popup = ''
+    return togglePin(p, 'chats', c?.remote || c?.id)
   }
-  if(k==='model-pin')return togglePin(popupMac(),'models',popupMac()?.profiles[n]?.id)
-  if(k==='pref-host'){
-    s.prefHost=macs()[n]?.host
+  if (k === 'model-pin') return togglePin(popupMac(), 'models', popupMac()?.profiles[n]?.id)
+  if (k === 'pref-host') {
+    s.prefHost = macs()[n]?.host
     overlay()
     return
   }
-  if(k==='theme'||k==='font'){
-    if(k==='theme'){s.dark=!!n; remember('dark',s.dark)}
-    else {s.scale=Math.min(1.4,Math.max(.9,Math.round((s.scale+n*.1)*10)/10));remember('scale',s.scale)}
+  if (k === 'theme' || k === 'font') {
+    if (k === 'theme') {
+      s.dark = !!n
+      remember('dark', s.dark)
+    } else {
+      s.scale = Math.min(1.4, Math.max(0.9, Math.round((s.scale + n * 0.1) * 10) / 10))
+      remember('scale', s.scale)
+    }
     draw()
     return
   }
-  if(k==='place-plugin'){s.editingPlugin=v;s.popup='placement';overlay();return}
-  if(k==='place')return setPlacement({place:v})
-  if(k==='expand')return setPlacement({full:!!n})
-  if(s.prefs&&s.popup&&['toggle','voice'].includes(k)) {
-    visitMac(popupMac())
-    c=current()
-    p=activeMac()
+  if (k === 'place-plugin') {
+    s.editingPlugin = v
+    s.popup = 'placement'
+    overlay()
+    return
   }
-  if(!['machine','pair','create','join','scan','disconnect','forget-confirm','nearby','host'].includes(k))s.prefs=false
+  if (k === 'place') return setPlacement({ place: v })
+  if (k === 'expand') return setPlacement({ full: !!n })
+  if (s.prefs && s.popup && ['toggle', 'voice'].includes(k)) {
+    visitMac(popupMac())
+    c = current()
+    p = activeMac()
+  }
+  if (
+    ![
+      'machine',
+      'pair',
+      'create',
+      'join',
+      'scan',
+      'disconnect',
+      'forget-confirm',
+      'nearby',
+      'host',
+    ].includes(k)
+  )
+    s.prefs = false
   s.popup = ''
   if (k === 'variant') variant(v)
   else if (k === 'device') setDevice(v)
@@ -165,7 +228,7 @@ function action(a,anchor) {
     closePanel()
     s.view = 'studio'
   } else if (k === 'full') {
-    if(s.panel!=='tasks')s.full = !s.full
+    if (s.panel !== 'tasks') s.full = !s.full
   } else if (k === 'steps') {
     s.actionsOpen = !s.actionsOpen
   } else if (k === 'voice') {
@@ -173,34 +236,35 @@ function action(a,anchor) {
       draw()
       return nativeVoice()
     }
-    if (s.terminal?.max) s.terminal.max=false
+    if (s.terminal?.max) s.terminal.max = false
     s.voice = true
   } else if (k === 'voiceok' || k === 'voicecancel') {
-    if(edition==='native')return endDictation(k==='voicecancel')
+    if (edition === 'native') return endDictation(k === 'voicecancel')
     s.voice = false
     if (k === 'voiceok' && c) c.draft = 'Покажи плеер на планшете'
   } else if (k === 'send') {
-    if(c&&submitCommand(c))return
-    if (!c?.draft.trim()&&!c?.files?.length) return
+    if (c && submitCommand(c)) return
+    if (!c?.draft.trim() && !c?.files?.length) return
     if (c.agentChat) return sendTurn(c)
     if (c.live) return giveAnswer(c, c.rev, c.draft.trim()).catch((e) => toast(e.message))
-    if(requestsWorkers(c))teamExample(c,requestedProfiles(c),false)
-    c.delegate=false
-    const files=c.files?.map(f=>f.name).join(' · ')
-    const lineText=[c.draft.trim(),files].filter(Boolean).join('\n')
+    if (requestsWorkers(c)) teamExample(c, requestedProfiles(c), false)
+    c.delegate = false
+    const files = c.files?.map((f) => f.name).join(' · ')
+    const lineText = [c.draft.trim(), files].filter(Boolean).join('\n')
     c.messages.push(lineText)
-    c.files=[]
-    if(c.sample&&!c.fromChat&&c.messages.length===1)c.title=lineText.slice(0,42)
+    c.files = []
+    if (c.sample && !c.fromChat && c.messages.length === 1) c.title = lineText.slice(0, 42)
     c.draft = ''
     bottom = true
-    c.updated=Date.now()
+    c.updated = Date.now()
   } else if (k === 'play' || k === 'next' || k === 'previous' || k === 'louder') {
     if (k === 'play') s.playing = !s.playing
     if (k === 'louder') s.muted = !s.muted
     if (k === 'next' || k === 'previous') s.player = (s.player + (k === 'next' ? 1 : 2)) % 3
     sound()
   } else if (k === 'mh') {
-    visitMac(macs()[n]);openPanel('myness')
+    visitMac(macs()[n])
+    openPanel('myness')
     s.preview = false
   } else if (k === 'viewer') {
     openPanel('myness', true)
@@ -210,49 +274,48 @@ function action(a,anchor) {
     s.preview = false
     s.sim = 0
     ls.activeDevice = null
-  }
-  else if (k === 'dev') {
-    if(peer()&&$('.myness'))myState(peer()).scroll=$('.myness').scrollTop
+  } else if (k === 'dev') {
+    if (peer() && $('.myness')) myState(peer()).scroll = $('.myness').scrollTop
     if (s.live) {
       ls.activeDevice = ls.devices[n]
-      if (!ls.activeDevice || ls.activeDevice.host!==peer()?.host) return
-      if(ls.activeDevice.host!==activeMac()?.host)return
+      if (!ls.activeDevice || ls.activeDevice.host !== peer()?.host) return
+      if (ls.activeDevice.host !== activeMac()?.host) return
     }
     s.preview = true
     s.sim = n
   } else if (k === 'reload-devices') {
-    if(s.live&&peer())return refreshOne(peer(),true).then(syncMyness)
-  }
-  else if(k==='term-hide'||(k==='terminal'&&s.terminal))returnToThread(c)
+    if (s.live && peer()) return refreshOne(peer(), true).then(syncMyness)
+  } else if (k === 'term-hide' || (k === 'terminal' && s.terminal)) returnToThread(c)
   else if (k === 'terminal' || k === 'create') {
-    s.newFolder=''
+    s.newFolder = ''
     const target = macs()[n] || p
     if (!target) return action('pair')
     s.creating = macs().indexOf(target)
     const shell = target.profiles.find((f) => f.id === 'shell')
     if (k === 'terminal' && shell) openTerminal(target, shell)
-    else if(k==='terminal'){overlay();return toast('Терминал выключен на '+target.name)}
-    else s.popup = 'profiles'
+    else if (k === 'terminal') {
+      overlay()
+      return toast('Терминал выключен на ' + target.name)
+    } else s.popup = 'profiles'
   } else if (k === 'resume') {
     const t = Array.from(ls.sessions.values()).find((t) => String(t.sid) === v)
     if (t) openTerminal(t.p, t.profile)
   } else if (k === 'run') {
     const target = macs()[s.creating] || p,
       profile = target.profiles[n]
-    if(!profile||profile.id==='shell')return
-    s.prefs=false
-    if(s.live&&profile.tools)return startAgent(target,profile)
-    if(!s.live)return sampleChat(target,profile,a.split(':')[2]||0)
+    if (!profile || profile.id === 'shell') return
+    s.prefs = false
+    if (s.live && profile.tools) return startAgent(target, profile)
+    if (!s.live) return sampleChat(target, profile, a.split(':')[2] || 0)
   } else if (k === 'agent-stop') return stopAgent(c)
   else if (k === 'key') return keyTerminal(v)
-  else if(k==='end'){
-    if(!s.terminal)return
-    if(!s.terminal.live||s.terminal.closed)return endTerminal()
-    popupOrigin(a,anchor)
-    s.popup='endTerminal'
+  else if (k === 'end') {
+    if (!s.terminal) return
+    if (!s.terminal.live || s.terminal.closed) return endTerminal()
+    popupOrigin(a, anchor)
+    s.popup = 'endTerminal'
     return overlay()
-  }
-  else if(k==='end-confirm')return endTerminal()
+  } else if (k === 'end-confirm') return endTerminal()
   else if (k === 'demo') return toggleDemo()
   else if (k === 'pair') {
     s.popup = 'pair'
@@ -262,22 +325,27 @@ function action(a,anchor) {
     s.popup = 'pair'
     return pairHost()
   } else if (k === 'scan') {
-    if(!$('#join-code')){s.popup='pair';s.nav=false;overlay()}
+    if (!$('#join-code')) {
+      s.popup = 'pair'
+      s.nav = false
+      overlay()
+    }
     s.popup = 'pair'
     return window.CoveAndroid?.scan(nativeTicket)
   } else if (k === 'host') {
     overlay()
     return window.webkit?.messageHandlers.host.postMessage('host')
-  } else if(k==='disconnect'){
-    s.popup='disconnect';return overlay()
-  } else if(k==='forget-confirm'){
-    s.popup='disconnect'
+  } else if (k === 'disconnect') {
+    s.popup = 'disconnect'
+    return overlay()
+  } else if (k === 'forget-confirm') {
+    s.popup = 'disconnect'
     return disconnect(macs()[s.target])
   } else if (k === 'refresh') return refreshAll().then(() => toast('Состояние проверено'))
   else if (k === 'nearby') return describeMac(n)
   else return
   draw()
-  if (bottom&&$('.transcript')) {
+  if (bottom && $('.transcript')) {
     $('.transcript').scrollTop = 1e7
     $('#draft')?.focus()
   }
@@ -291,24 +359,61 @@ function start() {
   s.used = fromStore('used', false)
   s.scale = fromStore('scale', 1)
   draw()
-  document.addEventListener('pointerdown', e=>{if($('#commands')&&!e.target.closest('#commands,#draft'))clearSlash(true)})
+  document.addEventListener('pointerdown', (e) => {
+    if ($('#commands') && !e.target.closest('#commands,#draft')) clearSlash(true)
+  })
   document.addEventListener('click', (e) => {
     const target = e.target.closest('[data-a]')
-    if (target && !target.disabled) action(target.dataset.a,target)
+    if (target && !target.disabled) action(target.dataset.a, target)
   })
   document.addEventListener('input', (e) => {
     const el = e.target
-    if(el.id==='assistant-note'){const r=assistantRoom();if(r)r.text=el.value;growDraft(el);return}
-    if(el.id==='app-filter')return myInput(el.value)
-    if(el.id==='hub-search'){$('.hub-results').innerHTML=targetOptions(s.routeList||[],el.value);return}
-    if(el.id==='provider-reply'){providerDrafts.set(el.dataset.request,el.value);return}
-    if(el.id==='worker-answer'){const m=workersOf(current()).find(m=>m.status===0&&m.question&&!m.permission);if(m)m.replyDraft=el.value;return}
-    if(el.id==='find-directory'){$$('.cwd-line').forEach(v=>v.hidden=!v.textContent.toLowerCase().includes(el.value.toLowerCase().trim()));positionPopup();return}
-    if(el.id==='find-project'||el.id==='find-branch'){$$(el.id==='find-project'?'.project-item':'.branch-row').forEach(v=>v.hidden=!v.textContent.toLowerCase().includes(el.value.toLowerCase()));return}
-    if(el.dataset.profileField&&s.profileEdit){s.profileEdit[el.dataset.profileField]=el.value;return}
+    if (el.id === 'assistant-note') {
+      const r = assistantRoom()
+      if (r) r.text = el.value
+      growDraft(el)
+      return
+    }
+    if (el.id === 'chat-name') {
+      s.chatName = el.value
+      return
+    }
+    if (el.id === 'app-filter') return myInput(el.value)
+    if (el.id === 'hub-search') {
+      $('.hub-results').innerHTML = targetOptions(s.routeList || [], el.value)
+      return
+    }
+    if (el.id === 'provider-reply') {
+      providerDrafts.set(el.dataset.request, el.value)
+      return
+    }
+    if (el.id === 'worker-answer') {
+      const m = workersOf(current()).find((m) => m.status === 0 && m.question && !m.permission)
+      if (m) m.replyDraft = el.value
+      return
+    }
+    if (el.id === 'find-directory') {
+      $$('.cwd-line').forEach(
+        (v) => (v.hidden = !v.textContent.toLowerCase().includes(el.value.toLowerCase().trim())),
+      )
+      positionPopup()
+      return
+    }
+    if (el.id === 'find-project' || el.id === 'find-branch') {
+      $$(el.id === 'find-project' ? '.project-item' : '.branch-row').forEach(
+        (v) => (v.hidden = !v.textContent.toLowerCase().includes(el.value.toLowerCase())),
+      )
+      return
+    }
+    if (el.dataset.profileField && s.profileEdit) {
+      s.profileEdit[el.dataset.profileField] = el.value
+      return
+    }
     if (el.id === 'draft' && current()) {
       current().draft = el.value
-      growDraft(el);commandMenu(el,true);geometry()
+      growDraft(el)
+      commandMenu(el, true)
+      geometry()
     } else if (el.id === 'find') {
       s.search = el.value
       $('#tree').innerHTML =
@@ -316,15 +421,31 @@ function start() {
     }
   })
   document.addEventListener('keydown', (e) => {
-    if (e.isComposing||commandKeys(e)) return
+    if (e.isComposing || commandKeys(e)) return
     if (e.key === 'Escape' && (s.popup || s.nav || !e.target.closest('#tty'))) {
       e.preventDefault()
       return back()
     }
-    if(e.key==='Enter'&&e.target.id==='assistant-note'&&!e.shiftKey){e.preventDefault();return sendAssistant()}
-    if(e.key==='Enter'&&e.target.id==='provider-reply'){e.preventDefault();return action('respond:own:'+e.target.dataset.request)}
-    if(e.key==='Enter'&&e.target.id==='worker-answer'){e.preventDefault();return action('team-answer:own')}
-    if(e.key==='Enter'&& e.target.id==='folder-name'){e.preventDefault();return action('lib-save')}
+    if (e.key === 'Enter' && e.target.id === 'assistant-note' && !e.shiftKey) {
+      e.preventDefault()
+      return sendAssistant()
+    }
+    if (e.key === 'Enter' && e.target.id === 'provider-reply') {
+      e.preventDefault()
+      return action('respond:own:' + e.target.dataset.request)
+    }
+    if (e.key === 'Enter' && e.target.id === 'worker-answer') {
+      e.preventDefault()
+      return action('team-answer:own')
+    }
+    if (e.key === 'Enter' && !e.isComposing && e.target.id === 'chat-name') {
+      e.preventDefault()
+      return action('lib-name-save')
+    }
+    if (e.key === 'Enter' && e.target.id === 'folder-name') {
+      e.preventDefault()
+      return action('lib-save')
+    }
     if (e.key === 'Enter' && e.target.id === 'draft' && !e.shiftKey) {
       e.preventDefault()
       action('send')
@@ -334,7 +455,10 @@ function start() {
       action('join')
     }
     if (e.metaKey || (e.ctrlKey && !e.target.closest('#tty'))) {
-      if(e.key===','||e.code==='Comma'){e.preventDefault();return action('menu:settings')}
+      if (e.key === ',' || e.code === 'Comma') {
+        e.preventDefault()
+        return action('menu:settings')
+      }
       if (e.key === 'k') {
         e.preventDefault()
         if (!$('#find')) {
@@ -363,23 +487,32 @@ function start() {
     if (handle) {
       e.preventDefault()
       handle.setPointerCapture(e.pointerId)
-      drag = { key: handle.dataset.drag, handle, y:e.clientY,height:$('.terminal-panel')?.offsetHeight }
+      drag = {
+        key: handle.dataset.drag,
+        handle,
+        y: e.clientY,
+        height: $('.terminal-panel')?.offsetHeight,
+      }
     }
   })
   document.addEventListener('pointermove', (e) => {
     if (!drag) return
     const rect = app.getBoundingClientRect(),
       factor = app.clientWidth / rect.width
-    if(drag.key==='term'){
-       s.termSize=Math.round(Math.max(144,Math.min(app.clientHeight*.69,drag.height+(drag.y-e.clientY)*factor)))
-       $('.terminal-panel')?.style.setProperty('--term-size',s.termSize+'px')
-       geometry();return
+    if (drag.key === 'term') {
+      s.termSize = Math.round(
+        Math.max(144, Math.min(app.clientHeight * 0.69, drag.height + (drag.y - e.clientY) * factor)),
+      )
+      $('.terminal-panel')?.style.setProperty('--term-size', s.termSize + 'px')
+      geometry()
+      return
     }
     const left = drag.key === 'left'
     s[drag.key + 'Size'] = Math.max(
       left ? 201 : 280,
       Math.min(
-        (left ? e.clientX - rect.left : rect.right - e.clientX) * factor - (left ? 0 : $('.shelf-right')?.offsetWidth||0),
+        (left ? e.clientX - rect.left : rect.right - e.clientX) * factor -
+          (left ? 0 : $('.shelf-right')?.offsetWidth || 0),
         left ? 372 : width() * 0.56,
       ),
     )
@@ -401,7 +534,13 @@ function start() {
       const pt = e.touches[0],
         x = pt.clientX - app.getBoundingClientRect().left
       swipe =
-        (s.nav || x < 26 || app.getBoundingClientRect().right-pt.clientX<26) && !s.popup && !s.preview && small() && !e.target.closest('#tty') ? { x: pt.clientX, y: pt.clientY, right:!s.nav&&x>=26 } : null
+        (s.nav || x < 26 || app.getBoundingClientRect().right - pt.clientX < 26) &&
+        !s.popup &&
+        !s.preview &&
+        small() &&
+        !e.target.closest('#tty')
+          ? { x: pt.clientX, y: pt.clientY, right: !s.nav && x >= 26 }
+          : null
     },
     { passive: true },
   )
@@ -409,8 +548,12 @@ function start() {
     if (!swipe) return
     const { clientX, clientY } = e.changedTouches[0]
     if (Math.abs(clientY - swipe.y) < 60 && Math.abs(clientX - swipe.x) > 55) {
-      if(swipe.right){if(clientX<swipe.x&&$('.plugin-trigger'))action('menu:plugins',$('.plugin-trigger'))}
-      else {s.nav = clientX > swipe.x;overlay()}
+      if (swipe.right) {
+        if (clientX < swipe.x && $('.plugin-trigger')) action('menu:plugins', $('.plugin-trigger'))
+      } else {
+        s.nav = clientX > swipe.x
+        overlay()
+      }
     }
     swipe = null
   })
@@ -438,7 +581,7 @@ function start() {
     if (!document.hidden) {
       if (ls.peers.length) refreshAll()
       if (s.terminal) pump(s.terminal)
-      if(s.live&&s.preview)frame()
+      if (s.live && s.preview) frame()
       animateArt()
     }
   })

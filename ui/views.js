@@ -1,17 +1,37 @@
 function navPanel(k) {
-  return act('toggle:'+k,toolMark(k,20)+`<span class="grow">${esc(panelName(k))}</span>`+signalTail(k),
-    'nav-tool '+(s.panel===k?'opened':''),signalTitle(k))
+  return act(
+    'toggle:' + k,
+    toolMark(k, 20) + `<span class="grow">${esc(panelName(k))}</span>` + signalTail(k),
+    'nav-tool ' + (s.panel === k ? 'opened' : ''),
+    signalTitle(k),
+  )
 }
-function chatMark(c){return c.permission||c.offer?.status==='offered'||(!c.parent&&workersOf(c).some(m=>m.permission||m.status===0))?mark(0):c.failed?'<span class="failed-state" title="Остановлено или завершено с ошибкой">'+icon('circle-stop',15)+'</span>':mark(c.status)}
+function chatMark(c) {
+  return c.permission ||
+    c.offer?.status === 'offered' ||
+    (!c.parent && workersOf(c).some((m) => m.permission || m.status === 0))
+    ? mark(0)
+    : c.failed
+      ? '<span class="failed-state" title="Остановлено или завершено с ошибкой">' +
+        icon('circle-stop', 15) +
+        '</span>'
+      : mark(c.status)
+}
 function row(c) {
   const selected = c.id === s.id
   return act(
     'chat:' + c.id,
     agentIcon(c.provider, 16) +
       `<span class="grow">${esc(c.title)}</span>` +
-      (pinnedChat(c)?'<span class="tiny-pin">'+icon('pin',12)+'</span>':'')+
-      (c.status<3||c.offer?.status==='offered'||workersOf(c).some(m=>m.permission||m.status===0) ? chatMark(c) : pinnedChat(c)?'':hint(since(c.updated))),
-    'chat-row ' + (c.parent?'is-child ':'')+(selected ? 'active' : ''),
+      (pinnedChat(c) ? '<span class="tiny-pin">' + icon('pin', 12) + '</span>' : '') +
+      (c.status < 3 ||
+      c.offer?.status === 'offered' ||
+      workersOf(c).some((m) => m.permission || m.status === 0)
+        ? chatMark(c)
+        : pinnedChat(c)
+          ? ''
+          : hint(since(c.updated))),
+    'chat-row ' + (c.parent ? 'is-child ' : '') + (selected ? 'active' : ''),
     c.title + ' · ' + c.provider,
   )
 }
@@ -20,14 +40,14 @@ function macList(p, i) {
   const matches = chats().filter(
     (c) => c.hostId === p.host && match([p.name, c.provider, c.project, c.title].join(' ')),
   )
-  const entries=folderRows(p,i,matches)
+  const entries = folderRows(p, i, matches)
   const terminals = Array.from(ls.sessions.values()).filter(
-    (t) => !t.chatId&&t.p === p && match(p.name + ' ' + t.profile.label),
+    (t) => !t.chatId && t.p === p && match(p.name + ' ' + t.profile.label),
   )
   const hide = s.folded.has(p.host) && !s.search
   if (s.search && !entries.length && !terminals.length && !match(p.name)) return ''
   return `<section class="mac-group" data-mac="${esc(p.host)}">
- <div class="mac-row">${act('lib-custom:'+i,macGlyph(p),'mac-avatar','Оформление · '+p.name)}${act('fold:' + i, `<span class="grow">${esc(p.name)}</span>` + icon(hide ? 'chevron-right' : 'chevron-down', 13), 'mac-label', p.name + (p.offline ? ' · Нет связи' : ''))}${btn('lib-add:' + i, 'plus', 'Добавить на ' + p.name, 'new-here', 16)}</div>
+ <div class="mac-row">${act('lib-custom:' + i, macGlyph(p), 'mac-avatar', 'Оформление · ' + p.name)}${act('fold:' + i, `<span class="grow">${esc(p.name)}</span>` + icon(hide ? 'chevron-right' : 'chevron-down', 13), 'mac-label', p.name + (p.offline ? ' · Нет связи' : ''))}${btn('lib-add:' + i, 'plus', 'Добавить на ' + p.name, 'new-here', 16)}</div>
  ${hide ? '' : entries + terminals.map((t) => act('resume:' + t.sid, icon('square-terminal', 16) + `<span class="grow">${esc(t.profile.label)}</span>` + (t.closed ? hint('выход') : ' '), 'chat-row ' + (t === s.terminal ? 'active' : ''))).join('') + (!entries.length && !terminals.length ? act('create:' + i, p.offline ? 'Нет связи' : 'Новая сессия', 'empty-row') : '')}
  </section>`
 }
@@ -37,7 +57,7 @@ function sidebar() {
  <div class="sidebar-top"><div class="brand">${logo()}</div><span class="spacer"></span>${btn('left', 'panel-left', 'Скрыть список Маков', '', 17)}${btn('create', 'square-pen', 'Новый чат', '', 17)}</div>
  <div class="find">${icon('search', 15)}<input id="find" type="search" autocomplete="off" placeholder="Поиск" value="${esc(s.search)}" aria-label="Поиск по Макам и чатам">${s.search ? btn('clear', 'x', 'Очистить', '', 14) : '<kbd>⌘ K</kbd>'}</div>
  <div class="nav-tools">${leftShortcuts()}</div>
- <div class="macs-title"><span>Маки</span>${mobilePrimary()?'':btn('pair', 'plus', 'Добавить Mac', '', 16)}</div>
+ <div class="macs-title"><span>Маки</span>${mobilePrimary() ? '' : btn('pair', 'plus', 'Добавить Mac', '', 16)}</div>
  <div id="tree">${tree || (s.search ? `<div class="empty-row">Совпадений нет</div>` : line('pair', 'qr-code', 'Подключить Mac'))}</div>
  ${usageSidebar()}<footer>${btn('menu:settings', 'settings', 'Настройки', '', 17)}${btn('dark', s.dark ? 'sun' : 'moon', 'Сменить тему', '', 17)}${cliBadge()}<span class="spacer"></span>
  ${edition === 'native' && !s.live ? act('pair', 'Подключить Mac', 'link') : ''}
@@ -47,45 +67,54 @@ function head(c, layout) {
   const t = s.terminal,
     p = t?.p || hostOf(c)
   return `<header class="topbar">
- ${compactTabs(layout)&&c&&(t||selectedDoc(c))?btn('doc-focus:chat','arrow-left','К чату','',19):layout.left || layout.rail ? '' : btn('left', 'panel-left', 'Маки', '', 19)}
- ${headContent(c,p,t,layout)}
+ ${compactTabs(layout) && c && (t || selectedDoc(c)) ? btn('doc-focus:chat', 'arrow-left', 'К чату', '', 19) : layout.left || layout.rail ? '' : btn('left', 'panel-left', 'Маки', '', 19)}
+ ${headContent(c, p, t, layout)}
  <div class="spacer"></div>
  ${shelf('top')}
- ${headActions(c,p,t)}
+ ${headActions(c, p, t)}
  ${panelButton()}
  </header>`
 }
 function composer(c) {
   const transcript = s.voice
-    ? `<div class="listen">${btn('voicecancel', 'x', 'Отменить диктовку')}${wave(56, true)}${btn('voiceok', 'check', edition==='native'?'Завершить диктовку':'Вставить пример', 'send')}</div>`
+    ? `<div class="listen">${btn('voicecancel', 'x', 'Отменить диктовку')}${wave(56, true)}${btn('voiceok', 'check', edition === 'native' ? 'Завершить диктовку' : 'Вставить пример', 'send')}</div>`
     : `<textarea id="draft" rows="1" autocapitalize="off" autocomplete="off" placeholder="${c.live && !c.agentChat ? 'Ответить на вопрос…' : 'Написать сообщение…'}" aria-label="Сообщение">${esc(c.draft)}</textarea>
- <div class="compose-tools">${!c.live||c.agentChat?btn('file-choose','plus','Прикрепить файл','',19):''}
- ${!c.live||c.agentChat?permissionButton(c):''}
+ <div class="compose-tools">${!c.live || c.agentChat ? btn('file-choose', 'plus', 'Прикрепить файл', '', 19) : ''}
+ ${!c.live || c.agentChat ? permissionButton(c) : ''}
  <span class="spacer"></span>
- ${!c.live||c.agentChat?act('menu:models', agentIcon(c.provider, 16) + `<span>${esc(c.model || c.provider)}${c.account ? ' · ' + (c.account + 1) : ''}</span>` + icon('chevron-down', 13), 'model-choice'):''}
- ${contextMeter(c)}${btn('voice', 'mic', voiceMode()?'Команда или диктовка':'Диктовка', '', 18)}
+ ${!c.live || c.agentChat ? act('menu:models', agentIcon(c.provider, 16) + `<span>${esc(c.model || c.provider)}${c.account ? ' · ' + (c.account + 1) : ''}</span>` + icon('chevron-down', 13), 'model-choice') : ''}
+ ${contextMeter(c)}${btn('voice', 'mic', voiceMode() ? 'Команда или диктовка' : 'Диктовка', '', 18)}
  ${btn('send', 'arrow-up', 'Отправить', 'send', 18)}</div>`
-  return `<div class="compose-wrap"><div id="worker-area">${workerDock(c)}</div><div class="composer">${attachments(c)}${c.plan?act('mode:default',icon('list-checks',14)+'Планирование'+icon('x',13),'delegate-chip plan-active','Выйти из планирования'):''}${transcript}</div>
- <div class="context-bar">${!c.live||c.agentChat?checkoutControls(c):''}<span class="spacer"></span><span id="worker-active">${teamControl(c)}</span></div></div>`
+  return `<div class="compose-wrap"><div id="worker-area">${workerDock(c)}</div><div class="composer">${attachments(c)}${c.plan ? act('mode:default', icon('list-checks', 14) + 'Планирование' + icon('x', 13), 'delegate-chip plan-active', 'Выйти из планирования') : ''}${transcript}</div>
+ <div class="context-bar">${!c.live || c.agentChat ? checkoutControls(c) : ''}<span class="spacer"></span><span id="worker-active">${teamControl(c)}</span></div></div>`
 }
-function workItem(ic,t,meta,a){
- const content=icon(ic,15)+'<span class="grow">'+esc(t)+'</span><span class="meta">'+esc(meta)+'</span>'+icon('check',15)
- return a?act(a,content,'work-item'):'<div class="work-item">'+content+'</div>'
+function workItem(ic, t, meta, a) {
+  const content =
+    icon(ic, 15) +
+    '<span class="grow">' +
+    esc(t) +
+    '</span><span class="meta">' +
+    esc(meta) +
+    '</span>' +
+    icon('check', 15)
+  return a ? act(a, content, 'work-item') : '<div class="work-item">' + content + '</div>'
 }
 function sampleResult(c) {
-  if(c.teamExample)return `<p>Звук в фоне проверен. Идёт проверка поворота и внешнего экрана.</p>`
+  if (c.formatted) return exampleAnswer()
+  if (c.teamExample) return `<p>Звук в фоне проверен. Идёт проверка поворота и внешнего экрана.</p>`
   if (c !== demos[0])
-    return `<p>${esc(c.note)}</p>${c.status === 0 && s.panel!=='progress' ? act('question', icon('circle-help', 16) + esc(c.question) + icon('chevron-right', 16), 'question-link') : ''}`
+    return `<p>${esc(c.note)}</p>${c.status === 0 && s.panel !== 'progress' ? act('question', icon('circle-help', 16) + esc(c.question) + icon('chevron-right', 16), 'question-link') : ''}`
   return `<p>Собрал плеер. Обложка движется в ритм эфира, а при сгибе звук продолжает играть.</p>
  <div class="artifact">
  ${recordArt()}
  <div class="asset-caption">${icon('smartphone', 15)}<span class="grow">Pixel Fold </span>${act('viewer', 'Открыть в Myness' + icon('arrow-up-right', 14), 'inline')}</div>
  </div>
- ${s.panel==='progress'||c.answer ? '' : act('question', `<span class="ask-dot">?</span><span class="grow">${esc(c.question)}</span>${icon('chevron-right', 15)}`, 'question-link')}`
+ ${s.panel === 'progress' || c.answer ? '' : act('question', `<span class="ask-dot">?</span><span class="grow">${esc(c.question)}</span>${icon('chevron-right', 15)}`, 'question-link')}`
 }
 function conversation(c) {
   if (!c) return welcome()
-  if(c.sample)return `<div class="transcript"><div class="thread">${branchNote(c)}${c.inherited?'<div class="agent-text">'+esc(c.inherited)+'</div>':''}${c.messages.length?c.messages.map((v,i)=>'<div class="bubble">'+esc(v)+'</div>').join(''):c.fromChat?'':'<div class="new-agent">'+agentIcon(c.provider,30)+'<h2>'+esc(c.provider)+'</h2>'+hint(c.hostLabel)+'</div>'}</div></div>${composer(c)}`
+  if (c.sample)
+    return `<div class="transcript"><div class="thread">${branchNote(c)}${c.inherited ? '<div class="agent-text">' + esc(c.inherited) + '</div>' : ''}${c.messages.length ? c.messages.map((v, i) => '<div class="bubble">' + esc(v) + '</div>').join('') : c.fromChat ? '' : '<div class="new-agent">' + agentIcon(c.provider, 30) + '<h2>' + esc(c.provider) + '</h2>' + hint(c.hostLabel) + '</div>'}</div></div>${composer(c)}`
   if (c.agentChat) return realConversation(c)
   const hero = c === demos[0]
   const steps = c.live
@@ -93,11 +122,11 @@ function conversation(c) {
       ? `<p>${esc(c.note)}</p>`
       : ''
     : `<div class="tools">${act('steps', icon(s.actionsOpen ? 'chevron-down' : 'chevron-right', 15) + 'Работал ' + (hero ? '2 мин 18 с' : '1 мин 24 с'), 'elapsed')}
- ${s.actionsOpen ? workItem('search','Проверил структуру',c.project)+(hero?workItem('file-code','PlayerScreen.kt','+84 −12')+workItem('terminal','Проверил плеер','18 тестов','doc-show:D3'):workItem('code-xml','Обновил компоненты','+116 −32')):''}</div>`
-  const extra = c.messages.map((v,i) => `<div class="bubble">${esc(v)}</div>`).join('')
+ ${s.actionsOpen ? workItem('search', 'Проверил структуру', c.project) + (hero ? workItem('file-code', 'PlayerScreen.kt', '+84 −12') + workItem('terminal', 'Проверил плеер', '18 тестов', 'doc-show:D3') : workItem('code-xml', 'Обновил компоненты', '+116 −32')) : ''}</div>`
+  const extra = c.messages.map((v, i) => `<div class="bubble">${esc(v)}</div>`).join('')
   return `<div class="transcript"><div class="thread">
  ${c.prompt ? `<div class="bubble">${esc(c.prompt)}</div>` : ''}
- ${c.teamExample?'':steps}
+ ${c.teamExample ? '' : steps}
  <div class="reply">
  ${c.live ? liveResult(c) : sampleResult(c)}
  </div>${branchNote(c)}${extra}
@@ -105,19 +134,24 @@ function conversation(c) {
  ${c.live && c.status !== 0 ? `<div class="compose-wrap">${line('menu:profiles', 'square-pen', 'Новый чат на ' + c.hostLabel, icon('chevron-right', 15), 'open-live')}</div>` : composer(c)}`
 }
 function panelHead(layout) {
-  if(s.panel==='myness'&&s.preview){
-    const d=ls.activeDevice,p=peer()
-    const label=d?.desktop?(d.example==='display'?p?.name||d.name:d.name):d?.name||demoDevices[macs().indexOf(p)]?.[s.sim||0]?.[0]
-    return `<header class="panel-top viewing">${btn('from-view','arrow-left','К источникам Myness')}<b class="grow">${esc(label||p?.name||'Myness')}</b>${s.live&&!d?.control?hint('Просмотр'):''}
-      ${small()?'':btn('full',layout.full?'minimize-2':'maximize-2',layout.full?'Рядом с чатом':'На весь экран','',16)}${btn('close','x','Закрыть Myness','',18)}</header>`
+  if (s.panel === 'myness' && s.preview) {
+    const d = ls.activeDevice,
+      p = peer()
+    const label = d?.desktop
+      ? d.example === 'display'
+        ? p?.name || d.name
+        : d.name
+      : d?.name || demoDevices[macs().indexOf(p)]?.[s.sim || 0]?.[0]
+    return `<header class="panel-top viewing">${btn('from-view', 'arrow-left', 'К источникам Myness')}<b class="grow">${esc(label || p?.name || 'Myness')}</b>${s.live && !d?.control ? hint('Просмотр') : ''}
+      ${small() ? '' : btn('full', layout.full ? 'minimize-2' : 'maximize-2', layout.full ? 'Рядом с чатом' : 'На весь экран', '', 16)}${btn('close', 'x', 'Закрыть Myness', '', 18)}</header>`
   }
   const name = panelName(s.panel)
   return `<header class="panel-top">
- ${layout.full&&small()?btn('left','panel-left','Маки'):''}${layout.full ? btn('close', 'arrow-left', 'К диалогу') : ''}
- ${s.panel==='tasks'?toolMark('tasks',21)+'<b>Задачи</b>':act('menu:plugins', toolMark(s.panel, 21) + `<b>${esc(name)}</b>` + icon('chevron-down', 13), 'panel-picker',signalTitle(s.panel))}
+ ${layout.full && small() ? btn('left', 'panel-left', 'Маки') : ''}${layout.full ? btn('close', 'arrow-left', 'К диалогу') : ''}
+ ${s.panel === 'tasks' ? toolMark('tasks', 21) + '<b>Задачи</b>' : act('menu:plugins', toolMark(s.panel, 21) + `<b>${esc(name)}</b>` + icon('chevron-down', 13), 'panel-picker', signalTitle(s.panel))}
  <div class="spacer"></div>
  ${s.panel === 'myness' && s.live && !s.preview ? btn('reload-devices', 'refresh-cw', 'Обновить', '', 16) : ''}
- ${small()||s.panel==='tasks' ? '' : btn('full', layout.full ? 'minimize-2' : 'maximize-2', layout.full ? 'Рядом с чатом' : 'На весь экран', '', 16)}
+ ${small() || s.panel === 'tasks' ? '' : btn('full', layout.full ? 'minimize-2' : 'maximize-2', layout.full ? 'Рядом с чатом' : 'На весь экран', '', 16)}
  ${layout.full ? '' : btn('close', 'x', 'Закрыть панель', '', 18)}
  </header>`
 }
@@ -128,13 +162,13 @@ function pluginBox(l) {
  </section>`
 }
 function overlay() {
-  if(!s.popup||s.popup==='settings')origin=null
-  const pos=$('.preferences-body')?.scrollTop || 0
-  const panelScroll=$('.menu-plugins .plugin-rows')?.scrollTop || 0
+  if (!s.popup || s.popup === 'settings') origin = null
+  const pos = $('.preferences-body')?.scrollTop || 0
+  const panelScroll = $('.menu-plugins .plugin-rows')?.scrollTop || 0
   $('#overlay').innerHTML =
-    `${s.nav ? '<div class="veil" data-a="back"></div><div class="drawer">' + sidebar() + '</div>' : ''}${s.popup==='settings'||s.prefs&&s.popup?settingsScreen():''}${s.popup&&s.popup!=='settings' ? '<div class="veil popveil" data-a="dismiss"></div><section role="dialog" class="menu menu-' + s.popup + '">' + menu(s.popup) + '</section>' : ''}`
-  if ($('.preferences-body')) $('.preferences-body').scrollTop=pos
-  if ($('.menu-plugins .plugin-rows')) $('.menu-plugins .plugin-rows').scrollTop=panelScroll
+    `${s.nav ? '<div class="veil" data-a="back"></div><div class="drawer">' + sidebar() + '</div>' : ''}${s.popup === 'settings' || (s.prefs && s.popup) ? settingsScreen() : ''}${s.popup && s.popup !== 'settings' ? '<div class="veil popveil" data-a="dismiss"></div><section role="dialog" class="menu menu-' + s.popup + '">' + menu(s.popup) + '</section>' : ''}`
+  if ($('.preferences-body')) $('.preferences-body').scrollTop = pos
+  if ($('.menu-plugins .plugin-rows')) $('.menu-plugins .plugin-rows').scrollTop = panelScroll
   positionPopup()
 }
 function positionSlot(slot, q) {
@@ -157,20 +191,25 @@ function positionSlot(slot, q) {
 function geometry() {
   sizeCommands()
   positionSlot($('#plugslot'), '#plugin-rect')
-  positionSlot($('#docslot'),'#doc-rect')
+  positionSlot($('#docslot'), '#doc-rect')
   positionSlot($('#tty'), '#term-rect')
-  const term=$('#tty')
-  if(s.terminal&&!term.hidden){
+  const term = $('#tty')
+  if (s.terminal && !term.hidden) {
     sizeTerminal()
   }
 }
 function draw() {
-  if(!s.popup)s.prefs=false
-  if(s.panel?.startsWith('ext.')&&!customPlugin(s.panel))closePanel()
-  if($('.myness')){const p=macs().find(v=>v.host===$('.myness').dataset.host);if(p)myState(p).scroll=$('.myness').scrollTop}
+  if (!s.popup) s.prefs = false
+  if (s.panel?.startsWith('ext.') && !customPlugin(s.panel)) closePanel()
+  if ($('.myness')) {
+    const p = macs().find((v) => v.host === $('.myness').dataset.host)
+    if (p) myState(p).scroll = $('.myness').scrollTop
+  }
   const scroll = $('#tree')?.scrollTop || 0
-  const editing=document.activeElement?.id==='draft'&&$('#shell').dataset.current===s.id&&!s.popup&&!s.nav?
-    [document.activeElement.selectionStart,document.activeElement.selectionEnd]:null
+  const editing =
+    document.activeElement?.id === 'draft' && $('#shell').dataset.current === s.id && !s.popup && !s.nav
+      ? [document.activeElement.selectionStart, document.activeElement.selectionEnd]
+      : null
   const thread = $('.transcript')
   const save = thread && $('#shell').dataset.current === s.id ? thread.scrollTop : 0
   document.documentElement.classList.toggle('dark', s.dark)
@@ -179,10 +218,10 @@ function draw() {
     ls.dark = s.dark
   }
   renderLab()
-  app.dataset.renderedWidth=width()
+  app.dataset.renderedWidth = width()
   const l = getLayout(),
     c = current()
-  if(s.live&&c&&!c.local)remember('recent',{host:c.hostId,chat:c.id})
+  if (s.live && c && !c.local) remember('recent', { host: c.hostId, chat: c.id })
   app.className = [
     l.left ? 'show-left' : '',
     l.right ? 'show-right' : '',
@@ -199,26 +238,30 @@ function draw() {
   $('#shell').dataset.current = s.id
   $('#shell').innerHTML =
     `${l.left ? sidebar() + '<div class="resize l-grip" data-drag="left" role="separator"></div>' : l.rail ? focusRail() : ''}
- ${!l.full ? `<section class="main">${s.assistant?assistantScreen(l):head(c,l)+workArea(c)+shelf('bottom')}</section>` : ''}
+ ${!l.full ? `<section class="main">${s.assistant ? assistantScreen(l) : head(c, l) + workArea(c) + shelf('bottom')}</section>` : ''}
  ${l.right ? (!l.full ? '<div class="resize r-grip" data-drag="right" role="separator"></div>' : '') + pluginBox(l) : ''}${shelf('right')}`
   overlay()
   geometry()
   if ($('#tree')) $('#tree').scrollTop = scroll
-  if($('.myness')&&peer())$('.myness').scrollTop=myState(peer()).scroll
-  if ($('.transcript')){
-    const view=$('.transcript')
-    view.scrollTop = c?.restoreScroll??save; if(c)delete c.restoreScroll
-    if(s.terminal?.reveal&&$('#term-rect')){
-       view.scrollTop=view.scrollHeight
-       s.terminal.reveal=false
+  if ($('.myness') && peer()) $('.myness').scrollTop = myState(peer()).scroll
+  if ($('.transcript')) {
+    const view = $('.transcript')
+    view.scrollTop = c?.restoreScroll ?? save
+    if (c) delete c.restoreScroll
+    if (s.terminal?.reveal && $('#term-rect')) {
+      view.scrollTop = view.scrollHeight
+      s.terminal.reveal = false
     }
-    view.addEventListener('scroll',geometry,{passive:true})
+    view.addEventListener('scroll', geometry, { passive: true })
   }
-  if($('#assistant-note'))growDraft($('#assistant-note'))
+  if ($('#assistant-note')) growDraft($('#assistant-note'))
   if ($('#draft')) {
     growDraft($('#draft'))
     commandMenu($('#draft'))
-    if(editing){$('#draft').focus({preventScroll:true});$('#draft').setSelectionRange(...editing)}
+    if (editing) {
+      $('#draft').focus({ preventScroll: true })
+      $('#draft').setSelectionRange(...editing)
+    }
   }
   geometry()
   syncPanel()

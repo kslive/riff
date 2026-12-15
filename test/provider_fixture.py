@@ -10,6 +10,12 @@ adapter = sys.argv[1]
 args = sys.argv[2:]
 sid = "local-1234567"
 
+if args in (["auth", "login"], ["login", "--device-auth"]):
+    folder = "CLAUDE_CONFIG_DIR" if adapter == "claude" else "CODEX_HOME"
+    assert os.path.basename(os.environ[folder]).startswith("profile-")
+    print("verified isolated login", flush=True)
+    sys.exit(0)
+
 
 def emit(**event):
     print(json.dumps(event), flush=True)
@@ -39,82 +45,146 @@ def progress(text):
 
     result = send(messages)
     assert "macs_list" in {t["name"] for t in result[1]["tools"]}
-    allowed={t["name"] for t in result[1]["tools"]}
-    if text=="worker":
+    allowed = {t["name"] for t in result[1]["tools"]}
+    if text == "worker":
         assert "worker_start" not in allowed
     if not env["COVE_RUN"].startswith("chat-hub-"):
         assert not any(name.startswith("workspace_") for name in allowed)
-    if text in ("delegate","denied","publish","restricted","interactive","continue-claude","review","upgrade") or text.startswith("assistant-"):
-        def tool(name,ok=True,**args):
-            r=send([{"id":24,"method":"tools/call","params":{"name":name,"arguments":args}}])[0]
-            assert bool(r["isError"])!=ok
-            if ok:return json.loads(r["content"][0]["text"])
+    if text in (
+        "delegate",
+        "denied",
+        "publish",
+        "restricted",
+        "interactive",
+        "continue-claude",
+        "review",
+        "upgrade",
+    ) or text.startswith("assistant-"):
+
+        def tool(name, ok=True, **args):
+            r = send(
+                [
+                    {
+                        "id": 24,
+                        "method": "tools/call",
+                        "params": {"name": name, "arguments": args},
+                    }
+                ]
+            )[0]
+            assert bool(r["isError"]) != ok
+            if ok:
+                return json.loads(r["content"][0]["text"])
+
         if text.startswith("assistant-"):
-            assert {"workspace_sessions","workspace_prompt","workspace_status"}<=allowed
-            assert not {"worker_start","terminal_request","plugin_publish"}&allowed
-            targets=tool("workspace_sessions")
+            assert {
+                "workspace_sessions",
+                "workspace_prompt",
+                "workspace_status",
+            } <= allowed
+            assert not {"worker_start", "terminal_request", "plugin_publish"} & allowed
+            targets = tool("workspace_sessions")
             assert all("messages" not in t and "argv" not in t for t in targets)
-            target=next(t for t in targets if t["chat"]=="chat-shared")
-            action={"host":target["host"],"chat":target["chat"],"text":"from-assistant"}
-            if text=="assistant-list":
-                return "found-"+str(len(targets))
-            job=tool("workspace_prompt",**action)
-            assert job["id"]==tool("workspace_prompt",**action)["id"]
-            tool("workspace_prompt",False,**(action|{"text":"oops"}))
+            target = next(t for t in targets if t["chat"] == "chat-shared")
+            action = {
+                "host": target["host"],
+                "chat": target["chat"],
+                "text": "from-assistant",
+            }
+            if text == "assistant-list":
+                return "found-" + str(len(targets))
+            job = tool("workspace_prompt", **action)
+            assert job["id"] == tool("workspace_prompt", **action)["id"]
+            tool("workspace_prompt", False, **(action | {"text": "oops"}))
             assert job["id"] in [v["id"] for v in tool("workspace_status")]
             return "routed"
-        if text in ("interactive","continue-claude"):
+        if text in ("interactive", "continue-claude"):
             assert tool("terminal_status")["available"]
-            resume=text=="continue-claude"
-            tool("terminal_request",False,label="invalid",argv=["sh","-c","not executed"],resume=False)
-            proposed=tool("terminal_request",label="Interactive test",argv=[] if resume else ["cat"],resume=resume)
-            assert tool("terminal_status")["request"]["id"]==proposed["id"]
+            resume = text == "continue-claude"
+            tool(
+                "terminal_request",
+                False,
+                label="invalid",
+                argv=["sh", "-c", "not executed"],
+                resume=False,
+            )
+            proposed = tool(
+                "terminal_request",
+                label="Interactive test",
+                argv=[] if resume else ["cat"],
+                resume=resume,
+            )
+            assert tool("terminal_status")["request"]["id"] == proposed["id"]
             return "waiting to open"
-        if text in ("review","upgrade"):
+        if text in ("review", "upgrade"):
             from pathlib import Path
-            panel=json.loads((Path(__file__).resolve().parents[1]/"examples"/"review-plugin.json").read_text())
-            if text=="upgrade":
-                current_panel=next(p for p in tool("plugin_list") if p["title"]=="Ревью")
-                panel.update(id=current_panel["id"],expectedVersion=current_panel["version"])
-                panel["view"]["script"]=panel["view"]["script"].replace("'Проверить планшет'","'Проверить планшет','Проверить тёмную тему'")
-                panel["icon"]="list-checks"
-            new=tool("plugin_publish",**panel)
+
+            panel = json.loads(
+                (
+                    Path(__file__).resolve().parents[1]
+                    / "examples"
+                    / "review-plugin.json"
+                ).read_text()
+            )
+            if text == "upgrade":
+                current_panel = next(
+                    p for p in tool("plugin_list") if p["title"] == "Ревью"
+                )
+                panel.update(
+                    id=current_panel["id"], expectedVersion=current_panel["version"]
+                )
+                panel["view"]["script"] = panel["view"]["script"].replace(
+                    "'Проверить планшет'", "'Проверить планшет','Проверить тёмную тему'"
+                )
+                panel["icon"] = "list-checks"
+            new = tool("plugin_publish", **panel)
             assert new["interactive"]
-            if text=="upgrade":tool("plugin_publish",False,**panel)
-            return "Плагин "+new["title"]+" · v"+str(new["version"])
-        if text=="publish":
+            if text == "upgrade":
+                tool("plugin_publish", False, **panel)
+            return "Плагин " + new["title"] + " · v" + str(new["version"])
+        if text == "publish":
             assert "plugin_publish" in allowed
-            published=tool("plugin_publish",title="QA",rows=[{"label":"Tests","value":"18"}])
+            published = tool(
+                "plugin_publish", title="QA", rows=[{"label": "Tests", "value": "18"}]
+            )
             assert published in tool("plugin_list")
             return "Плагин добавлен"
         assert "worker_start" in allowed
-        initial=tool("worker_list")
+        initial = tool("worker_list")
         assert "argv" not in json.dumps(initial)
-        if text=="restricted":
-            assert initial["canStart"] and [t["id"] for t in initial["profiles"]]==["kimi"]
-            tool("worker_start",False,nonce="ignoreRestriction",profile="omp",task="worker")
+        if text == "restricted":
+            assert initial["canStart"] and [t["id"] for t in initial["profiles"]] == [
+                "kimi"
+            ]
+            tool(
+                "worker_start",
+                False,
+                nonce="ignoreRestriction",
+                profile="omp",
+                task="worker",
+            )
             return "grant enforced"
-        assert initial["canStart"]==(text=="delegate")
-        if text=="denied":
-            tool("worker_start",False,nonce="denied",profile="codex",task="worker")
+        assert initial["canStart"] == (text == "delegate")
+        if text == "denied":
+            tool("worker_start", False, nonce="denied", profile="codex", task="worker")
             return "no delegation"
-        one=tool("worker_start",nonce="helper1",profile="claude",task="worker")
-        again=tool("worker_start",nonce="helper1",profile="claude",task="worker")
-        assert again["id"]==one["id"] and again["duplicate"]
-        two=tool("worker_start",nonce="helper2",profile="omp",task="worker")
-        tool("worker_read",False,id="chat-kimi")
-        tool("worker_stop",False,id="chat-kimi")
-        for worker in (one,two):
-            deadline=time.monotonic()+4
-            while time.monotonic()<deadline:
-                answer=tool("worker_read",id=worker["id"])
-                if answer["worker"]["status"]=="done":break
-                time.sleep(.045)
-            assert answer["latest"]=="ok-worker"
-        assert tool('worker_list')['remainingThisTurn']==1
-        three=tool("worker_start",nonce="helper3",profile="kimi",task="slow")
-        tool("worker_start",False,nonce="helper4",profile="codex",task="worker")
-        tool("worker_stop",id=three["id"])
+        one = tool("worker_start", nonce="helper1", profile="claude", task="worker")
+        again = tool("worker_start", nonce="helper1", profile="claude", task="worker")
+        assert again["id"] == one["id"] and again["duplicate"]
+        two = tool("worker_start", nonce="helper2", profile="omp", task="worker")
+        tool("worker_read", False, id="chat-kimi")
+        tool("worker_stop", False, id="chat-kimi")
+        for worker in (one, two):
+            deadline = time.monotonic() + 4
+            while time.monotonic() < deadline:
+                answer = tool("worker_read", id=worker["id"])
+                if answer["worker"]["status"] == "done":
+                    break
+                time.sleep(0.045)
+            assert answer["latest"] == "ok-worker"
+        assert tool("worker_list")["remainingThisTurn"] == 1
+        three = tool("worker_start", nonce="helper3", profile="kimi", task="slow")
+        tool("worker_start", False, nonce="helper4", profile="codex", task="worker")
+        tool("worker_stop", id=three["id"])
         return "Получил два отчёта. У каждого агента свой диалог."
     state = json.loads(result[2]["content"][0]["text"])
     if not state:
@@ -199,16 +269,38 @@ def progress(text):
 if adapter in ("kimi", "omp"):
     assert "acp" in args
     selected = False
+    loaded = False
     for line in sys.stdin:
         item = json.loads(line)
         method = item["method"]
         if method == "initialize":
-            emit(jsonrpc="2.0", id=item["id"], result={"protocolVersion": 1})
-        elif method == "session/new":
+            emit(
+                jsonrpc="2.0",
+                id=item["id"],
+                result={
+                    "protocolVersion": 1,
+                    "agentCapabilities": {"loadSession": adapter == "kimi"},
+                },
+            )
+        elif method in ("session/new", "session/load"):
+            loaded = method == "session/load"
+            if loaded:
+                assert adapter == "kimi" and item["params"]["sessionId"] == sid
+                emit(
+                    jsonrpc="2.0",
+                    method="session/update",
+                    params={
+                        "sessionId": sid,
+                        "update": {
+                            "sessionUpdate": "agent_message_chunk",
+                            "content": {"type": "text", "text": "old replay"},
+                        },
+                    },
+                )
             servers = item["params"]["mcpServers"]
             assert {s["name"] for s in servers} == {"cove", "fixture"}
             assert all("secret_marker" not in str(s) for s in servers)
-            info = {"sessionId": sid}
+            info = {} if loaded else {"sessionId": sid}
             if adapter == "omp":
                 info["configOptions"] = [
                     {"category": "model", "id": "model_select", "currentValue": "old"}
@@ -242,12 +334,40 @@ if adapter in ("kimi", "omp"):
             assert selected
             assert item["params"]["sessionId"] == sid
             text = item["params"]["prompt"][0]["text"].splitlines()[-1]
-            if text in ("approve","deny","pending"):
-                emit(jsonrpc="2.0",method="session/request_permission",id=911,params={"sessionId":sid,"toolCall":{"title":"Write test","rawInput":{"path":"demo.txt"}},"options":[{"optionId":"forever","kind":"allow_always"},{"optionId":"this-call","kind":"allow_once"}]})
-                response=json.loads(sys.stdin.readline())
-                out=response["result"]["outcome"]
-                assert response["id"]==911 and (out=={"outcome":"selected","optionId":"this-call"} if text=="approve" else out=={"outcome":"cancelled"})
-                answer="decision-"+text
+            if text == "try-restore":
+                assert (
+                    loaded
+                    if adapter == "kimi"
+                    else (
+                        not loaded
+                        and "ok-prior-message" in item["params"]["prompt"][0]["text"]
+                    )
+                )
+            if text in ("approve", "deny", "pending"):
+                emit(
+                    jsonrpc="2.0",
+                    method="session/request_permission",
+                    id=911,
+                    params={
+                        "sessionId": sid,
+                        "toolCall": {
+                            "title": "Write test",
+                            "rawInput": {"path": "demo.txt"},
+                        },
+                        "options": [
+                            {"optionId": "forever", "kind": "allow_always"},
+                            {"optionId": "this-call", "kind": "allow_once"},
+                        ],
+                    },
+                )
+                response = json.loads(sys.stdin.readline())
+                out = response["result"]["outcome"]
+                assert response["id"] == 911 and (
+                    out == {"outcome": "selected", "optionId": "this-call"}
+                    if text == "approve"
+                    else out == {"outcome": "cancelled"}
+                )
+                answer = "decision-" + text
             else:
                 answer = progress(text)
             for part in (answer[:2], answer[2:]):
@@ -264,38 +384,67 @@ if adapter in ("kimi", "omp"):
                 )
             emit(jsonrpc="2.0", id=item["id"], result={"stopReason": "end_turn"})
 else:
-    if adapter=="claude" and "--print" not in args:
-        assert args[args.index("--resume")+1]==sid
-        print("RESUMED",os.environ["COVE_RUN"],flush=True)
+    if adapter == "claude" and "--print" not in args:
+        assert args[args.index("--resume") + 1] == sid
+        print("RESUMED", os.environ["COVE_RUN"], flush=True)
         sys.stdin.readline()
         sys.exit()
-    if adapter=="claude":
-        msg=json.loads(sys.stdin.readline())
-        assert msg["message"]["role"]=="user" and "--permission-prompt-tool" in args
-        full_input=msg["message"]["content"][-1]["text"]
+    if adapter == "claude":
+        msg = json.loads(sys.stdin.readline())
+        assert msg["message"]["role"] == "user" and "--permission-prompt-tool" in args
+        full_input = msg["message"]["content"][-1]["text"]
     else:
-        full_input=sys.stdin.read().strip()
-    text=full_input.splitlines()[-1]
+        full_input = sys.stdin.read().strip()
+    text = full_input.splitlines()[-1]
     assert "secret_marker" not in str(args)
     if text.lower() in ("two", "tablet"):
         assert sid in args
-    if text=="choose":
-        assert args[args.index("--model")+1]=="sonnet" and "--effort" in args and args[args.index("--permission-mode")+1]=="acceptEdits"
+    if text == "choose":
+        assert (
+            args[args.index("--model") + 1] == "sonnet"
+            and "--effort" in args
+            and args[args.index("--permission-mode") + 1] == "acceptEdits"
+        )
     else:
         assert args[args.index("--model") + 1] == "demo/" + adapter
-    if text=="moved":
-        assert os.path.basename(os.getcwd())=="books" and sid not in args and "ok-before" in full_input
-        assert os.environ["COVE_PROJECT"]==os.getcwd()
-    if text=="side-question":
+    if text == "check-alias":
+        assert "Лёша · Android" in full_input and sid in args
+    if text == "moved":
+        assert (
+            os.path.basename(os.getcwd()) == "books"
+            and sid not in args
+            and "ok-before" in full_input
+        )
+        assert os.environ["COVE_PROJECT"] == os.getcwd()
+    if text == "side-question":
         assert "ok-two" in full_input and "ok-one" in full_input and sid not in args
-    if text=="with-files":
-        input_files=json.loads(next(l.split(": ",1)[1] for l in full_input.splitlines() if l.startswith("Cove attachments")))
-        assert [open(n,encoding="utf-8").read() for n in input_files]==["sent safely","workspace"]
-    if text=="plan":
+    if text == "with-files":
+        input_files = json.loads(
+            next(
+                l.split(": ", 1)[1]
+                for l in full_input.splitlines()
+                if l.startswith("Cove attachments")
+            )
+        )
+        assert [open(n, encoding="utf-8").read() for n in input_files] == [
+            "sent safely",
+            "workspace",
+        ]
+    if text == "plan":
         assert "read-only" in args and 'model_reasoning_effort="high"' in args
     if adapter == "codex":
         assert "exec" in args and any("mcp_servers.fixture." in a for a in args)
         emit(type="thread.started", thread_id=sid)
+        if text == "long-history":
+            for i in range(90):
+                emit(
+                    type="item.completed",
+                    item={"type": "agent_message", "text": f"item-{i}"},
+                )
+            emit(
+                type="item.completed",
+                item={"type": "agent_message", "text": "Тест 👋" * 8000},
+            )
         emit(
             type="item.completed",
             item={"type": "agent_message", "text": progress(text)},
@@ -308,29 +457,70 @@ else:
             "fixture",
         }
         assert "--settings" in args
-        if text=="native-work":
-            emit(type="system",subtype="task_started",task_type="local_agent",task_id="a",description="Проверка экрана",subagent_type="review")
-            emit(type="assistant",parent_tool_use_id="c",session_id="hidden-child",message={"content":[{"type":"text","text":"hidden-child"}]})
-            emit(type="system",subtype="task_progress",task_id="a",description="Проверяю узкую ширину")
-            time.sleep(.65)
-            emit(type="system",subtype="task_notification",task_id="a",status="completed")
-        if text in ("approve","deny","pending"):
-            params={"file_path":"demo.txt","content":"test"}
-            emit(type="control_request",request_id="provider1",request={"subtype":"can_use_tool","tool_name":"Write","input":params})
-            response=json.loads(sys.stdin.readline())
-            assert response["type"]=="control_response" and response["response"]["request_id"]=="provider1"
-            decision=response["response"]["response"]
-            assert decision["behavior"]==("allow" if text=="approve" else "deny")
-            assert "updatedPermissions" not in decision and (text=="deny" or decision["updatedInput"]==params)
+        if text == "native-work":
+            emit(
+                type="system",
+                subtype="task_started",
+                task_type="local_agent",
+                task_id="a",
+                description="Проверка экрана",
+                subagent_type="review",
+            )
+            emit(
+                type="assistant",
+                parent_tool_use_id="c",
+                session_id="hidden-child",
+                message={"content": [{"type": "text", "text": "hidden-child"}]},
+            )
+            emit(
+                type="system",
+                subtype="task_progress",
+                task_id="a",
+                description="Проверяю узкую ширину",
+            )
+            time.sleep(0.65)
+            emit(
+                type="system",
+                subtype="task_notification",
+                task_id="a",
+                status="completed",
+            )
+        if text in ("approve", "deny", "pending"):
+            params = {"file_path": "demo.txt", "content": "test"}
+            emit(
+                type="control_request",
+                request_id="provider1",
+                request={
+                    "subtype": "can_use_tool",
+                    "tool_name": "Write",
+                    "input": params,
+                },
+            )
+            response = json.loads(sys.stdin.readline())
+            assert (
+                response["type"] == "control_response"
+                and response["response"]["request_id"] == "provider1"
+            )
+            decision = response["response"]["response"]
+            assert decision["behavior"] == ("allow" if text == "approve" else "deny")
+            assert "updatedPermissions" not in decision and (
+                text == "deny" or decision["updatedInput"] == params
+            )
         emit(
             type="assistant",
             session_id=sid,
             message={
-                "usage":{"input_tokens":23000,"cache_read_input_tokens":11000},
+                "usage": {"input_tokens": 23000, "cache_read_input_tokens": 11000},
                 "content": [
                     {"type": "thinking", "thinking": "private-fixture"},
                     {"type": "text", "text": progress(text)},
-                ]
+                ],
             },
         )
-        emit(type="result", session_id=sid, is_error=False, result="duplicate",modelUsage={"demo":{"contextWindow":200000}})
+        emit(
+            type="result",
+            session_id=sid,
+            is_error=False,
+            result="duplicate",
+            modelUsage={"demo": {"contextWindow": 200000}},
+        )

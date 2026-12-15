@@ -1,4 +1,5 @@
 """Two real Rust hosts. Both devices have exactly one pairing and no secondary grant."""
+
 import base64
 import json
 import statistics
@@ -7,202 +8,406 @@ import time
 from contextlib import ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from roundtrip import config,exe,request,rejected
+from roundtrip import config, exe, request, rejected
 
-def line(process,value):
-    process.stdin.write(value+"\n")
+
+def line(process, value):
+    process.stdin.write(value + "\n")
     process.stdin.flush()
     return json.loads(process.stdout.readline())
 
-def app(stack,args,env):
-    p=subprocess.Popen([exe,*args],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True,env=env)
+
+def app(stack, args, env):
+    p = subprocess.Popen(
+        [exe, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env
+    )
+
     def stop():
         p.stdin.close()
-        try:p.wait(2)
-        except subprocess.TimeoutExpired:p.kill();p.wait(3)
+        try:
+            p.wait(2)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.wait(3)
         p.stdout.close()
+
     stack.callback(stop)
     return p
 
-def machine(stack,base,primary=False,extra=None,profiles=None):
+
+def machine(stack, base, primary=False, extra=None, profiles=None):
     config(base)
-    if profiles is not None:(base/"profiles.json").write_text(json.dumps(profiles))
-    panels=base/'panels'
+    if profiles is not None:
+        (base / "profiles.json").write_text(json.dumps(profiles))
+    panels = base / "panels"
     panels.mkdir(exist_ok=True)
-    env={"COVE_CONFIG_DIR":str(base),"HOME":str(base),"LANG":"en_US.UTF-8","PATH":"/usr/bin:/bin"}
-    args=["host","--state",base,"--project",base,"--bind","127.0.0.1:0","--panels",panels,"--profiles",base/"profiles.json","--clients","2","--json","--control","--name",base.name]
-    if primary:args.append("--primary")
-    p=app(stack,args+(extra or []),env)
-    return p,env,[json.loads(p.stdout.readline())["code"] for _ in range(2)]
+    env = {
+        "COVE_CONFIG_DIR": str(base),
+        "HOME": str(base),
+        "LANG": "en_US.UTF-8",
+        "PATH": "/usr/bin:/bin",
+    }
+    args = [
+        "host",
+        "--state",
+        base,
+        "--project",
+        base,
+        "--bind",
+        "127.0.0.1:0",
+        "--panels",
+        panels,
+        "--profiles",
+        base / "profiles.json",
+        "--clients",
+        "2",
+        "--json",
+        "--control",
+        "--name",
+        base.name,
+    ]
+    if primary:
+        args.append("--primary")
+    p = app(stack, args + (extra or []), env)
+    return p, env, [json.loads(p.stdout.readline())["code"] for _ in range(2)]
 
-def link(stack,env,code):
-    c=app(stack,["client"],env)
-    meta=line(c,code)
-    assert not any(key in meta for key in ["access","address","pin","token"])
-    return c,meta
 
-def route(p,host,**body):
-    return request(p,type="route",host=host,request=body)
+def link(stack, env, code):
+    c = app(stack, ["client"], env)
+    meta = line(c, code)
+    assert not any(key in meta for key in ["access", "address", "pin", "token"])
+    return c, meta
 
-def wait(p,host,chat,status="done"):
-    start=time.monotonic()
-    while time.monotonic()-start<10:
-        response=route(p,host,type="chat",id=chat)
-        if response["session"]["status"]==status:return response
-        time.sleep(.04)
+
+def route(p, host, **body):
+    return request(p, type="route", host=host, request=body)
+
+
+def wait(p, host, chat, status="done"):
+    start = time.monotonic()
+    while time.monotonic() - start < 10:
+        response = route(p, host, type="chat", id=chat)
+        if response["session"]["status"] == status:
+            return response
+        time.sleep(0.04)
     raise RuntimeError("chat timeout")
 
-def benchmark(check,n=40):
-    initial=check(None)
-    elapsed=[]
+
+def benchmark(check, n=40):
+    initial = check(None)
+    elapsed = []
     for _ in range(n):
-        start=time.perf_counter()
-        snapshot=check(initial["revision"])
-        elapsed.append((time.perf_counter()-start)*1000)
-        if snapshot.get("same")!=True:initial=snapshot
-    print(f"{n} reads over loopback: median {statistics.median(elapsed):.2f} ms, p95 {sorted(elapsed)[int(n*.95)-1]:.2f} ms, full JSON {len(json.dumps(initial))} bytes, unchanged {len(json.dumps(snapshot))}")
+        start = time.perf_counter()
+        snapshot = check(initial["revision"])
+        elapsed.append((time.perf_counter() - start) * 1000)
+        if snapshot.get("same") != True:
+            initial = snapshot
+    print(
+        f"{n} reads over loopback: median {statistics.median(elapsed):.2f} ms, p95 {sorted(elapsed)[int(n * 0.95) - 1]:.2f} ms, full JSON {len(json.dumps(initial))} bytes, unchanged {len(json.dumps(snapshot))}"
+    )
+
 
 def check():
-    with TemporaryDirectory() as tmp,ExitStack() as stack:
-        root=Path(tmp).resolve()
-        primary,env,codes=machine(stack,root/"Studio",True)
-        phone,a=link(stack,env,codes[0])
-        tablet,b=link(stack,env,codes[1])
-        assert a["host"]==b["host"] and b["primary"]
-        direct=request(phone,type="snapshot")
-        assert direct["remotes"]==[]
-        leaf,leafenv,invites=machine(stack,root/"Mini")
-        remote=line(primary,"link "+invites[0])
-        host=remote["host"]
-        assert host!=a["host"]
-        updated=request(phone,type="snapshot",since=direct["revision"])
-        assert [x["host"] for x in updated["remotes"]]==[host]
-        assert request(tablet,type="snapshot")["remotes"]==updated["remotes"]
-        export=json.dumps(updated["remotes"])
-        for word in ('"access"', '"address"', 'cove1/', '127.0.0.1:', '"argv"', str(root)):
+    with TemporaryDirectory() as tmp, ExitStack() as stack:
+        root = Path(tmp).resolve()
+        primary, env, codes = machine(stack, root / "Studio", True)
+        phone, a = link(stack, env, codes[0])
+        tablet, b = link(stack, env, codes[1])
+        assert a["host"] == b["host"] and b["primary"]
+        direct = request(phone, type="snapshot")
+        assert direct["remotes"] == []
+        leaf, leafenv, invites = machine(stack, root / "Mini")
+        remote = line(primary, "link " + invites[0])
+        host = remote["host"]
+        assert host != a["host"]
+        updated = request(phone, type="snapshot", since=direct["revision"])
+        assert [x["host"] for x in updated["remotes"]] == [host]
+        assert request(tablet, type="snapshot")["remotes"] == updated["remotes"]
+        export = json.dumps(updated["remotes"])
+        for word in (
+            '"access"',
+            '"address"',
+            "cove1/",
+            "127.0.0.1:",
+            '"argv"',
+            str(root),
+        ):
             assert word not in export
-        for cmd in ["route","through","release_view","forget","link","arbitrary"]:
-            rejected(phone,type="route",host=host,request={"type":cmd})
-        rejected(tablet,type="route",host="unknown",request={"type":"snapshot"})
-        print('PASS one direct pairing, live discovery on both clients, no nested route or credentials')
-        sid="chat-shared"
-        route(phone,host,type="turn",id=sid,profile="codex",text="first",nonce="f1")
-        assert wait(tablet,host,sid)["messages"][-1]["text"]=="ok-first"
-        route(tablet,host,type="turn",id=sid,profile="codex",text="second",nonce="s1")
-        assert wait(phone,host,sid)["messages"][-1]["text"]=="ok-second"
-        assert not request(phone,type="snapshot")["chats"]
-        shell={"type":"terminal","profile":"shell","chat":sid}
-        for c,token in [(phone,"phone"),(tablet,"tablet")]:
-            route(c,host,**shell,open=True,rows=22,cols=80,input=f"printf 'here={token}\\n'\n",seq=1)
-        time.sleep(.15)
-        for c,token,other in [(phone,b"phone",b"tablet"),(tablet,b"tablet",b"phone")]:
-            raw=base64.b64decode(route(c,host,**shell)["output"])
+        for cmd in ["route", "through", "release_view", "forget", "link", "arbitrary"]:
+            rejected(phone, type="route", host=host, request={"type": cmd})
+        rejected(tablet, type="route", host="unknown", request={"type": "snapshot"})
+        print(
+            "PASS one direct pairing, live discovery on both clients, no nested route or credentials"
+        )
+        sid = "chat-shared"
+        route(
+            phone, host, type="turn", id=sid, profile="codex", text="first", nonce="f1"
+        )
+        assert wait(tablet, host, sid)["messages"][-1]["text"] == "ok-first"
+        route(
+            tablet,
+            host,
+            type="turn",
+            id=sid,
+            profile="codex",
+            text="second",
+            nonce="s1",
+        )
+        assert wait(phone, host, sid)["messages"][-1]["text"] == "ok-second"
+        assert not request(phone, type="snapshot")["chats"]
+        named = {
+            "type": "rename_chat",
+            "chat": sid,
+            "previous": "",
+            "name": "Лёша · Android",
+        }
+        route(phone, host, **named)
+        assert (
+            route(tablet, host, type="snapshot")["organization"]["aliases"][sid]
+            == named["name"]
+        )
+        assert sid not in request(phone, type="snapshot")["organization"]["aliases"]
+        rejected(tablet, type="route", host=host, request=named)
+        info = route(phone, host, type="chat", id=sid)
+        assert info["session"]["profile"] == "codex" and len(info["messages"]) >= 4
+        route(
+            tablet,
+            host,
+            type="turn",
+            profile="codex",
+            id=sid,
+            nonce="label",
+            text="check-alias",
+        )
+        assert wait(phone, host, sid)["messages"][-1]["text"] == "ok-check-alias"
+        local_index = route(tablet, host, type="snapshot")["organization"]
+        assert local_index["aliases"][sid] == named["name"]
+        route(tablet, host, **(named | {"name": "", "previous": named["name"]}))
+        assert sid not in route(phone, host, type="snapshot")["organization"]["aliases"]
+        print(
+            "PASS per-Mac agent name, permission scope, history, stale edit and reset"
+        )
+        shell = {"type": "terminal", "profile": "shell", "chat": sid}
+        for c, token in [(phone, "phone"), (tablet, "tablet")]:
+            route(
+                c,
+                host,
+                **shell,
+                open=True,
+                rows=22,
+                cols=80,
+                input=f"printf 'here={token}\\n'\n",
+                seq=1,
+            )
+        time.sleep(0.15)
+        for c, token, other in [
+            (phone, b"phone", b"tablet"),
+            (tablet, b"tablet", b"phone"),
+        ]:
+            raw = base64.b64decode(route(c, host, **shell)["output"])
             assert token in raw and other not in raw
         print("PASS turns resume on the target Mac, per-device PTYs stay isolated")
-        initial=route(phone,host,type="snapshot")
+        initial = route(phone, host, type="snapshot")
         assert initial["remotes"] is None
-        check_updates(phone,tablet,host,root)
-        check_assistant(phone,tablet,host,sid)
-        check_extension(phone,tablet,host,sid)
-        benchmark(lambda since:request(phone,type="snapshot",since=since))
-        benchmark(lambda since:route(phone,host,type="snapshot",since=since))
-        request(phone,type="turn",id="chat-primary",nonce="same-name",text="first",profile="codex")
-        quoted={"type":"assistant_turn","text":"Проверь тесты в чате «first»","profile":"claude","nonce":"same"}
-        choices=request(phone,**quoted)["choose"]
-        assert {item["host"] for item in choices}=={host,a["host"]}
+        check_updates(phone, tablet, host, root)
+        check_assistant(phone, tablet, host, sid)
+        check_extension(phone, tablet, host, sid)
+        benchmark(lambda since: request(phone, type="snapshot", since=since))
+        benchmark(lambda since: route(phone, host, type="snapshot", since=since))
+        request(
+            phone,
+            type="turn",
+            id="chat-primary",
+            nonce="same-name",
+            text="first",
+            profile="codex",
+        )
+        quoted = {
+            "type": "assistant_turn",
+            "text": "Проверь тесты в чате «first»",
+            "profile": "claude",
+            "nonce": "same",
+        }
+        choices = request(phone, **quoted)["choose"]
+        assert {item["host"] for item in choices} == {host, a["host"]}
         assert all("summary" not in item and "messages" not in item for item in choices)
-        assert not any(m["nonce"]=="same" for r in request(tablet,type="snapshot",assistant=True)["assistant"]["rooms"] for m in r["messages"] if "nonce" in m)
-        print("PASS matching titles on two Macs prompt for a choice before any dispatch")
-        request(phone,type="forget")
-        rejected(phone,type="snapshot")
-        assert route(tablet,host,**shell)["ack"]==1
-        route(tablet,host,**shell,close=True)
+        assert not any(
+            m["nonce"] == "same"
+            for r in request(tablet, type="snapshot", assistant=True)["assistant"][
+                "rooms"
+            ]
+            for m in r["messages"]
+            if "nonce" in m
+        )
+        print(
+            "PASS matching titles on two Macs prompt for a choice before any dispatch"
+        )
+        request(phone, type="forget")
+        rejected(phone, type="snapshot")
+        assert route(tablet, host, **shell)["ack"] == 1
+        route(tablet, host, **shell, close=True)
         primary.stdin.write('links {"v":1,"clients":[]}\n')
         primary.stdin.flush()
         for _ in range(20):
-            if not request(tablet,type="snapshot")["remotes"]:break
-            time.sleep(.03)
-        rejected(tablet,type="route",host=host,request={"type":"snapshot"})
-        assert not request(tablet,type="snapshot")["remotes"]
-        print("PASS owner removal is immediate, no dependent lost when another client leaves")
+            if not request(tablet, type="snapshot")["remotes"]:
+                break
+            time.sleep(0.03)
+        rejected(tablet, type="route", host=host, request={"type": "snapshot"})
+        assert not request(tablet, type="snapshot")["remotes"]
+        print(
+            "PASS owner removal is immediate, no dependent lost when another client leaves"
+        )
 
-def check_extension(phone,tablet,host,sid):
+
+def check_extension(phone, tablet, host, sid):
     def publish(text):
-        route(phone,host,type="turn",profile="codex",nonce=text,text=text,id=sid)
-        wait(tablet,host,sid)
-        return next(v for v in route(tablet,host,type="snapshot")["panels"] if v["title"]=="Ревью")
-    first=publish("review")
-    assert first["interactive"] and "view" not in first and first["version"]==1
-    key=first["id"]
-    route(phone,host,type="place",key="ext."+key,place="right",full=True)
-    view={"type":"panel","id":key,"version":1}
-    initial=route(tablet,host,**view)
-    assert 'Cove.save' in initial["view"]["script"]
-    action={**view,"type":"panel_action","revision":0,"value":[0]}
-    assert route(phone,host,**action)=={"value":[0],"revision":1}
-    rejected(tablet,type="route",host=host,request=action)
-    rejected(tablet,**view)
-    next_panel=publish("upgrade")
-    assert next_panel["id"]==key and next_panel["version"]==2
-    assert next_panel["stateRevision"]==1
-    rejected(tablet,type="route",host=host,request=view)
-    updated=route(tablet,host,**(view|{"version":2}))
-    assert 'тёмную тему' in updated["view"]["script"] and updated["state"]["value"]==[0]
-    assert route(phone,host,type="snapshot")["placements"]["ext."+key]=={"place":"right","full":True}
-    print("PASS agent installs and upgrades an interactive plugin, state and placement preserved, stale writes blocked")
+        route(phone, host, type="turn", profile="codex", nonce=text, text=text, id=sid)
+        wait(tablet, host, sid)
+        return next(
+            v
+            for v in route(tablet, host, type="snapshot")["panels"]
+            if v["title"] == "Ревью"
+        )
 
-def check_assistant(phone,tablet,host,sid):
+    first = publish("review")
+    assert first["interactive"] and "view" not in first and first["version"] == 1
+    key = first["id"]
+    route(phone, host, type="place", key="ext." + key, place="right", full=True)
+    view = {"type": "panel", "id": key, "version": 1}
+    initial = route(tablet, host, **view)
+    assert "Cove.save" in initial["view"]["script"]
+    action = {**view, "type": "panel_action", "revision": 0, "value": [0]}
+    assert route(phone, host, **action) == {"value": [0], "revision": 1}
+    rejected(tablet, type="route", host=host, request=action)
+    rejected(tablet, **view)
+    next_panel = publish("upgrade")
+    assert next_panel["id"] == key and next_panel["version"] == 2
+    assert next_panel["stateRevision"] == 1
+    rejected(tablet, type="route", host=host, request=view)
+    updated = route(tablet, host, **(view | {"version": 2}))
+    assert "тёмную тему" in updated["view"]["script"] and updated["state"]["value"] == [
+        0
+    ]
+    assert route(phone, host, type="snapshot")["placements"]["ext." + key] == {
+        "place": "right",
+        "full": True,
+    }
+    print(
+        "PASS agent installs and upgrades an interactive plugin, state and placement preserved, stale writes blocked"
+    )
+
+
+def check_assistant(phone, tablet, host, sid):
     def get():
-        return request(tablet,type="snapshot",assistant=True)["assistant"]
-    def until(check):
-        end=time.monotonic()+9
-        while time.monotonic()<end:
-            obj=get()
-            if check(obj):return obj
-            time.sleep(.07)
-        raise AssertionError(str(obj)[:1000])
-    def state(obj,status):
-        return obj["rooms"] and obj["rooms"][0]["status"]=="done" and obj["rooms"][0]["jobs"] and obj["rooms"][0]["jobs"][-1]["status"]==status
-    rejected(phone,type="turn",profile="claude",text="x",id="chat-hub-forged",nonce="1")
-    rejected(phone,type="route",host=host,request={"type":"assistant_turn"})
-    target={"host":host,"chat":sid}
-    listed=until(lambda v:v["sessions"])["sessions"]
-    assert len(listed)==1 and listed[0]["host"]==host and listed[0]["title"]=="first"
-    args={"type":"assistant_turn","profile":"claude","text":"assistant-check tests","nonce":"assign1","target":target}
-    rejected(phone,**(args|{"target":{"host":host,"chat":"chat-no-such-thread"}}))
-    request(phone,**args)
-    assert request(phone,**args)["duplicate"]
-    job=until(lambda v:state(v,"done"))["rooms"][0]["jobs"][0]
-    assert job["result"]=="ok-from-assistant" and job["chat"]==sid
-    assert not request(phone,type="snapshot")["chats"]
-    assert route(phone,host,type="chat",id=sid)["session"]["profile"]=="codex"
-    route(phone,host,type="turn",id=sid,text="later",nonce="later",profile="codex")
-    messages=wait(phone,host,sid)["messages"]
-    assert sum(m["text"]=="from-assistant" for m in messages)==1
-    assert get()["rooms"][0]["jobs"][0]["result"]=="ok-from-assistant"
-    request(phone,type="assistant_turn",profile="claude",text="assistant-question",nonce="assign2")
-    proposal=until(lambda v:state(v,"proposal"))["rooms"][0]["jobs"][-1]
-    assert route(phone,host,type="chat",id=sid)["messages"]==messages
-    request(tablet,type="assistant_decide",job=proposal["id"],approve=False)
-    rejected(phone,type="assistant_decide",job=proposal["id"],approve=True)
-    assert route(phone,host,type="chat",id=sid)["messages"]==messages
-    request(phone,type="assistant_turn",profile="claude",text="assistant-question",nonce="assign3")
-    proposal=until(lambda v:state(v,"proposal"))["rooms"][0]["jobs"][-1]
-    request(tablet,type="assistant_decide",job=proposal["id"],approve=True)
-    rejected(phone,type="assistant_decide",job=proposal["id"],approve=True)
-    until(lambda v:state(v,"done"))
-    request(phone,type="assistant_turn",profile="codex",text="assistant-list",nonce="rooms")
-    rooms=until(lambda v:len(v["rooms"])==2 and all(r["status"]=="done" for r in v["rooms"]))["rooms"]
-    assert len(next(r for r in rooms if r["profile"]=="codex")["jobs"])==0
-    print("PASS Claude assistant to existing Codex chat, correct reply after later turns, proposals and separate profiles")
+        return request(tablet, type="snapshot", assistant=True)["assistant"]
 
-def check_updates(phone,tablet,host,root):
-    panel=root/"Mini"/"panels"/"notes.json"
-    initial=route(phone,host,type="snapshot")
-    panel.write_text(json.dumps({"id":"notes","title":"Notes","version":1,"rows":[{"label":"Index","value":"1"}]}))
-    changed=route(tablet,host,type="snapshot",since=initial["revision"])
-    assert changed["panels"][0]["id"]=="notes"
-    assert not request(tablet,type="snapshot")["panels"]
+    def until(check):
+        end = time.monotonic() + 9
+        while time.monotonic() < end:
+            obj = get()
+            if check(obj):
+                return obj
+            time.sleep(0.07)
+        raise AssertionError(str(obj)[:1000])
+
+    def state(obj, status):
+        return (
+            obj["rooms"]
+            and obj["rooms"][0]["status"] == "done"
+            and obj["rooms"][0]["jobs"]
+            and obj["rooms"][0]["jobs"][-1]["status"] == status
+        )
+
+    rejected(
+        phone, type="turn", profile="claude", text="x", id="chat-hub-forged", nonce="1"
+    )
+    rejected(phone, type="route", host=host, request={"type": "assistant_turn"})
+    target = {"host": host, "chat": sid}
+    listed = until(lambda v: v["sessions"])["sessions"]
+    assert (
+        len(listed) == 1 and listed[0]["host"] == host and listed[0]["title"] == "first"
+    )
+    args = {
+        "type": "assistant_turn",
+        "profile": "claude",
+        "text": "assistant-check tests",
+        "nonce": "assign1",
+        "target": target,
+    }
+    rejected(
+        phone, **(args | {"target": {"host": host, "chat": "chat-no-such-thread"}})
+    )
+    request(phone, **args)
+    assert request(phone, **args)["duplicate"]
+    job = until(lambda v: state(v, "done"))["rooms"][0]["jobs"][0]
+    assert job["result"] == "ok-from-assistant" and job["chat"] == sid
+    assert not request(phone, type="snapshot")["chats"]
+    assert route(phone, host, type="chat", id=sid)["session"]["profile"] == "codex"
+    route(
+        phone, host, type="turn", id=sid, text="later", nonce="later", profile="codex"
+    )
+    messages = wait(phone, host, sid)["messages"]
+    assert sum(m["text"] == "from-assistant" for m in messages) == 1
+    assert get()["rooms"][0]["jobs"][0]["result"] == "ok-from-assistant"
+    request(
+        phone,
+        type="assistant_turn",
+        profile="claude",
+        text="assistant-question",
+        nonce="assign2",
+    )
+    proposal = until(lambda v: state(v, "proposal"))["rooms"][0]["jobs"][-1]
+    assert route(phone, host, type="chat", id=sid)["messages"] == messages
+    request(tablet, type="assistant_decide", job=proposal["id"], approve=False)
+    rejected(phone, type="assistant_decide", job=proposal["id"], approve=True)
+    assert route(phone, host, type="chat", id=sid)["messages"] == messages
+    request(
+        phone,
+        type="assistant_turn",
+        profile="claude",
+        text="assistant-question",
+        nonce="assign3",
+    )
+    proposal = until(lambda v: state(v, "proposal"))["rooms"][0]["jobs"][-1]
+    request(tablet, type="assistant_decide", job=proposal["id"], approve=True)
+    rejected(phone, type="assistant_decide", job=proposal["id"], approve=True)
+    until(lambda v: state(v, "done"))
+    request(
+        phone,
+        type="assistant_turn",
+        profile="codex",
+        text="assistant-list",
+        nonce="rooms",
+    )
+    rooms = until(
+        lambda v: (
+            len(v["rooms"]) == 2 and all(r["status"] == "done" for r in v["rooms"])
+        )
+    )["rooms"]
+    assert len(next(r for r in rooms if r["profile"] == "codex")["jobs"]) == 0
+    print(
+        "PASS Claude assistant to existing Codex chat, correct reply after later turns, proposals and separate profiles"
+    )
+
+
+def check_updates(phone, tablet, host, root):
+    panel = root / "Mini" / "panels" / "notes.json"
+    initial = route(phone, host, type="snapshot")
+    panel.write_text(
+        json.dumps(
+            {
+                "id": "notes",
+                "title": "Notes",
+                "version": 1,
+                "rows": [{"label": "Index", "value": "1"}],
+            }
+        )
+    )
+    changed = route(tablet, host, type="snapshot", since=initial["revision"])
+    assert changed["panels"][0]["id"] == "notes"
+    assert not request(tablet, type="snapshot")["panels"]
     print("PASS scoped catalog after devices have already joined")
 
-if __name__=="__main__":check()
+
+if __name__ == "__main__":
+    check()

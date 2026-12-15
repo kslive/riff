@@ -33,7 +33,16 @@ const demoMacs = ['Mac Studio', 'MacBook Pro', 'Mac mini', 'MacBook Air'].map((n
   local: i === 0,
   profiles: [
     { id: 'shell', label: 'zsh' },
-    ...providers.map((label, j) => ({ id: 'agent' + j, label, model: models[j] })).filter((_,j)=>[[0,1,2,3,4,5],[0,1,5],[2,4,5],[0,3]][i].includes(j)),
+    ...providers
+      .map((label, j) => ({ id: 'agent' + j, label, model: models[j] }))
+      .filter((_, j) =>
+        [
+          [0, 1, 2, 3, 4, 5],
+          [0, 1, 5],
+          [2, 4, 5],
+          [0, 3],
+        ][i].includes(j),
+      ),
   ],
 }))
 const baseTime = Date.now()
@@ -65,7 +74,17 @@ const demos = [
   updated: ago(mins),
   draft: '',
   messages: [],
-  prompt: ['', 'Найди, почему поиск пропускает фразы на стыках транскриптов.', 'Подготовь подписанную сборку для проверки на Маке.', 'Проверь одновременное изменение одной заметки с двух устройств.', 'Дай переключать станции с экрана блокировки.', 'Подготовь дорожки эфира к передаче звукорежиссёру.', 'Уменьши размер обложек. Проверь обе темы.', 'Проверь длинные названия станций при увеличенном тексте.', 'Обнови сочетания клавиш в редакторе заметок.'][i],
+  prompt: [
+    '',
+    'Найди, почему поиск пропускает фразы на стыках транскриптов.',
+    'Подготовь подписанную сборку для проверки на Маке.',
+    'Проверь одновременное изменение одной заметки с двух устройств.',
+    'Дай переключать станции с экрана блокировки.',
+    'Подготовь дорожки эфира к передаче звукорежиссёру.',
+    'Уменьши размер обложек. Проверь обе темы.',
+    'Проверь длинные названия станций при увеличенном тексте.',
+    'Обнови сочетания клавиш в редакторе заметок.',
+  ][i],
   tickets: [
     { title: 'Проверить исходники', status: 'done', minutes: 4 },
     { title, status: status < 2 ? 'working' : 'done', minutes: 10 },
@@ -73,10 +92,10 @@ const demos = [
   ],
 }))
 Object.assign(demos[0], {
-  results:[
-   {id:'D1',title:'Страница эфира',path:'aurora.html',kind:'file'},
-   {id:'D2',title:'Переход между экранами',path:'fold.mp4',kind:'file'},
-   {id:'D3',title:'Результаты тестов плеера',path:'tests.txt',kind:'report'}
+  results: [
+    { id: 'D1', title: 'Страница эфира', path: 'aurora.html', kind: 'file' },
+    { id: 'D2', title: 'Переход между экранами', path: 'fold.mp4', kind: 'file' },
+    { id: 'D3', title: 'Результаты тестов плеера', path: 'tests.txt', kind: 'report' },
   ],
   prompt:
     'Собери экран эфира для Fold. Хочу живую обложку в цвет звука. Покажи, как выглядит на раскрытом экране.',
@@ -136,7 +155,7 @@ const s = {
   left: true,
   leftSize: fromStore('left', 264),
   rightSize: fromStore('right', 398),
-  termSize:fromStore('term',277),
+  termSize: fromStore('term', 277),
   nav: false,
   popup: '',
   tab: '',
@@ -191,51 +210,60 @@ function getLayout() {
   const lw = left ? Math.max(201, Math.min(s.leftSize, w - (right && !full ? 685 : 355), 372)) : 0
   const rw =
     right && !full
-      ? Math.max(280, Math.min(s.rightSize, w - lw - 314 - (rail ? 58 : 0) - (pinnedAt('right').length ? 44 : 0), Math.floor(w * 0.56)))
+      ? Math.max(
+          280,
+          Math.min(
+            s.rightSize,
+            w - lw - 314 - (rail ? 58 : 0) - (pinnedAt('right').length ? 44 : 0),
+            Math.floor(w * 0.56),
+          ),
+        )
       : 0
   return { w, left, rail, full, lw, rw, right }
 }
 function switchChat(id) {
   const c = chats().find((c) => c.id === id)
   if (!c) return
-  if(c.parent)return switchChat(c.parent)
-  if(recording&&desktop())endDictation(false)
-  s.assistant=false;assistantState.listening=false;s.voice=false
+  if (c.parent) return switchChat(c.parent)
+  if (recording && desktop()) endDictation(false)
+  s.assistant = false
+  assistantState.listening = false
+  s.voice = false
   rememberThread(current())
   s.id = id
-  if(workspaceFor(c).scroll!=null)c.restoreScroll=workspaceFor(c).scroll
+  if (workspaceFor(c).scroll != null) c.restoreScroll = workspaceFor(c).scroll
   s.hostId = c.hostId
   s.terminal = terminalFor(c)
   s.popup = ''
   s.full = false
   s.nav = false
   s.preview = false
-  ls.activeDevice=null
+  ls.activeDevice = null
   s.ask = false
-  s.openResults=false
+  s.openResults = false
   s.all = false
   s.actionsOpen = false
   s.view = 'studio'
-  if(s.panel?.startsWith('ext.'))closePanel()
+  if (s.panel?.startsWith('ext.')) closePanel()
   if (small() || s.panel === 'tasks') s.panel = small() ? '' : 'progress'
 }
 function openPanel(p, full = false) {
   s.nav = false
   s.popup = ''
   s.panel = p
-  s.full = full||p==='tasks'
+  s.full = full || p === 'tasks'
   s.preview = false
   s.ask = false
-  s.openResults=false
+  s.openResults = false
   s.all = false
-  ls.activeDevice=null
+  ls.activeDevice = null
 }
 function closePanel() {
   s.panel = ''
   s.full = false
   s.preview = false
   s.ask = false
-  s.openResults=false
+  s.openResults = false
   s.all = false
   s.popup = ''
 }
@@ -312,7 +340,7 @@ function renderLab() {
  ${act('usage', icon('chart-no-axes-column', 15) + 'Лимиты', 'lab-usage')}${btn('dark', s.dark ? 'sun' : 'moon', 'Сменить тему')}${btn('reset', 'rotate-ccw', 'Сбросить пример')}`
 }
 function launchConfig() {
-  if(edition!=='native')window.addEventListener('hashchange',()=>location.reload())
+  if (edition !== 'native') window.addEventListener('hashchange', () => location.reload())
   if (edition === 'design') {
     document.body.classList.add('design')
     renderLab()
@@ -343,38 +371,135 @@ function launchConfig() {
     openPanel('progress', cfg.has('full'))
     s.all = true
   }
-  if (cfg.has('screen')) {openPanel('myness',true);s.preview=true;ls.activeDevice={desktop:true,example:'display',name:'Весь экран',host:peer().host}}
+  if (cfg.has('screen')) {
+    openPanel('myness', true)
+    s.preview = true
+    ls.activeDevice = { desktop: true, example: 'display', name: 'Весь экран', host: peer().host }
+  }
   if (cfg.has('viewer')) {
     openPanel('myness', true)
     s.preview = true
   }
   if (cfg.has('nav')) s.nav = true
-  for (const name of ['plugins','settings']) if (cfg.has(name)) s.popup=name
-  if(s.popup==='settings')s.prefs=true
-  if(cfg.has('voice')||cfg.has('agents-edit')||cfg.has('agents')){s.prefs=true;s.popup='settings';s.prefPage=cfg.has('voice')?'voice':'agents'}
-  if(cfg.has('mac-edit'))libraryAction('lib-custom:0')
-  if(cfg.has('updates')){if(!getLayout().left&&!getLayout().rail)s.nav=true;s.popup='updates'}
-  if(cfg.has('cwd')){const c=demos[1];switchChat(c.id);closePanel();s.pathView={chat:c.id,host:c.hostId,base:'',...sampleFolders(hostOf(c),'')};s.popup='cwd'}
-  if(cfg.has('folders')&&!org(demoMacs[0]).folders.length)applyOrg(demoMacs[0],{folders:[{id:'audio',kind:'folder',name:'Аудиоплеер',parent:'',icon:'headphones',color:'#7554d9',pinned:true}],chats:{run0:'audio',run1:'audio'}})
-  if(cfg.has('team')){teamExample();if(!cfg.has('folded'))s.popup='workers'}
-  if(cfg.has('handoff')){const c=demos[1];switchChat(c.id);closePanel();c.offer={id:'continue',label:'Подтверждение артефакта',resume:true,argv:[],status:'offered'};c.status=3}
-  if(cfg.has('input')){
-    const c=demos[0];switchChat(c.id);closePanel()
-    c.permission={id:'screen',tool:'Внешний экран',detail:'',question:{text:'Как продолжить эфир после закрытия Fold?',choices:[{label:'Оставить мини-плеер',description:'Компактное управление поверх рабочего стола'},{label:'На весь экран',description:'Показывать плеер с обложкой эфира'}]}}
+  for (const name of ['plugins', 'settings']) if (cfg.has(name)) s.popup = name
+  if (s.popup === 'settings') s.prefs = true
+  if (cfg.has('voice') || cfg.has('agents-edit') || cfg.has('agents')) {
+    s.prefs = true
+    s.popup = 'settings'
+    s.prefPage = cfg.has('voice') ? 'voice' : 'agents'
   }
-  if(cfg.has('approval')){const c=demos[1];switchChat(c.id);closePanel();c.permission={id:'one',tool:'Сохранить отчёт о проверке',detail:'reports/search.md'} }
-  if(cfg.has('slash'))current().draft='/'
-  if(cfg.has('branch')||cfg.has('permissions')||cfg.has('models')||cfg.has('context'))s.popup=cfg.has('branch')?'branch':cfg.has('models')?'models':cfg.has('context')?'contextUsage':'access'
+  if (cfg.has('mac-edit')) libraryAction('lib-custom:0')
+  if (cfg.has('updates')) {
+    if (!getLayout().left && !getLayout().rail) s.nav = true
+    s.popup = 'updates'
+  }
+  if (cfg.has('cwd')) {
+    const c = demos[1]
+    switchChat(c.id)
+    closePanel()
+    s.pathView = { chat: c.id, host: c.hostId, base: '', ...sampleFolders(hostOf(c), '') }
+    s.popup = 'cwd'
+  }
+  if (cfg.has('folders') && !org(demoMacs[0]).folders.length)
+    applyOrg(demoMacs[0], {
+      folders: [
+        {
+          id: 'audio',
+          kind: 'folder',
+          name: 'Аудиоплеер',
+          parent: '',
+          icon: 'headphones',
+          color: '#7554d9',
+          pinned: true,
+        },
+      ],
+      chats: { run0: 'audio', run1: 'audio' },
+    })
+  if (cfg.has('team')) {
+    teamExample()
+    if (!cfg.has('folded')) s.popup = 'workers'
+  }
+  if (cfg.has('rename')) {
+    s.organizing = demos[0].hostId
+    s.organizingChat = demos[0].id
+    s.originalAlias = org(demoMacs[0]).aliases?.[demos[0].id] || ''
+    s.chatName = demos[0].title
+    s.popup = 'chatName'
+  }
+  if (cfg.has('answer')) {
+    const c = demos[0]
+    switchChat(c.id)
+    closePanel()
+    c.formatted = true
+    c.prompt = 'Проверь, что трек продолжает играть при раскрытии Fold.'
+    c.draft = ''
+    c.status = 3
+    c.question = ''
+  }
+  if (cfg.has('handoff')) {
+    const c = demos[1]
+    switchChat(c.id)
+    closePanel()
+    c.offer = {
+      id: 'continue',
+      label: 'Подтверждение артефакта',
+      resume: true,
+      argv: [],
+      status: 'offered',
+    }
+    c.status = 3
+  }
+  if (cfg.has('input')) {
+    const c = demos[0]
+    switchChat(c.id)
+    closePanel()
+    c.permission = {
+      id: 'screen',
+      tool: 'Внешний экран',
+      detail: '',
+      question: {
+        text: 'Как продолжить эфир после закрытия Fold?',
+        choices: [
+          { label: 'Оставить мини-плеер', description: 'Компактное управление поверх рабочего стола' },
+          { label: 'На весь экран', description: 'Показывать плеер с обложкой эфира' },
+        ],
+      },
+    }
+  }
+  if (cfg.has('approval')) {
+    const c = demos[1]
+    switchChat(c.id)
+    closePanel()
+    c.permission = { id: 'one', tool: 'Сохранить отчёт о проверке', detail: 'reports/search.md' }
+  }
+  if (cfg.has('slash')) current().draft = '/'
+  if (cfg.has('branch') || cfg.has('permissions') || cfg.has('models') || cfg.has('context'))
+    s.popup = cfg.has('branch')
+      ? 'branch'
+      : cfg.has('models')
+        ? 'models'
+        : cfg.has('context')
+          ? 'contextUsage'
+          : 'access'
   if (cfg.has('limits')) s.popup = 'usage'
-  if (cfg.has('accounts')) {s.creating=0;s.popup='profiles'}
-  if(cfg.has('tabs')||cfg.has('term')) openTerminal(demoMacs[0], demoMacs[0].profiles[0])
-  if(cfg.has('tabs')||cfg.has('html'))presentDoc(demos[0],'D1')
-  if(cfg.has('tabs')||cfg.has('video'))presentDoc(demos[0],'D2')
-  if(cfg.has('files')){openPanel('progress');s.openResults=true}
-  if(cfg.has('assistant')){
+  if (cfg.has('accounts')) {
+    s.creating = 0
+    s.popup = 'profiles'
+  }
+  if (cfg.has('tabs') || cfg.has('term')) openTerminal(demoMacs[0], demoMacs[0].profiles[0])
+  if (cfg.has('tabs') || cfg.has('html')) presentDoc(demos[0], 'D1')
+  if (cfg.has('tabs') || cfg.has('video')) presentDoc(demos[0], 'D2')
+  if (cfg.has('files')) {
+    openPanel('progress')
+    s.openResults = true
+  }
+  if (cfg.has('assistant')) {
     openAssistant()
-    if(cfg.has('job')){hubAction('hub-sample','1');sendAssistant()}
-    if(cfg.has('targets'))s.popup='hubTargets'
-    if(cfg.has('profiles'))s.popup='hubProfiles'
+    if (cfg.has('job')) {
+      hubAction('hub-sample', '1')
+      sendAssistant()
+    }
+    if (cfg.has('targets')) s.popup = 'hubTargets'
+    if (cfg.has('profiles')) s.popup = 'hubProfiles'
   }
 }

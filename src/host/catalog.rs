@@ -1,5 +1,6 @@
 //! Only per-user files are considered. No repository discovery, command
 //! substitution or transmission of a server's environment to a client.
+mod http;
 use super::{journal, Profile};
 use anyhow::{bail, ensure, Context, Result};
 use serde::Deserialize;
@@ -12,6 +13,11 @@ use std::process::Command;
 
 #[derive(Clone, Deserialize)]
 struct Entry {
+    #[serde(flatten)]
+    endpoint: http::Endpoint,
+    #[serde(default)]
+    env_vars: Vec<String>,
+    #[serde(default)]
     command: String,
     #[serde(default)]
     args: Vec<String>,
@@ -23,6 +29,7 @@ struct Entry {
 pub struct Catalog {
     servers: BTreeMap<String, Entry>,
     disabled: BTreeSet<String>,
+    codex_urls: BTreeSet<String>,
     pub unavailable: usize,
     pub(crate) control: Option<PathBuf>,
 }
@@ -72,6 +79,16 @@ impl Catalog {
                 (".codex/config.toml", "mcp_servers"),
             ] {
                 if let Ok(doc) = user_file(&home.join(file)) {
+                    if key == "mcp_servers" {
+                        if let Some(entries) = doc[key].as_object() {
+                            list.codex_urls.extend(
+                                entries
+                                    .iter()
+                                    .filter(|(_, v)| v["url"].is_string())
+                                    .map(|(k, _)| k.clone()),
+                            )
+                        }
+                    }
                     list.import(&doc[key], false)
                 }
             }
@@ -130,7 +147,10 @@ impl Catalog {
                 self.unavailable += 1;
                 continue;
             };
-            if srv.command.trim().is_empty()
+            let http = !srv.endpoint.url.is_empty();
+            if (http && (!srv.command.trim().is_empty() || !srv.endpoint.valid()))
+                || (!http && srv.command.trim().is_empty())
+                || !srv.env_vars.iter().all(|v| http::env_key(v))
                 || srv.command.contains('\0')
                 || srv
                     .env
@@ -146,8 +166,17 @@ impl Catalog {
     pub fn count(&self) -> usize {
         self.servers.len()
     }
+    pub fn http_count(&self) -> usize {
+        self.servers
+            .values()
+            .filter(|s| !s.endpoint.url.is_empty())
+            .count()
+    }
     pub fn run(&self, key: &str) -> Result<()> {
         let entry = self.servers.get(key).context("MCP server unavailable")?;
+        if !entry.endpoint.url.is_empty() {
+            return entry.endpoint.run();
+        }
         let mut command = Command::new(expand(&entry.command));
         command.args(&entry.args);
         command.envs(&entry.env);
@@ -216,6 +245,26 @@ impl Catalog {
             }
             Some("codex") => {
                 for (name, v) in servers.as_object().unwrap() {
+                    if self.codex_urls.contains(name)
+                        && !p.argv.iter().any(|a| a.starts_with("CODEX_HOME="))
+                    {
+                        // Leave the provider's own URL/OAuth transport intact.
+                        continue;
+                    }
+                    if let Some(server) = self.servers.get(name) {
+                        let env: Vec<_> = server
+                            .env_vars
+                            .iter()
+                            .map(|s| s.as_str())
+                            .chain(server.endpoint.vars())
+                            .collect();
+                        if !env.is_empty() {
+                            args.extend([
+                                "-c".into(),
+                                format!("mcp_servers.{name}.env_vars={}", json!(env)),
+                            ]);
+                        }
+                    }
                     for field in ["command", "args"] {
                         args.extend([
                             "-c".into(),
@@ -339,10 +388,11 @@ mod tests {
         std::fs::write(home.path().join(".codex/config.toml"),"[mcp_servers.test]\ncommand = 'first'\n[mcp_servers.off]\ncommand='missing'\nenabled=false").unwrap();
         std::fs::write(dir.join("mcp.json"),r#"{"mcpServers":{"test":{"command":"other","env":{"SECRET":"never-in-arguments"}},"with_url":{"url":"https://example.invalid"}}}"#).unwrap();
         let src = Catalog::read(home.path(), &dir);
-        assert_eq!(src.count(), 1);
+        assert_eq!(src.count(), 2);
+        assert_eq!(src.http_count(), 1);
         assert_eq!(src.servers["test"].command, "other");
         let entries = src.acp(home.path(), "sample").unwrap();
-        assert_eq!(entries.len(), 2);
+        assert_eq!(entries.len(), 3);
         assert!(!json!(entries).to_string().contains("SECRET"));
         for cmd in ["claude", "codex"] {
             let p = Profile {
@@ -358,6 +408,7 @@ mod tests {
                 launch.contains("test")
                     && launch.contains("cove")
                     && !launch.contains("never-in-arguments")
+                    && !launch.contains("https://example.invalid")
             )
         }
     }

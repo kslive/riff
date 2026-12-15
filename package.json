@@ -12,6 +12,7 @@
     "@xterm/xterm": "6.0.0",
     "esbuild": "0.28.2",
     "lucide-static": "1.92.0",
+    "marked": "18.4.2",
     "playwright": "1.66.0",
     "prettier": "3.10.3"
   }

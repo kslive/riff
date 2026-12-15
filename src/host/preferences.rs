@@ -25,6 +25,7 @@ pub struct Organization {
     identity: Option<Identity>,
     folders: Vec<Folder>,
     chats: BTreeMap<String, String>,
+    pub(super) aliases: BTreeMap<String, String>,
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -170,6 +171,34 @@ impl Organization {
                     }
                 }
                 self.chats.retain(|_, v| !v.is_empty());
+            }
+            Some("rename_chat") => {
+                let key = slot(req, "chat")?;
+                let name = slot(req, "name")?.trim().to_owned();
+                ensure!(
+                    id(&key)
+                        && !matches!(key.as_str(), "__proto__" | "constructor" | "prototype")
+                        && !super::chats::assistant::reserved(&key),
+                    "invalid chat"
+                );
+                ensure!(
+                    req["previous"].as_str()
+                        == Some(self.aliases.get(&key).map_or("", String::as_str)),
+                    "Имя изменилось на другом устройстве. Открой чат ещё раз."
+                );
+                if name.is_empty() {
+                    self.aliases.remove(&key);
+                } else {
+                    ensure!(
+                        short(&name, 240) && name.chars().count() <= 80,
+                        "Выбери имя короче 81 символа"
+                    );
+                    ensure!(
+                        self.aliases.len() < 768 || self.aliases.contains_key(&key),
+                        "Слишком много имён"
+                    );
+                    self.aliases.insert(key, name);
+                }
             }
             Some("file_chat") => {
                 let key = slot(req, "chat")?;

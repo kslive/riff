@@ -278,8 +278,8 @@ impl Host {
         };
         let out = match req["type"].as_str() {
             Some(
-                "appearance" | "folder_save" | "folder_remove" | "file_chat" | "profile_save"
-                | "profile_remove",
+                "appearance" | "folder_save" | "folder_remove" | "rename_chat" | "file_chat"
+                | "profile_save" | "profile_remove",
             ) => Preferences::update(&self.options, req),
             Some("route") => self
                 .primary
@@ -380,7 +380,7 @@ impl Host {
             }
             Some("chat") => self
                 .chats
-                .read(req["id"].as_str().context("missing session")?),
+                .read(req["id"].as_str().context("missing session")?, req),
             Some("stop") => self
                 .chats
                 .stop(req["id"].as_str().context("missing session")?),
@@ -426,7 +426,16 @@ impl Host {
             offer.is_empty() || (p.id == "shell" && chat.is_some() && journal::id(offer)),
             "Неверный запрос терминала"
         );
-        let key = format!("{device}:{}:{}:{}", chat.unwrap_or(""), p.id, offer);
+        let login = req["login"] == true;
+        ensure!(
+            !login
+                || (offer.is_empty()
+                    && chat.is_some()
+                    && effective.profiles.iter().any(|a| a.id == "shell")
+                    && matches!(p.adapter(), Some("codex" | "claude"))),
+            "profile login unavailable"
+        );
+        let key = format!("{device}:{}:{}:{}:{login}", chat.unwrap_or(""), p.id, offer);
         let term = {
             let _guard = self.checkout.switching.lock().unwrap();
             let mut terms = self.terminals.lock().unwrap();
@@ -462,7 +471,17 @@ impl Host {
                     .as_deref()
                     .unwrap_or_else(|| req["cwd"].as_str().unwrap_or_default());
                 let scoped = workspace::directory(&effective, base)?;
-                let argv = if offer.is_empty() {
+                let argv = if login {
+                    // Login is user-initiated and runs in an isolated PTY.
+                    // Do not feed codes or login output to a model or journal.
+                    let mut args = p.command_line();
+                    match p.adapter() {
+                        Some("codex") => args.extend(["login".into(), "--device-auth".into()]),
+                        Some("claude") => args.extend(["auth".into(), "login".into()]),
+                        _ => bail!("unsupported login"),
+                    }
+                    args
+                } else if offer.is_empty() {
                     catalog::Catalog::load().launch(
                         p,
                         &self.options.state,
@@ -526,6 +545,14 @@ impl Host {
             &self.keys.public,
         );
         let shared = Arc::new(self);
+        let idle = Arc::downgrade(&shared);
+        std::thread::spawn(move || loop {
+            std::thread::sleep(Duration::from_secs(10));
+            let Some(host) = idle.upgrade() else {
+                break;
+            };
+            host.chats.clean_idle(usage::now());
+        });
         let ended = Arc::new(std::sync::atomic::AtomicBool::new(false));
         if control {
             let finished = ended.clone();

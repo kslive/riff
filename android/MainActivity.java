@@ -92,9 +92,28 @@ public final class MainActivity extends Activity {
     void notice(String t) {
         evaluate("window.toast("+JSONObject.quote(t)+")");
     }
+    private void openWebLink(int id, String request) {
+        String reply="{\"error\":\"Не удалось открыть ссылку\"}";
+        try {
+            String link = new JSONObject(request).getString("url");
+            java.net.URI address = new java.net.URI(link);
+            if (link.length()<=4096 && hasWindowFocus() && address.getHost()!=null && address.getRawUserInfo()==null &&
+                ("https".equals(address.getScheme()) || "http".equals(address.getScheme()))) {
+                Intent intent=new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(address.toASCIIString()));
+                intent.addCategory(Intent.CATEGORY_BROWSABLE);
+                startActivity(intent);
+                reply="{\"data\":true}";
+            }
+        } catch (org.json.JSONException | java.net.URISyntaxException | ActivityNotFoundException | SecurityException ignored) {}
+        evaluate("window.coveReply("+id+","+JSONObject.quote(reply)+")");
+    }
     final class Bridge {
         @JavascriptInterface public void send(String auth,int id,String message) {
             if(!ticket.equals(auth)||message==null||message.length()>3200000)return;
+            if(message.startsWith("{\"op\":\"open_url\"")){
+                runOnUiThread(()->openWebLink(id,message));
+                return;
+            }
             background.submit(()->{
                 if(message.startsWith("{\"op\":\"file_")){
                     try{

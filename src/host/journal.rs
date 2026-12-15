@@ -15,6 +15,7 @@ pub struct Run {
     pub asked: u64,
     pub qid: u64,
     pub results: u64,
+    pub carried: u64,
     pub detailed: bool,
     pub events: Vec<Value>,
     pub id: String,
@@ -63,15 +64,28 @@ pub fn change(dir: &Path, key: &str, op: &str, arg: &Value) -> Result<Value> {
     FileExt::lock_exclusive(&lock)?;
     let mut runs = load(dir)?;
     let now = super::usage::now();
+    let mut previous = None;
     if op == "progress_start" {
-        ensure!(!runs.iter().any(|r| r.id == key), "run already exists");
-        ensure!(runs.len() < 64, "preview run limit reached");
+        if let Some(i) = runs.iter().position(|r| r.id == key) {
+            ensure!(
+                runs[i].status == "done",
+                "a plan is already active in this conversation"
+            );
+            previous = Some(runs.remove(i));
+        }
+        ensure!(runs.len() < 256, "run limit reached");
         let total = arg["total"].as_u64().unwrap_or(1);
         ensure!((1..=999).contains(&total), "invalid total");
         runs.insert(
             0,
             Run {
                 id: key.into(),
+                // D and Q references survive the lifetime of a conversation. A
+                // late phone answer must never match a question from a new plan.
+                rev: previous.as_ref().map_or(0, |p| p.rev),
+                qid: previous.as_ref().map_or(0, |p| p.qid),
+                results: previous.as_ref().map_or(0, |p| p.results),
+                carried: previous.as_ref().map_or(0, |p| p.results),
                 started: now,
                 title: field(arg, "title")?,
                 status: "working".into(),
@@ -104,6 +118,13 @@ pub fn change(dir: &Path, key: &str, op: &str, arg: &Value) -> Result<Value> {
             "progress_start" => {
                 r.events
                     .push(json!({"type":"run.start","at":now,"title":r.title,"itemLabel":"Шаг"}));
+                if let Some(old) = &previous {
+                    for e in old.events.iter().filter(|e| e["type"] == "deliverable.add") {
+                        let mut saved = e.clone();
+                        saved["present"] = json!(false);
+                        r.events.push(saved);
+                    }
+                }
                 let steps = arg["steps"].as_array();
                 if let Some(steps) = steps {
                     ensure!(
@@ -136,7 +157,10 @@ pub fn change(dir: &Path, key: &str, op: &str, arg: &Value) -> Result<Value> {
                 let project = std::env::var_os("COVE_PROJECT")
                     .map(std::path::PathBuf::from)
                     .unwrap_or(std::env::current_dir()?);
-                ensure!(r.results < 24, "attachment limit");
+                ensure!(
+                    r.results.saturating_sub(r.carried) < 64 && r.results < 512,
+                    "attachment limit"
+                );
                 r.results += 1;
                 let id = format!("D{}", r.results);
                 let title = field(arg, "title")?;
@@ -238,6 +262,15 @@ pub fn change(dir: &Path, key: &str, op: &str, arg: &Value) -> Result<Value> {
         "journal is full"
     );
     temp.as_file_mut().sync_all()?;
+    if let Some(old) = previous {
+        // Preserve the full journal locally without replaying prior questions
+        // or step counts as part of the next task's dashboard.
+        let mut archive = tempfile::NamedTempFile::new_in(dir)?;
+        let bytes = serde_json::to_vec(&old)?;
+        archive.write_all(&bytes)?;
+        archive.as_file().sync_all()?;
+        archive.persist(dir.join(format!("history-{}-{key}-{}.json", key.len(), old.rev)))?;
+    }
     temp.persist(dir.join("runs.json"))?;
     Ok(result)
 }
@@ -278,7 +311,7 @@ fn tools_for(key: &str) -> Vec<Value> {
  tool("macs_list","Discover Cove Macs on this LAN. A visible Mac must be paired before control.",json!({})),
  tool("tasks_list","List tasks on this Mac, including open questions. Задачи на этом Маке.",json!({})),
  tool("progress_read","Read this run and the user's answer. Проверить ответ на вопрос.",json!({})),
- tool("progress_start","Begin Progress for the bound run once. Начать прогресс.",json!({"title":text,"total":num})),
+ tool("progress_start","Start a task in this chat if there is no active plan. A completed plan can be followed by a new one. Начать прогресс.",json!({"title":text,"total":num})),
  tool("progress_report","Report completed step count and a short update. Обновить шаги.",json!({"step":num,"note":text})),
  tool("progress_question","Ask the user. Read progress_read before continuing dependent work. Задать вопрос.",json!({"question":text,"options":{"type":"array","items":text,"minItems":2,"maxItems":5}})),
  tool("myness_open","Offer the active emulator gallery of the build host when asked to show or try a build. Предложить открыть симулятор на этом Маке. Does not grant control or launch a device.",json!({"note":text})),
@@ -409,6 +442,28 @@ mod tests {
             "B"
         );
         assert!(change(dir, "two", "progress_report", &json!({"step":4,"note":"x"})).is_err());
+    }
+    #[test]
+    fn repeat_in_chat_preserves_identity_and_ignores_stale_answer() {
+        let dir = tempfile::tempdir().unwrap();
+        let change = |op, v| change(dir.path(), "chat-same", op, &v);
+        let start = json!({"title":"Review","total":1});
+        let question = json!({"question":"pick","options":["A","B"]});
+        change("progress_start", start.clone()).unwrap();
+        let first = change("progress_question", question.clone()).unwrap();
+        assert!(change("progress_start", start.clone()).is_err());
+        let stale = json!({"rev":first["rev"],"answer":"A"});
+        change("answer", stale.clone()).unwrap();
+        change("progress_finish", json!({"note":"done"})).unwrap();
+        let fresh = change("progress_start", start).unwrap();
+        assert_eq!(fresh["answer"], "");
+        assert_eq!(fresh["step"], 0);
+        let next = change("progress_question", question).unwrap();
+        assert_eq!(next["qid"], 2);
+        assert!(change("answer", stale).is_err());
+        assert_eq!(load(dir.path()).unwrap().len(), 1);
+        let current = json!({"rev":next["rev"],"answer":"B"});
+        assert_eq!(change("answer", current).unwrap()["answer"], "B");
     }
     #[test]
     fn mcp_contract() {

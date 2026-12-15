@@ -1,6 +1,6 @@
 import { reduceProgress } from '../vendor/progress/src/shared/dashboard.ts'
-const date=(n)=>new Date(n).toISOString()
-export function dashboard(r, preferences={}) {
+const date = (n) => new Date(n).toISOString()
+export function dashboard(r, preferences = {}) {
   if (r.events?.[0]?.type === 'run.start') {
     return reduceProgress(
       {
@@ -43,7 +43,7 @@ export function dashboard(r, preferences={}) {
       id: 'A' + (i + 1),
       ticket: activity.ticket,
     })
-  for(const entry of r.results||[])push('deliverable.add',r.updated,entry)
+  for (const entry of r.results || []) push('deliverable.add', r.updated, entry)
   if (r.note)
     push(r.status === 3 ? 'activity.add' : 'ticker.set', r.updated, { id: 'A0', text: r.note })
   if (r.question) {

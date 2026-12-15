@@ -1,181 +1,314 @@
 // Children belong to one chat on one host. No permanent "allow all agents" switch.
-const workersOf=c=>c?chats().filter(m=>m.parent===c.id&&m.hostId===c.hostId).sort((a,b)=>a.began-b.began):[]
-const teamCandidates=p=>orderedProfiles(p).filter(v=>v.id!=='shell'&&driverFor(v))
-function workerStatus(m){
- if(m.failed)return 'Ошибка'
- if(m.permission||m.status===0)return 'Ждёт ответа'
- return ['','В работе','Проверить','Готово'][m.status]||'Открыть'
+const workersOf = (c) =>
+  c
+    ? chats()
+        .filter((m) => m.parent === c.id && m.hostId === c.hostId)
+        .sort((a, b) => a.began - b.began)
+    : []
+const teamCandidates = (p) => orderedProfiles(p).filter((v) => v.id !== 'shell' && driverFor(v))
+function workerStatus(m) {
+  if (m.failed) return 'Ошибка'
+  if (m.permission || m.status === 0) return 'Ждёт ответа'
+  return ['', 'В работе', 'Проверить', 'Готово'][m.status] || 'Открыть'
 }
-function activeWorkers(c){
- return [...workersOf(c),...(c?.nativeWorkers||[])].filter(v=>!v.failed&&(v.status===0||v.status===1||v.permission))
+function activeWorkers(c) {
+  return [...workersOf(c), ...(c?.nativeWorkers || [])].filter(
+    (v) => !v.failed && (v.status === 0 || v.status === 1 || v.permission),
+  )
 }
-function teamControl(c){
- const list=activeWorkers(c)
- if(!list.length)return ''
- const waiting=list.some(m=>m.status===0||m.permission)
- return act('menu:workers',workerGlyph(list)+'Субагенты <span>'+list.length+'</span>','worker-pill '+(waiting?'ask':'working'),'Активные субагенты · '+list.length)
+function teamControl(c) {
+  const list = activeWorkers(c)
+  if (!list.length) return ''
+  const waiting = list.some((m) => m.status === 0 || m.permission)
+  return act(
+    'menu:workers',
+    workerGlyph(list) + 'Субагенты <span>' + list.length + '</span>',
+    'worker-pill ' + (waiting ? 'ask' : 'working'),
+    'Активные субагенты · ' + list.length,
+  )
 }
-function workerGlyph(list){
- if(list.some(v=>v.failed))return icon('circle-alert',15)
- if(list.some(v=>v.status===0||v.permission))return icon('circle-help',15)
- if(list.every(v=>v.status===3))return icon('circle-check',15)
- return `<span class="worker-grid" aria-hidden="true">${Array.from({length:9},(_,i)=>'<i style="--ix:'+((i*3+Math.floor(i/3))%9)+'"></i>').join('')}</span>`
+function workerGlyph(list) {
+  if (list.some((v) => v.failed)) return icon('circle-alert', 15)
+  if (list.some((v) => v.status === 0 || v.permission)) return icon('circle-help', 15)
+  if (list.every((v) => v.status === 3)) return icon('circle-check', 15)
+  return `<span class="worker-grid" aria-hidden="true">${Array.from({ length: 9 }, (_, i) => '<i style="--ix:' + ((i * 3 + Math.floor(i / 3)) % 9) + '"></i>').join('')}</span>`
 }
-function workerDock(c){
- const list=workersOf(c)
- const card=permissionCard(c)||terminalProposal(c)
- if(!list.length)return card
- const waiting=list.filter(m=>m.status===0&&!m.permission&&m.question)
- const m=waiting[0]
- let ask=''
- if(m){
-   const options=(m.options||[]).map((text,i)=>act('team-answer:'+i,esc(text),'worker-choice')).join('')
-   const own=s.workerReply===m.id||!options
-   const other=own?`<div class="worker-reply"><input id="worker-answer" type="text" autocomplete="off" placeholder="Ответить" aria-label="Свой ответ" value="${esc(m.replyDraft||'')}">${btn('team-answer:own','arrow-up','Отправить ответ','send',16)}</div>`:act('team-write','Свой ответ','worker-write')
-   ask=`<div class="worker-question"><header>${agentIcon(m.provider,15)}<span>${esc(m.provider)} · ${esc(m.title)}</span>${waiting.length>1?hint('1 / '+waiting.length):''}</header><div>${esc(m.question)}</div><footer>${options}${other}</footer></div>`
- }
- return (card||ask)?`<div class="worker-dock">${card||ask}</div>`:''
-}
-function workersMenu(c){
- const list=activeWorkers(c)
- const row=m=>{
-   const busy=m.status===1&&!m.failed&&!m.native
-   const detail=m.permission?'Ждёт разрешения':m.status===0?'Ждёт ответа':m.note||m.lastPublic||workerStatus(m)
-   const result=m.lastPublic&&m.lastPublic!==detail?`<p>${esc(m.lastPublic)}</p>`:''
-   return `<div class="worker-row">${agentIcon(m.provider,17)}<div><div class="worker-title"><b>${esc(m.title)}</b>${chatMark(m)}</div>
-   <span>${esc(m.provider)} · ${esc(detail)}</span>${result}</div>${busy?btn('team-stop:'+m.id,'circle-stop','Остановить · '+m.title,'worker-stop',17):''}</div>`
- }
- return `<header><b class="grow">Субагенты</b></header>${list.map(row).join('')}`
-}
-function refreshWorkers(c){
- const dock=$('#worker-area')
- if(!dock||document.activeElement?.id==='worker-answer')return
- if(document.activeElement?.id==='provider-reply'&&[c,...workersOf(c)].some(v=>v?.permission?.id===document.activeElement.dataset.request))return
- dock.innerHTML=workerDock(c)
- if($('#worker-active'))$('#worker-active').innerHTML=teamControl(c)
- if(s.popup==='workers'){if(!activeWorkers(c).length)s.popup='';overlay()}
-}
-function teamChange(k,v,c,anchor){
- if(!c)return
- if(k==='team-stop'){
-    const m=workersOf(c).find(m=>m.id===v)
-    if(!m||m.status!==1||m.native)return
-    if(s.live)return stopAgent(m)
-    m.failed=true;m.status=2;m.note='Остановлен вручную'
- }else if(k==='team-answer'||k==='team-write'){
-    const m=workersOf(c).find(m=>m.status===0&&m.question&&!m.permission)
-    if(!m)return
-    if(k==='team-write'){s.workerReply=m.id;refreshWorkers(c);$('#worker-answer')?.focus();return}
-    const text=v==='own'?$('#worker-answer')?.value?.trim():m.options[Number(v)]
-    if(!text)return $('#worker-answer')?.focus()
-    if(m.sending)return
-    s.workerReply=null
-    m.sending=true
-    return giveAnswer(m,m.rev,text).then(()=>{m.replyDraft='';refreshWorkers(current())}).catch(e=>toast(e.message)).finally(()=>{m.sending=false})
- }else return
- draw()
-}
-function requestedProfiles(c){
-  if(!c||!c.draft)return []
-  const text=c.draft.toLowerCase(),matches=[]
-  for(const f of teamCandidates(hostOf(c))){
-    const byName=({codex:/кодекс[ауе]?|codex/i,claude:/кло[уд]д?[ауе]?|claude/i,kimi:/кими|kimi/i,glm:/глм|glm/i,deepseek:/дипсик|deepseek/i,omp:/\bomp\b|омп/i})[f.label.toLowerCase()]
-    const pos=byName?text.search(byName):text.indexOf(f.label.toLowerCase())
-    if(pos>=0)matches.push([pos,f.id])
+function workerDock(c) {
+  const list = workersOf(c)
+  const card = permissionCard(c) || terminalProposal(c)
+  if (!list.length) return card
+  const waiting = list.filter((m) => m.status === 0 && !m.permission && m.question)
+  const m = waiting[0]
+  let ask = ''
+  if (m) {
+    const options = (m.options || [])
+      .map((text, i) => act('team-answer:' + i, esc(text), 'worker-choice'))
+      .join('')
+    const own = s.workerReply === m.id || !options
+    const other = own
+      ? `<div class="worker-reply"><input id="worker-answer" type="text" autocomplete="off" placeholder="Ответить" aria-label="Свой ответ" value="${esc(m.replyDraft || '')}">${btn('team-answer:own', 'arrow-up', 'Отправить ответ', 'send', 16)}</div>`
+      : act('team-write', 'Свой ответ', 'worker-write')
+    ask = `<div class="worker-question"><header>${agentIcon(m.provider, 15)}<span>${esc(m.provider)} · ${esc(m.title)}</span>${waiting.length > 1 ? hint('1 / ' + waiting.length) : ''}</header><div>${esc(m.question)}</div><footer>${options}${other}</footer></div>`
   }
-  return matches.sort((a,b)=>a[0]-b[0]).slice(0,3).map(v=>v[1])
+  return card || ask ? `<div class="worker-dock">${card || ask}</div>` : ''
 }
-function requestsWorkers(c){
- if(!c||c.parent||c.plan)return false
- if(c.delegate)return true
- const text=c.draft.toLowerCase().trim()
- if(/(?:без|не)\s+(?:запускай\s+|используй\s+|включай\s+)?(?:с[ау]б[ -]?агент|оркестр)|\b(?:no|without|don't use)\s+subagents/i.test(text))return false
- if(/(?:запусти|подключи|назначь|поручи|позови|привлеки|делегируй|spawn|delegate)\s+(?!(?:без|не)\s)/i.test(text)&&requestedProfiles(c).length)return true
- return /(?:запусти|используй|подключи|назначь|привлеки|делегируй|позови|поручи|создай|вызови)\s+(?:(?:до\s+)?(?:\d|тр[её]х|двух|нескольких|пару|тр[оё]их)\s+)?с[ау]б[ -]?агент|(?:с|через|включи|запусти|используй) оркестрац|\b(?:use|launch|spawn|call)\s+(?:[1-3]\s+)?sub[ -]?agents?\b/i.test(text)
+function workersMenu(c) {
+  const list = activeWorkers(c)
+  const row = (m) => {
+    const busy = m.status === 1 && !m.failed && !m.native
+    const detail = m.permission
+      ? 'Ждёт разрешения'
+      : m.status === 0
+        ? 'Ждёт ответа'
+        : m.note || m.lastPublic || workerStatus(m)
+    const result = m.lastPublic && m.lastPublic !== detail ? `<p>${esc(m.lastPublic)}</p>` : ''
+    return `<div class="worker-row">${agentIcon(m.provider, 17)}<div><div class="worker-title"><b>${esc(m.title)}</b>${chatMark(m)}</div>
+   <span>${esc(m.provider)} · ${esc(detail)}</span>${result}</div>${busy ? btn('team-stop:' + m.id, 'circle-stop', 'Остановить · ' + m.title, 'worker-stop', 17) : ''}</div>`
+  }
+  return `<header><b class="grow">Субагенты</b></header>${list.map(row).join('')}`
 }
-function teamExample(c=demos[0],profiles=null,fixture=true){
- if(s.live||!c||c.parent)return
- const p=hostOf(c)
- const choices=teamCandidates(p)
- const ids=profiles?.length?profiles:choices.filter(v=>v.label!==c.provider).slice(0,3).map(v=>v.id)
- c.teamExample=fixture
- if(!workersOf(c).length){
-   const items=[
-    ['Аудио в фоне','При сворачивании звук сохраняется. Все 18 тестов прошли.',3],
-    ['Переход между экранами','Проверяю поворот и смену окна на Fold.',1],
-    ['Внешний экран','При складывании есть два варианта.',0]
-   ]
-   ids.slice(0,3).forEach((key,i)=>{
-     const v=choices.find(v=>v.id===key)
-     if(!v)return
-     let [title,note,status]=items[i]
-     if(!fixture){status=1;note='В работе';title=c.draft.slice(0,55)}
-     const child={...demos[1],id:'worker-'+randomId(),updated:ago(3-i),began:ago(6-i),hostId:p.host,hostLabel:p.name,project:c.project,branch:c.branch,
-     profile:v.id,provider:v.label,model:v.model,title,note,status,parent:c.id,teamExample:false,delegate:false,
-     messages:[],draft:'',prompt:'Проверь «'+title+'» и верни краткий результат в «'+c.title+'».',
-     tickets:[{title:'Проверить сборку',status:'done',minutes:4},{title,status:status===3?'done':'working',minutes:6}]}
-     if(status===0)Object.assign(child,{question:'Нужно ли сохранять кнопки плеера на внешнем экране?',options:['Оставить кнопки','Только обложка'],consequences:['Можно управлять эфиром без раскрытия.','Максимальный размер обложки.'],recommend:'A'})
-     demos.push(child)
-   })
- }
- s.popup='';switchChat(c.id)
- if(fixture&&c===demos[0]){c.status=1;c.question='';c.note='Проверяю поведение плеера на Fold.';c.prompt='Запусти субагентов. Проверь фоновый звук, поворот и внешний экран Fold.'}
- closePanel()
+function refreshWorkers(c) {
+  const dock = $('#worker-area')
+  if (!dock || document.activeElement?.id === 'worker-answer') return
+  if (
+    document.activeElement?.id === 'provider-reply' &&
+    [c, ...workersOf(c)].some((v) => v?.permission?.id === document.activeElement.dataset.request)
+  )
+    return
+  dock.innerHTML = workerDock(c)
+  if ($('#worker-active')) $('#worker-active').innerHTML = teamControl(c)
+  if (s.popup === 'workers') {
+    if (!activeWorkers(c).length) s.popup = ''
+    overlay()
+  }
+}
+function teamChange(k, v, c, anchor) {
+  if (!c) return
+  if (k === 'team-stop') {
+    const m = workersOf(c).find((m) => m.id === v)
+    if (!m || m.status !== 1 || m.native) return
+    if (s.live) return stopAgent(m)
+    m.failed = true
+    m.status = 2
+    m.note = 'Остановлен вручную'
+  } else if (k === 'team-answer' || k === 'team-write') {
+    const m = workersOf(c).find((m) => m.status === 0 && m.question && !m.permission)
+    if (!m) return
+    if (k === 'team-write') {
+      s.workerReply = m.id
+      refreshWorkers(c)
+      $('#worker-answer')?.focus()
+      return
+    }
+    const text = v === 'own' ? $('#worker-answer')?.value?.trim() : m.options[Number(v)]
+    if (!text) return $('#worker-answer')?.focus()
+    if (m.sending) return
+    s.workerReply = null
+    m.sending = true
+    return giveAnswer(m, m.rev, text)
+      .then(() => {
+        m.replyDraft = ''
+        refreshWorkers(current())
+      })
+      .catch((e) => toast(e.message))
+      .finally(() => {
+        m.sending = false
+      })
+  } else return
+  draw()
+}
+function requestedProfiles(c) {
+  if (!c || !c.draft) return []
+  const text = c.draft.toLowerCase(),
+    matches = []
+  for (const f of teamCandidates(hostOf(c))) {
+    const byName = {
+      codex: /кодекс[ауе]?|codex/i,
+      claude: /кло[уд]д?[ауе]?|claude/i,
+      kimi: /кими|kimi/i,
+      glm: /глм|glm/i,
+      deepseek: /дипсик|deepseek/i,
+      omp: /\bomp\b|омп/i,
+    }[f.label.toLowerCase()]
+    const pos = byName ? text.search(byName) : text.indexOf(f.label.toLowerCase())
+    if (pos >= 0) matches.push([pos, f.id])
+  }
+  return matches
+    .sort((a, b) => a[0] - b[0])
+    .slice(0, 3)
+    .map((v) => v[1])
+}
+function requestsWorkers(c) {
+  if (!c || c.parent || c.plan) return false
+  if (c.delegate) return true
+  const text = c.draft.toLowerCase().trim()
+  if (
+    /(?:без|не)\s+(?:запускай\s+|используй\s+|включай\s+)?(?:с[ау]б[ -]?агент|оркестр)|\b(?:no|without|don't use)\s+subagents/i.test(
+      text,
+    )
+  )
+    return false
+  if (
+    /(?:запусти|подключи|назначь|поручи|позови|привлеки|делегируй|spawn|delegate)\s+(?!(?:без|не)\s)/i.test(
+      text,
+    ) &&
+    requestedProfiles(c).length
+  )
+    return true
+  return /(?:запусти|используй|подключи|назначь|привлеки|делегируй|позови|поручи|создай|вызови)\s+(?:(?:до\s+)?(?:\d|тр[её]х|двух|нескольких|пару|тр[оё]их)\s+)?с[ау]б[ -]?агент|(?:с|через|включи|запусти|используй) оркестрац|\b(?:use|launch|spawn|call)\s+(?:[1-3]\s+)?sub[ -]?agents?\b/i.test(
+    text,
+  )
+}
+function teamExample(c = demos[0], profiles = null, fixture = true) {
+  if (s.live || !c || c.parent) return
+  const p = hostOf(c)
+  const choices = teamCandidates(p)
+  const ids = profiles?.length
+    ? profiles
+    : choices
+        .filter((v) => v.label !== c.provider)
+        .slice(0, 3)
+        .map((v) => v.id)
+  c.teamExample = fixture
+  if (!workersOf(c).length) {
+    const items = [
+      ['Аудио в фоне', 'При сворачивании звук сохраняется. Все 18 тестов прошли.', 3],
+      ['Переход между экранами', 'Проверяю поворот и смену окна на Fold.', 1],
+      ['Внешний экран', 'При складывании есть два варианта.', 0],
+    ]
+    ids.slice(0, 3).forEach((key, i) => {
+      const v = choices.find((v) => v.id === key)
+      if (!v) return
+      let [title, note, status] = items[i]
+      if (!fixture) {
+        status = 1
+        note = 'В работе'
+        title = c.draft.slice(0, 55)
+      }
+      const child = {
+        ...demos[1],
+        id: 'worker-' + randomId(),
+        updated: ago(3 - i),
+        began: ago(6 - i),
+        hostId: p.host,
+        hostLabel: p.name,
+        project: c.project,
+        branch: c.branch,
+        profile: v.id,
+        provider: v.label,
+        model: v.model,
+        title,
+        note,
+        status,
+        parent: c.id,
+        teamExample: false,
+        delegate: false,
+        messages: [],
+        draft: '',
+        prompt: 'Проверь «' + title + '» и верни краткий результат в «' + c.title + '».',
+        tickets: [
+          { title: 'Проверить сборку', status: 'done', minutes: 4 },
+          { title, status: status === 3 ? 'done' : 'working', minutes: 6 },
+        ],
+      }
+      if (status === 0)
+        Object.assign(child, {
+          question: 'Нужно ли сохранять кнопки плеера на внешнем экране?',
+          options: ['Оставить кнопки', 'Только обложка'],
+          consequences: ['Можно управлять эфиром без раскрытия.', 'Максимальный размер обложки.'],
+          recommend: 'A',
+        })
+      demos.push(child)
+    })
+  }
+  s.popup = ''
+  switchChat(c.id)
+  if (fixture && c === demos[0]) {
+    c.status = 1
+    c.question = ''
+    c.note = 'Проверяю поведение плеера на Fold.'
+    c.prompt = 'Запусти субагентов. Проверь фоновый звук, поворот и внешний экран Fold.'
+  }
+  closePanel()
 }
 // Resolve against the live chat and request ID on click. Never reuse a previous answer.
-function permissionCard(c){
- const pending=[c,...workersOf(c)].find(v=>v?.permission)
- if(!pending)return ''
- const r=pending.permission
- const origin=pending===c?pending.provider:pending.provider+' · '+pending.title
- const label=origin+' · '+pending.hostLabel
- if(r.question)return providerQuestion(pending,r,label)
- return `<section class="worker-question permission-request" aria-label="Запрос разрешения"><header>${agentIcon(pending.provider,16)}<span>${esc(label)}</span></header>
+function permissionCard(c) {
+  const pending = [c, ...workersOf(c)].find((v) => v?.permission)
+  if (!pending) return ''
+  const r = pending.permission
+  const origin = pending === c ? pending.provider : pending.provider + ' · ' + pending.title
+  const label = origin + ' · ' + pending.hostLabel
+  if (r.question) return providerQuestion(pending, r, label)
+  return `<section class="worker-question permission-request" aria-label="Запрос разрешения"><header>${agentIcon(pending.provider, 16)}<span>${esc(label)}</span></header>
    <div><b>${esc(r.tool)}</b></div><pre>${esc(r.detail)}</pre>
-   <footer>${act('decision:no:'+r.id,'Отклонить','worker-choice')}${act('decision:yes:'+r.id,'Разрешить один раз','worker-choice allow-once')}</footer>
+   <footer>${act('decision:no:' + r.id, 'Отклонить', 'worker-choice')}${act('decision:yes:' + r.id, 'Разрешить один раз', 'worker-choice allow-once')}</footer>
  </section>`
 }
-async function resolvePermission(c,request,approve,response){
- const item=[c,...workersOf(c)].find(v=>v?.permission?.id===request)
- if(!item||item.deciding)return
- item.deciding=true
- for(const btn of $$('.permission-request button'))btn.disabled=true
- try{
-    if(item.live){
-       const p=hostOf(item)
-       if(!p||p.host!==item.hostId||p.offline)throw Error('Мак не в сети')
-       await rpc(p,{type:'decision',id:item.remote,request,approve,response})
-       if(p.loading)await p.loading
-       await refreshOne(p)
-    }else{
-       item.permission=null
-       item.note=response|| (approve?'Запрос разрешён':'Запрос отклонён')
-       if(response){item.question='';item.status=1}
-       draw()
+async function resolvePermission(c, request, approve, response) {
+  const item = [c, ...workersOf(c)].find((v) => v?.permission?.id === request)
+  if (!item || item.deciding) return
+  item.deciding = true
+  for (const btn of $$('.permission-request button')) btn.disabled = true
+  try {
+    if (item.live) {
+      const p = hostOf(item)
+      if (!p || p.host !== item.hostId || p.offline) throw Error('Мак не в сети')
+      await rpc(p, { type: 'decision', id: item.remote, request, approve, response })
+      if (p.loading) await p.loading
+      await refreshOne(p)
+    } else {
+      item.permission = null
+      item.note = response || (approve ? 'Запрос разрешён' : 'Запрос отклонён')
+      if (response) {
+        item.question = ''
+        item.status = 1
+      }
+      draw()
     }
- }catch(e){toast(e.message||'Запрос уже закрыт')}
- finally{
+  } catch (e) {
+    toast(e.message || 'Запрос уже закрыт')
+  } finally {
     providerDrafts.delete(request)
-    item.deciding=false
-    for(const btn of $$('.permission-request button'))btn.disabled=false
- }
+    item.deciding = false
+    for (const btn of $$('.permission-request button')) btn.disabled = false
+  }
 }
-const providerDrafts=new Map()
-function providerQuestion(item,r,origin){
- const q=r.question
- const speaking=recording?.request===r.id&&desktop()
- const voice=edition==='native'?btn(speaking?'finish-reply':'dictate-reply:'+r.id,speaking?'square':'mic',speaking?'Закончить диктовку':'Продиктовать ответ','',16):''
- const options=q.choices.map((o,i)=>act('respond:'+i+':'+r.id,'<span>'+esc(o.label)+'</span>'+(o.description?'<small>'+esc(o.description)+'</small>':''),'worker-choice input-option')).join('')
- return `<section class="worker-question permission-request input-request" aria-label="Вопрос агента">
- <header><span class="source" title="${esc(origin)}">${agentIcon(item.provider,16)}</span><b>${esc(q.text)}</b>${btn('decision:no:'+r.id,'x','Пропустить вопрос','',14)}</header><div class="agent-options">${options}</div>
- <div class="worker-reply"><input id="provider-reply" type="text" autocomplete="off" data-request="${esc(r.id)}" value="${esc(providerDrafts.get(r.id)||'')}" placeholder="${speaking?'Слушаю…':'Свой ответ'}" aria-label="Свой ответ" maxlength="2000">${voice}${btn('respond:own:'+r.id,'arrow-up','Отправить ответ','send',16)}</div>
+const providerDrafts = new Map()
+function providerQuestion(item, r, origin) {
+  const q = r.question
+  const speaking = recording?.request === r.id && desktop()
+  const voice =
+    edition === 'native'
+      ? btn(
+          speaking ? 'finish-reply' : 'dictate-reply:' + r.id,
+          speaking ? 'square' : 'mic',
+          speaking ? 'Закончить диктовку' : 'Продиктовать ответ',
+          '',
+          16,
+        )
+      : ''
+  const options = q.choices
+    .map((o, i) =>
+      act(
+        'respond:' + i + ':' + r.id,
+        '<span>' +
+          esc(o.label) +
+          '</span>' +
+          (o.description ? '<small>' + esc(o.description) + '</small>' : ''),
+        'worker-choice input-option',
+      ),
+    )
+    .join('')
+  return `<section class="worker-question permission-request input-request" aria-label="Вопрос агента">
+ <header><span class="source" title="${esc(origin)}">${agentIcon(item.provider, 16)}</span><b>${esc(q.text)}</b>${btn('decision:no:' + r.id, 'x', 'Пропустить вопрос', '', 14)}</header><div class="agent-options">${options}</div>
+ <div class="worker-reply"><input id="provider-reply" type="text" autocomplete="off" data-request="${esc(r.id)}" value="${esc(providerDrafts.get(r.id) || '')}" placeholder="${speaking ? 'Слушаю…' : 'Свой ответ'}" aria-label="Свой ответ" maxlength="2000">${voice}${btn('respond:own:' + r.id, 'arrow-up', 'Отправить ответ', 'send', 16)}</div>
  </section>`
 }
-function respondToQuestion(c,key,id){
- const item=[c,...workersOf(c)].find(v=>v?.permission?.id===id)
- if(!item?.permission?.question)return
- const q=item.permission.question
- const response=key==='own'?$('#provider-reply')?.value.trim():q.choices[Number(key)]?.label
- if(!response)return $('#provider-reply')?.focus()
- return resolvePermission(c,id,true,response)
+function respondToQuestion(c, key, id) {
+  const item = [c, ...workersOf(c)].find((v) => v?.permission?.id === id)
+  if (!item?.permission?.question) return
+  const q = item.permission.question
+  const response = key === 'own' ? $('#provider-reply')?.value.trim() : q.choices[Number(key)]?.label
+  if (!response) return $('#provider-reply')?.focus()
+  return resolvePermission(c, id, true, response)
 }

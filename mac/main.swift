@@ -177,6 +177,19 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
     guard let data = message.body as? [String: Any], let id = data["id"] as? Int,
       let text = data["message"] as? String, text.utf8.count <= 3_200_000
     else { return }
+    if let cmd=try? JSONSerialization.jsonObject(with:Data(text.utf8)) as? [String:Any],
+      cmd["op"] as? String=="open_url"{
+      guard !smoke, NSApp.isActive,window.isKeyWindow,
+            let link=cmd["url"] as? String,link.utf8.count<=4096,
+            let url=URL(string:link),let scheme=url.scheme,["https","http"].contains(scheme),
+            url.user==nil,url.password==nil,let host=url.host,!host.isEmpty,
+            NSWorkspace.shared.open(url) else{
+        reply(id,"{\"error\":\"Не удалось открыть ссылку\"}")
+        return
+      }
+      reply(id,"{\"data\":true}")
+      return
+    }
     if !smoke,let cmd=try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String:Any],let op=cmd["op"] as? String,op.hasPrefix("voice_"){
         if op=="voice_start",NSApp.isActive,window.isKeyWindow{
             dictation.start(cmd["lang"] as? String ?? "system"){[weak self] value,error in

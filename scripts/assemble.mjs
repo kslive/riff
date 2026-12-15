@@ -46,9 +46,9 @@ function theme(prefix = '') {
     )
     .join('\n')
 }
-const extensionScript=read('ui/extension-frame.js')
-const extensionApi=read('ui/extension-worker.js')
-const extensionFrame=`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${hash(extensionScript)}; worker-src blob:; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'"><style>${read('ui/extension.css')}</style><style id="theme"></style></head><body><main></main><script>${extensionScript}</script></body></html>`
+const extensionScript = read('ui/extension-frame.js')
+const extensionApi = read('ui/extension-worker.js')
+const extensionFrame = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${hash(extensionScript)}; worker-src blob:; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'"><style>${read('ui/extension.css')}</style><style id="theme"></style></head><body><main></main><script>${extensionScript}</script></body></html>`
 const hashes = [hash(extensionScript)]
 const panels = Object.fromEntries(
   [
@@ -77,7 +77,9 @@ const panels = Object.fromEntries(
         '../Geist-Variable.woff2',
         uri(fs.readFileSync(dir + 'Geist-Variable.woff2'), 'font/woff2'),
       ) +
-      read(dir + folder + '.css')+(name==='progress'?read('ui/progress-shell.css'):'') + read('ui/scroll.css')
+      read(dir + folder + '.css') +
+      (name === 'progress' ? read('ui/progress-shell.css') : '') +
+      read('ui/scroll.css')
     const html = read(dir + 'index.html')
       .replace(/<link [^>]+>/g, '')
       .replace('</head>', () => '<style>' + css + '</style></head>')
@@ -89,15 +91,74 @@ const style =
   font +
   theme() +
   `:root{--logo:url(${uri(read('ui/mark.svg'))})}` +
-  ['ui', 'panels', 'focus', 'mobile', 'native', 'workspace','signals','commands','team','paths','myness','tabs','assistant'].map((k) => read('ui/' + k + '.css')).join('\n') +
-  read('node_modules/@xterm/xterm/css/xterm.css') + read('ui/scroll.css')
-const panelMetrics=buildSync({entryPoints:['ui/progress-data.js'],format:'iife',globalName:'runMetrics',bundle:true,write:false,minify:true}).outputFiles[0].text
-const source = ['model', 'signals', 'art', 'usage', 'focus', 'workspace','preferences','library','updates','commands','compose','team','paths','myness','tabs','assistant','views','extensions', 'tools', 'actions', 'connections', 'native', 'terminal']
+  [
+    'ui',
+    'panels',
+    'focus',
+    'mobile',
+    'native',
+    'workspace',
+    'signals',
+    'commands',
+    'team',
+    'paths',
+    'myness',
+    'tabs',
+    'assistant',
+    'read',
+  ]
+    .map((k) => read('ui/' + k + '.css'))
+    .join('\n') +
+  read('node_modules/@xterm/xterm/css/xterm.css') +
+  read('ui/scroll.css')
+const panelMetrics = buildSync({
+  entryPoints: ['ui/progress-data.js'],
+  format: 'iife',
+  globalName: 'runMetrics',
+  bundle: true,
+  write: false,
+  minify: true,
+}).outputFiles[0].text
+const markdown = buildSync({
+  entryPoints: ['ui/markdown.js'],
+  format: 'iife',
+  globalName: 'answers',
+  bundle: true,
+  write: false,
+  minify: true,
+}).outputFiles[0].text.replaceAll('</script', '<\\/script')
+const source = [
+  'model',
+  'read',
+  'signals',
+  'art',
+  'usage',
+  'focus',
+  'workspace',
+  'preferences',
+  'library',
+  'updates',
+  'commands',
+  'compose',
+  'team',
+  'paths',
+  'myness',
+  'tabs',
+  'assistant',
+  'views',
+  'extensions',
+  'tools',
+  'actions',
+  'connections',
+  'native',
+  'terminal',
+]
   .map((k) => read('ui/' + k + '.js'))
   .join('\n')
 const licenses = [
   '@fontsource-variable/geist',
   'lucide-static',
+  'marked',
   '@xterm/xterm',
   '@xterm/addon-fit',
 ].map((s) => s + '\n' + read('node_modules/' + s + '/LICENSE'))
@@ -110,7 +171,7 @@ for (const d of ['progress', 'tasks', 'oled']) {
 }
 const license = licenses.join('\n\n')
 function render(kind) {
-  const js = `'use strict';\nconst sampleClip=${json(fs.readFileSync('ui/demo-transition.mp4').toString('base64'))}; const edition='${kind}', originalPanels=${json(panels)}, extensionFrame=${json(extensionFrame)}, extensionApi=${json(extensionApi)}, termThemes=${json(termThemes)};\n${panelMetrics}\n${source}\nstart();`
+  const js = `'use strict';\nconst sampleClip=${json(fs.readFileSync('ui/demo-transition.mp4').toString('base64'))}; const edition='${kind}', originalPanels=${json(panels)}, extensionFrame=${json(extensionFrame)}, extensionApi=${json(extensionApi)}, termThemes=${json(termThemes)};\n${panelMetrics}\n${markdown}\n${source}\nstart();`
   new Script(js)
   const term = ['xterm/lib/xterm', 'addon-fit/lib/addon-fit'].map((n) =>
     read('node_modules/@xterm/' + n + '.js').replace(/^\/\/# sourceMappingURL=.*/gm, ''),

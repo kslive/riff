@@ -81,7 +81,31 @@ impl Chats {
         let _ = self.2.set(vault);
         Ok(())
     }
-    pub(super) fn checkpoint(&self, task: &Task) {
+    pub(super) fn save_pages(&self, session: &mut Session) -> bool {
+        if session.pending_pages.is_empty() {
+            return true;
+        }
+        let Some(vault) = self.2.get() else {
+            // Headless hosts launched without a vault never write a plain
+            // transcript. Bound their ephemeral history separately.
+            while session.pending_pages.len() > 8 {
+                session.pending_pages.pop_front();
+            }
+            return true;
+        };
+        while let Some((number, chunk)) = session.pending_pages.front() {
+            if vault.write(&session.page_key(*number), chunk).is_err() {
+                eprintln!("Cove could not save earlier messages");
+                return false;
+            }
+            session.pending_pages.pop_front();
+        }
+        true
+    }
+    pub(super) fn checkpoint(&self, task: &mut Task) {
+        if !self.save_pages(&mut task.session) {
+            return;
+        }
         let Some(vault) = self.2.get() else { return };
         let mut session = task.session.clone();
         let data = Record {

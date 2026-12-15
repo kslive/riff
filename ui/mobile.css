@@ -90,12 +90,19 @@
   background: #0005;
 }
 .phone .context-bar {
-  display:flex;
-  gap:2px;
-  padding:4px 1px 0;
+  display: flex;
+  gap: 2px;
+  padding: 4px 1px 0;
 }
-.phone .context-bar .inline {font-size:11.5px;max-width:38%;padding:6px;gap:4px}
-.phone .context-bar:not(:has(button)){display:none}
+.phone .context-bar .inline {
+  font-size: 11.5px;
+  max-width: 38%;
+  padding: 6px;
+  gap: 4px;
+}
+.phone .context-bar:not(:has(button)) {
+  display: none;
+}
 .phone .compose-wrap {
   padding-bottom: 11px;
 }
@@ -193,7 +200,10 @@
 .compact .find kbd {
   display: none;
 }
-.phone .nav-tools { margin: 0 10px 5px; padding-bottom:7px }
+.phone .nav-tools {
+  margin: 0 10px 5px;
+  padding-bottom: 7px;
+}
 .phone .chat-row,
 .phone .mac-label {
   height: 39px;

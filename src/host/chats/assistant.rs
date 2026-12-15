@@ -189,7 +189,7 @@ impl Hub {
                     .and_then(|v| v["sessions"].as_array())
                     .into_iter()
                     .flatten()
-                    .take(48)
+                    .take(256)
                     .map(|row| {
                         let mut r = row.clone();
                         if let Some(obj) = r.as_object_mut() {
@@ -395,7 +395,7 @@ impl Chats {
             } else {
                 s.status
             };
-            rows.push(json!({"host":key,"mac":prefs.name(opt),"chat":s.id,"title":s.title,"provider":s.agent,"project":s.project,
+            rows.push(json!({"host":key,"mac":prefs.name(opt),"chat":s.id,"title":prefs.organization.aliases.get(&s.id).unwrap_or(&s.title),"provider":s.agent,"project":s.project,
                 "status":status,"updated":s.updated,"summary":waiting.unwrap_or(&s.last_public)}));
             for q in queries.iter().take(64).filter(|q| q["chat"] == s.id) {
                 if let Some(r) = t.receipts.iter().find(|r| q["id"] == r.nonce) {
@@ -488,7 +488,7 @@ impl Chats {
             .0
             .lock()
             .unwrap()
-            .get(job["room"].as_str().context("missing room")?)
+            .get_mut(job["room"].as_str().context("missing room")?)
         {
             self.checkpoint(task);
         }

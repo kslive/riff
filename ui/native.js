@@ -10,7 +10,7 @@ const linkState = {
   current: null,
 }
 const ls = linkState
-const peer=()=>macs().find(p=>p.host===(current()?.hostId||s.terminal?.p.host||s.hostId))
+const peer = () => macs().find((p) => p.host === (current()?.hostId || s.terminal?.p.host || s.hostId))
 const nativeTicket = $('meta[name="cove-native"]')?.content
 $('meta[name="cove-native"]')?.remove()
 const android = () => !!window.CoveAndroid && !!nativeTicket
@@ -19,10 +19,13 @@ const appleClient = () => !!window.webkit?.messageHandlers?.cove
 function bridge(cmd) {
   return new Promise((ok, fail) => {
     const id = ++ls.serial
-    const timeout = setTimeout(() => {
-      ls.pending.delete(id)
-      fail(new Error('Нет ответа от хоста'))
-    }, cmd.op==='voice_start'?75000:22000)
+    const timeout = setTimeout(
+      () => {
+        ls.pending.delete(id)
+        fail(new Error('Нет ответа от хоста'))
+      },
+      cmd.op === 'voice_start' ? 75000 : 22000,
+    )
     ls.pending.set(id, { ok, fail, timeout })
     const message = JSON.stringify(cmd)
     if (android()) window.CoveAndroid.send(nativeTicket, id, message)
@@ -54,7 +57,7 @@ function initNative() {
   }, 950)
   if (edition === 'native') {
     discover()
-    if(!desktop())restoreMacs()
+    if (!desktop()) restoreMacs()
     setInterval(() => {
       if (
         !document.hidden &&
@@ -66,7 +69,7 @@ function initNative() {
   }
 }
 function enterNative() {
-  s.assistant=false
+  s.assistant = false
   s.live = true
   s.nav = false
   s.terminal = null
@@ -84,77 +87,123 @@ function toggleDemo() {
     draw()
   } else enterNative()
 }
-let recording=null
-function endDictation(cancel){
-  if(!recording)return
-  if(cancel)recording.discard=true
-  if(desktop())bridge({op:cancel?'voice_cancel':'voice_finish'}).catch(()=>{})
+let recording = null
+function endDictation(cancel) {
+  if (!recording) return
+  if (cancel) recording.discard = true
+  if (desktop()) bridge({ op: cancel ? 'voice_cancel' : 'voice_finish' }).catch(() => {})
 }
-async function nativeVoice(request=null) {
-  if(desktop()&&recording)return
-  const source={request,chat:current()?.id,room:s.assistant?assistantRoom()?.key:'',assistant:s.assistant}
-  recording=source
-  if(android())return window.CoveAndroid.voice(nativeTicket,voiceLanguage())
-  if(!desktop()){recording=null;return}
-  if(!request){if(s.assistant)assistantState.listening=true;else s.voice=true}
+async function nativeVoice(request = null) {
+  if (desktop() && recording) return
+  const source = {
+    request,
+    chat: current()?.id,
+    room: s.assistant ? assistantRoom()?.key : '',
+    assistant: s.assistant,
+  }
+  recording = source
+  if (android()) return window.CoveAndroid.voice(nativeTicket, voiceLanguage())
+  if (!desktop()) {
+    recording = null
+    return
+  }
+  if (!request) {
+    if (s.assistant) assistantState.listening = true
+    else s.voice = true
+  }
   draw()
-  try{
-    const t=await bridge({op:'voice_start',lang:voiceLanguage()})
-    if(recording===source)window.coveVoice(t||'')
-  }catch(e){if(recording===source){window.coveVoice('');toast(e.message)}}
+  try {
+    const t = await bridge({ op: 'voice_start', lang: voiceLanguage() })
+    if (recording === source) window.coveVoice(t || '')
+  } catch (e) {
+    if (recording === source) {
+      window.coveVoice('')
+      toast(e.message)
+    }
+  }
 }
 window.coveVoice = (t) => {
-  if(recording){
-    const from=recording
-    recording=null
-    if(desktop()){
-        s.voice=false
-        assistantState.listening=false
-        draw()
+  if (recording) {
+    const from = recording
+    recording = null
+    if (desktop()) {
+      s.voice = false
+      assistantState.listening = false
+      draw()
     }
-    if(!t.trim()||from.discard)return
-    if(from.request){
-      const input=$("#provider-reply")
-      if(input?.dataset.request===from.request){input.value=[input.value,t.trim()].filter(Boolean).join(" ");providerDrafts.set(from.request,input.value);input.focus()}
-      else toast("Вопрос уже закрыт или открыт другой чат")
+    if (!t.trim() || from.discard) return
+    if (from.request) {
+      const input = $('#provider-reply')
+      if (input?.dataset.request === from.request) {
+        input.value = [input.value, t.trim()].filter(Boolean).join(' ')
+        providerDrafts.set(from.request, input.value)
+        input.focus()
+      } else toast('Вопрос уже закрыт или открыт другой чат')
       return
     }
-    if(!!from.assistant!==!!s.assistant||(from.assistant?from.room!==assistantRoom()?.key:from.chat!==current()?.id)){
-        const old=from.assistant?assistantState.rooms.get(from.room):chats().find(m=>m.id===from.chat)
-        if(old){const field=from.assistant?'text':'draft';old[field]=[old[field],t].filter(Boolean).join(' ');toast('Диктовка осталась в исходном черновике')}
-        return
+    if (
+      !!from.assistant !== !!s.assistant ||
+      (from.assistant ? from.room !== assistantRoom()?.key : from.chat !== current()?.id)
+    ) {
+      const old = from.assistant
+        ? assistantState.rooms.get(from.room)
+        : chats().find((m) => m.id === from.chat)
+      if (old) {
+        const field = from.assistant ? 'text' : 'draft'
+        old[field] = [old[field], t].filter(Boolean).join(' ')
+        toast('Диктовка осталась в исходном черновике')
+      }
+      return
     }
   }
   const key = t
     .toLowerCase()
     .trim()
     .replace(/[.!?]+$/, '')
-  if(s.assistant)return receiveAssignment(t)
-  if(voiceMode()&&/^(?:ков|cove|ассистент)[\s,]/iu.test(key)&&assistantMac())return receiveAssignment(t.replace(/^(ков|cove|ассистент)[ ,]+/iu,''))
-  if(!voiceMode())return dictate(t)
+  if (s.assistant) return receiveAssignment(t)
+  if (voiceMode() && /^(?:ков|cove|ассистент)[\s,]/iu.test(key) && assistantMac())
+    return receiveAssignment(t.replace(/^(ков|cove|ассистент)[ ,]+/iu, ''))
+  if (!voiceMode()) return dictate(t)
   // Voice actions require a complete command. A Mac name inside a sentence is just text.
-  const target=macs().filter(m=>key.endsWith(' на '+m.name.toLowerCase()))
-  const match=target.length===1 ? key.slice(0,-(4+target[0].name.length)) : key
-  const request=match.replace(/^(открой|покажи) /,'')
-  const destination={
-   'лимиты':'usage','баланс':'usage','остаток':'usage','задачи':'tasks','таски':'tasks','доску':'tasks','прогресс':'progress','вопросы':'progress',
-   'симулятор':'myness','симуляторы':'myness','майнес':'myness','myness':'myness','экран':'myness','все маки':'macs','маки':'macs',
-   'терминал':'terminal','запусти агента':'create'
+  const target = macs().filter((m) => key.endsWith(' на ' + m.name.toLowerCase()))
+  const match = target.length === 1 ? key.slice(0, -(4 + target[0].name.length)) : key
+  const request = match.replace(/^(открой|покажи) /, '')
+  const destination = {
+    лимиты: 'usage',
+    баланс: 'usage',
+    остаток: 'usage',
+    задачи: 'tasks',
+    таски: 'tasks',
+    доску: 'tasks',
+    прогресс: 'progress',
+    вопросы: 'progress',
+    симулятор: 'myness',
+    симуляторы: 'myness',
+    майнес: 'myness',
+    myness: 'myness',
+    экран: 'myness',
+    'все маки': 'macs',
+    маки: 'macs',
+    терминал: 'terminal',
+    'запусти агента': 'create',
   }
-  if(Object.hasOwn(destination,request)){
-    const command=destination[request]
-    if(target.length===1&&command!=='tasks'&&command!=='macs')visitMac(target[0])
-    if(command==='macs')return action('menu:connections')
-    if(command==='terminal'&&s.terminal)return
-    if(command==='usage'||command==='terminal'||command==='create')return action(command)
-    if(s.panel===command){draw();return}
-    return action('toggle:'+command)
+  if (Object.hasOwn(destination, request)) {
+    const command = destination[request]
+    if (target.length === 1 && command !== 'tasks' && command !== 'macs') visitMac(target[0])
+    if (command === 'macs') return action('menu:connections')
+    if (command === 'terminal' && s.terminal) return
+    if (command === 'usage' || command === 'terminal' || command === 'create') return action(command)
+    if (s.panel === command) {
+      draw()
+      return
+    }
+    return action('toggle:' + command)
   }
   return dictate(t)
 }
-function dictate(t){
+function dictate(t) {
   const c = current()
-  if (c && (!s.terminal||s.terminal.chatId) && (!c.live || c.agentChat || c.status === 0)) {
+  if (c && (!s.terminal || s.terminal.chatId) && (!c.live || c.agentChat || c.status === 0)) {
     closePanel()
     c.draft += (c.draft ? ' ' : '') + t
     draw()
@@ -196,7 +245,7 @@ function welcome() {
  ${act('toggle:tasks', toolMark('tasks') + 'Задачи', 'cta flat')}
  ${act('toggle:myness', toolMark('myness') + 'Myness', 'cta flat')}</div></div>`
   return `<div class="welcome"><section class="connect-card"><span class="logo"></span><h2>Подключить Mac</h2>
- <p>${desktop()?'Открой доступ к этому Маку или подключи другой.':'Отсканируй QR основного Мака. Остальные Маки появятся автоматически.'}</p>
+ <p>${desktop() ? 'Открой доступ к этому Маку или подключи другой.' : 'Отсканируй QR основного Мака. Остальные Маки появятся автоматически.'}</p>
  ${desktop() ? act('host', icon('qr-code') + 'Показать QR этого Мака', 'cta primary') : act('scan', icon('qr-code') + 'Сканировать QR', 'cta primary')}
  ${act('pair', icon('link-2') + 'Ввести код приглашения', 'cta flat')}
  <div id="nearby">${nearbyList()}</div>
@@ -206,7 +255,7 @@ function pairing() {
   if (edition !== 'native')
     return '<p>На телефоне здесь открывается камера. В браузере доступен пример без подключения.</p>'
   return `<section class="pair">
- <p>${desktop()?'Введи одноразовый код другого Мака.':'Покажи QR на основном Маке. Оба устройства должны быть в одной сети или в Tailscale.'}</p>
+ <p>${desktop() ? 'Введи одноразовый код другого Мака.' : 'Покажи QR на основном Маке. Оба устройства должны быть в одной сети или в Tailscale.'}</p>
  ${android() ? act('scan', icon('qr-code', 20) + 'Сканировать QR', 'cta primary') : ''}
  ${desktop() ? act('host', icon('monitor', 19) + 'Показать QR этого Мака', 'cta primary') : ''}
  <label for="join-code">Код приглашения</label><input id="join-code" type="password" placeholder="cove1/…" aria-label="Код приглашения" autocomplete="off" spellcheck="false">
@@ -229,9 +278,9 @@ async function pairHost() {
     const entry = await bridge({ op: 'join', code })
     if (!Array.isArray(entry.profiles) || !entry.host || typeof entry.name !== 'string')
       throw new Error('Несовместимый хост')
-    const old=ls.peers.find(x=>x.host===entry.host)
-    if(old)dropPeer(old)
-    entry.local=entry.host===window.coveOwner
+    const old = ls.peers.find((x) => x.host === entry.host)
+    if (old) dropPeer(old)
+    entry.local = entry.host === window.coveOwner
     ls.peers.push(entry)
     s.live = true
     s.terminal = null
@@ -253,19 +302,29 @@ async function pairHost() {
   }
 }
 async function disconnect(p) {
-  if(!p||p.via||p.disconnecting)return
-  p.disconnecting=true
-  let revoked=false
+  if (!p || p.via || p.disconnecting) return
+  p.disconnecting = true
+  let revoked = false
   try {
-    try{await rpc(p, { type: 'forget' });revoked=true}catch{}
+    try {
+      await rpc(p, { type: 'forget' })
+      revoked = true
+    } catch {}
     await bridge({ op: 'forget', host: p.host })
     forgetEveryone(p)
     rebuildRuns()
-    if(!current()||s.hostId===p.host||s.terminal?.p===p)enterNative()
-    else{s.popup='';s.prefs=false;draw()}
-    if(!revoked)toast('Удалено с устройства. Для отзыва доступа выбери «Остановить хост» на Маке.')
-  }catch{toast('Не удалось удалить подключение')}
-  finally{p.disconnecting=false}
+    if (!current() || s.hostId === p.host || s.terminal?.p === p) enterNative()
+    else {
+      s.popup = ''
+      s.prefs = false
+      draw()
+    }
+    if (!revoked) toast('Удалено с устройства. Для отзыва доступа выбери «Остановить хост» на Маке.')
+  } catch {
+    toast('Не удалось удалить подключение')
+  } finally {
+    p.disconnecting = false
+  }
 }
 function rebuildRuns() {
   const old = new Map(ls.runs.map((r) => [r.id, r]))
@@ -274,29 +333,39 @@ function rebuildRuns() {
     (r) => r.local && ls.peers.some((p) => r.hostId === p.host) && !rows.some((a) => a.id === r.id),
   )
   ls.runs = drafts.concat(rows)
-  for(const c of rows)acceptPresentations(c)
+  for (const c of rows) acceptPresentations(c)
 }
-async function refreshOne(p,scan=false) {
+async function refreshOne(p, scan = false) {
   if (p.loading) return p.loading
   const update = async () => {
     let changed = false
     try {
-      const surfaces=s.panel==='myness'&&peer()===p&&!s.preview
-      let fresh = await rpc(p, { type: 'snapshot',assistant:s.assistant&&!!p.primary,surfaces,desktopVersion:p.desktop?.version,scan:scan===true,since:scan?null:p.since,runsRevision:scan?null:p.snapshot?.runsRevision})
-      if(!ls.peers.includes(p))return
-      if(fresh.same&&p.snapshot)fresh=p.snapshot
+      const surfaces = s.panel === 'myness' && peer() === p && !s.preview
+      let fresh = await rpc(p, {
+        type: 'snapshot',
+        assistant: s.assistant && !!p.primary,
+        surfaces,
+        desktopVersion: p.desktop?.version,
+        scan: scan === true,
+        since: scan ? null : p.since,
+        runsRevision: scan ? null : p.snapshot?.runsRevision,
+      })
+      if (!ls.peers.includes(p)) return
+      if (fresh.same && p.snapshot) fresh = p.snapshot
       else {
-        if(fresh.runsSame){
-            if(!p.snapshot?.runs||fresh.runsRevision!==p.snapshot.runsRevision)throw Error('Состояние изменилось')
-            fresh.runs=p.snapshot.runs
+        if (fresh.runsSame) {
+          if (!p.snapshot?.runs || fresh.runsRevision !== p.snapshot.runsRevision)
+            throw Error('Состояние изменилось')
+          fresh.runs = p.snapshot.runs
         }
-        p.since=fresh.revision;syncPeers(p,fresh.remotes)
+        p.since = fresh.revision
+        syncPeers(p, fresh.remotes)
       }
-      if(fresh.desktop===null||fresh.desktop?.apps)p.desktop=fresh.desktop
-      changed = !p.snapshot||p.snapshot.revision!==fresh.revision || p.offline
+      if (fresh.desktop === null || fresh.desktop?.apps) p.desktop = fresh.desktop
+      changed = !p.snapshot || p.snapshot.revision !== fresh.revision || p.offline
       p.snapshot = fresh
-      if(fresh.organization)applyOrg(p,fresh.organization)
-      if(Array.isArray(fresh.profiles))p.profiles=fresh.profiles
+      if (fresh.organization) applyOrg(p, fresh.organization)
+      if (Array.isArray(fresh.profiles)) p.profiles = fresh.profiles
       p.offline = false
     } catch {
       changed = !p.offline
@@ -307,29 +376,36 @@ async function refreshOne(p,scan=false) {
       return
     }
     rebuildRuns()
-    if (!s.live||ls.restoring) return
-    if (!s.assistant&&!s.terminal && !current() && !s.popup)
+    if (!s.live || ls.restoring) return
+    if (!s.assistant && !s.terminal && !current() && !s.popup)
       s.id = ls.runs.find((r) => r.hostId === s.hostId)?.id || ls.runs[0]?.id || ''
     if (
-      (!s.popup || ['usage','plugins','settings'].includes(s.popup)&&!['edit','mac'].includes(s.prefPage)) &&
-      !s.preview && !(peer()&&myState(peer()).opening) &&
-      !s.assistant&&document.activeElement?.id!=='app-filter'&&document.activeElement?.id!=='provider-reply'&&document.activeElement?.id!=='worker-answer'&&document.activeElement?.id !== 'draft' &&
+      (!s.popup ||
+        (['usage', 'plugins', 'settings'].includes(s.popup) &&
+          !['edit', 'mac'].includes(s.prefPage))) &&
+      !s.preview &&
+      !(peer() && myState(peer()).opening) &&
+      !s.assistant &&
+      document.activeElement?.id !== 'app-filter' &&
+      document.activeElement?.id !== 'provider-reply' &&
+      document.activeElement?.id !== 'worker-answer' &&
+      document.activeElement?.id !== 'draft' &&
       !s.terminal
     )
       draw()
     else {
-      if(s.assistant)updateAssistant()
-      if ($('.real-thread') && current()?.agentChat&&$('#shell').dataset.current===s.id)
+      if (s.assistant) updateAssistant()
+      if ($('.real-thread') && current()?.agentChat && $('#shell').dataset.current === s.id)
         $('.real-thread').innerHTML = typedMessages(current())
       loadBody(current())
       refreshWorkers(current())
       sendState()
       if ($('#tree')) $('#tree').innerHTML = macs().map(macList).join('')
-      if($('.nav-tools'))$('.nav-tools').innerHTML=leftShortcuts()
-      if(s.popup==='updates'||$('.cli-badge'))refreshCliMenu()
-      if($('.usage-entry'))$('.usage-entry').outerHTML=usageSidebar()
-      if($('.context-meter')&&current())$('.context-meter').outerHTML=contextMeter(current())
-      if(s.panel==='myness'&&!s.preview&&p===peer())syncMyness()
+      if ($('.nav-tools')) $('.nav-tools').innerHTML = leftShortcuts()
+      if (s.popup === 'updates' || $('.cli-badge')) refreshCliMenu()
+      if ($('.usage-entry')) $('.usage-entry').outerHTML = usageSidebar()
+      if ($('.context-meter') && current()) $('.context-meter').outerHTML = contextMeter(current())
+      if (s.panel === 'myness' && !s.preview && p === peer()) syncMyness()
     }
   }
   p.loading = update().finally(() => {
@@ -338,13 +414,13 @@ async function refreshOne(p,scan=false) {
   return p.loading
 }
 function refreshAll() {
-  return Promise.all(ls.peers.map(p=>refreshOne(p)))
+  return Promise.all(ls.peers.map((p) => refreshOne(p)))
 }
 function liveResult(c) {
-  return `${c.status === 0 && !c.permission && s.panel!=='progress' ? act('question', icon('circle-help', 16) + esc(c.question) + icon('chevron-right', 16), 'question-link') : ''}
+  return `${c.status === 0 && !c.permission && s.panel !== 'progress' ? act('question', icon('circle-help', 16) + esc(c.question) + icon('chevron-right', 16), 'question-link') : ''}
  ${c.answer ? `<div class="bubble">${esc(c.answer)}</div>` : ''}
  ${c.view === 'myness' ? line('toggle:myness', 'smartphone', 'Открыть Myness') : ''}
- ${s.panel==='progress'?'':line('toggle:progress', 'gauge', 'Прогресс', hint(c.step + ' / ' + c.total))}`
+ ${s.panel === 'progress' ? '' : line('toggle:progress', 'gauge', 'Прогресс', hint(c.step + ' / ' + c.total))}`
 }
 async function liveAnswer(c, answer) {
   const p = ls.peers.find((m) => m.host === c.hostId)
@@ -366,92 +442,161 @@ function syncMyness() {
     root.innerHTML = '<small>На этом Маке доступ к устройствам отключён.</small>'
     return
   }
-  if(p.offline){root.innerHTML='<small>Мак не в сети</small>';return}
-  const list=p.snapshot?.simulators
-  if(!Array.isArray(list))return
-  ls.devices=list.map(d=>({...d,host:p.host}))
-  root.innerHTML=ls.devices.map((d,i)=>deviceRow(d.name,(d.detail?d.detail+' · ':'')+(d.control?'Управление':'Просмотр'),/tablet|ipad/i.test(d.name)?'tablet':'smartphone',i)).join('') || '<small>Нет активных устройств</small>'
+  if (p.offline) {
+    root.innerHTML = '<small>Мак не в сети</small>'
+    return
+  }
+  const list = p.snapshot?.simulators
+  if (!Array.isArray(list)) return
+  ls.devices = list.map((d) => ({ ...d, host: p.host }))
+  root.innerHTML =
+    ls.devices
+      .map((d, i) =>
+        deviceRow(
+          d.name,
+          (d.detail ? d.detail + ' · ' : '') + (d.control ? 'Управление' : 'Просмотр'),
+          /tablet|ipad/i.test(d.name) ? 'tablet' : 'smartphone',
+          i,
+        ),
+      )
+      .join('') || '<small>Нет активных устройств</small>'
 }
 // Track one selected host and display. A delayed response may never retarget a gesture.
-function bindGesture(img,device){
-  if(!device.control)return
-  img.draggable=false
-  img.oncontextmenu=e=>e.preventDefault()
-  const point=e=>{
-    const rect=img.getBoundingClientRect(),{w,h}=img.geometry
-    const x=Math.floor((e.clientX-rect.left)*w/rect.width),y=Math.floor((e.clientY-rect.top)*h/rect.height)
-    return x>=0&&y>=0&&x<w&&y<h?{x,y}:null
+function bindGesture(img, device) {
+  if (!device.control) return
+  img.draggable = false
+  img.oncontextmenu = (e) => e.preventDefault()
+  const point = (e) => {
+    const rect = img.getBoundingClientRect(),
+      { w, h } = img.geometry
+    const x = Math.floor(((e.clientX - rect.left) * w) / rect.width),
+      y = Math.floor(((e.clientY - rect.top) * h) / rect.height)
+    return x >= 0 && y >= 0 && x < w && y < h ? { x, y } : null
   }
-  img.onpointerdown=e=>{
-    if(!e.isPrimary||e.button!==0||!img.geometry)return
-    const at=point(e)
-    if(!at)return
-    e.preventDefault();img.setPointerCapture(e.pointerId)
-    img.gesture={...at,t:performance.now(),id:e.pointerId,original:img.geometry}
+  img.onpointerdown = (e) => {
+    if (!e.isPrimary || e.button !== 0 || !img.geometry) return
+    const at = point(e)
+    if (!at) return
+    e.preventDefault()
+    img.setPointerCapture(e.pointerId)
+    img.gesture = { ...at, t: performance.now(), id: e.pointerId, original: img.geometry }
   }
-  img.onpointercancel=()=>{img.gesture=null}
-  img.onpointerup=e=>{
-    const a=img.gesture
-    if(!a||e.pointerId!==a.id)return
-    img.gesture=null
-    if(!img.isConnected||a.original!==img.geometry||device!==ls.activeDevice)return
-    const end=point(e)
-    if(!end)return
-    const ms=Math.min(2000,Math.max(40,Math.round(performance.now()-a.t)))
-    const {w,h,screen}=a.original
-    const moved=Math.hypot((a.x-end.x)*img.clientWidth/w,(a.y-end.y)*img.clientHeight/h)>6
-    const target={w,h,screen,x:a.x,y:a.y}
-    const input=moved||ms>480?{type:'swipe',...target,endX:end.x,endY:end.y,ms}:{type:'tap',...target}
-    if(img.inputs.length>=4)return toast('Дождись ответа устройства')
+  img.onpointercancel = () => {
+    img.gesture = null
+  }
+  img.onpointerup = (e) => {
+    const a = img.gesture
+    if (!a || e.pointerId !== a.id) return
+    img.gesture = null
+    if (!img.isConnected || a.original !== img.geometry || device !== ls.activeDevice) return
+    const end = point(e)
+    if (!end) return
+    const ms = Math.min(2000, Math.max(40, Math.round(performance.now() - a.t)))
+    const { w, h, screen } = a.original
+    const moved =
+      Math.hypot(((a.x - end.x) * img.clientWidth) / w, ((a.y - end.y) * img.clientHeight) / h) > 6
+    const target = { w, h, screen, x: a.x, y: a.y }
+    const input =
+      moved || ms > 480
+        ? { type: 'swipe', ...target, endX: end.x, endY: end.y, ms }
+        : { type: 'tap', ...target }
+    if (img.inputs.length >= 4) return toast('Дождись ответа устройства')
     img.inputs.push(input)
     frame()
   }
 }
-async function frame(){
+async function frame() {
   clearTimeout(ls.nextFrame)
-  const img=$('#frame'),p=peer(),d=ls.activeDevice,loading=$('#loading')
-  const valid=()=>img?.isConnected&&s.preview&&s.panel==='myness'&&s.live&&p&&d&&d.host===p.host&&p===peer()&&d===ls.activeDevice&&!document.hidden
-  if(!valid())return
-  const queue=ms=>{if(valid()){clearTimeout(ls.nextFrame);ls.nextFrame=setTimeout(frame,ms)}}
-  if(ls.capturing||img.gesture)return queue(85)
-  ls.capturing=true
-  let next=380
-  if(!img.inputs){img.inputs=[];bindGesture(img,d)}
-  try{
-    const action=img.inputs.shift()
-    if(action){
-       await rpc(p,{...action,device:d.id})
-       if(!valid())return
+  const img = $('#frame'),
+    p = peer(),
+    d = ls.activeDevice,
+    loading = $('#loading')
+  const valid = () =>
+    img?.isConnected &&
+    s.preview &&
+    s.panel === 'myness' &&
+    s.live &&
+    p &&
+    d &&
+    d.host === p.host &&
+    p === peer() &&
+    d === ls.activeDevice &&
+    !document.hidden
+  if (!valid()) return
+  const queue = (ms) => {
+    if (valid()) {
+      clearTimeout(ls.nextFrame)
+      ls.nextFrame = setTimeout(frame, ms)
     }
-    const box=img.parentElement
-    const edge=Math.round(Math.max(box.clientWidth,box.clientHeight)*Math.min(2,window.devicePixelRatio||1))
-    const result=await rpc(p,{type:d.desktop?'surface_frame':'frame',device:d.id,edge:Math.min(edge,img.cap||1728),stamp:img.stamp})
-    if(!valid()||img.gesture)return
-    if(result.unchanged){next=720;return}
-    const fresh=new Image()
-    fresh.src=result.jpeg?'data:image/jpeg;base64,'+result.jpeg:'data:image/png;base64,'+result.png
+  }
+  if (ls.capturing || img.gesture) return queue(85)
+  ls.capturing = true
+  let next = 380
+  if (!img.inputs) {
+    img.inputs = []
+    bindGesture(img, d)
+  }
+  try {
+    const action = img.inputs.shift()
+    if (action) {
+      await rpc(p, { ...action, device: d.id })
+      if (!valid()) return
+    }
+    const box = img.parentElement
+    const edge = Math.round(
+      Math.max(box.clientWidth, box.clientHeight) * Math.min(2, window.devicePixelRatio || 1),
+    )
+    const result = await rpc(p, {
+      type: d.desktop ? 'surface_frame' : 'frame',
+      device: d.id,
+      edge: Math.min(edge, img.cap || 1728),
+      stamp: img.stamp,
+    })
+    if (!valid() || img.gesture) return
+    if (result.unchanged) {
+      next = 720
+      return
+    }
+    const fresh = new Image()
+    fresh.src = result.jpeg
+      ? 'data:image/jpeg;base64,' + result.jpeg
+      : 'data:image/png;base64,' + result.png
     await fresh.decode()
-    if(!valid()||img.gesture)return
-    img.geometry={w:result.w,h:result.h,screen:result.screen}
-    img.stamp=result.stamp
-    img.src=fresh.src;img.hidden=false;loading.hidden=true
-    next=170
-  }catch(err){
-    if(!valid())return
-    img.inputs.length=0
-    img.stamp=null
-    if(/display changed/.test(err.message)){toast('Экран изменился, повтори жест');return}
-    if(/reduce preview/.test(err.message)){img.cap=960;return}
-    img.hidden=true;loading.hidden=false
-    loading.textContent=d.desktop?(/permission/i.test(err.message)?'Разреши Cove запись экрана на '+p.name:'Окно недоступно. Выбери источник заново.'):'Устройство недоступно. Обнови экран.'
-    next=0
-  }finally{
-    ls.capturing=false
-    if(next)queue(img.inputs.length?0:next)
+    if (!valid() || img.gesture) return
+    img.geometry = { w: result.w, h: result.h, screen: result.screen }
+    img.stamp = result.stamp
+    img.src = fresh.src
+    img.hidden = false
+    loading.hidden = true
+    next = 170
+  } catch (err) {
+    if (!valid()) return
+    img.inputs.length = 0
+    img.stamp = null
+    if (/display changed/.test(err.message)) {
+      toast('Экран изменился, повтори жест')
+      return
+    }
+    if (/reduce preview/.test(err.message)) {
+      img.cap = 960
+      return
+    }
+    img.hidden = true
+    loading.hidden = false
+    loading.textContent = d.desktop
+      ? /permission/i.test(err.message)
+        ? 'Разреши Cove запись экрана на ' + p.name
+        : 'Окно недоступно. Выбери источник заново.'
+      : 'Устройство недоступно. Обнови экран.'
+    next = 0
+  } finally {
+    ls.capturing = false
+    if (next) queue(img.inputs.length ? 0 : next)
   }
 }
 function rpc(p, request) {
-  if(p.via)return bridge({op:'call',host:p.via,request:{type:'route',host:p.host,request}})
+  if (p.via)
+    return bridge({ op: 'call', host: p.via, request: { type: 'route', host: p.host, request } })
   return bridge({ op: 'call', host: p.host, request })
 }
 function randomId() {
@@ -485,7 +630,11 @@ function startAgent(p, profile) {
     messages: [],
   }
   ls.runs.unshift(draft)
-  if(s.newFolder)storeOrg(p,{type:'file_chat',chat:draft.remote,folder:s.newFolder}).catch(()=>toast('Не удалось сохранить папку'));s.newFolder=''
+  if (s.newFolder)
+    storeOrg(p, { type: 'file_chat', chat: draft.remote, folder: s.newFolder }).catch(() =>
+      toast('Не удалось сохранить папку'),
+    )
+  s.newFolder = ''
   switchChat(draft.id)
   closePanel()
   draw()
@@ -509,21 +658,35 @@ function liveChats(p, previous) {
       hostId: p.host,
       hostLabel: p.name,
       live: true,
-      title: t.title,
+      baseTitle: t.title,
+      title: org(p).aliases?.[t.id] || t.title,
       project: t.project || '',
-      cwd:t.cwd||'',git:t.cwd?t.git:null,
-      branch: t.cwd?t.git?.current||t.branch||'':p.snapshot?.git?.current || t.branch || '',
+      cwd: t.cwd || '',
+      git: t.cwd ? t.git : null,
+      branch: t.cwd ? t.git?.current || t.branch || '' : p.snapshot?.git?.current || t.branch || '',
       provider: t.agent || 'Cove',
       account: 0,
-      model: old?.modelChoice??t.model??'', modelChoice:old?.modelChoice,
-      overrides:old?.overrides,permissionMode:old?.overrides?.permissionMode??t.permissionMode,context:t.context,permission:t.permission,
-      agentChat: hasProfile,offer:t.terminal,working:t.status==='working',
+      model: old?.modelChoice ?? t.model ?? '',
+      modelChoice: old?.modelChoice,
+      overrides: old?.overrides,
+      permissionMode: old?.overrides?.permissionMode ?? t.permissionMode,
+      context: t.context,
+      permission: t.permission,
+      agentChat: hasProfile,
+      offer: t.terminal,
+      working: t.status === 'working',
       profile: t.profile,
-      parent: t.parent?p.host+'.'+t.parent:null,
-      plan:old?.overrides?.plan??t.plan,effort:old?.overrides?.effort??t.effort,contextPct:t.contextPct,
-      fromChat:t.fork?p.host+'.'+t.fork:null,branchType:t.branchType,
-      lastPublic:t.lastPublic,nativeWorkers:t.nativeWorkers||[],
-      delegate:!t.parent&&old?.delegate,submitting:old?.submitting,retry:old?.retry,
+      parent: t.parent ? p.host + '.' + t.parent : null,
+      plan: old?.overrides?.plan ?? t.plan,
+      effort: old?.overrides?.effort ?? t.effort,
+      contextPct: t.contextPct,
+      fromChat: t.fork ? p.host + '.' + t.fork : null,
+      branchType: t.branchType,
+      lastPublic: t.lastPublic,
+      nativeWorkers: t.nativeWorkers || [],
+      delegate: !t.parent && old?.delegate,
+      submitting: old?.submitting,
+      retry: old?.retry,
       queued: t.queued || 0,
       turnRev: hasProfile ? t.rev : 0,
       loaded: old?.loaded,
@@ -532,7 +695,7 @@ function liveChats(p, previous) {
       progressTitle: r?.title,
       progressStatus: r?.status === 'done' ? 3 : r?.status === 'waiting' ? 0 : 1,
       qid: 'Q' + (r?.qid || 1),
-      failed:t.status==='error'&&r?.status!=='waiting',
+      failed: t.status === 'error' && r?.status !== 'waiting',
       status: r?.status === 'waiting' ? 0 : t.status === 'done' ? 3 : t.status === 'error' ? 2 : 1,
       note: r?.note || '',
       began: t.started || r?.started || old?.began || time,
@@ -545,38 +708,95 @@ function liveChats(p, previous) {
       total: r?.total,
       step: r?.step,
       events: r?.events,
-      files:old?.files||[],replyDraft:old?.replyDraft||'',
+      files: old?.files || [],
+      replyDraft: old?.replyDraft || '',
       draft: hasProfile || !changed ? old?.draft || '' : '',
       messages: old?.messages || [],
+      cursor: old?.cursor,
+      older: old?.older || [],
+      firstPage: old?.firstPage,
+      page: old?.page,
+      archived: old?.archived || 0,
     }
   })
 }
 function typedMessages(c) {
   if (c.local)
-    return c.fromChat?branchNote(c)+'<div class="agent-text">'+esc(c.inherited)+'</div>':`<div class="new-agent">${agentIcon(c.provider, 36)}<h2>${esc(c.provider)}</h2><p>${esc(c.hostLabel)}${c.project ? ' · ' + esc(c.project) : ''}</p></div>`
-  const content = c.messages
-    .map((m) => {
-      if (m.role === 'user') return `<div class="bubble">${esc(m.text)}</div>`
-      if (m.role === 'assistant')
-        return `<div class="agent-text">${esc(m.text)}</div>`
-      return `<div class="action-note">${icon(m.role === 'tool' ? 'terminal' : 'info', 15)}${esc(m.text)}</div>`
-    }).map((node,i)=>node)
-    .join('')
+    return c.fromChat
+      ? branchNote(c) + '<div class="agent-text">' + esc(c.inherited) + '</div>'
+      : `<div class="new-agent">${agentIcon(c.provider, 36)}<h2>${esc(c.provider)}</h2><p>${esc(c.hostLabel)}${c.project ? ' · ' + esc(c.project) : ''}</p></div>`
+  const older =
+    (c.page || 0) >= (c.firstPage || 1)
+      ? act('read-earlier', icon('chevron-up', 14) + 'Предыдущие сообщения', 'history-previous')
+      : ''
+  const content =
+    older +
+    (c.older || [])
+      .concat(c.messages)
+      .map((m) => {
+        if (m.role === 'user') return `<div class="bubble">${esc(m.text)}</div>`
+        if (m.role === 'assistant') return agentText(m.text)
+        return `<div class="action-note">${icon(m.role === 'tool' ? 'terminal' : 'info', 15)}${esc(m.text)}</div>`
+      })
+      .join('')
   return (
-    content + branchNote(c)+(c.view==='myness'?line('toggle:myness','smartphone','Открыть симуляторы на '+c.hostLabel):'')+
-    (c.permission?'':c.status === 0 && s.panel!=='progress'
-      ? act(
-          'question',
-          icon('circle-help', 15) + esc(c.question) + icon('chevron-right', 15),
-          'question-link',
-        )
-      : c.status === 1
-        ? `<div class="working-note">${mark(1)} В работе ${c.queued ? hint('В очереди ' + c.queued) : ''}<div class="spacer"></div>${btn('agent-stop', 'circle-stop', 'Остановить', '', 18)}</div>`
-        : '')
+    content +
+    branchNote(c) +
+    (c.view === 'myness'
+      ? line('toggle:myness', 'smartphone', 'Открыть симуляторы на ' + c.hostLabel)
+      : '') +
+    (c.permission
+      ? ''
+      : c.status === 0 && s.panel !== 'progress'
+        ? act(
+            'question',
+            icon('circle-help', 15) + esc(c.question) + icon('chevron-right', 15),
+            'question-link',
+          )
+        : c.status === 1
+          ? `<div class="working-note">${mark(1)} В работе ${c.queued ? hint('В очереди ' + c.queued) : ''}<div class="spacer"></div>${btn('agent-stop', 'circle-stop', 'Остановить', '', 18)}</div>`
+          : '')
   )
 }
 function realConversation(c) {
   return `<div class="transcript"><div class="thread real-thread">${typedMessages(c)}</div></div>${composer(c)}`
+}
+async function readEarlier(c, button) {
+  const host = ls.peers.find((p) => p.host === c?.hostId)
+  if (!c || !c.live || !host || host.offline || !c.page || button?.disabled) return
+  const page = c.page
+  if (button) button.disabled = true
+  try {
+    const previous = await rpc(host, { type: 'chat', id: c.remote, page })
+    const active = ls.runs.find((a) => a.id === c.id)
+    if (!active || active.page !== page || previous.page !== page) return
+    active.older = previous.messages.concat(active.older || [])
+    active.page--
+    if (current() !== active || !$('.real-thread') || $('#shell').dataset.current !== active.id) return
+    const view = $('.transcript'),
+      height = view.scrollHeight,
+      top = view.scrollTop
+    $('.real-thread').innerHTML = typedMessages(active)
+    view.scrollTop = Math.max(0, top + view.scrollHeight - height)
+  } catch {
+    toast('Не удалось получить предыдущие сообщения')
+  } finally {
+    if (button) button.disabled = false
+  }
+}
+function advanceArchive(c, session, first) {
+  const archived = session.archived || 0,
+    moved = archived - (c.archived || 0)
+  c.firstPage = first || 1
+  if (moved > 0 && moved < c.messages.length && c.page !== undefined && c.older?.length) {
+    // Reading the beginning of a long chat must not jump to the bottom
+    // because some newer lines have been moved to disk.
+    c.older = c.older.concat(c.messages.slice(0, moved))
+  } else if (c.page === undefined || moved !== 0) {
+    c.page = session.pages || 0
+    c.older = []
+  }
+  c.archived = archived
 }
 async function loadBody(c) {
   if (!s.live || !c?.agentChat || c.local || c.loaded === c.turnRev) return
@@ -584,17 +804,35 @@ async function loadBody(c) {
   if (!p || p.pendingBody === c.id || p.offline) return
   p.pendingBody = c.id
   try {
-    const r = await rpc(p, { type: 'chat', id: c.remote })
+    const before = c.messages,
+      cursor = c.cursor
+    let r = await rpc(p, { type: 'chat', id: c.remote, cursor })
+    if (r.skip > 0 && (!before || r.skip !== before.length || r.skip !== cursor?.count))
+      r = await rpc(p, { type: 'chat', id: c.remote })
     const active = ls.runs.find((a) => a.id === c.id)
     if (!active) return
-    if (r.session.rev < active.turnRev) return
-    active.messages = r.messages
+    if (
+      r.session.id !== c.remote ||
+      r.session.rev < active.turnRev ||
+      r.session.rev < (active.loaded || 0)
+    )
+      return
+    advanceArchive(active, r.session, r.firstPage)
+    if (r.skip > 0) {
+      const kept = before.slice()
+      if (r.append) {
+        const last = kept[kept.length - 1]
+        kept[kept.length - 1] = { ...last, text: last.text + r.append }
+      }
+      active.messages = kept.concat(r.messages)
+    } else active.messages = r.messages
+    active.cursor = r.cursor
     active.loaded = active.turnRev = r.session.rev
     if (active.progressStatus !== 0)
       active.status = r.session.status === 'done' ? 3 : r.session.status === 'error' ? 2 : 1
-    active.failed = r.session.status==='error'&&active.progressStatus!==0
+    active.failed = r.session.status === 'error' && active.progressStatus !== 0
     active.queued = r.session.queued || 0
-    if (current() === active && $('#shell').dataset.current===active.id && $('.real-thread')) {
+    if (current() === active && $('#shell').dataset.current === active.id && $('.real-thread')) {
       const view = $('.transcript'),
         stick = view.scrollHeight <= view.offsetHeight + view.scrollTop + 100 || !c.loaded
       $('.real-thread').innerHTML = typedMessages(active)
@@ -616,11 +854,38 @@ async function sendTurn(c) {
   c.submitting = true
   c.retry = { text, nonce }
   try {
-    await rpc(p, { type: 'turn', id: c.remote, cwd:cwdOf(c), profile: c.profile, nonce, text,files:(c.files||[]).map(({name,body,path})=>({name,body,path})),model:c.modelChoice??(c.model||undefined),permissionMode:activeMode(c),delegate:requestsWorkers(c),workers:requestsWorkers(c)?requestedProfiles(c):[],plan:!!c.plan,effort:c.effort||'',...(c.local&&c.fromChat?{fork:chats().find(m=>m.id===c.fromChat)?.remote,branchType:c.branchType,cutRev:c.cutRev}:{}) })
+    await rpc(p, {
+      type: 'turn',
+      id: c.remote,
+      cwd: cwdOf(c),
+      profile: c.profile,
+      nonce,
+      text,
+      files: (c.files || []).map(({ name, body, path }) => ({ name, body, path })),
+      model: c.modelChoice ?? (c.model || undefined),
+      permissionMode: activeMode(c),
+      delegate: requestsWorkers(c),
+      workers: requestsWorkers(c) ? requestedProfiles(c) : [],
+      plan: !!c.plan,
+      effort: c.effort || '',
+      ...(c.local && c.fromChat
+        ? {
+            fork: chats().find((m) => m.id === c.fromChat)?.remote,
+            branchType: c.branchType,
+            cutRev: c.cutRev,
+          }
+        : {}),
+    })
     const active = ls.runs.find((a) => a.id === c.id)
-    if(active){active.delegate=false;active.retry=null;active.overrides=null;active.modelChoice=undefined}
+    if (active) {
+      active.delegate = false
+      active.retry = null
+      active.overrides = null
+      active.modelChoice = undefined
+    }
     if (active?.draft.trim() === text) {
-      active.draft = ''; active.files=[]
+      active.draft = ''
+      active.files = []
       if (s.id === c.id && $('#draft')) $('#draft').value = ''
     }
     if (p.loading) await p.loading
@@ -635,9 +900,9 @@ async function sendTurn(c) {
     toast('Ход не подтверждён · ' + e.message)
   } finally {
     c.submitting = false
-    const latest=ls.runs.find(a=>a.id===c.id)
-    if(latest)latest.submitting=false
-    if(s.id===c.id&&$('#draft'))growDraft($('#draft'))
+    const latest = ls.runs.find((a) => a.id === c.id)
+    if (latest) latest.submitting = false
+    if (s.id === c.id && $('#draft')) growDraft($('#draft'))
   }
 }
 async function stopAgent(c) {
@@ -650,43 +915,51 @@ async function stopAgent(c) {
     toast(e.message)
   }
 }
-window.coveWindowChanged=()=>{
- if(!android())return
- geometry()
- app.style.transform='translateZ(0)'
- requestAnimationFrame(()=>requestAnimationFrame(()=>{
-    app.style.removeProperty('transform')
-    geometry()
- }))
+window.coveWindowChanged = () => {
+  if (!android()) return
+  geometry()
+  app.style.transform = 'translateZ(0)'
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      app.style.removeProperty('transform')
+      geometry()
+    }),
+  )
 }
-async function restoreMacs(){
-  try{
-    const hosts=await bridge({op:'hosts'})
-    if(!Array.isArray(hosts)||!hosts.length)return
-    for(const entry of hosts){
-      entry.local=entry.host===window.coveOwner
-      if(entry.host&&Array.isArray(entry.profiles)&&!ls.peers.some(p=>p.host===entry.host))ls.peers.push(entry)
+async function restoreMacs() {
+  try {
+    const hosts = await bridge({ op: 'hosts' })
+    if (!Array.isArray(hosts) || !hosts.length) return
+    for (const entry of hosts) {
+      entry.local = entry.host === window.coveOwner
+      if (entry.host && Array.isArray(entry.profiles) && !ls.peers.some((p) => p.host === entry.host))
+        ls.peers.push(entry)
     }
-    if(!s.live)return
-    const saved=fromStore('recent',{})
-    const canRestore=!s.assistant&&!current()&&!s.terminal&&!s.popup
-    if(canRestore){
-      ls.restoring=true
-      s.hostId=saved.host||ls.peers[0].host
-      s.id=''
+    if (!s.live) return
+    const saved = fromStore('recent', {})
+    const canRestore = !s.assistant && !current() && !s.terminal && !s.popup
+    if (canRestore) {
+      ls.restoring = true
+      s.hostId = saved.host || ls.peers[0].host
+      s.id = ''
     }
     await refreshAll()
-    await Promise.all(ls.peers.filter(m=>m.via&&!m.snapshot).map(m=>m.loading||refreshOne(m)))
-    if(!s.live||!canRestore||s.assistant||s.popup||s.terminal||current())return
-    const savedMac=ls.peers.find(p=>p.host===saved.host)
-    s.hostId=savedMac?.host||ls.peers[0]?.host||''
-    const next=ls.runs.find(c=>c.id===saved.chat&&c.hostId===s.hostId)||
-      ls.runs.find(c=>!c.parent&&c.hostId===s.hostId)||ls.runs.find(c=>!c.parent)
-    if(next)switchChat(next.id)
-  }catch{}finally{
-    if(ls.restoring){
-      ls.restoring=false
-      if(s.live&&!s.popup&&!s.assistant)draw()
+    await Promise.all(
+      ls.peers.filter((m) => m.via && !m.snapshot).map((m) => m.loading || refreshOne(m)),
+    )
+    if (!s.live || !canRestore || s.assistant || s.popup || s.terminal || current()) return
+    const savedMac = ls.peers.find((p) => p.host === saved.host)
+    s.hostId = savedMac?.host || ls.peers[0]?.host || ''
+    const next =
+      ls.runs.find((c) => c.id === saved.chat && c.hostId === s.hostId) ||
+      ls.runs.find((c) => !c.parent && c.hostId === s.hostId) ||
+      ls.runs.find((c) => !c.parent)
+    if (next) switchChat(next.id)
+  } catch {
+  } finally {
+    if (ls.restoring) {
+      ls.restoring = false
+      if (s.live && !s.popup && !s.assistant) draw()
     }
   }
 }

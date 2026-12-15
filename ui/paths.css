@@ -1,14 +1,81 @@
-.cwd-copy,.cwd-location,.cwd-line{display:flex;align-items:center;gap:3px}
-.cwd-copy{margin:0 6px 6px;padding:0 2px 6px 5px;color:var(--soft);border-bottom:1px solid var(--hair);font-size:12px}
-.cwd-copy span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left;unicode-bidi:plaintext}
-.cwd-line .line,.cwd-location .line{flex:1;min-width:0;height:36px;font-size:13.5px}
-.cwd-location .line{font-weight:550}
-.cwd-line .line.selected{font-weight:550;background:var(--tint)}
-.cwd-line .btn,.cwd-copy .btn,.cwd-location .btn{flex:none;color:var(--soft);height:32px;width:32px}
-.cwd-line .btn:hover,.cwd-copy .btn:hover{color:var(--ink)}
-.cwd-list{max-height:min(310px,42dvh);overflow:auto;overscroll-behavior:contain}
-.cwd-line:not([hidden])~.cwd-empty{display:none}
-.cwd-empty{display:block;color:var(--soft);padding:10px 12px}
-.menu-cwd .find{margin:7px}
-@media(pointer:coarse){.cwd-line .btn,.cwd-line .line,.cwd-copy .btn,.cwd-location .line,.cwd-location .btn{height:44px;min-width:40px}}
-.context-bar>.inline .grow{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.cwd-copy,
+.cwd-location,
+.cwd-line {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.cwd-copy {
+  margin: 0 6px 6px;
+  padding: 0 2px 6px 5px;
+  color: var(--soft);
+  border-bottom: 1px solid var(--hair);
+  font-size: 12px;
+}
+.cwd-copy span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+  unicode-bidi: plaintext;
+}
+.cwd-line .line,
+.cwd-location .line {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  font-size: 13.5px;
+}
+.cwd-location .line {
+  font-weight: 550;
+}
+.cwd-line .line.selected {
+  font-weight: 550;
+  background: var(--tint);
+}
+.cwd-line .btn,
+.cwd-copy .btn,
+.cwd-location .btn {
+  flex: none;
+  color: var(--soft);
+  height: 32px;
+  width: 32px;
+}
+.cwd-line .btn:hover,
+.cwd-copy .btn:hover {
+  color: var(--ink);
+}
+.cwd-list {
+  max-height: min(310px, 42dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.cwd-line:not([hidden]) ~ .cwd-empty {
+  display: none;
+}
+.cwd-empty {
+  display: block;
+  color: var(--soft);
+  padding: 10px 12px;
+}
+.menu-cwd .find {
+  margin: 7px;
+}
+@media (pointer: coarse) {
+  .cwd-line .btn,
+  .cwd-line .line,
+  .cwd-copy .btn,
+  .cwd-location .line,
+  .cwd-location .btn {
+    height: 44px;
+    min-width: 40px;
+  }
+}
+.context-bar > .inline .grow {
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}

@@ -1,16 +1,50 @@
 /* Reserve the footer outside the feed. Keep window as the scroll owner for
    the original dashboard's back/forward scroll restoration. */
-:root{--dock-size:43px;scroll-padding-bottom:var(--dock-size)}
-.app:has([data-key="foot"]){padding-bottom:0}
-.screen:has(>[data-key="foot"]){padding-bottom:var(--dock-size)}
-.screen:has(>[data-key="foot"])>[data-key="foot"]{
- position:fixed;left:0;right:0;bottom:0;z-index:6;
- background:var(--bg);height:var(--dock-size)
+:root {
+  --dock-size: 43px;
+  scroll-padding-bottom: var(--dock-size);
 }
-.foot{height:100%;padding-block:0}
-.foot .link{flex:none;white-space:nowrap;min-height:36px}
-.foot>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-body:has(.foot) .toast{bottom:calc(10px + var(--dock-size))}
-@media(pointer:coarse){:root{--dock-size:47px}.foot .link{min-height:43px}}
+.app:has([data-key='foot']) {
+  padding-bottom: 0;
+}
+.screen:has(> [data-key='foot']) {
+  padding-bottom: var(--dock-size);
+}
+.screen:has(> [data-key='foot']) > [data-key='foot'] {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  background: var(--bg);
+  height: var(--dock-size);
+}
+.foot {
+  height: 100%;
+  padding-block: 0;
+}
+.foot .link {
+  flex: none;
+  white-space: nowrap;
+  min-height: 36px;
+}
+.foot > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body:has(.foot) .toast {
+  bottom: calc(10px + var(--dock-size));
+}
+@media (pointer: coarse) {
+  :root {
+    --dock-size: 47px;
+  }
+  .foot .link {
+    min-height: 43px;
+  }
+}
 /* The client receives an immutable snapshot, with no path to reveal in Finder. */
-[data-act="reveal-file"]{display:none!important}
+[data-act='reveal-file'] {
+  display: none !important;
+}

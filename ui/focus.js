@@ -5,8 +5,12 @@ function focusRail() {
  ${btn('left', 'panel-left-open', 'Развернуть список')}
  ${btn('create', 'square-pen', 'Новая сессия')}
  <div class="rule"></div>
- ${assistantMac()?act('hub-open',assistantMark(21),'btn'+(s.assistant?' lit':''),'Ассистент Cove'):''}
- ${pinnedAt('left').map((k) => act('toggle:' + k, toolMark(k, 22), 'btn ' + (s.panel === k ? 'lit' : ''), signalTitle(k))).join('')}
+ ${assistantMac() ? act('hub-open', assistantMark(21), 'btn' + (s.assistant ? ' lit' : ''), 'Ассистент Cove') : ''}
+ ${pinnedAt('left')
+   .map((k) =>
+     act('toggle:' + k, toolMark(k, 22), 'btn ' + (s.panel === k ? 'lit' : ''), signalTitle(k)),
+   )
+   .join('')}
  <div class="rule"></div>
  <div class="rail-hosts">${macs()
    .map((p, i) => act('host-chats:' + i, macGlyph(p, 25), 'btn ' + (p === active ? 'lit' : ''), p.name))
@@ -24,7 +28,7 @@ function hostChats(p) {
   const i = macs().indexOf(p)
   return `<header>${macGlyph(p)}<b>${esc(p.name)}</b><span class="spacer"></span>${btn('create:' + i, 'square-pen', 'Новая сессия')}</header>
  ${chats()
-   .filter((c) => c.hostId === p.host&&!c.parent)
+   .filter((c) => c.hostId === p.host && !c.parent)
    .map(row)
    .join('')}
  ${Array.from(ls.sessions.values())

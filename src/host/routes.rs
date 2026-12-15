@@ -86,8 +86,8 @@ pub fn allow(v: &Value) -> Result<()> {
             | "chat" | "turn" | "stop" | "answer" | "decision" | "terminal" | "terminal_decline"
             | "artifact" | "preview" | "devices" | "frame" | "swipe" | "tap" | "open_surface"
             | "surface_frame" | "pin" | "place" | "appearance" | "folder_save" | "folder_remove"
-            | "file_chat" | "profile_save" | "profile_remove" | "usage" | "cli_check"
-            | "cli_update" | "panel" | "panel_action",
+            | "rename_chat" | "file_chat" | "profile_save" | "profile_remove" | "usage"
+            | "cli_check" | "cli_update" | "panel" | "panel_action",
         ) => Ok(()),
         _ => bail!("operation unavailable through primary"),
     }

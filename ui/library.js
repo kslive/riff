@@ -1,321 +1,590 @@
 // Groups and pins never cross a host boundary. Chats retain their original ID.
-const expandedLists = new Set(), closedFolders=new Set()
-const org=(p)=>p?.organization||{folders:[],chats:{},identity:null}
-const localKey=c=>c?.remote||c?.id
-const swatches=['#83858d','#50535b','#337bea','#7554d9','#c84096','#eb714a','#ecab28','#219565','#138b99']
-const emojiSet=['🍎','💻','🍊','🍒','🪐','🧊','🌿','⛰️','🎧','🌊','⚡','🦦']
-function applyOrg(p,data){
- if(!data)return
- p.defaultName ||=p.name
- p.organization=data
- p.name=data.identity?.name||p.defaultName
- p.identity=data.identity
- for(const c of chats())if(c.hostId===p.host)c.hostLabel=p.name
+const expandedLists = new Set(),
+  closedFolders = new Set()
+const org = (p) => p?.organization || { folders: [], chats: {}, identity: null }
+const localKey = (c) => c?.remote || c?.id
+const swatches = [
+  '#83858d',
+  '#50535b',
+  '#337bea',
+  '#7554d9',
+  '#c84096',
+  '#eb714a',
+  '#ecab28',
+  '#219565',
+  '#138b99',
+]
+const emojiSet = ['🍎', '💻', '🍊', '🍒', '🪐', '🧊', '🌿', '⛰️', '🎧', '🌊', '⚡', '🦦']
+function applyOrg(p, data) {
+  if (!data) return
+  p.defaultName ||= p.name
+  p.organization = data
+  p.name = data.identity?.name || p.defaultName
+  p.identity = data.identity
+  for (const c of chats())
+    if (c.hostId === p.host) {
+      c.hostLabel = p.name
+      c.baseTitle ??= c.title
+      c.title = data.aliases?.[localKey(c)] || c.baseTitle
+    }
 }
-function seenFolder(p,id){return org(p).folders.find(v=>v.id===id)}
-function folderRows(p,i,matches){
- const state=org(p)
- const roots=matches.filter(c=>!c.parent).sort((a,b)=>Number(pinnedChat(b))-Number(pinnedChat(a))||b.updated-a.updated)
- const family=c=>chatEntry(c)
- if(s.search)return roots.map(family).join('')
- const paths=new Map()
- for(const c of roots){
-   const f=state.chats[localKey(c)]
-   const key=seenFolder(p,f)?f:''
-   if(!paths.has(key))paths.set(key,[])
-   paths.get(key).push(c)
- }
- function branch(id,depth){
-   if(depth>8)return ''
-   const token=p.host+'/'+id
-   const subfolders=state.folders.filter(v=>v.parent===id)
-   const all=paths.get(id)||[]
-   const pins=all.filter(pinnedChat),other=all.filter(v=>!pinnedChat(v))
-   const more=expandedLists.has(token)
-   const recent=other.filter((c,n)=>n<5||c.id===s.id)
-   const list=more?other:recent
-   const hidden=other.length-recent.length
-   const next=hidden?act('lib-more:'+i+':'+id,icon(more?'chevron-up':'chevron-down',13)+(more?'Свернуть':'Больше')+(more?'':hint(hidden)),'list-more'):''
-   function groupRow(f){
-     const key=i+':'+f.id,open=!closedFolders.has(p.host+'/'+f.id)
-     const face=act('lib-add:'+key,folderGlyph(f),'folder-face','Настроить · '+f.name)
-     const title=act('lib-fold:'+key,`<span class="grow">${esc(f.name)}</span>${f.pinned?icon('pin',12):''}${icon(open?'chevron-down':'chevron-right',13)}`,'group-name',f.name)
-     const subtree=branch(f.id,depth+1)
-     const add=act('lib-add:'+key,icon('plus',14)+'Добавить','in-folder-add')
-     return `<section class="subject"><div class="group-top" data-folder="${esc(key)}">${face}${title}</div>${open?'<div class="inside-folder">'+(subtree||add)+'</div>':''}</section>`
-   }
-   const pinned=subfolders.filter(f=>f.pinned).map(groupRow).join('')+pins.map(family).join('')
-   const rest=subfolders.filter(f=>!f.pinned).map(groupRow).join('')+list.map(family).join('')+next
-   return pinned+(pinned&&rest?'<div class="folder-break"></div>':'')+rest
- }
- return branch('',0)
+function seenFolder(p, id) {
+  return org(p).folders.find((v) => v.id === id)
 }
-function chatEntry(c){
- const control=btn('lib-chat:'+c.id,'settings-2','Действия с чатом','chat-options',15)
- return `<div class="chat-link" draggable="true" data-chatid="${esc(c.id)}">${row(c)}${control}</div>`
+function folderRows(p, i, matches) {
+  const state = org(p)
+  const roots = matches
+    .filter((c) => !c.parent)
+    .sort((a, b) => Number(pinnedChat(b)) - Number(pinnedChat(a)) || b.updated - a.updated)
+  const family = (c) => chatEntry(c)
+  if (s.search) return roots.map(family).join('')
+  const paths = new Map()
+  for (const c of roots) {
+    const f = state.chats[localKey(c)]
+    const key = seenFolder(p, f) ? f : ''
+    if (!paths.has(key)) paths.set(key, [])
+    paths.get(key).push(c)
+  }
+  function branch(id, depth) {
+    if (depth > 8) return ''
+    const token = p.host + '/' + id
+    const subfolders = state.folders.filter((v) => v.parent === id)
+    const all = paths.get(id) || []
+    const pins = all.filter(pinnedChat),
+      other = all.filter((v) => !pinnedChat(v))
+    const more = expandedLists.has(token)
+    const recent = other.filter((c, n) => n < 5 || c.id === s.id)
+    const list = more ? other : recent
+    const hidden = other.length - recent.length
+    const next = hidden
+      ? act(
+          'lib-more:' + i + ':' + id,
+          icon(more ? 'chevron-up' : 'chevron-down', 13) +
+            (more ? 'Свернуть' : 'Больше') +
+            (more ? '' : hint(hidden)),
+          'list-more',
+        )
+      : ''
+    function groupRow(f) {
+      const key = i + ':' + f.id,
+        open = !closedFolders.has(p.host + '/' + f.id)
+      const face = act('lib-add:' + key, folderGlyph(f), 'folder-face', 'Настроить · ' + f.name)
+      const title = act(
+        'lib-fold:' + key,
+        `<span class="grow">${esc(f.name)}</span>${f.pinned ? icon('pin', 12) : ''}${icon(open ? 'chevron-down' : 'chevron-right', 13)}`,
+        'group-name',
+        f.name,
+      )
+      const subtree = branch(f.id, depth + 1)
+      const add = act('lib-add:' + key, icon('plus', 14) + 'Добавить', 'in-folder-add')
+      return `<section class="subject"><div class="group-top" data-folder="${esc(key)}">${face}${title}</div>${open ? '<div class="inside-folder">' + (subtree || add) + '</div>' : ''}</section>`
+    }
+    const pinned =
+      subfolders
+        .filter((f) => f.pinned)
+        .map(groupRow)
+        .join('') + pins.map(family).join('')
+    const rest =
+      subfolders
+        .filter((f) => !f.pinned)
+        .map(groupRow)
+        .join('') +
+      list.map(family).join('') +
+      next
+    return pinned + (pinned && rest ? '<div class="folder-break"></div>' : '') + rest
+  }
+  return branch('', 0)
 }
-const folderIcons=['folder','folder-git-2','layers','code-xml','messages-square','star','box','shapes','globe','cloud','tag','music-2','pen-tool','headphones','rocket','book-open','cpu','zap']
-function folderGlyph(f,n=17){
- const glyph=folderIcons.includes(f.icon)?f.icon:f.kind==='project'?'folder-git-2':'folder'
- const tone=swatches.includes(f.color)&&f.color!==swatches[0]?f.color:'var(--soft)'
- return `<span class="folder-face-ink" style="color:${tone}">${f.emoji?esc(f.emoji):icon(glyph,n)}</span>`
+function chatEntry(c) {
+  const control = btn('lib-chat:' + c.id, 'settings-2', 'Действия с чатом', 'chat-options', 15)
+  return `<div class="chat-link" draggable="true" data-chatid="${esc(c.id)}">${row(c)}${control}</div>`
 }
-function folderEditor(group){
- const form=s.folderConfig
- return `<div class="group-form">
- <div class="folder-edit-title">${folderGlyph(form,19)}<input id="folder-name" value="${esc(s.folderDraft)}" maxlength="48" autocomplete="off" placeholder="Название" aria-label="Название"></div>
- <div class="folder-grid">${folderIcons.map(key=>act('lib-glyph:'+key,icon(key,17),'btn'+(key===form.icon&&!form.emoji?' current-choice':''),key)).join('')}</div>
- <div class="folder-tints">${swatches.map(color=>act('lib-tint:'+color,`<i style="background:${color}">${form.color===color?icon('check',12):''}</i>`,'color-choice',color)).join('')}</div>
- <label class="emoji-field">Свой эмодзи<input id="folder-emoji" maxlength="16" value="${esc(form.emoji||'')}" autocomplete="off" placeholder="＋"></label>
- ${act('lib-pin-form',icon('pin',15)+'Закрепить'+(form.pinned?icon('check',15):''),'line')}
- <button class="save-agent" data-a="lib-save">${s.renaming?'Сохранить':'Создать'}</button>
+const folderIcons = [
+  'folder',
+  'folder-git-2',
+  'layers',
+  'code-xml',
+  'messages-square',
+  'star',
+  'box',
+  'shapes',
+  'globe',
+  'cloud',
+  'tag',
+  'music-2',
+  'pen-tool',
+  'headphones',
+  'rocket',
+  'book-open',
+  'cpu',
+  'zap',
+]
+function folderGlyph(f, n = 17) {
+  const glyph = folderIcons.includes(f.icon) ? f.icon : f.kind === 'project' ? 'folder-git-2' : 'folder'
+  const tone = swatches.includes(f.color) && f.color !== swatches[0] ? f.color : 'var(--soft)'
+  return `<span class="folder-face-ink" style="color:${tone}">${f.emoji ? esc(f.emoji) : icon(glyph, n)}</span>`
+}
+function folderEditor(group) {
+  const form = s.folderConfig
+  return `<div class="group-form">
+ <div class="folder-edit-title">${folderGlyph(form, 19)}<input id="folder-name" value="${esc(s.folderDraft)}" maxlength="48" autocomplete="off" placeholder="Название" aria-label="Название"></div>
+ <div class="folder-grid">${folderIcons.map((key) => act('lib-glyph:' + key, icon(key, 17), 'btn' + (key === form.icon && !form.emoji ? ' current-choice' : ''), key)).join('')}</div>
+ <div class="folder-tints">${swatches.map((color) => act('lib-tint:' + color, `<i style="background:${color}">${form.color === color ? icon('check', 12) : ''}</i>`, 'color-choice', color)).join('')}</div>
+ <label class="emoji-field">Свой эмодзи<input id="folder-emoji" maxlength="16" value="${esc(form.emoji || '')}" autocomplete="off" placeholder="＋"></label>
+ ${act('lib-pin-form', icon('pin', 15) + 'Закрепить' + (form.pinned ? icon('check', 15) : ''), 'line')}
+ <button class="save-agent" data-a="lib-save">${s.renaming ? 'Сохранить' : 'Создать'}</button>
  </div>`
 }
-function libraryMenu(which){
- const p=macs().find(m=>m.host===s.organizing)
- if(!p)return noMac()
- const group=seenFolder(p,s.folderId)
- const c=chats().find(m=>m.id===s.organizingChat)
- const header=t=>`<header><b class="grow">${esc(t)}</b>${btn('dismiss','x','Закрыть','',15)}</header>`
- if(which==='chatMenu'){
-  if(!c)return ''
-  return header(c.title)+line('lib-pin',pinnedChat(c)?'pin-off':'pin',pinnedChat(c)?'Открепить':'Закрепить')+line('lib-move','folder-open','Переместить',icon('chevron-right',14))
- }
- if(which==='destination'){
-  const dest=org(p).chats[localKey(c)]||''
-  const tree=(parent,depth)=>depth>8?'':org(p).folders.filter(f=>f.parent===parent).map(f=>
-    `<div style="padding-left:${depth*12}px">${line('lib-into:'+f.id,f.kind==='project'?'folder-git-2':'folder',f.name,dest===f.id?icon('check',15):'')}${tree(f.id,depth+1)}</div>`
-  ).join('')
-  return header('Переместить')+line('lib-into:','monitor',p.name,dest?'':icon('check',15))+tree('',0)+line('lib-new:folder','folder-plus','Создать папку')
- }
- if(which==='folderForm'){
-  const title=s.renaming?(group.kind==='project'?'Изменить проект':'Изменить папку'):s.folderKind==='project'?'Новый проект':'Новая папка'
-  return header(title)+folderEditor(group)
- }
- const edit=group?line('lib-rename','pencil','Название и значок')+line('lib-pin-group',group.pinned?'pin-off':'pin',group.pinned?'Открепить':'Закрепить')+'<hr>':''
- return (group?'':header(p.name))+edit+line('lib-session','square-pen','Новая сессия')+line('lib-new:folder','folder-plus','Новая папка')+line('lib-new:project','folder-git-2','Новый проект')+
- (group?line('lib-dissolve','archive',s.confirmGroup?'Оставить чаты и убрать группу':'Разгруппировать'):line('lib-custom:'+macs().indexOf(p),'pencil','Оформление Мака'))
+function libraryMenu(which) {
+  const p = macs().find((m) => m.host === s.organizing)
+  if (!p) return noMac()
+  const group = seenFolder(p, s.folderId)
+  const c = chats().find((m) => m.id === s.organizingChat)
+  const header = (t) =>
+    `<header><b class="grow">${esc(t)}</b>${btn('dismiss', 'x', 'Закрыть', '', 15)}</header>`
+  if (which === 'chatMenu') {
+    if (!c) return ''
+    return (
+      header(c.title) +
+      line('lib-title', 'pencil', 'Переименовать') +
+      line('lib-pin', pinnedChat(c) ? 'pin-off' : 'pin', pinnedChat(c) ? 'Открепить' : 'Закрепить') +
+      line('lib-move', 'folder-open', 'Переместить', icon('chevron-right', 14))
+    )
+  }
+  if (which === 'chatName' && c) {
+    return (
+      header('Переименовать чат') +
+      '<div class="group-form"><label class="folder-edit-title">' +
+      agentIcon(c.provider, 19) +
+      '<input id="chat-name" maxlength="80" aria-label="Имя чата" autocomplete="off" placeholder="Имя агента или тема" value="' +
+      esc(s.chatName) +
+      '"></label><div class="pref-commit">' +
+      (s.originalAlias ? act('lib-name-default', 'Сбросить', 'cancel-agent') : '') +
+      '<div class="spacer"></div>' +
+      act('lib-name-save', 'Сохранить', 'save-agent') +
+      '</div></div>'
+    )
+  }
+  if (which === 'destination') {
+    const dest = org(p).chats[localKey(c)] || ''
+    const tree = (parent, depth) =>
+      depth > 8
+        ? ''
+        : org(p)
+            .folders.filter((f) => f.parent === parent)
+            .map(
+              (f) =>
+                `<div style="padding-left:${depth * 12}px">${line('lib-into:' + f.id, f.kind === 'project' ? 'folder-git-2' : 'folder', f.name, dest === f.id ? icon('check', 15) : '')}${tree(f.id, depth + 1)}</div>`,
+            )
+            .join('')
+    return (
+      header('Переместить') +
+      line('lib-into:', 'monitor', p.name, dest ? '' : icon('check', 15)) +
+      tree('', 0) +
+      line('lib-new:folder', 'folder-plus', 'Создать папку')
+    )
+  }
+  if (which === 'folderForm') {
+    const title = s.renaming
+      ? group.kind === 'project'
+        ? 'Изменить проект'
+        : 'Изменить папку'
+      : s.folderKind === 'project'
+        ? 'Новый проект'
+        : 'Новая папка'
+    return header(title) + folderEditor(group)
+  }
+  const edit = group
+    ? line('lib-rename', 'pencil', 'Название и значок') +
+      line(
+        'lib-pin-group',
+        group.pinned ? 'pin-off' : 'pin',
+        group.pinned ? 'Открепить' : 'Закрепить',
+      ) +
+      '<hr>'
+    : ''
+  return (
+    (group ? '' : header(p.name)) +
+    edit +
+    line('lib-session', 'square-pen', 'Новая сессия') +
+    line('lib-new:folder', 'folder-plus', 'Новая папка') +
+    line('lib-new:project', 'folder-git-2', 'Новый проект') +
+    (group
+      ? line(
+          'lib-dissolve',
+          'archive',
+          s.confirmGroup ? 'Оставить чаты и убрать группу' : 'Разгруппировать',
+        )
+      : line('lib-custom:' + macs().indexOf(p), 'pencil', 'Оформление Мака'))
+  )
 }
-async function storeOrg(p,req){
- if(s.live){
-   const data=await rpc(p,req)
-   if(p.snapshot)p.snapshot.organization=data
-   applyOrg(p,data)
-   return data
- }
- const next=structuredClone(org(p))
- if(req.type==='appearance')next.identity=req.identity
- if(req.type==='folder_save'){
-   const f=next.folders.find(g=>g.id===req.id)
-   const {type,id,...fields}=req
-   if(f)Object.assign(f,fields)
-   else next.folders.push({id:'group-'+randomId(),...fields})
- }
- if(req.type==='file_chat'){
-   if(req.folder)next.chats[req.chat]=req.folder
-   else delete next.chats[req.chat]
- }
- if(req.type==='folder_remove'){
-    const parent=next.folders.find(f=>f.id===req.id)?.parent||''
-    next.folders=next.folders.filter(f=>f.id!==req.id)
-    for(const f of next.folders)if(f.parent===req.id)f.parent=parent
-    for(const key in next.chats)if(next.chats[key]===req.id)next.chats[key]=parent
- }
- remember('organization.'+p.host,next)
- applyOrg(p,next)
- return next
+async function storeOrg(p, req) {
+  if (s.live) {
+    const data = await rpc(p, req)
+    if (p.snapshot) p.snapshot.organization = data
+    applyOrg(p, data)
+    return data
+  }
+  const next = structuredClone(org(p))
+  if (req.type === 'appearance') next.identity = req.identity
+  if (req.type === 'rename_chat') {
+    next.aliases ??= {}
+    if (req.name) next.aliases[req.chat] = req.name
+    else delete next.aliases[req.chat]
+  }
+  if (req.type === 'folder_save') {
+    const f = next.folders.find((g) => g.id === req.id)
+    const { type, id, ...fields } = req
+    if (f) Object.assign(f, fields)
+    else next.folders.push({ id: 'group-' + randomId(), ...fields })
+  }
+  if (req.type === 'file_chat') {
+    if (req.folder) next.chats[req.chat] = req.folder
+    else delete next.chats[req.chat]
+  }
+  if (req.type === 'folder_remove') {
+    const parent = next.folders.find((f) => f.id === req.id)?.parent || ''
+    next.folders = next.folders.filter((f) => f.id !== req.id)
+    for (const f of next.folders) if (f.parent === req.id) f.parent = parent
+    for (const key in next.chats) if (next.chats[key] === req.id) next.chats[key] = parent
+  }
+  remember('organization.' + p.host, next)
+  applyOrg(p, next)
+  return next
 }
-function macForm(p){
- const f=s.macEdit
- const sample={name:f.name||p.name,defaultName:p.defaultName,identity:f}
- return `<section class="preferences" role="dialog" aria-label="Оформление Мака"><header>${btn('back','arrow-left','Назад')}<b>Оформление Мака</b></header>
+function macForm(p) {
+  const f = s.macEdit
+  const sample = { name: f.name || p.name, defaultName: p.defaultName, identity: f }
+  return `<section class="preferences" role="dialog" aria-label="Оформление Мака"><header>${btn('back', 'arrow-left', 'Назад')}<b>Оформление Мака</b></header>
  <div class="preferences-body"><div class="pref-content mac-config">
- <div class="mac-form-preview">${macGlyph(sample,72)}<strong id="mac-preview">${esc(sample.name)}</strong></div>
+ <div class="mac-form-preview">${macGlyph(sample, 72)}<strong id="mac-preview">${esc(sample.name)}</strong></div>
  <div class="pref-items"><label class="pref-field"><span>Имя в Cove</span><input id="mac-name" maxlength="42" autocomplete="off" value="${esc(f.name)}" aria-label="Имя Мака"></label>
- <div class="color-picks">${swatches.map(color=>act('lib-color:'+color,`<i style="background:${color}">${f.color===color?icon('check',14):''}</i>`,'color-choice',color)).join('')}</div></div>
+ <div class="color-picks">${swatches.map((color) => act('lib-color:' + color, `<i style="background:${color}">${f.color === color ? icon('check', 14) : ''}</i>`, 'color-choice', color)).join('')}</div></div>
  <section><div class="pref-caption"><h2>Значок</h2></div>
- <div class="pref-items"><div class="avatar-list">${['studio','mini','notebook'].map(key=>act('lib-symbol:'+key,macGlyph({name:p.name,identity:{kind:key}},29),'avatar-choice'+(key===f.kind?' selected':''),key)).join('')}${emojiSet.map((x,i)=>act('lib-emoji:'+i,x,'avatar-choice'+(x===f.emoji&&f.kind==='emoji'?' selected':''))).join('')}</div>
- <label class="pref-field"><span>Свой эмодзи</span><input id="emoji-text" maxlength="16" autocomplete="off" value="${esc(f.kind==='emoji'?f.emoji:'')}" placeholder="🙂"></label>
- <label class="image-select">${icon('image',17)}Выбрать изображение<input type="file" id="mac-file" accept="image/png,image/jpeg,image/webp"></label></div></section>
- <div class="pref-commit">${act('lib-reset','Сбросить','pref-link')}<span class="spacer"></span>${act('lib-apply','Сохранить','save-agent')}</div>
+ <div class="pref-items"><div class="avatar-list">${['studio', 'mini', 'notebook'].map((key) => act('lib-symbol:' + key, macGlyph({ name: p.name, identity: { kind: key } }, 29), 'avatar-choice' + (key === f.kind ? ' selected' : ''), key)).join('')}${emojiSet.map((x, i) => act('lib-emoji:' + i, x, 'avatar-choice' + (x === f.emoji && f.kind === 'emoji' ? ' selected' : ''))).join('')}</div>
+ <label class="pref-field"><span>Свой эмодзи</span><input id="emoji-text" maxlength="16" autocomplete="off" value="${esc(f.kind === 'emoji' ? f.emoji : '')}" placeholder="🙂"></label>
+ <label class="image-select">${icon('image', 17)}Выбрать изображение<input type="file" id="mac-file" accept="image/png,image/jpeg,image/webp"></label></div></section>
+ <div class="pref-commit">${act('lib-reset', 'Сбросить', 'pref-link')}<span class="spacer"></span>${act('lib-apply', 'Сохранить', 'save-agent')}</div>
  </div></div></section>`
 }
-async function pickMacImage(file){
- const f=s.macEdit
- if(!file||!f)return
- if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>12*1024*1024)return toast('Выбери PNG, JPEG или WebP до 12 МБ')
- try{
-   const img=await createImageBitmap(file)
-   const side=Math.min(img.width,img.height)
-   const canvas=document.createElement('canvas')
-   canvas.width=canvas.height=96
-   const context=canvas.getContext('2d')
-   context.fillStyle='#fff'
-   context.fillRect(0,0,96,96)
-   context.drawImage(img,(img.width-side)/2,(img.height-side)/2,side,side,0,0,96,96)
-   img.close()
-   const data=canvas.toDataURL('image/jpeg',.84)
-   if(data.length>24576)throw Error()
-   if(s.macEdit===f){f.photo=data;f.kind='photo';f.emoji='';overlay()}
- }catch{toast('Не удалось открыть изображение')}
+async function pickMacImage(file) {
+  const f = s.macEdit
+  if (!file || !f) return
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 12 * 1024 * 1024)
+    return toast('Выбери PNG, JPEG или WebP до 12 МБ')
+  try {
+    const img = await createImageBitmap(file)
+    const side = Math.min(img.width, img.height)
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 96
+    const context = canvas.getContext('2d')
+    context.fillStyle = '#fff'
+    context.fillRect(0, 0, 96, 96)
+    context.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 96, 96)
+    img.close()
+    const data = canvas.toDataURL('image/jpeg', 0.84)
+    if (data.length > 24576) throw Error()
+    if (s.macEdit === f) {
+      f.photo = data
+      f.kind = 'photo'
+      f.emoji = ''
+      overlay()
+    }
+  } catch {
+    toast('Не удалось открыть изображение')
+  }
 }
-async function libraryAction(a,node){
- const [k,v,id='']=a.split(':')
- const p=macs().find(m=>m.host===s.organizing)
- const c=chats().find(m=>m.id===s.organizingChat)
- const f=s.macEdit
- const token=macs()[Number(v)]?.host+'/'+id
- try{
- if(k==='lib-fold'||k==='lib-more'){
-   const collection=k==='lib-fold'?closedFolders:expandedLists
-   collection.has(token)?collection.delete(token):collection.add(token)
-   draw();return
- }
- if(k==='lib-add'){
-   popupOrigin(a,node);s.organizing=macs()[Number(v)].host;s.folderId=id;s.organizingChat='';s.confirmGroup=false;s.popup='library'
- }else if(k==='lib-chat'){
-   const chat=chats().find(m=>m.id===v)
-   if(!chat||chat.parent)return
-   popupOrigin(a,node);s.organizing=chat.hostId;s.organizingChat=v;s.folderId='';s.popup='chatMenu'
- }else if(k==='lib-pin'){
-   s.popup='';return togglePin(p,'chats',localKey(c))
- }else if(k==='lib-move')s.popup='destination'
- else if(k==='lib-new'||k==='lib-rename'){
-   const group=seenFolder(p,s.folderId)
-   s.renaming=k==='lib-rename';s.folderKind=s.renaming?group.kind:v;s.folderDraft=s.renaming?group.name:''
-   s.folderConfig={icon:s.folderKind==='project'?'folder-git-2':'folder',emoji:'',color:swatches[0],pinned:false,...(s.renaming?group:{})}
-   s.popup='folderForm'
- }else if(k==='lib-pin-group'){
-   const item=seenFolder(p,s.folderId)
-   if(!item)return
-   await storeOrg(p,{...item,type:'folder_save',pinned:!item.pinned})
-   s.popup='';draw();return
- }else if(k==='lib-glyph'||k==='lib-tint'||k==='lib-pin-form'){
-   if(!s.folderConfig)return
-   if(k==='lib-glyph')Object.assign(s.folderConfig,{icon:v,emoji:''})
-   if(k==='lib-tint')s.folderConfig.color=v
-   if(k==='lib-pin-form')s.folderConfig.pinned=!s.folderConfig.pinned
-   overlay()
-   return
- }else if(k==='lib-save'){
-   const name=$('#folder-name')?.value.trim()
-   if(!name)return $('#folder-name')?.focus()
-   const data=await storeOrg(p,{...s.folderConfig,type:'folder_save',id:s.renaming?s.folderId:'',parent:s.renaming?seenFolder(p,s.folderId)?.parent||'':s.folderId,name,kind:s.folderKind})
-   if(c&&!s.renaming)await storeOrg(p,{type:'file_chat',chat:localKey(c),folder:data.folders.at(-1).id})
-   s.popup='';draw();return
- }else if(k==='lib-dissolve'){
-   if(!s.confirmGroup){s.confirmGroup=true;overlay();return}
-   await storeOrg(p,{type:'folder_remove',id:s.folderId});s.popup='';draw();return
- }else if(k==='lib-into'){
-   if(!c)return
-   await storeOrg(p,{type:'file_chat',chat:localKey(c),folder:v});closedFolders.delete(p.host+'/'+v);s.popup='';draw();return
- }else if(k==='lib-session'){
-   s.newFolder=s.folderId;s.creating=macs().indexOf(p);s.popup='profiles'
- }else if(k==='lib-custom'||k==='lib-reset'){
-   const target=k==='lib-custom'?macs()[Number(v)]:p
-   if(!target)return
-   s.fastEdit=k==='lib-custom'?!s.prefs:s.fastEdit
-   s.nav=false;s.prefHost=s.organizing=target.host;s.prefs=true;s.prefPage='mac';s.popup='settings'
-   s.macEdit={name:target.defaultName||target.name,kind:'auto',color:swatches[0],emoji:'',photo:'',...(k==='lib-reset'?{}:target.identity)}
- }else if(k==='lib-symbol'){Object.assign(f,{kind:v,emoji:'',photo:''})}
- else if(k==='lib-emoji'){Object.assign(f,{kind:'emoji',emoji:emojiSet[Number(v)],photo:''})}
- else if(k==='lib-color')f.color=v
- else if(k==='lib-apply'){
-   f.name=f.name.trim()
-   if(!f.name)return $('#mac-name')?.focus()
-   if(f.kind==='emoji'&&!f.emoji)f.kind='auto'
-   await storeOrg(p,{type:'appearance',identity:f})
-   s.prefPage='';s.popup=s.fastEdit?'':'settings';s.prefs=!!s.popup
-   draw();return
- }
- overlay()
- if(s.popup==='folderForm')$('#folder-name')?.focus()
- }catch(e){toast(e.message||'Не удалось сохранить изменения')}
+async function libraryAction(a, node) {
+  const [k, v, id = ''] = a.split(':')
+  const p = macs().find((m) => m.host === s.organizing)
+  const c = chats().find((m) => m.id === s.organizingChat)
+  const f = s.macEdit
+  const token = macs()[Number(v)]?.host + '/' + id
+  try {
+    if (k === 'lib-fold' || k === 'lib-more') {
+      const collection = k === 'lib-fold' ? closedFolders : expandedLists
+      collection.has(token) ? collection.delete(token) : collection.add(token)
+      draw()
+      return
+    }
+    if (k === 'lib-add') {
+      popupOrigin(a, node)
+      s.organizing = macs()[Number(v)].host
+      s.folderId = id
+      s.organizingChat = ''
+      s.confirmGroup = false
+      s.popup = 'library'
+    } else if (k === 'lib-chat') {
+      const chat = chats().find((m) => m.id === v)
+      if (!chat || chat.parent) return
+      popupOrigin(a, node)
+      s.organizing = chat.hostId
+      s.organizingChat = v
+      s.folderId = ''
+      s.popup = 'chatMenu'
+    } else if (k === 'lib-title') {
+      if (!c || !p) return
+      s.originalAlias = org(p).aliases?.[localKey(c)] || ''
+      s.chatName = c.title
+      s.popup = 'chatName'
+    } else if (k === 'lib-name-save' || k === 'lib-name-default') {
+      const name = k === 'lib-name-default' ? '' : $('#chat-name')?.value.trim()
+      if (!c || !p || s.naming) return
+      if (!name && k !== 'lib-name-default') return $('#chat-name')?.focus()
+      s.naming = true
+      try {
+        await storeOrg(p, { type: 'rename_chat', chat: localKey(c), name, previous: s.originalAlias })
+      } finally {
+        s.naming = false
+      }
+      if (s.popup === 'chatName' && s.organizingChat === c.id) {
+        s.popup = ''
+        draw()
+      }
+      return
+    } else if (k === 'lib-pin') {
+      s.popup = ''
+      return togglePin(p, 'chats', localKey(c))
+    } else if (k === 'lib-move') s.popup = 'destination'
+    else if (k === 'lib-new' || k === 'lib-rename') {
+      const group = seenFolder(p, s.folderId)
+      s.renaming = k === 'lib-rename'
+      s.folderKind = s.renaming ? group.kind : v
+      s.folderDraft = s.renaming ? group.name : ''
+      s.folderConfig = {
+        icon: s.folderKind === 'project' ? 'folder-git-2' : 'folder',
+        emoji: '',
+        color: swatches[0],
+        pinned: false,
+        ...(s.renaming ? group : {}),
+      }
+      s.popup = 'folderForm'
+    } else if (k === 'lib-pin-group') {
+      const item = seenFolder(p, s.folderId)
+      if (!item) return
+      await storeOrg(p, { ...item, type: 'folder_save', pinned: !item.pinned })
+      s.popup = ''
+      draw()
+      return
+    } else if (k === 'lib-glyph' || k === 'lib-tint' || k === 'lib-pin-form') {
+      if (!s.folderConfig) return
+      if (k === 'lib-glyph') Object.assign(s.folderConfig, { icon: v, emoji: '' })
+      if (k === 'lib-tint') s.folderConfig.color = v
+      if (k === 'lib-pin-form') s.folderConfig.pinned = !s.folderConfig.pinned
+      overlay()
+      return
+    } else if (k === 'lib-save') {
+      const name = $('#folder-name')?.value.trim()
+      if (!name) return $('#folder-name')?.focus()
+      const data = await storeOrg(p, {
+        ...s.folderConfig,
+        type: 'folder_save',
+        id: s.renaming ? s.folderId : '',
+        parent: s.renaming ? seenFolder(p, s.folderId)?.parent || '' : s.folderId,
+        name,
+        kind: s.folderKind,
+      })
+      if (c && !s.renaming)
+        await storeOrg(p, { type: 'file_chat', chat: localKey(c), folder: data.folders.at(-1).id })
+      s.popup = ''
+      draw()
+      return
+    } else if (k === 'lib-dissolve') {
+      if (!s.confirmGroup) {
+        s.confirmGroup = true
+        overlay()
+        return
+      }
+      await storeOrg(p, { type: 'folder_remove', id: s.folderId })
+      s.popup = ''
+      draw()
+      return
+    } else if (k === 'lib-into') {
+      if (!c) return
+      await storeOrg(p, { type: 'file_chat', chat: localKey(c), folder: v })
+      closedFolders.delete(p.host + '/' + v)
+      s.popup = ''
+      draw()
+      return
+    } else if (k === 'lib-session') {
+      s.newFolder = s.folderId
+      s.creating = macs().indexOf(p)
+      s.popup = 'profiles'
+    } else if (k === 'lib-custom' || k === 'lib-reset') {
+      const target = k === 'lib-custom' ? macs()[Number(v)] : p
+      if (!target) return
+      s.fastEdit = k === 'lib-custom' ? !s.prefs : s.fastEdit
+      s.nav = false
+      s.prefHost = s.organizing = target.host
+      s.prefs = true
+      s.prefPage = 'mac'
+      s.popup = 'settings'
+      s.macEdit = {
+        name: target.defaultName || target.name,
+        kind: 'auto',
+        color: swatches[0],
+        emoji: '',
+        photo: '',
+        ...(k === 'lib-reset' ? {} : target.identity),
+      }
+    } else if (k === 'lib-symbol') {
+      Object.assign(f, { kind: v, emoji: '', photo: '' })
+    } else if (k === 'lib-emoji') {
+      Object.assign(f, { kind: 'emoji', emoji: emojiSet[Number(v)], photo: '' })
+    } else if (k === 'lib-color') f.color = v
+    else if (k === 'lib-apply') {
+      f.name = f.name.trim()
+      if (!f.name) return $('#mac-name')?.focus()
+      if (f.kind === 'emoji' && !f.emoji) f.kind = 'auto'
+      await storeOrg(p, { type: 'appearance', identity: f })
+      s.prefPage = ''
+      s.popup = s.fastEdit ? '' : 'settings'
+      s.prefs = !!s.popup
+      draw()
+      return
+    }
+    overlay()
+    if (s.popup === 'folderForm') $('#folder-name')?.focus()
+    if (s.popup === 'chatName') {
+      $('#chat-name')?.focus()
+      $('#chat-name')?.select()
+    }
+  } catch (e) {
+    toast(e.message || 'Не удалось сохранить изменения')
+  }
 }
-function oneEmoji(value){
- const trimmed=value.trim()
- return typeof Intl.Segmenter==='function'?[...new Intl.Segmenter().segment(trimmed)][0]?.segment||'':Array.from(trimmed)[0]||''
+function oneEmoji(value) {
+  const trimmed = value.trim()
+  return typeof Intl.Segmenter === 'function'
+    ? [...new Intl.Segmenter().segment(trimmed)][0]?.segment || ''
+    : Array.from(trimmed)[0] || ''
 }
-function libraryEvents(){
- const originFor=e=>e.target.closest('.group-top,.chat-link .chat-row,.mac-label')
- function showMenu(target){
-   if(target.dataset.folder)return libraryAction('lib-add:'+target.dataset.folder,target.querySelector('.folder-face'))
-   const [key,id]=target.dataset.a.split(':')
-   libraryAction((key==='chat'?'lib-chat:':'lib-custom:')+id,target)
- }
- let touch,disarm=0
- const cancelHold=()=>{clearTimeout(touch?.timer);touch=null}
- document.addEventListener('contextmenu',e=>{
-   const target=originFor(e)
-   if(!target)return
-   e.preventDefault();cancelHold()
-   if(performance.now()>disarm)showMenu(target)
- })
- document.addEventListener('pointerdown',e=>{
-   cancelHold()
-   const target=originFor(e)
-   if(e.pointerType==='mouse'||!target)return
-   touch={x:e.clientX,y:e.clientY,timer:setTimeout(()=>{
-     cancelHold()
-     disarm=performance.now()+550
-     showMenu(target)
-   },500)}
- },{passive:true})
- document.addEventListener('pointermove',e=>{if(touch&&Math.hypot(e.clientX-touch.x,e.clientY-touch.y)>9)cancelHold()},{passive:true})
- for(const name of ['pointerup','pointercancel','dragstart'])document.addEventListener(name,cancelHold)
- document.addEventListener('click',e=>{if(performance.now()<disarm&&originFor(e)){e.stopImmediatePropagation();e.preventDefault()}},true)
- let moving
- document.addEventListener('dragstart',e=>{
-    const row=e.target.closest('.chat-link')
-    if(!row)return
-    moving=chats().find(m=>m.id===row.dataset.chatid)
-    e.dataTransfer.setData('application/x-cove-chat',row.dataset.chatid)
-    e.dataTransfer.effectAllowed='move'
- })
- function clearDrop(){$$('.drop-folder').forEach(el=>el.classList.remove('drop-folder'))}
- function dropTarget(e){
-    if(!moving)return
-    const node=e.target.closest('.group-top,.mac-row')
-    const host=node?.closest('[data-mac]')?.dataset.mac
-    if(!host||host!==moving.hostId)return
+function libraryEvents() {
+  const originFor = (e) => e.target.closest('.group-top,.chat-link .chat-row,.mac-label')
+  function showMenu(target) {
+    if (target.dataset.folder)
+      return libraryAction('lib-add:' + target.dataset.folder, target.querySelector('.folder-face'))
+    const [key, id] = target.dataset.a.split(':')
+    libraryAction((key === 'chat' ? 'lib-chat:' : 'lib-custom:') + id, target)
+  }
+  let touch,
+    disarm = 0
+  const cancelHold = () => {
+    clearTimeout(touch?.timer)
+    touch = null
+  }
+  document.addEventListener('contextmenu', (e) => {
+    const target = originFor(e)
+    if (!target) return
+    e.preventDefault()
+    cancelHold()
+    if (performance.now() > disarm) showMenu(target)
+  })
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      cancelHold()
+      const target = originFor(e)
+      if (e.pointerType === 'mouse' || !target) return
+      touch = {
+        x: e.clientX,
+        y: e.clientY,
+        timer: setTimeout(() => {
+          cancelHold()
+          disarm = performance.now() + 550
+          showMenu(target)
+        }, 500),
+      }
+    },
+    { passive: true },
+  )
+  document.addEventListener(
+    'pointermove',
+    (e) => {
+      if (touch && Math.hypot(e.clientX - touch.x, e.clientY - touch.y) > 9) cancelHold()
+    },
+    { passive: true },
+  )
+  for (const name of ['pointerup', 'pointercancel', 'dragstart'])
+    document.addEventListener(name, cancelHold)
+  document.addEventListener(
+    'click',
+    (e) => {
+      if (performance.now() < disarm && originFor(e)) {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+      }
+    },
+    true,
+  )
+  let moving
+  document.addEventListener('dragstart', (e) => {
+    const row = e.target.closest('.chat-link')
+    if (!row) return
+    moving = chats().find((m) => m.id === row.dataset.chatid)
+    e.dataTransfer.setData('application/x-cove-chat', row.dataset.chatid)
+    e.dataTransfer.effectAllowed = 'move'
+  })
+  function clearDrop() {
+    $$('.drop-folder').forEach((el) => el.classList.remove('drop-folder'))
+  }
+  function dropTarget(e) {
+    if (!moving) return
+    const node = e.target.closest('.group-top,.mac-row')
+    const host = node?.closest('[data-mac]')?.dataset.mac
+    if (!host || host !== moving.hostId) return
     e.preventDefault()
     return node
- }
- document.addEventListener('dragover',e=>{clearDrop();dropTarget(e)?.classList.add('drop-folder')})
- document.addEventListener('dragend',()=>{clearDrop();moving=null})
- document.addEventListener('drop',async e=>{
-   const node=dropTarget(e)
-   if(!node||!moving)return
-   const folder=node.dataset.folder?.split(':')[1]||''
-   const host=hostOf(moving)
-   const chat=localKey(moving)
-   moving=null;clearDrop()
-   try{
-    await storeOrg(host,{type:'file_chat',chat,folder})
-    closedFolders.delete(host.host+'/'+folder)
-    draw()
-   }catch{toast('Не удалось переместить чат')}
- })
- document.addEventListener('input',e=>{
-   const el=e.target
-   if(el.id==='mac-name'){
-    s.macEdit.name=el.value
-    $('#mac-preview').textContent=el.value
-   }
-   if(el.id==='folder-name')s.folderDraft=el.value
-   if(el.id==='folder-emoji'&&!e.isComposing){
-     const symbol=oneEmoji(el.value)
-     el.value=s.folderConfig.emoji=symbol
-     $('.folder-edit-title .folder-face-ink').outerHTML=folderGlyph(s.folderConfig,19)
-   }
-   if(el.id==='emoji-text'&&!e.isComposing){
-    const value=el.value.trim()
-    const symbol=typeof Intl.Segmenter==='function'?[...new Intl.Segmenter().segment(value)][0]?.segment||'':Array.from(value)[0]||''
-    Object.assign(s.macEdit,{kind:symbol?'emoji':'auto',emoji:symbol,photo:''})
-    el.value=symbol
-    const sample={...popupMac(),identity:s.macEdit}
-    $('.mac-form-preview').firstElementChild.outerHTML=macGlyph(sample,72)
-   }
- })
- document.addEventListener('change',e=>{if(e.target.id==='mac-file')pickMacImage(e.target.files?.[0])})
+  }
+  document.addEventListener('dragover', (e) => {
+    clearDrop()
+    dropTarget(e)?.classList.add('drop-folder')
+  })
+  document.addEventListener('dragend', () => {
+    clearDrop()
+    moving = null
+  })
+  document.addEventListener('drop', async (e) => {
+    const node = dropTarget(e)
+    if (!node || !moving) return
+    const folder = node.dataset.folder?.split(':')[1] || ''
+    const host = hostOf(moving)
+    const chat = localKey(moving)
+    moving = null
+    clearDrop()
+    try {
+      await storeOrg(host, { type: 'file_chat', chat, folder })
+      closedFolders.delete(host.host + '/' + folder)
+      draw()
+    } catch {
+      toast('Не удалось переместить чат')
+    }
+  })
+  document.addEventListener('input', (e) => {
+    const el = e.target
+    if (el.id === 'mac-name') {
+      s.macEdit.name = el.value
+      $('#mac-preview').textContent = el.value
+    }
+    if (el.id === 'folder-name') s.folderDraft = el.value
+    if (el.id === 'folder-emoji' && !e.isComposing) {
+      const symbol = oneEmoji(el.value)
+      el.value = s.folderConfig.emoji = symbol
+      $('.folder-edit-title .folder-face-ink').outerHTML = folderGlyph(s.folderConfig, 19)
+    }
+    if (el.id === 'emoji-text' && !e.isComposing) {
+      const value = el.value.trim()
+      const symbol =
+        typeof Intl.Segmenter === 'function'
+          ? [...new Intl.Segmenter().segment(value)][0]?.segment || ''
+          : Array.from(value)[0] || ''
+      Object.assign(s.macEdit, { kind: symbol ? 'emoji' : 'auto', emoji: symbol, photo: '' })
+      el.value = symbol
+      const sample = { ...popupMac(), identity: s.macEdit }
+      $('.mac-form-preview').firstElementChild.outerHTML = macGlyph(sample, 72)
+    }
+  })
+  document.addEventListener('change', (e) => {
+    if (e.target.id === 'mac-file') pickMacImage(e.target.files?.[0])
+  })
 }

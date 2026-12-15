@@ -68,7 +68,9 @@ function usageHost() {
   return macs().find((m) => m.host === wanted) || s.terminal?.p || hostOf(current())
 }
 function reportsFor(p) {
-  return s.live ? p?.snapshot?.usage?.reports || [] : samples.filter(q=>!p || p.profiles.some(x=>x.label===q.provider))
+  return s.live
+    ? p?.snapshot?.usage?.reports || []
+    : samples.filter((q) => !p || p.profiles.some((x) => x.label === q.provider))
 }
 function uLabel(q) {
   return q.provider + (q.account ? ' ' + q.account : '')
@@ -116,7 +118,7 @@ function allWindows(host) {
 }
 function usagePins(p) {
   const rows = allWindows(p)
-  const saved = macPins(p,'limits',null)
+  const saved = macPins(p, 'limits', null)
   return Array.isArray(saved)
     ? rows.filter((r) => saved.includes(r.key))
     : rows.filter((r, i) => rows.findIndex((x) => x.q.id === r.q.id) === i).slice(0, 4)
@@ -193,7 +195,7 @@ function usageModal() {
    }</article>`
     })
     .join('')
-  return `<header class="usage-header"><b>Лимиты</b>${act('usage-units', s.used ? 'Использовано' : 'Осталось', 'use-units')}<div class="spacer"></div>${s.live?btn('usage-reload', 'refresh-cw', 'Обновить', '', 16):''}${btn('dismiss', 'x', 'Закрыть', '', 17)}</header>
+  return `<header class="usage-header"><b>Лимиты</b>${act('usage-units', s.used ? 'Использовано' : 'Осталось', 'use-units')}<div class="spacer"></div>${s.live ? btn('usage-reload', 'refresh-cw', 'Обновить', '', 16) : ''}${btn('dismiss', 'x', 'Закрыть', '', 17)}</header>
  <div class="mac-switch">${macs()
    .map((m, i) => act('usage-mac:' + i, macGlyph(m, 19) + esc(m.name), p === m ? 'on' : ''))
    .join('')}</div>
@@ -212,9 +214,14 @@ function doUsage(k, v) {
     remember('used', s.used)
   }
   if (k === 'pin-limit') {
-    const row=allWindows(p)[Number(v)]
-    if(!row)return
-    return togglePin(p,'limits',row.key,usagePins(p).map(w=>w.key))
+    const row = allWindows(p)[Number(v)]
+    if (!row) return
+    return togglePin(
+      p,
+      'limits',
+      row.key,
+      usagePins(p).map((w) => w.key),
+    )
   }
   if (k === 'usage-reload') {
     if (!s.live) {

@@ -8,11 +8,16 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+};
 use std::time::Duration;
 
 pub(super) struct Control {
     _directory: tempfile::TempDir,
     pub path: PathBuf,
+    closed: Arc<AtomicBool>,
 }
 
 impl Control {
@@ -25,12 +30,17 @@ impl Control {
         let socket = UnixListener::bind(&path)?;
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
         let weak = std::sync::Arc::downgrade(&chats.0);
+        let closed = Arc::new(AtomicBool::new(false));
+        let closing = closed.clone();
         let hub = chats.1.clone();
         let store = chats.2.clone();
         std::thread::Builder::new()
             .name("cove-chat".into())
             .spawn(move || {
                 for connection in socket.incoming().flatten() {
+                    if closing.load(Ordering::Acquire) {
+                        break;
+                    }
                     let Some(state) = weak.upgrade() else { break };
                     let chats = Chats(state, hub.clone(), store.clone());
                     let mut out = &connection;
@@ -45,13 +55,15 @@ impl Control {
             })?;
         Ok(Self {
             _directory: directory,
+            closed,
             path,
         })
     }
 }
 impl Drop for Control {
     fn drop(&mut self) {
-        // Unblock accept. All conversations have gone out of scope.
+        // Unblock accept even if the host still has other conversations.
+        self.closed.store(true, Ordering::Release);
         let _ = UnixStream::connect(&self.path);
     }
 }

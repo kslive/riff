@@ -1,6 +1,6 @@
 // Runtime for the bundled, unmodified Orca panels. The parent only accepts a
 // small set of data operations. Never pass a native request or a pairing code.
-import {dashboard as runDashboard} from './progress-data.js'
+import { dashboard as runDashboard } from './progress-data.js'
 import { summarizeRun } from '../vendor/progress/src/shared/runs.ts'
 import { WHATS_NEW } from '../vendor/progress/src/view/whats-new.ts'
 import { composeBoard } from '../vendor/tasks/src/shared/board.ts'
@@ -45,7 +45,7 @@ function ask(op, entry, answer) {
 }
 const date = (n) => new Date(n).toISOString()
 const focused = () => data.runs.find((a) => a.id === data.active)
-const remoteId=r=>data?.macs.find(p=>p.id===r?.hostId)?.local?null:r?.hostId??null
+const remoteId = (r) => (data?.macs.find((p) => p.id === r?.hostId)?.local ? null : (r?.hostId ?? null))
 const followed = () => ({
   sessionId: focused()?.id ?? null,
   hostId: remoteId(focused()),
@@ -67,17 +67,19 @@ window.addEventListener('message', (e) => {
   document.documentElement.classList.toggle('dark', data.dark)
   if (!old) {
     if (data.ask && focused()?.question) goto = { ...followed(), questionId: focused().qid || 'Q1' }
-    if(data.results) {
-      view={stack:[{kind:'home'}],historyTab:'deliverables',target:null,scroll:0}
-      const reveal=()=>{
-         const tab=document.querySelector('[data-act="history-tab"][data-id="deliverables"]')
-         if(!tab)return false
-         requestAnimationFrame(()=>tab.scrollIntoView({block:'start'}))
-         return true
+    if (data.results) {
+      view = { stack: [{ kind: 'home' }], historyTab: 'deliverables', target: null, scroll: 0 }
+      const reveal = () => {
+        const tab = document.querySelector('[data-act="history-tab"][data-id="deliverables"]')
+        if (!tab) return false
+        requestAnimationFrame(() => tab.scrollIntoView({ block: 'start' }))
+        return true
       }
-      const observer=new MutationObserver(()=>{if(reveal())observer.disconnect()})
-      observer.observe(document.documentElement,{childList:true,subtree:true})
-      setTimeout(()=>observer.disconnect(),3500)
+      const observer = new MutationObserver(() => {
+        if (reveal()) observer.disconnect()
+      })
+      observer.observe(document.documentElement, { childList: true, subtree: true })
+      setTimeout(() => observer.disconnect(), 3500)
     }
     if (data.all) view = { stack: [{ kind: 'home' }, { kind: 'allmacs' }], target: null, scroll: 0 }
     ready()
@@ -102,15 +104,27 @@ function chat(r) {
     state: ['waiting', 'working', 'done', 'done'][r.status],
   }
 }
-const dashboard=(r)=>runDashboard(r,preferences)
-function childRows(r){
- return data.runs.filter(child=>child.parent===r.id&&child.hostId===r.hostId).map(child=>({
-   id:child.id,kind:'agent',title:child.title,provider:child.provider.toLowerCase(),modelLabel:child.model,
-   status:child.failed?'failed':LANE_STATUS[LANE_ORDER[child.status]],lane:LANE_ORDER[child.status],
- }))
+const dashboard = (r) => runDashboard(r, preferences)
+function childRows(r) {
+  return data.runs
+    .filter((child) => child.parent === r.id && child.hostId === r.hostId)
+    .map((child) => ({
+      id: child.id,
+      kind: 'agent',
+      title: child.title,
+      provider: child.provider.toLowerCase(),
+      modelLabel: child.model,
+      status: child.failed ? 'failed' : LANE_STATUS[LANE_ORDER[child.status]],
+      lane: LANE_ORDER[child.status],
+    }))
 }
 function asCard(r) {
-  const lane = LANE_ORDER[r.permission||data.runs.some(v=>v.parent===r.id&&(v.status===0||v.permission))?0:r.status],
+  const lane =
+      LANE_ORDER[
+        r.permission || data.runs.some((v) => v.parent === r.id && (v.status === 0 || v.permission))
+          ? 0
+          : r.status
+      ],
     updated = date(r.updated),
     created = date(r.began)
   return {
@@ -122,7 +136,7 @@ function asCard(r) {
     kind: r.terminal ? 'terminal' : 'chat',
     title: r.title,
     lane,
-    status:r.failed?'failed':LANE_STATUS[lane],
+    status: r.failed ? 'failed' : LANE_STATUS[lane],
     provider: r.provider.toLowerCase(),
     providerLabel: r.provider,
     providerMark: null,
@@ -158,10 +172,17 @@ function asCard(r) {
     },
     context: null,
     usage: null,
-    error:r.failed?'Остановлено или завершено с ошибкой':null,
+    error: r.failed ? 'Остановлено или завершено с ошибкой' : null,
     permission: null,
-    parent:r.parent?{id:r.parent,title:data.runs.find(p=>p.id===r.parent)?.title||null,missing:!data.runs.some(p=>p.id===r.parent),archived:false}:null,
-    children:childRows(r),
+    parent: r.parent
+      ? {
+          id: r.parent,
+          title: data.runs.find((p) => p.id === r.parent)?.title || null,
+          missing: !data.runs.some((p) => p.id === r.parent),
+          archived: false,
+        }
+      : null,
+    children: childRows(r),
     openTab: true,
     stoppable: false,
     firstPrompt: r.prompt || null,
@@ -229,8 +250,8 @@ async function request(method, arg = {}) {
       return ask('answer', r, answer)
     }
     case 'attachment.open': {
-       if(!r||arg.href||arg.reveal)throw Error('Доступен просмотр файла на этом устройстве')
-       return ask(arg.source?'result-source':'full-result',r,arg.ref)
+      if (!r || arg.href || arg.reveal) throw Error('Доступен просмотр файла на этом устройстве')
+      return ask(arg.source ? 'result-source' : 'full-result', r, arg.ref)
     }
     case 'attachment.preview': {
       if (!r || !r.live) throw Error('Для просмотра нужен подключённый Mac')
@@ -246,13 +267,20 @@ async function request(method, arg = {}) {
       const hosts = data.macs.map((m) => ({
         ...m,
         status: m.status === 'online' ? 'ok' : 'offline',
-        cards: data.runs.filter((r) => !r.parent&&r.hostId === m.id).length,
+        cards: data.runs.filter((r) => !r.parent && r.hostId === m.id).length,
         lastSeenAt: now,
         note: null,
         environment: null,
       }))
       return {
-        ...composeBoard(data.runs.filter(r=>!r.parent).map(asCard), settings, filters, hosts, now, arg.archiveLimit || 50),
+        ...composeBoard(
+          data.runs.filter((r) => !r.parent).map(asCard),
+          settings,
+          filters,
+          hosts,
+          now,
+          arg.archiveLimit || 50,
+        ),
         settings,
         hosts,
         filters,
@@ -304,19 +332,23 @@ window.orca = {
   },
 }
 // In Cove a result opens in its chat. Source and copy actions still belong to Progress.
-document.addEventListener('click',e=>{
- const item=e.target.closest('[data-act]')
- if(!item||!item.dataset.ref)return
- const source=item.dataset.act==='open-file'&&item.dataset.source!==undefined
- if(!source&&(item.dataset.act!=='nav'||item.dataset.to!=='preview'))return
- const r=data?.runs.find(r=>r.id===(view?.target?.sessionId||data.active))
- if(!r)return
- const ref=item.dataset.ref
- if(![...r.results||[],...r.events||[]].some(a=>a.id===ref&&a.path))return
- e.preventDefault()
- e.stopImmediatePropagation()
- ask(source?'result-source':'full-result',r,ref).catch(()=>{})
-},true)
+document.addEventListener(
+  'click',
+  (e) => {
+    const item = e.target.closest('[data-act]')
+    if (!item || !item.dataset.ref) return
+    const source = item.dataset.act === 'open-file' && item.dataset.source !== undefined
+    if (!source && (item.dataset.act !== 'nav' || item.dataset.to !== 'preview')) return
+    const r = data?.runs.find((r) => r.id === (view?.target?.sessionId || data.active))
+    if (!r) return
+    const ref = item.dataset.ref
+    if (![...(r.results || []), ...(r.events || [])].some((a) => a.id === ref && a.path)) return
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    ask(source ? 'result-source' : 'full-result', r, ref).catch(() => {})
+  },
+  true,
+)
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !e.defaultPrevented && document.activeElement?.tagName !== 'TEXTAREA')
     post({ op: 'escape' })

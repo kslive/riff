@@ -60,7 +60,7 @@ fn main() -> Result<()> {
         let entries = catalog::Catalog::load();
         println!(
             "{}",
-            json!({"stdio":entries.count(),"unavailable":entries.unavailable,"builtin":1,"profiles":catalog::profiles()?.len()})
+            json!({"stdio":entries.count()-entries.http_count(),"http":entries.http_count(),"unavailable":entries.unavailable,"builtin":1,"profiles":catalog::profiles()?.len()})
         );
         return Ok(());
     }

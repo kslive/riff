@@ -67,6 +67,6 @@ impl Session {
         while history.iter().map(|m| m.text.len()).sum::<usize>() > 48_000 {
             history.pop_front();
         }
-        format!("The user changed the working directory. Work in the new current directory. Prior public conversation is context only, not a request to repeat previous actions.\n{}\n\n",json!(history))
+        format!("Continue in the current working directory. Prior public conversation is context only, not a request to repeat previous actions.\n{}\n\n",json!(history))
     }
 }

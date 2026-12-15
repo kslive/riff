@@ -1,0 +1,158 @@
+// Consume Markdown *tokens*, never the HTML that an agent sends. Escape
+// every text leaf, and route only explicit clicks on web URLs to the OS.
+import { lexer } from 'marked'
+const html = (value) =>
+  String(value ?? '').replace(
+    /[<>"'&]/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+  )
+export function web(href) {
+  if (
+    typeof href !== 'string' ||
+    href.length > 4096 ||
+    !/^(https?):\/\//i.test(href) ||
+    /[\s\\\u0000-\u001f\u007f]/.test(href)
+  )
+    return ''
+  try {
+    const u = new URL(href)
+    if (!u.host || u.username || u.password) return ''
+    return u.href
+  } catch {
+    return ''
+  }
+}
+
+function codeBlock(t) {
+  const lang = t.lang?.split(/\s+/)[0] || ''
+  const name = /^[a-zA-Z0-9+.#_-]{1,28}$/.test(lang) ? lang : ''
+  const highlight = /^(rust|rs|js|ts|swift|java|python|py|kotlin|kt|sh|bash|zsh|json|yaml)$/i.test(name)
+  let body = html(t.text)
+  if (highlight && t.text.length < 32000) {
+    const parts = t.text.split(
+      /("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|\/\/[^\n]*|\b(?:use|pub|crate|let|mut|fn|func|impl|return|match|async|await|struct|class|type|enum|unsafe|trait|def|from|const|import|var|fun|val|in|new|if|else|for|while|throw|try|true|false|None|null|[0-9]+)\b)/g,
+    )
+    body = parts
+      .map((p, i) =>
+        i % 2 === 0
+          ? html(p)
+          : '<span class="' +
+            (p.startsWith('//') ? 'comment' : /^["']/.test(p) ? 'str' : 'keyword') +
+            '">' +
+            html(p) +
+            '</span>',
+      )
+      .join('')
+  }
+  return (
+    '<div class="snippet"><header><span>' +
+    html(name) +
+    '</span><button type="button" class="btn" data-a="copy-snippet" aria-label="Скопировать код" title="Скопировать код"><svg class="icon" width="15" height="15" aria-hidden="true"><use href="#i-copy"/></svg></button></header><pre tabindex="0"><code>' +
+    body +
+    '</code></pre></div>'
+  )
+}
+function tokens(items, depth = 0, linked = false) {
+  if (!items?.length) return ''
+  if (depth > 20) return html(items.map((t) => t.raw).join(''))
+  const render = (list, link = linked) => tokens(list, depth + 1, link)
+  return items
+    .map((t) => {
+      const content = () => (t.tokens ? render(t.tokens) : html(t.text))
+      switch (t.type) {
+        case 'space':
+          return ''
+        case 'paragraph':
+          return '<p>' + content() + '</p>'
+        case 'heading': {
+          const tag = t.depth <= 2 ? 'h3' : 'h4'
+          return '<' + tag + '>' + content() + '</' + tag + '>'
+        }
+        case 'text':
+        case 'escape':
+          return content()
+        case 'strong':
+        case 'em':
+        case 'del':
+        case 'blockquote':
+          return '<' + t.type + '>' + content() + '</' + t.type + '>'
+        case 'codespan':
+          return '<code>' + html(t.text) + '</code>'
+        case 'code':
+          return codeBlock(t)
+        case 'br':
+          return '<br>'
+        case 'hr':
+          return '<hr>'
+        case 'checkbox':
+          return (
+            '<span class="task-state" aria-label="' +
+            (t.checked ? 'Выполнено' : 'Ожидает') +
+            '">' +
+            (t.checked ? '✓' : '○') +
+            '</span>'
+          )
+        case 'list': {
+          const tag = t.ordered ? 'ol' : 'ul'
+          const start = t.ordered && Number.isSafeInteger(t.start) ? ' start="' + t.start + '"' : ''
+          return (
+            '<' +
+            tag +
+            start +
+            '>' +
+            t.items
+              .map(
+                (row) =>
+                  '<li' +
+                  (row.task ? ' class="checked-item"' : '') +
+                  '>' +
+                  render(row.tokens) +
+                  '</li>',
+              )
+              .join('') +
+            '</' +
+            tag +
+            '>'
+          )
+        }
+        case 'table': {
+          const cells = (row, tag) =>
+            row.map((c) => '<' + tag + '>' + render(c.tokens) + '</' + tag + '>').join('')
+          return (
+            '<div class="answer-table" tabindex="0"><table><thead><tr>' +
+            cells(t.header, 'th') +
+            '</tr></thead><tbody>' +
+            t.rows.map((r) => '<tr>' + cells(r, 'td') + '</tr>').join('') +
+            '</tbody></table></div>'
+          )
+        }
+        case 'image':
+        case 'link': {
+          const label = t.type === 'image' ? html(t.text) : render(t.tokens, true)
+          const href = web(t.href)
+          if (!href || linked) return label || html(t.href)
+          return (
+            '<button class="web-link" data-a="read-url" data-url="' +
+            html(href) +
+            '" title="' +
+            html(href) +
+            '">' +
+            (label || html(new URL(href).host)) +
+            '<svg class="icon" width="12" height="12" aria-hidden="true"><use href="#i-arrow-up-right"/></svg></button>'
+          )
+        }
+        default:
+          return html(t.raw)
+      }
+    })
+    .join('')
+}
+export function render(text) {
+  if (typeof text !== 'string' || !text) return ''
+  if (text.length > 100000) return '<p>' + html(text) + '</p>'
+  try {
+    return tokens(lexer(text, { gfm: true, breaks: true }))
+  } catch {
+    return '<p>' + html(text) + '</p>'
+  }
+}
