@@ -24,8 +24,9 @@ def app(stack,args,env):
     stack.callback(stop)
     return p
 
-def machine(stack,base,primary=False,extra=None):
+def machine(stack,base,primary=False,extra=None,profiles=None):
     config(base)
+    if profiles is not None:(base/"profiles.json").write_text(json.dumps(profiles))
     panels=base/'panels'
     panels.mkdir(exist_ok=True)
     env={"COVE_CONFIG_DIR":str(base),"HOME":str(base),"LANG":"en_US.UTF-8","PATH":"/usr/bin:/bin"}
@@ -105,6 +106,13 @@ def check():
         check_extension(phone,tablet,host,sid)
         benchmark(lambda since:request(phone,type="snapshot",since=since))
         benchmark(lambda since:route(phone,host,type="snapshot",since=since))
+        request(phone,type="turn",id="chat-primary",nonce="same-name",text="first",profile="codex")
+        quoted={"type":"assistant_turn","text":"Проверь тесты в чате «first»","profile":"claude","nonce":"same"}
+        choices=request(phone,**quoted)["choose"]
+        assert {item["host"] for item in choices}=={host,a["host"]}
+        assert all("summary" not in item and "messages" not in item for item in choices)
+        assert not any(m["nonce"]=="same" for r in request(tablet,type="snapshot",assistant=True)["assistant"]["rooms"] for m in r["messages"] if "nonce" in m)
+        print("PASS matching titles on two Macs prompt for a choice before any dispatch")
         request(phone,type="forget")
         rejected(phone,type="snapshot")
         assert route(tablet,host,**shell)["ack"]==1

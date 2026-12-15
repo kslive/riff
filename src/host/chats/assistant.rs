@@ -39,6 +39,66 @@ fn identity(v: &Value) -> Result<(&str, &str)> {
 fn same(a: &Value, b: &Value) -> bool {
     a["host"] == b["host"] && a["chat"] == b["chat"]
 }
+// Treat ambiguous or negative requests conservatively even if a model calls
+// the tool. A status question must not turn into a command by substring match.
+fn asks_to_send(text: &str) -> bool {
+    if text.contains('?') {
+        return false;
+    }
+    let mut action = false;
+    for word in text.split(|c: char| !c.is_alphanumeric()) {
+        if matches!(
+            word,
+            "статус"
+                | "статусы"
+                | "только"
+                | "как"
+                | "не"
+                | "ничего"
+                | "нет"
+                | "зачем"
+                | "можно"
+                | "ли"
+                | "status"
+                | "how"
+                | "never"
+                | "not"
+                | "without"
+                | "don"
+        ) {
+            return false;
+        }
+        action |= matches!(
+            word,
+            "отправь"
+                | "проверь"
+                | "запусти"
+                | "передай"
+                | "напиши"
+                | "сделай"
+                | "попроси"
+                | "исправь"
+                | "обнови"
+                | "собери"
+                | "протестируй"
+                | "check"
+                | "send"
+                | "run"
+                | "fix"
+        );
+    }
+    action
+}
+fn named_sessions<'a>(rows: &'a [Value], text: &str) -> Vec<&'a Value> {
+    let mentions = |r: &&Value, key: &str| {
+        let n = r[key].as_str().unwrap_or_default().trim().to_lowercase();
+        n.chars().count() >= 3 && text.contains(&n)
+    };
+    let named_host = rows.iter().any(|r| mentions(&r, "mac"));
+    rows.iter()
+        .filter(|r| (!named_host || mentions(r, "mac")) && mentions(r, "title"))
+        .collect()
+}
 struct Remote {
     at: Instant,
     loading: bool,
@@ -215,15 +275,7 @@ impl Hub {
             .find(|t| same(t, args))
             .context("Нет такого чата на подключённом Маке")?;
         let instruction = user.text.to_lowercase();
-        let named = |row: &&Value| {
-            let title = row["title"]
-                .as_str()
-                .unwrap_or_default()
-                .trim()
-                .to_lowercase();
-            title.chars().count() >= 3 && instruction.contains(&title)
-        };
-        let matches = rows.iter().filter(named).collect::<Vec<_>>();
+        let matches = named_sessions(&rows, &instruction);
         let by_name = matches.len() == 1 && same(matches[0], args);
         let chosen = user.target.is_object();
         ensure!(
@@ -231,27 +283,7 @@ impl Hub {
             "Используй выбранный пользователем чат"
         );
         // A status lookup or an ambiguous match is never permission to send.
-        let command = [
-            "отправ",
-            "проверь",
-            "провери",
-            "запусти",
-            "передай",
-            "напиши",
-            "сделай",
-            "попроси",
-            "исправ",
-            "обнови",
-            "собери",
-            "протестир",
-            "check ",
-            "send ",
-            "run ",
-            "fix ",
-        ]
-        .iter()
-        .any(|v| instruction.contains(v));
-        let direct = (chosen || by_name) && command;
+        let direct = (chosen || by_name) && asks_to_send(&instruction);
         let mut l = self.ledger.lock().unwrap();
         let mut existing = l
             .jobs
@@ -363,7 +395,7 @@ impl Chats {
             } else {
                 s.status
             };
-            rows.push(json!({"host":key,"mac":prefs.name(opt),"chat":s.id,"title":s.title,"provider":s.agent,
+            rows.push(json!({"host":key,"mac":prefs.name(opt),"chat":s.id,"title":s.title,"provider":s.agent,"project":s.project,
                 "status":status,"updated":s.updated,"summary":waiting.unwrap_or(&s.last_public)}));
             for q in queries.iter().take(64).filter(|q| q["chat"] == s.id) {
                 if let Some(r) = t.receipts.iter().find(|r| q["id"] == r.nonce) {
@@ -415,6 +447,26 @@ impl Chats {
             target = json!({"host":host,"chat":chat})
         }
         let id = key(profile);
+        if target.is_null() {
+            let text = v["text"].as_str().unwrap_or_default().to_lowercase();
+            if asks_to_send(&text) {
+                let rows = h.sessions(self, opt, true);
+                let choices = named_sessions(&rows, &text);
+                if choices.len() > 1 {
+                    let options = choices
+                        .iter()
+                        .take(32)
+                        .map(|t| {
+                            json!({
+                                "host":t["host"],"chat":t["chat"],"title":t["title"],
+                                "mac":t["mac"],"provider":t["provider"],"project":t["project"],
+                            })
+                        })
+                        .collect::<Vec<_>>();
+                    return Ok(json!({"choose":options}));
+                }
+            }
+        }
         let request = json!({"id":id,"profile":profile,"text":v["text"],"model":v["model"],"nonce":v["nonce"],"target":target});
         self.submit(&Preferences::load(opt)?.options(opt)?, &request, None)
     }
@@ -509,5 +561,42 @@ impl Chats {
             json!({"id":s.id,"profile":s.profile,"model":s.model,"messages":messages,"status":s.status,"permission":s.permission,"jobs":jobs})
         }).collect::<Vec<_>>();
         json!({"sessions":sessions,"rooms":rooms})
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn exact_target_and_command() {
+        for text in [
+            "не отправляй в чат",
+            "проверили",
+            "как запустить тесты",
+            "покажи статус",
+            "check status",
+            "можно проверь?",
+            "do not send",
+            "don't send",
+            "проверь статус",
+        ] {
+            assert!(!asks_to_send(text), "{text}")
+        }
+        for text in [
+            "отправь в чат",
+            "проверь тесты",
+            "check the player",
+            "запусти тесты",
+        ] {
+            assert!(asks_to_send(text), "{text}")
+        }
+        let rows = [
+            json!({"mac":"Mac mini","title":"Плеер"}),
+            json!({"mac":"Mac Studio","title":"Плеер"}),
+        ];
+        assert_eq!(named_sessions(&rows, "проверь плеер").len(), 2);
+        assert_eq!(
+            named_sessions(&rows, "проверь плеер на mac studio")[0]["mac"],
+            "Mac Studio"
+        );
     }
 }

@@ -11,10 +11,18 @@ pub(super) struct Approval {
     id: String,
     tool: String,
     detail: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    question: Option<Value>,
 }
 pub(super) struct Pending {
     token: String,
-    respond: SyncSender<bool>,
+    question: bool,
+    respond: SyncSender<Answer>,
+}
+enum Answer {
+    Yes,
+    No,
+    Text(String),
 }
 impl Chats {
     pub fn decide(&self, req: &Value) -> Result<Value> {
@@ -28,18 +36,75 @@ impl Chats {
             task.running && !task.stop.load(Ordering::Relaxed) && req["request"] == pending.token,
             "Запрос изменился"
         );
+        let answer = if !allow {
+            Answer::No
+        } else if pending.question {
+            let value = req["response"]
+                .as_str()
+                .map(str::trim)
+                .filter(|s| !s.is_empty() && s.len() <= 8000)
+                .context("Нужен ответ")?;
+            Answer::Text(value.to_owned())
+        } else {
+            ensure!(req.get("response").is_none(), "Нужно разрешение");
+            Answer::Yes
+        };
         let taken = task.pending.take().unwrap();
         task.session.permission = None;
         task.session.rev += 1;
         taken
             .respond
-            .send(allow)
+            .send(answer)
             .context("Агент уже завершил работу")?;
         Ok(Value::Bool(true))
     }
     pub(super) fn confirm(&self, id: &str, tool: &str, detail: &Value) -> bool {
+        matches!(self.request_input(id, tool, detail, None), Answer::Yes)
+    }
+    pub(super) fn answer_question(&self, id: &str, q: &Value) -> Option<String> {
+        if q["isSecret"] == true {
+            return None;
+        }
+        let header = q["header"]
+            .as_str()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or("Вопрос агента");
+        let text = q["question"]
+            .as_str()
+            .filter(|v| !v.is_empty() && v.len() < 4096)?;
+        let choices = q["options"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .take(6)
+            .filter_map(|opt| {
+                let label = opt["label"]
+                    .as_str()
+                    .filter(|v| !v.is_empty() && v.len() <= 320)?;
+                let desc = opt["description"]
+                    .as_str()
+                    .unwrap_or("")
+                    .chars()
+                    .take(220)
+                    .collect::<String>();
+                Some(serde_json::json!({"label":label,"description":desc}))
+            })
+            .collect::<Vec<_>>();
+        let options = serde_json::json!({"text":text,"choices":choices});
+        match self.request_input(id, header, &Value::Null, Some(options)) {
+            Answer::Text(v) => Some(v),
+            _ => None,
+        }
+    }
+    fn request_input(
+        &self,
+        id: &str,
+        tool: &str,
+        detail: &Value,
+        question: Option<Value>,
+    ) -> Answer {
         let Ok(bytes) = crate::wire::random() else {
-            return false;
+            return Answer::No;
         };
         let token = bytes[..16]
             .iter()
@@ -50,10 +115,10 @@ impl Chats {
         let stop = {
             let mut all = self.0.lock().unwrap();
             let Some(task) = all.get_mut(id) else {
-                return false;
+                return Answer::No;
             };
             if !task.running || task.pending.is_some() || task.stop.load(Ordering::Relaxed) {
-                return false;
+                return Answer::No;
             }
             if tool.is_empty() || tool.len() > 252 || input.len() > 8192 {
                 task.session.push(
@@ -61,16 +126,18 @@ impl Chats {
                     "Не удалось показать запрос целиком. Подтверждение отклонено.",
                     false,
                 );
-                return false;
+                return Answer::No;
             }
             task.session.permission = Some(Approval {
                 id: token.clone(),
                 tool: tool.to_string(),
                 detail: input,
+                question: question.clone(),
             });
             task.pending = Some(Pending {
                 token: token.clone(),
                 respond: send,
+                question: question.is_some(),
             });
             task.session.rev += 1;
             task.session.updated = super::now();
@@ -79,7 +146,13 @@ impl Chats {
         let deadline = Instant::now() + Duration::from_secs(900);
         while Instant::now() < deadline && !stop.load(Ordering::Relaxed) {
             match reply.recv_timeout(Duration::from_millis(150)) {
-                Ok(allow) => return allow && !stop.load(Ordering::Relaxed),
+                Ok(response) => {
+                    return if stop.load(Ordering::Relaxed) {
+                        Answer::No
+                    } else {
+                        response
+                    }
+                }
                 Err(RecvTimeoutError::Disconnected) => break,
                 Err(RecvTimeoutError::Timeout) => {}
             }
@@ -91,6 +164,6 @@ impl Chats {
                 task.session.rev += 1;
             }
         }
-        false
+        Answer::No
     }
 }

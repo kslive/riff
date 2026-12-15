@@ -30,8 +30,7 @@ function growDraft(el) {
   const button=el.closest('.composer')?.querySelector('[data-a="send"]')
   const c=current()
   if(button)button.disabled=!!c?.submitting||(!el.value.trim()&&!c?.files?.length)
-  const hub=el.closest('.composer')?.querySelector('[data-a="hub-send"]')
-  if(hub)hub.disabled=!el.value.trim()||!!assistantRoom()?.pending
+  if(el.id==='assistant-note')updateHubButton(el)
   el.style.height = 'auto'
   el.style.height = Math.min(el.scrollHeight, 128) + 'px'
 }
@@ -50,6 +49,9 @@ function action(a,anchor) {
     return
   }
   if(k==='offer-open'||k==='offer-decline')return terminalDecision(c,v,k==='offer-open')
+  if(k==='dictate-reply')return nativeVoice(v)
+  if(k==='finish-reply')return endDictation(false)
+  if(k==='respond')return respondToQuestion(s.assistant?assistantPermission():c,v,a.split(':')[2])
   if(k==='decision')return resolvePermission(s.assistant?assistantPermission():c,a.split(':')[2],v==='yes')
   if(k.startsWith('team-'))return teamChange(k,v,c,anchor)
   if(k.startsWith('file-')||['branch-ok','copy-branch','pick-model','set-access','select-branch'].includes(k))return fieldAction(k,v,c,anchor)
@@ -299,6 +301,7 @@ function start() {
     if(el.id==='assistant-note'){const r=assistantRoom();if(r)r.text=el.value;growDraft(el);return}
     if(el.id==='app-filter')return myInput(el.value)
     if(el.id==='hub-search'){$('.hub-results').innerHTML=targetOptions(s.routeList||[],el.value);return}
+    if(el.id==='provider-reply'){providerDrafts.set(el.dataset.request,el.value);return}
     if(el.id==='worker-answer'){const m=workersOf(current()).find(m=>m.status===0&&m.question&&!m.permission);if(m)m.replyDraft=el.value;return}
     if(el.id==='find-directory'){$$('.cwd-line').forEach(v=>v.hidden=!v.textContent.toLowerCase().includes(el.value.toLowerCase().trim()));positionPopup();return}
     if(el.id==='find-project'||el.id==='find-branch'){$$(el.id==='find-project'?'.project-item':'.branch-row').forEach(v=>v.hidden=!v.textContent.toLowerCase().includes(el.value.toLowerCase()));return}
@@ -319,6 +322,7 @@ function start() {
       return back()
     }
     if(e.key==='Enter'&&e.target.id==='assistant-note'&&!e.shiftKey){e.preventDefault();return sendAssistant()}
+    if(e.key==='Enter'&&e.target.id==='provider-reply'){e.preventDefault();return action('respond:own:'+e.target.dataset.request)}
     if(e.key==='Enter'&&e.target.id==='worker-answer'){e.preventDefault();return action('team-answer:own')}
     if(e.key==='Enter'&& e.target.id==='folder-name'){e.preventDefault();return action('lib-save')}
     if (e.key === 'Enter' && e.target.id === 'draft' && !e.shiftKey) {

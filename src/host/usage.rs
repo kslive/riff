@@ -160,7 +160,7 @@ fn omp() -> Result<Vec<Report>> {
         bail!("OMP timeout")
     }
     buf.rewind()?;
-    let value: Value = serde_json::from_reader(buf.take(2_000_000))?;
+    let value: Value = serde_json::from_reader(std::io::BufReader::new(buf.take(2_000_000)))?;
     let mut out: Vec<Report> = Vec::new();
     for r in value["reports"]
         .as_array()

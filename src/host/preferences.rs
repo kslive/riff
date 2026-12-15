@@ -370,7 +370,9 @@ impl Preferences {
             Ok(m) => ensure!(m.is_file() && m.len() < 262144, "invalid settings"),
             Err(e) => return Err(e.into()),
         }
-        Ok(serde_json::from_reader(fs::File::open(path)?)?)
+        Ok(serde_json::from_reader(std::io::BufReader::new(
+            fs::File::open(path)?,
+        ))?)
     }
     pub fn name<'a>(&'a self, opt: &'a Options) -> &'a str {
         self.organization
@@ -424,10 +426,7 @@ impl Preferences {
                 }
                 if p.adapter().is_some() {
                     v["models"] = json!(choices(p, &opt.profiles));
-                    v["permissions"] = match p.adapter() {
-                        Some("claude") => json!(["ask", "accept-edits"]),
-                        _ => json!(["ask"]),
-                    };
+                    v["permissions"] = json!(p.permissions(opt));
                 }
                 v
             })

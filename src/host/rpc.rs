@@ -162,7 +162,22 @@ impl StdioClient {
             }
         }
     }
-    fn send(&mut self, frame: Value) -> Result<()> {
+    pub(super) fn alive(&mut self) -> bool {
+        matches!(self.process.try_wait(), Ok(None))
+    }
+    pub(super) fn start_request(&mut self, method: &str, params: Value) -> Result<u64> {
+        self.seq += 1;
+        self.send(json!({"jsonrpc":"2.0","method":method,"params":params,"id":self.seq}))?;
+        Ok(self.seq)
+    }
+    pub(super) fn receive(&self, wait: Duration) -> Result<Option<Value>> {
+        match self.replies.recv_timeout(wait) {
+            Ok(v) => Ok(Some(v)),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Ok(None),
+            Err(_) => bail!("agent service disconnected"),
+        }
+    }
+    pub(super) fn send(&mut self, frame: Value) -> Result<()> {
         let w = self.input.as_mut().context("closed service")?;
         serde_json::to_writer(&mut *w, &frame)?;
         w.write_all(b"\n")?;
@@ -173,9 +188,7 @@ impl StdioClient {
         self.send(json!({"jsonrpc":"2.0","method":method,"params":{}}))
     }
     pub fn call(&mut self, method: &str, params: Value, timeout: Duration) -> Result<Value> {
-        self.seq += 1;
-        let seq = self.seq;
-        self.send(json!({"jsonrpc":"2.0","method":method,"params":params,"id":seq}))?;
+        let seq = self.start_request(method, params)?;
         let deadline = Instant::now() + timeout;
         loop {
             let frame = self.replies.recv_timeout(

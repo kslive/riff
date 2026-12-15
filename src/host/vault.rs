@@ -116,6 +116,7 @@ impl Host {
             tools,
             self.options.devices,
             self.desktop.is_some(),
+            self.updates.is_some(),
         ))?;
         let vault = Arc::new(Vault {
             root,

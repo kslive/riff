@@ -36,6 +36,7 @@ def config(base):
             "argv": [sys.executable, str(fixture), a],
             "tools": a,
             "model": "demo/" + a,
+            **({"appServer":False} if a=="codex" else {}),
         }
         for a in adapters
     ]

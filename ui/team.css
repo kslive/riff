@@ -60,3 +60,15 @@
 .worker-pill.working .worker-grid i {background:var(--soft)}
 .phone .context-bar .worker-pill{min-height:32px;font-size:11.5px;gap:4px;padding-right:2px}
 #worker-area>.permission-request{margin-bottom:8px}
+.compose-wrap:has(#worker-area .input-request)>.composer{display:none}
+#worker-area .input-request{max-height:min(420px,55dvh);margin-bottom:0;background:var(--card);border:1px solid var(--input);box-shadow:var(--shadow);border-radius:20px;padding:12px}
+.input-request>header{display:flex;align-items:flex-start;color:var(--ink);gap:10px;padding-left:4px}
+.input-request>header .source{flex:none;padding-top:5px}
+.input-request>header b{font-weight:550;flex:1;font-size:14px;padding-top:2px;white-space:normal;overflow-wrap:anywhere;line-height:1.45}
+.input-request>header>.btn{margin-right:-3px;height:26px;width:26px}
+.input-request .agent-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(204px,100%),1fr));align-items:stretch;gap:6px;padding-block:2px}
+.input-request .agent-options:empty{display:none}
+.input-request .input-option{display:flex;flex-direction:column;align-items:flex-start;text-align:left;white-space:normal;height:auto;padding:8px 10px}
+.input-option small{font-weight:400;font-size:12px;color:var(--soft);margin-top:4px}
+.input-request .worker-reply{background:var(--tint);border-radius:11px;padding:4px;border:0;gap:2px}
+.input-request input{flex:1;padding:6px 9px;width:50px;min-width:0;background:none;color:var(--ink);font:inherit;border:0}

@@ -90,14 +90,13 @@ function endDictation(cancel){
   if(cancel)recording.discard=true
   if(desktop())bridge({op:cancel?'voice_cancel':'voice_finish'}).catch(()=>{})
 }
-async function nativeVoice() {
+async function nativeVoice(request=null) {
   if(desktop()&&recording)return
-  const source={chat:current()?.id,room:s.assistant?assistantRoom()?.key:'',assistant:s.assistant}
+  const source={request,chat:current()?.id,room:s.assistant?assistantRoom()?.key:'',assistant:s.assistant}
   recording=source
   if(android())return window.CoveAndroid.voice(nativeTicket,voiceLanguage())
   if(!desktop()){recording=null;return}
-  if(s.assistant)assistantState.listening=true
-  else s.voice=true
+  if(!request){if(s.assistant)assistantState.listening=true;else s.voice=true}
   draw()
   try{
     const t=await bridge({op:'voice_start',lang:voiceLanguage()})
@@ -114,6 +113,12 @@ window.coveVoice = (t) => {
         draw()
     }
     if(!t.trim()||from.discard)return
+    if(from.request){
+      const input=$("#provider-reply")
+      if(input?.dataset.request===from.request){input.value=[input.value,t.trim()].filter(Boolean).join(" ");providerDrafts.set(from.request,input.value);input.focus()}
+      else toast("Вопрос уже закрыт или открыт другой чат")
+      return
+    }
     if(!!from.assistant!==!!s.assistant||(from.assistant?from.room!==assistantRoom()?.key:from.chat!==current()?.id)){
         const old=from.assistant?assistantState.rooms.get(from.room):chats().find(m=>m.id===from.chat)
         if(old){const field=from.assistant?'text':'draft';old[field]=[old[field],t].filter(Boolean).join(' ');toast('Диктовка осталась в исходном черновике')}
@@ -277,10 +282,16 @@ async function refreshOne(p,scan=false) {
     let changed = false
     try {
       const surfaces=s.panel==='myness'&&peer()===p&&!s.preview
-      let fresh = await rpc(p, { type: 'snapshot',assistant:s.assistant&&!!p.primary,surfaces,desktopVersion:p.desktop?.version,scan:scan===true,since:scan?null:p.since})
+      let fresh = await rpc(p, { type: 'snapshot',assistant:s.assistant&&!!p.primary,surfaces,desktopVersion:p.desktop?.version,scan:scan===true,since:scan?null:p.since,runsRevision:scan?null:p.snapshot?.runsRevision})
       if(!ls.peers.includes(p))return
       if(fresh.same&&p.snapshot)fresh=p.snapshot
-      else {p.since=fresh.revision;syncPeers(p,fresh.remotes)}
+      else {
+        if(fresh.runsSame){
+            if(!p.snapshot?.runs||fresh.runsRevision!==p.snapshot.runsRevision)throw Error('Состояние изменилось')
+            fresh.runs=p.snapshot.runs
+        }
+        p.since=fresh.revision;syncPeers(p,fresh.remotes)
+      }
       if(fresh.desktop===null||fresh.desktop?.apps)p.desktop=fresh.desktop
       changed = !p.snapshot||p.snapshot.revision!==fresh.revision || p.offline
       p.snapshot = fresh
@@ -302,7 +313,7 @@ async function refreshOne(p,scan=false) {
     if (
       (!s.popup || ['usage','plugins','settings'].includes(s.popup)&&!['edit','mac'].includes(s.prefPage)) &&
       !s.preview && !(peer()&&myState(peer()).opening) &&
-      !s.assistant&&document.activeElement?.id!=='app-filter'&&document.activeElement?.id!=='worker-answer'&&document.activeElement?.id !== 'draft' &&
+      !s.assistant&&document.activeElement?.id!=='app-filter'&&document.activeElement?.id!=='provider-reply'&&document.activeElement?.id!=='worker-answer'&&document.activeElement?.id !== 'draft' &&
       !s.terminal
     )
       draw()
@@ -330,7 +341,7 @@ function refreshAll() {
   return Promise.all(ls.peers.map(p=>refreshOne(p)))
 }
 function liveResult(c) {
-  return `${c.status === 0 && s.panel!=='progress' ? act('question', icon('circle-help', 16) + esc(c.question) + icon('chevron-right', 16), 'question-link') : ''}
+  return `${c.status === 0 && !c.permission && s.panel!=='progress' ? act('question', icon('circle-help', 16) + esc(c.question) + icon('chevron-right', 16), 'question-link') : ''}
  ${c.answer ? `<div class="bubble">${esc(c.answer)}</div>` : ''}
  ${c.view === 'myness' ? line('toggle:myness', 'smartphone', 'Открыть Myness') : ''}
  ${s.panel==='progress'?'':line('toggle:progress', 'gauge', 'Прогресс', hint(c.step + ' / ' + c.total))}`

@@ -8,11 +8,28 @@ pub mod network;
 mod plugins;
 mod preferences;
 mod pty;
+mod updates;
+pub fn update_inventory() -> Result<Value> {
+    let list = updates::Cache::system()?;
+    let start = Instant::now();
+    loop {
+        let rows = list.rows(false);
+        if start.elapsed() >= Duration::from_secs(10)
+            || !rows
+                .as_array()
+                .is_some_and(|r| r.iter().any(|v| v["status"] == "checking"))
+        {
+            return Ok(rows);
+        }
+        std::thread::sleep(Duration::from_millis(80));
+    }
+}
 mod vault;
 mod workspace;
 use preferences::Preferences;
 mod routes;
 mod rpc;
+mod snapshot;
 pub mod usage;
 
 use crate::wire::{allowed, keypair, random, Channel, Invitation, Secret};
@@ -39,6 +56,8 @@ pub struct Profile {
     pub tools: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    #[serde(default, rename = "appServer", skip_serializing_if = "Option::is_none")]
+    pub app_server: Option<bool>,
 }
 #[derive(Clone)]
 pub struct Options {
@@ -66,7 +85,9 @@ pub struct Host {
     primary: Option<routes::Directory>,
     vault: Option<Arc<vault::Vault>>,
     owner_invite: Option<Secret>,
+    snapshots: snapshot::Cache,
     quotas: usage::Cache,
+    updates: Option<updates::Cache>,
     desktop: Option<desktop::Desktop>,
     simulators: devices::Catalog,
     checkout: workspace::Checkout,
@@ -78,6 +99,10 @@ pub struct Host {
 impl Host {
     fn own_key(&self) -> String {
         URL.encode(&self.keys.public)
+    }
+    pub fn enable_updates(&mut self) -> Result<()> {
+        self.updates = Some(updates::Cache::system()?);
+        Ok(())
     }
     pub fn enable_desktop(&mut self) -> Result<()> {
         self.desktop = Some(desktop::Desktop::bundled()?);
@@ -156,7 +181,9 @@ impl Host {
                 primary: None,
                 vault: None,
                 owner_invite: None,
+                snapshots: Default::default(),
                 quotas: Default::default(),
+                updates: None,
                 desktop: None,
                 simulators: Default::default(),
                 checkout: Default::default(),
@@ -271,33 +298,7 @@ impl Host {
                     .retain(|key, _| !key.starts_with(&owner));
                 Ok(json!(true))
             }
-            Some("snapshot") => {
-                let prefs = Preferences::load(&self.options)?;
-                let effective = prefs.options(&self.options)?;
-                let panels = plugins::catalog(self.options.panels.as_deref());
-                let layout = plugins::preferences(
-                    self.options
-                        .panels
-                        .as_deref()
-                        .unwrap_or(&self.options.state),
-                    &panels,
-                );
-                let mut sessions = self.chats.list();
-                for session in sessions.iter_mut().filter(|s| !s.cwd.is_empty()) {
-                    if let Ok(scoped) = workspace::directory(&effective, &session.cwd) {
-                        session.git = self.checkout.snapshot(&scoped, self.busy())
-                    }
-                }
-                Ok(
-                    json!({"remotes":self.primary.as_ref().filter(|_|!indirect).map(|p|p.list()),"runs":journal::load(&self.options.state)?.into_iter().filter(|r|!chats::assistant::reserved(&r.id)).collect::<Vec<_>>(),"chats":sessions,
-                    "assistant":if indirect{Value::Null}else{self.chats.dashboard(&self.options,req["assistant"]==true)},"panels":panels,
-                    "organization":prefs.organization,"profiles":prefs.public(&effective),
-                    "git":self.checkout.snapshot(&effective,self.busy()),"mcp":catalog::Catalog::names(&effective),
-                    "desktop":self.desktop.as_ref().map(|d|d.snapshot(req)),
-                    "placements":layout.placements,"pins":layout.pins,"simulators":self.options.devices.then(||self.simulators.read(req["scan"]==true)),
-                    "usage":self.quotas.read(&self.options.state,self.options.quotas,false)}),
-                )
-            }
+            Some("snapshot") => self.snapshot(req, indirect),
             Some("panel" | "panel_action") => {
                 plugins::interactive(self.options.panels.as_deref(), req)
             }
@@ -309,6 +310,16 @@ impl Host {
                 self.options.panels.as_deref(),
                 req,
             ),
+            Some("cli_check") => Ok(self
+                .updates
+                .as_ref()
+                .context("updates disabled")?
+                .rows(true)),
+            Some("cli_update") => self
+                .updates
+                .as_ref()
+                .context("updates disabled")?
+                .update(req),
             Some("usage") => Ok(self
                 .quotas
                 .read(&self.options.state, self.options.quotas, true)),
@@ -390,18 +401,6 @@ impl Host {
             Some("terminal") => self.terminal(&device, req),
             _ => bail!("operation unavailable"),
         };
-        if req["type"] == "snapshot" {
-            use std::hash::{DefaultHasher, Hash, Hasher};
-            let mut result = out?;
-            let mut digest = DefaultHasher::new();
-            result.hash(&mut digest);
-            let revision = format!("{:016x}", digest.finish());
-            if req["since"] == revision {
-                return Ok(json!({"data":{"same":true}}));
-            }
-            result["revision"] = json!(revision);
-            return Ok(json!({"data":result}));
-        }
         out.map(|r| json!({"data":r}))
     }
     fn busy(&self) -> bool {

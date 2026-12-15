@@ -86,6 +86,17 @@ impl Catalog {
     pub fn load() -> Self {
         Self::read(&home(), &directory())
     }
+    pub(super) fn sources() -> [PathBuf; 5] {
+        let dir = directory();
+        let h = home();
+        [
+            dir.join("isolated"),
+            dir.join("mcp.json"),
+            h.join(".claude.json"),
+            h.join(".omp/agent/mcp.json"),
+            h.join(".codex/config.toml"),
+        ]
+    }
     pub fn names(opt: &super::Options) -> Vec<String> {
         if !opt.profiles.iter().any(|p| p.adapter().is_some()) {
             return vec![];
@@ -253,6 +264,29 @@ impl Profile {
             matches!(bin, "codex" | "claude" | "omp" | "kimi").then_some(bin)
         })
     }
+    pub fn codex_server(&self) -> bool {
+        self.adapter() == Some("codex") && self.app_server.unwrap_or(true)
+    }
+    pub fn permissions(&self, opt: &super::Options) -> Vec<&'static str> {
+        let mut list = vec!["ask"];
+        let claude = self.adapter() == Some("claude");
+        if claude {
+            list.push("accept-edits");
+        }
+        if claude || self.codex_server() {
+            list.push("auto");
+            // Only a workspace with an interactive shell already granted by
+            // the owner may advertise full file and network access.
+            if opt
+                .profiles
+                .iter()
+                .any(|p| p.id == "shell" && p.adapter().is_none())
+            {
+                list.push("full-access");
+            }
+        }
+        list
+    }
     pub fn slot(&self, profiles: &[Self]) -> usize {
         1 + profiles
             .iter()
@@ -287,6 +321,7 @@ pub fn profiles() -> Result<Vec<Profile>> {
                 argv: vec![program.into()],
                 tools: Some(program.into()),
                 model: None,
+                app_server: None,
             })
         }
     }
@@ -315,6 +350,7 @@ mod tests {
                 label: cmd.into(),
                 tools: None,
                 model: None,
+                app_server: None,
                 argv: vec![cmd.into()],
             };
             let launch = src.launch(&p, home.path(), "sample", 1).unwrap().join(" ");

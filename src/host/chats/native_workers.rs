@@ -147,10 +147,30 @@ fn claude(items: &mut Vec<Active>, event: &Value) {
 }
 fn codex(items: &mut Vec<Active>, event: &Value) {
     let action = &event["item"];
-    if action["type"] != "collab_tool_call" {
+    if action["type"] == "subAgentActivity" {
+        let id = key(&action["agentThreadId"]);
+        if id.is_empty() {
+            return;
+        }
+        match action["kind"].as_str() {
+            Some("started" | "interacted") => {
+                register(items, id, "Codex", label(&action["agentPath"]));
+            }
+            Some("interrupted" | "completed") => items.retain(|w| w.id != id),
+            _ => {}
+        }
         return;
     }
-    let Some(agents) = action["agents_states"].as_object() else {
+    if !matches!(
+        action["type"].as_str(),
+        Some("collabAgentToolCall" | "collab_tool_call")
+    ) {
+        return;
+    }
+    let Some(agents) = action["agents_states"]
+        .as_object()
+        .or_else(|| action["agentsStates"].as_object())
+    else {
         return;
     };
     for (id, agent) in agents {
@@ -158,9 +178,9 @@ fn codex(items: &mut Vec<Active>, event: &Value) {
             continue;
         }
         match agent["status"].as_str() {
-            Some("running" | "pending_init") => {
+            Some("running" | "pending_init" | "pendingInit") => {
                 if let Some(i) = register(items, id.clone(), "Codex", String::new()) {
-                    items[i].note = if agent["status"] == "pending_init" {
+                    items[i].note = if agent["status"] != "running" {
                         "Запускается"
                     } else {
                         "В работе"
@@ -168,16 +188,21 @@ fn codex(items: &mut Vec<Active>, event: &Value) {
                     .into()
                 }
             }
-            Some("completed" | "interrupted" | "shutdown" | "errored" | "not_found") => {
-                items.retain(|w| &w.id != id)
-            }
+            Some(
+                "completed" | "interrupted" | "shutdown" | "errored" | "not_found" | "notFound",
+            ) => items.retain(|w| &w.id != id),
             _ => {}
         }
     }
 }
 impl Launch {
     pub(super) fn observe_workers(&self, provider: &str, event: &Value) {
-        if provider == "codex" && event["item"]["type"] != "collab_tool_call" {
+        if provider == "codex"
+            && !matches!(
+                event["item"]["type"].as_str(),
+                Some("collabAgentToolCall" | "collab_tool_call" | "subAgentActivity")
+            )
+        {
             return;
         }
         if provider == "claude"

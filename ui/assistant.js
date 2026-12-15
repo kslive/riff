@@ -70,7 +70,7 @@ function hubIcon(){
 }
 function hubTargetButton(t,i,key='hub-target'){
  const p=macs().find(p=>p.host===t.host)
- return act(key+':'+i,agentIcon(t.provider,18)+`<span class="grow"><b>${esc(t.title)}</b><small>${esc(p?.name||t.mac)}</small></span>`+icon('chevron-right',14),'line hub-target')
+ return act(key+':'+i,agentIcon(t.provider,18)+`<span class="grow"><b>${esc(t.title)}</b><small>${esc(p?.name||t.mac)}${t.project?' · '+esc(t.project):''}</small></span>`+icon('chevron-right',14),'line hub-target')
 }
 const sameTarget=(a,b)=>a?.host===b?.host&&a?.chat===b?.chat
 function targetOptions(list,q){
@@ -97,6 +97,7 @@ function hubMenu(which){
  list.map((v,i)=>act('hub-profile:'+i,agentIcon(v.label,17)+'<span class="grow">'+esc(v.label)+'</span>'+(v.id===f.id?icon('check',15):'')+icon('chevron-right',14),'line')).join('')
 }
 function assistantJob(j,index){
+ index=j.id||String(index)
  const label={working:'Выполняется',waiting:'Ждёт ответа',proposal:'Отправить поручение?',queued:'В очереди',done:'Готово',sent:'Отправлено',offline:'Нет связи',error:'Ошибка',stopped:'Остановлено',denied:'Отменено'}[j.status]||'Выполняется'
  const symbol={done:'check',proposal:'arrow-up-right',waiting:'circle-help',offline:'wifi-off',error:'circle-alert',stopped:'circle-stop',denied:'x'}[j.status]||'loader-circle'
  const target=agentIcon(j.provider,18)+'<span class="grow">'+esc(j.title)+'</span>'+hint(j.mac)
@@ -120,7 +121,7 @@ function assistantTimeline(p,r,h){
    if(m.role==='user'&&m.nonce)jobs.forEach((v,i)=>{if(v.nonce===m.nonce){shown.add(i);content+=assistantJob(v,i)}})
  }
  jobs.forEach((j,i)=>{if(!shown.has(i))content+=assistantJob(j,i)})
- if(r.ambiguous)content+=`<section class="hub-choices"><p>Какой чат выбрать?</p>${r.ambiguous.matches.map((t,i)=>hubTargetButton(t,i,'hub-pick')).join('')}</section>`
+ if(r.ambiguous)content+=(s.live?'<div class="bubble">'+esc(r.ambiguous.text)+'</div>':'')+`<section class="hub-choices"><header><b>Какой чат выбрать?</b>${btn('hub-dismiss','x','Отменить поручение','',16)}</header>${r.ambiguous.matches.map((t,i)=>hubTargetButton(t,i,'hub-pick')).join('')}</section>`
  if(h.permission)content+=permissionCard(assistantPermission())
  else if(h.status==='working'||r.pending)content+='<div class="working-note">'+mark(1)+'Работаю</div>'
  if(!content){
@@ -130,6 +131,22 @@ function assistantTimeline(p,r,h){
     return `<div class="assistant-empty">${hubIcon()}<h1>Что поручить?</h1><div>${act('hub-sample:0',icon('circle-help',15)+'Где нужен мой ответ?','hub-sample')}${act('hub-sample:1',icon('arrow-up-right',15)+esc(ex),'hub-sample')}</div></div>`
  }
  return '<div class="thread hub-thread">'+content+'</div>'
+}
+function assistantButton(r,h){
+ if(h.status==='working'&&!r.text.trim())return btn('hub-stop','square','Остановить ответ ассистента','send',16)
+ return btn('hub-send','arrow-up','Отправить','send',18)
+}
+function updateHubButton(el){
+ if(!el)return
+ const p=assistantMac(),r=assistantRoom(p)
+ if(!r)return
+ const btn=el.closest('.composer')?.querySelector('[data-a="hub-send"],[data-a="hub-stop"]')
+ if(!btn)return
+ const h=assistantHistory(p,r)
+ const stop=h.status==='working'&&!el.value.trim()
+ if(stop!==(btn.dataset.a==='hub-stop'))btn.outerHTML=assistantButton(r,h)
+ const send=el.closest('.composer')?.querySelector('[data-a="hub-send"]')
+ if(send)send.disabled=!el.value.trim()||!!r.pending
 }
 function assistantScreen(layout){
  const p=assistantMac()
@@ -144,7 +161,7 @@ function assistantScreen(layout){
  const input=assistantState.listening?`<div class="listen">${btn('hub-cancel','x','Отменить диктовку')}${wave(54,true)}${btn('hub-transcript','check',edition==='native'?'Завершить диктовку':'Вставить пример','send')}</div>`:
  `<textarea id="assistant-note" rows="1" autocomplete="off" placeholder="Поручение для ассистента…" aria-label="Поручение">${esc(room.text)}</textarea>
  <div class="compose-tools">${btn('menu:hubTargets','at-sign','Выбрать чат','',18)}<div class="spacer"></div>${act('menu:hubProfiles',agentIcon(f.label,16)+'<span>'+esc(agent)+'</span>'+icon('chevron-down',13),'model-choice','Агент ассистента · '+f.label)}
- ${btn('hub-listen','mic','Продиктовать поручение','',18)}${btn('hub-send','arrow-up','Отправить','send',18)}</div>`
+ ${btn('hub-listen','mic','Продиктовать поручение','',18)}${assistantButton(room,h)}</div>`
  return title+`<div class="transcript assistant-feed">${assistantTimeline(p,room,h)}</div><div class="compose-wrap assistant-entry"><div class="composer">${caption}${input}</div></div>`
 }
 function updateAssistant(){
@@ -155,7 +172,10 @@ function updateAssistant(){
  if(!p||p.offline)return draw()
  const r=assistantRoom(p),h=assistantHistory(p,r)
  const stick=el.scrollHeight-el.scrollTop-el.clientHeight<70
- el.innerHTML=assistantTimeline(p,r,h)
+ const html=assistantTimeline(p,r,h)
+ if(document.activeElement?.id==='provider-reply'&&h.permission?.id===document.activeElement.dataset.request)return
+ if(el.lastTimeline!==html){el.innerHTML=html;el.lastTimeline=html}
+ updateHubButton($('#assistant-note'))
  if(stick)el.scrollTop=el.scrollHeight
  if(s.popup==='hubTargets'&&$('#hub-search')){
     const list=assistantTargets(p)
@@ -207,8 +227,9 @@ async function sendAssistant(){
  try{
    if(s.live){
      updateAssistant()
-     await rpc(p,{type:'assistant_turn',text,profile:r.profile,model:r.model||undefined,nonce,
+     const response=await rpc(p,{type:'assistant_turn',text,profile:r.profile,model:r.model||undefined,nonce,
       target:target?{host:target.host,chat:target.chat}:undefined})
+     if(response?.choose?.length)r.ambiguous={text,matches:response.choose}
      if(p.loading)await p.loading
      await refreshOne(p)
    }else sampleAssignments(r,text,target,nonce)
@@ -251,16 +272,28 @@ async function hubAction(k,v,anchor){
  if(edition==='native'&&(k==='hub-cancel'||k==='hub-transcript'))return endDictation(k==='hub-cancel')
  if(k==='hub-transcript')return receiveAssignment(r.example||'Где нужен мой ответ?')
  if(k==='hub-cancel'){assistantState.listening=false;draw();return}
+ if(k==='hub-stop'){
+    const history=assistantHistory(p,r)
+    if(s.live&&history.status==='working'){
+        try{await rpc(p,{type:'stop',id:history.id});await refreshOne(p)}
+        catch(e){toast(e.message)}
+    }
+    return
+ }
  if(k==='hub-send')return sendAssistant()
  if(k==='hub-sample'){r.text=i?r.example:'Где нужен мой ответ?';if(!i)return sendAssistant();draw();$('#assistant-note')?.focus();return}
- if(k==='hub-target')r.target=s.routeList?.[i]
+ if(k==='hub-target'){r.target=s.routeList?.[i];r.ambiguous=null}
  if(k==='hub-untarget')r.target=null
+ if(k==='hub-dismiss'){r.ambiguous=null;draw();return}
  if(k==='hub-pick'){
    const target=r.ambiguous?.matches[i]
    if(!target)return
+   if(r.text.trim()){
+       r.target=target;r.ambiguous=null;draw();$('#assistant-note')?.focus();return
+   }
    const text=r.ambiguous.text;r.ambiguous=null
    const h=assistantHistory()
-   h.messages.pop()
+   if(!s.live)h.messages.pop()
    r.text=text;r.target=target;return sendAssistant()
  }
  if(k==='hub-profile'){
@@ -278,7 +311,7 @@ async function hubAction(k,v,anchor){
    next.model=model
    if(next!==r&&r.text&&!next.text){next.text=r.text;next.target=r.target;r.text='';r.target=null}
  }
- const job=assistantHistory(p,r).jobs?.[i]
+ const job=assistantHistory(p,r).jobs?.find((j,n)=>(j.id||String(n))===v)
  if(k==='hub-visit'&&job){
    const c=chats().find(c=>c.hostId===job.host&&localKey(c)===job.chat)
    if(c){switchChat(c.id);draw()}

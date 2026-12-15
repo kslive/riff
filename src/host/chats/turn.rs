@@ -53,7 +53,8 @@ impl Turn {
         let driver = p.adapter().context("missing driver")?;
         let permission_mode = v["permissionMode"].as_str().unwrap_or("ask");
         ensure!(
-            permission_mode == "ask" || driver == "claude" && permission_mode == "accept-edits",
+            p.permissions(opt).contains(&permission_mode)
+                && (coordinator || permission_mode == "ask"),
             "Режим разрешений недоступен"
         );
         let effort = string("effort");

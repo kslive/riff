@@ -14,9 +14,10 @@ use std::path::PathBuf;
 const HELP: &str = r#"Cove preview
 
 cove host [--bind 127.0.0.1:0] [--name Mac] [--project DIR] [--state DIR]
-          [--primary] [--clients 1] [--panels DIR] [--profiles FILE] [--terminal] [--agents] [--devices [--desktop]] [--usage] [--json] [--control]
+          [--primary] [--clients 1] [--panels DIR] [--profiles FILE] [--terminal] [--agents [--updates]] [--devices [--desktop]] [--usage] [--json] [--control]
 cove catalog                        local MCP and agent counts without credentials
 cove peers                          discover Cove Macs on this LAN without MCP
+cove updates                        read-only CLI inventory and available versions
 cove usage                          normalized quotas from Codex and OMP
 cove mcp --state DIR --run ID
 cove report --state DIR --run ID TOOL 'JSON'
@@ -70,6 +71,10 @@ fn main() -> Result<()> {
                 std::time::Duration::from_millis(1700)
             )?)
         );
+        return Ok(());
+    }
+    if op == "updates" {
+        println!("{}", cove_core::host::update_inventory()?);
         return Ok(());
     }
     if op == "usage" {
@@ -143,11 +148,14 @@ fn main() -> Result<()> {
         ensure!(dir.is_dir(), "missing panel directory")
     }
     let mut profiles: Vec<Profile> = if let Some(file) = parse(&mut args, "--profiles")? {
-        serde_json::from_reader(std::fs::File::open(file)?)?
+        serde_json::from_reader(std::io::BufReader::new(std::fs::File::open(file)?))?
     } else {
         vec![]
     };
-    if flag(&mut args, "--agents") {
+    let agents = flag(&mut args, "--agents");
+    let updates = flag(&mut args, "--updates");
+    ensure!(!updates || agents, "--updates requires --agents");
+    if agents {
         profiles.extend(catalog::profiles()?);
     }
     if flag(&mut args, "--terminal") {
@@ -160,6 +168,7 @@ fn main() -> Result<()> {
             ],
             tools: None,
             model: None,
+            app_server: None,
         })
     }
     for profile in &mut profiles {
@@ -206,6 +215,9 @@ fn main() -> Result<()> {
     }
     let tools = !options.profiles.is_empty();
     let (mut host, mut codes) = Host::create(options, socket.local_addr()?, count)?;
+    if updates {
+        host.enable_updates()?;
+    }
     if desktop {
         host.enable_desktop()?
     }

@@ -301,7 +301,7 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
     let primary=NSButton(checkboxWithTitle:"Основной Mac · объединить подключённые Маки",target:nil,action:nil)
     primary.state = .on
     let shell = NSButton(
-      checkboxWithTitle: "Терминал и агенты · полные права пользователя", target: nil, action: nil)
+      checkboxWithTitle: "Терминал, агенты и обновление CLI · полные права", target: nil, action: nil)
     let devices = NSButton(
       checkboxWithTitle: "Myness · симуляторы, приложения и экраны", target: nil, action: nil)
     devices.state = .on
@@ -336,7 +336,7 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
     ]
     primaryHost = config.primary
     if primaryHost {args.append("--primary")}
-    if config.agents { args += ["--terminal", "--agents", "--usage"] }
+    if config.agents { args += ["--terminal", "--agents", "--usage","--updates"] }
     if config.devices {args += ["--devices","--desktop"]}
     let home = FileManager.default.homeDirectoryForCurrentUser
     let base = home.appendingPathComponent("Library/Application Support/Cove")

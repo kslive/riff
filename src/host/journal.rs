@@ -44,7 +44,7 @@ pub fn load(dir: &Path) -> Result<Vec<Run>> {
     }
     let file = File::open(path)?;
     ensure!(file.metadata()?.len() < 2_000_000, "state too large");
-    Ok(serde_json::from_reader(file)?)
+    Ok(serde_json::from_reader(std::io::BufReader::new(file))?)
 }
 fn field(v: &Value, k: &str) -> Result<String> {
     let text = v[k].as_str().context("missing text")?.trim();
@@ -228,7 +228,11 @@ pub fn change(dir: &Path, key: &str, op: &str, arg: &Value) -> Result<Value> {
     r.rev += 1;
     let result = json!(r);
     let mut temp = tempfile::NamedTempFile::new_in(dir)?;
-    serde_json::to_writer(&mut temp, &runs)?;
+    {
+        let mut writer = std::io::BufWriter::new(&mut temp);
+        serde_json::to_writer(&mut writer, &runs)?;
+        writer.flush()?;
+    }
     ensure!(
         temp.as_file().metadata()?.len() < 2_000_000,
         "journal is full"

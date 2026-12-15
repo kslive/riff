@@ -50,6 +50,7 @@ function workersMenu(c){
 function refreshWorkers(c){
  const dock=$('#worker-area')
  if(!dock||document.activeElement?.id==='worker-answer')return
+ if(document.activeElement?.id==='provider-reply'&&[c,...workersOf(c)].some(v=>v?.permission?.id===document.activeElement.dataset.request))return
  dock.innerHTML=workerDock(c)
  if($('#worker-active'))$('#worker-active').innerHTML=teamControl(c)
  if(s.popup==='workers'){if(!activeWorkers(c).length)s.popup='';overlay()}
@@ -128,12 +129,13 @@ function permissionCard(c){
  const r=pending.permission
  const origin=pending===c?pending.provider:pending.provider+' · '+pending.title
  const label=origin+' · '+pending.hostLabel
+ if(r.question)return providerQuestion(pending,r,label)
  return `<section class="worker-question permission-request" aria-label="Запрос разрешения"><header>${agentIcon(pending.provider,16)}<span>${esc(label)}</span></header>
    <div><b>${esc(r.tool)}</b></div><pre>${esc(r.detail)}</pre>
    <footer>${act('decision:no:'+r.id,'Отклонить','worker-choice')}${act('decision:yes:'+r.id,'Разрешить один раз','worker-choice allow-once')}</footer>
  </section>`
 }
-async function resolvePermission(c,request,approve){
+async function resolvePermission(c,request,approve,response){
  const item=[c,...workersOf(c)].find(v=>v?.permission?.id===request)
  if(!item||item.deciding)return
  item.deciding=true
@@ -142,17 +144,38 @@ async function resolvePermission(c,request,approve){
     if(item.live){
        const p=hostOf(item)
        if(!p||p.host!==item.hostId||p.offline)throw Error('Мак не в сети')
-       await rpc(p,{type:'decision',id:item.remote,request,approve})
+       await rpc(p,{type:'decision',id:item.remote,request,approve,response})
        if(p.loading)await p.loading
        await refreshOne(p)
     }else{
        item.permission=null
-       item.note=approve?'Запрос разрешён':'Запрос отклонён'
+       item.note=response|| (approve?'Запрос разрешён':'Запрос отклонён')
+       if(response){item.question='';item.status=1}
        draw()
     }
  }catch(e){toast(e.message||'Запрос уже закрыт')}
  finally{
+    providerDrafts.delete(request)
     item.deciding=false
     for(const btn of $$('.permission-request button'))btn.disabled=false
  }
+}
+const providerDrafts=new Map()
+function providerQuestion(item,r,origin){
+ const q=r.question
+ const speaking=recording?.request===r.id&&desktop()
+ const voice=edition==='native'?btn(speaking?'finish-reply':'dictate-reply:'+r.id,speaking?'square':'mic',speaking?'Закончить диктовку':'Продиктовать ответ','',16):''
+ const options=q.choices.map((o,i)=>act('respond:'+i+':'+r.id,'<span>'+esc(o.label)+'</span>'+(o.description?'<small>'+esc(o.description)+'</small>':''),'worker-choice input-option')).join('')
+ return `<section class="worker-question permission-request input-request" aria-label="Вопрос агента">
+ <header><span class="source" title="${esc(origin)}">${agentIcon(item.provider,16)}</span><b>${esc(q.text)}</b>${btn('decision:no:'+r.id,'x','Пропустить вопрос','',14)}</header><div class="agent-options">${options}</div>
+ <div class="worker-reply"><input id="provider-reply" type="text" autocomplete="off" data-request="${esc(r.id)}" value="${esc(providerDrafts.get(r.id)||'')}" placeholder="${speaking?'Слушаю…':'Свой ответ'}" aria-label="Свой ответ" maxlength="2000">${voice}${btn('respond:own:'+r.id,'arrow-up','Отправить ответ','send',16)}</div>
+ </section>`
+}
+function respondToQuestion(c,key,id){
+ const item=[c,...workersOf(c)].find(v=>v?.permission?.id===id)
+ if(!item?.permission?.question)return
+ const q=item.permission.question
+ const response=key==='own'?$('#provider-reply')?.value.trim():q.choices[Number(key)]?.label
+ if(!response)return $('#provider-reply')?.focus()
+ return resolvePermission(c,id,true,response)
 }

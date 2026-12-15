@@ -427,6 +427,7 @@ mod tests {
                 argv: vec!["zsh".into()],
                 tools: None,
                 model: None,
+                app_server: None,
             }],
         };
         let repo = Checkout::default();

@@ -151,7 +151,9 @@ fn layout(dir: &Path) -> Result<Layout> {
         Ok(m) => ensure!(m.is_file() && m.len() <= 65536, "invalid layout file"),
         Err(e) => return Err(e.into()),
     }
-    Ok(serde_json::from_reader(fs::File::open(path)?.take(65536))?)
+    Ok(serde_json::from_reader(std::io::BufReader::new(
+        fs::File::open(path)?.take(65536),
+    ))?)
 }
 pub fn preferences(dir: &Path, panels: &[Panel]) -> Layout {
     let mut value = layout(dir).unwrap_or_default();
@@ -264,9 +266,9 @@ fn load<T: serde::de::DeserializeOwned>(path: &Path, max: usize) -> Result<T> {
         meta.is_file() && meta.len() <= max as u64,
         "invalid plugin file"
     );
-    Ok(serde_json::from_reader(
+    Ok(serde_json::from_reader(std::io::BufReader::new(
         fs::File::open(path)?.take(max as u64 + 1),
-    )?)
+    ))?)
 }
 fn state(root: &Path, panel: &Panel) -> Result<State> {
     let path = state_path(root, panel);

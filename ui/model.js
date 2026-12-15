@@ -358,6 +358,10 @@ function launchConfig() {
   if(cfg.has('folders')&&!org(demoMacs[0]).folders.length)applyOrg(demoMacs[0],{folders:[{id:'audio',kind:'folder',name:'Аудиоплеер',parent:'',icon:'headphones',color:'#7554d9',pinned:true}],chats:{run0:'audio',run1:'audio'}})
   if(cfg.has('team')){teamExample();if(!cfg.has('folded'))s.popup='workers'}
   if(cfg.has('handoff')){const c=demos[1];switchChat(c.id);closePanel();c.offer={id:'continue',label:'Подтверждение артефакта',resume:true,argv:[],status:'offered'};c.status=3}
+  if(cfg.has('input')){
+    const c=demos[0];switchChat(c.id);closePanel()
+    c.permission={id:'screen',tool:'Внешний экран',detail:'',question:{text:'Как продолжить эфир после закрытия Fold?',choices:[{label:'Оставить мини-плеер',description:'Компактное управление поверх рабочего стола'},{label:'На весь экран',description:'Показывать плеер с обложкой эфира'}]}}
+  }
   if(cfg.has('approval')){const c=demos[1];switchChat(c.id);closePanel();c.permission={id:'one',tool:'Сохранить отчёт о проверке',detail:'reports/search.md'} }
   if(cfg.has('slash'))current().draft='/'
   if(cfg.has('branch')||cfg.has('permissions')||cfg.has('models')||cfg.has('context'))s.popup=cfg.has('branch')?'branch':cfg.has('models')?'models':cfg.has('context')?'contextUsage':'access'
