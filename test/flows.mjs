@@ -8,7 +8,7 @@ await pilot(engine,async({page,goto,a,click})=>{
  const text=async s=>await dom(s).innerText()
  const check=async expression=>assert.equal(await page.evaluate(expression),true,expression)
  const fill=async command=>{await dom('#draft').fill(command);await dom('#draft').press('Enter')}
- const view=async(width,height)=>{await page.setViewportSize({width,height});await page.waitForFunction(w=>app.clientWidth===w,width)}
+ const view=async(width,height)=>{await page.setViewportSize({width,height});await page.waitForFunction(w=>app.clientWidth===w && Number(app.dataset.renderedWidth)===w,width)}
  await goto()
  const panel=()=>page.frameLocator('#plugslot iframe')
  const results=panel().getByText('Результаты',{exact:false}).first()
@@ -43,13 +43,16 @@ await pilot(engine,async({page,goto,a,click})=>{
  await openResult('D3')
  await dom('#docslot pre').waitFor()
  assert.match(await text('#docslot pre'),/18 из 18/)
- await click('doc-close:D3')
- await click('menu:documents')
+ await check('!$(\'[data-a="menu:documents"]\')')
  const dl=page.waitForEvent('download')
  await click('doc-save:D3')
  const download=await dl
  assert.equal(download.suggestedFilename(),'tests.txt')
  await download.delete()
+ await click('doc-close:D3')
+ await fill('/files')
+ await panel().locator('[data-k="d:D1"]').waitFor()
+ await dom('#draft').fill('Сохранить текст')
  console.log('Progress → HTML, video, text, download. Chat, tabs and terminal')
  await click('toggle:tasks')
  await check('s.panel==="tasks"&&getLayout().left&&getLayout().full')
@@ -60,6 +63,17 @@ await pilot(engine,async({page,goto,a,click})=>{
  assert.equal(await dom('.menu-plugins [data-a="toggle:tasks"]').count(),0)
  await click('toggle:myness')
  await check('s.panel==="myness" && $$(".device-row").length===3 && !$(".myness .mac-switch")')
+ await click('my-screen:d0')
+ await check('s.preview&&ls.activeDevice.desktop&&!!$(".wallpaper")&&$$("[data-a=from-view]").length===1')
+ await click('from-view')
+ await dom('#app-filter').fill('saf')
+ await check('$$(".app-tile").length===1')
+ await click('my-app:a1')
+ await click('my-window:w0')
+ await check('s.preview&&ls.activeDevice.id==="w0"')
+ await click('from-view')
+ await click('my-close')
+ await click('my-clear')
  await click('dev:2')
  await check('s.preview&&s.sim===2&&!!$(".bezel.slim")')
  await click('from-view')
@@ -85,6 +99,10 @@ await pilot(engine,async({page,goto,a,click})=>{
  await check('current().provider==="Codex" && current().model==="GPT-5.4" && !$(".usage-chip")')
  await click('menu:access')
  await check('!!$(".menu-access .policy")&& !$(".menu-access [data-a*=mcp]")')
+ await click('set-access:full-access')
+ await check('!s.popup&&activeMode(current())==="full-access"&&!!$(".danger-mode")')
+ await click('menu:access')
+ assert.equal(await a('set-access:full-access').locator('.icon').count(),2)
  await click('set-access:ask')
  await click('menu:contextUsage')
  await check('!!$(".context-detail")&& !$(".menu-contextUsage .line")')
@@ -148,6 +166,52 @@ await pilot(engine,async({page,goto,a,click})=>{
    }
    assert.equal(await page.evaluate(()=>current().id),start)
  }
+ for(const theme of ['','&dark']){
+   await view(1470,910)
+   await goto('tabs'+theme)
+   for(const id of ['chat','term','D1','D2']){
+      const tab=a('doc-focus:'+id)
+      await tab.hover()
+      // Inspect rendered pixels. A painted overlay may leave visible DOM and correct CSS.
+      const photo=await tab.screenshot()
+      const contrast=await page.evaluate(async png=>{
+        const i=new Image()
+        i.src='data:image/png;base64,'+png
+        await i.decode()
+        const frame=document.createElement('canvas')
+        frame.width=i.width;frame.height=i.height
+        const ctx=frame.getContext('2d')
+        ctx.drawImage(i,0,0)
+        const arr=ctx.getImageData(7,4,i.width-14,i.height-8).data
+        let min=255,max=0
+        for(let j=0;j<arr.length;j+=4){
+          min=Math.min(min,arr[j]);max=Math.max(max,arr[j])
+        }
+        return max-min
+      },photo.toString('base64'))
+      assert(contrast>65,'tab content covered on hover '+id+theme+' '+contrast)
+   }
+   await check('!document.querySelector(\'[data-a="menu:documents"]\')')
+   await panel().getByText('Результаты',{exact:false}).first().waitFor()
+   const frame=page.frames().find(f=>f.parentFrame()&&f.url()==='about:srcdoc')
+   const bars=async p=>p.evaluate(()=>[...document.querySelectorAll('*')].filter(el=>el.clientHeight>0&&el.scrollHeight>el.clientHeight&&/auto|scroll/.test(getComputedStyle(el).overflowY)&&getComputedStyle(el).scrollbarWidth!=='none'&&getComputedStyle(el,'::-webkit-scrollbar').display!=='none').map(el=>el.nodeName).slice(0,4))
+   assert.deepEqual(await bars(frame),[])
+   assert.deepEqual(await bars(page),[])
+ }
+ console.log('No occlusion on hover in either theme. Scroll indicators hidden.')
+ await goto('cwd')
+ await click('cwd-browse:0')
+ await click('cwd-choose:1')
+ await check('cwdOf(current())==="Aurora/docs"&&!s.popup&&!$(".team-link")')
+ await click('menu:cwd')
+ await click('cwd-up')
+ await click('cwd-choose:0')
+ await check('current().project==="Aurora"&&!s.popup&&!$(".worker-pill")')
+ await goto('team')
+ await check('activeWorkers(current()).length===2&&!$(".menu-workers button[title^=Назначить]")')
+ await dom('#draft').press('Escape')
+ await click('menu:workers')
+ await check('$$(".worker-row").length===2&&!$(".menu-team")')
  await goto('approval')
  await click('decision:no:one')
  await check('!current().permission&&!$(".permission-request")')

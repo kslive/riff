@@ -67,6 +67,18 @@ window.addEventListener('message', (e) => {
   document.documentElement.classList.toggle('dark', data.dark)
   if (!old) {
     if (data.ask && focused()?.question) goto = { ...followed(), questionId: focused().qid || 'Q1' }
+    if(data.results) {
+      view={stack:[{kind:'home'}],historyTab:'deliverables',target:null,scroll:0}
+      const reveal=()=>{
+         const tab=document.querySelector('[data-act="history-tab"][data-id="deliverables"]')
+         if(!tab)return false
+         requestAnimationFrame(()=>tab.scrollIntoView({block:'start'}))
+         return true
+      }
+      const observer=new MutationObserver(()=>{if(reveal())observer.disconnect()})
+      observer.observe(document.documentElement,{childList:true,subtree:true})
+      setTimeout(()=>observer.disconnect(),3500)
+    }
     if (data.all) view = { stack: [{ kind: 'home' }, { kind: 'allmacs' }], target: null, scroll: 0 }
     ready()
   } else {

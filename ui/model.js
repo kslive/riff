@@ -199,6 +199,7 @@ function switchChat(id) {
   const c = chats().find((c) => c.id === id)
   if (!c) return
   if(c.parent)return switchChat(c.parent)
+  if(recording&&desktop())endDictation(false)
   s.assistant=false;assistantState.listening=false;s.voice=false
   rememberThread(current())
   s.id = id
@@ -211,6 +212,7 @@ function switchChat(id) {
   s.preview = false
   ls.activeDevice=null
   s.ask = false
+  s.openResults=false
   s.all = false
   s.actionsOpen = false
   s.view = 'studio'
@@ -224,6 +226,7 @@ function openPanel(p, full = false) {
   s.full = full||p==='tasks'
   s.preview = false
   s.ask = false
+  s.openResults=false
   s.all = false
   ls.activeDevice=null
 }
@@ -232,6 +235,7 @@ function closePanel() {
   s.full = false
   s.preview = false
   s.ask = false
+  s.openResults=false
   s.all = false
   s.popup = ''
 }
@@ -339,6 +343,7 @@ function launchConfig() {
     openPanel('progress', cfg.has('full'))
     s.all = true
   }
+  if (cfg.has('screen')) {openPanel('myness',true);s.preview=true;ls.activeDevice={desktop:true,example:'display',name:'Весь экран',host:peer().host}}
   if (cfg.has('viewer')) {
     openPanel('myness', true)
     s.preview = true
@@ -349,6 +354,7 @@ function launchConfig() {
   if(cfg.has('voice')||cfg.has('agents-edit')||cfg.has('agents')){s.prefs=true;s.popup='settings';s.prefPage=cfg.has('voice')?'voice':'agents'}
   if(cfg.has('mac-edit'))libraryAction('lib-custom:0')
   if(cfg.has('updates')){if(!getLayout().left&&!getLayout().rail)s.nav=true;s.popup='updates'}
+  if(cfg.has('cwd')){const c=demos[1];switchChat(c.id);closePanel();s.pathView={chat:c.id,host:c.hostId,base:'',...sampleFolders(hostOf(c),'')};s.popup='cwd'}
   if(cfg.has('folders')&&!org(demoMacs[0]).folders.length)applyOrg(demoMacs[0],{folders:[{id:'audio',kind:'folder',name:'Аудиоплеер',parent:'',icon:'headphones',color:'#7554d9',pinned:true}],chats:{run0:'audio',run1:'audio'}})
   if(cfg.has('team')){teamExample();if(!cfg.has('folded'))s.popup='workers'}
   if(cfg.has('handoff')){const c=demos[1];switchChat(c.id);closePanel();c.offer={id:'continue',label:'Подтверждение артефакта',resume:true,argv:[],status:'offered'};c.status=3}
@@ -360,7 +366,7 @@ function launchConfig() {
   if(cfg.has('tabs')||cfg.has('term')) openTerminal(demoMacs[0], demoMacs[0].profiles[0])
   if(cfg.has('tabs')||cfg.has('html'))presentDoc(demos[0],'D1')
   if(cfg.has('tabs')||cfg.has('video'))presentDoc(demos[0],'D2')
-  if(cfg.has('files'))s.popup='documents'
+  if(cfg.has('files')){openPanel('progress');s.openResults=true}
   if(cfg.has('assistant')){
     openAssistant()
     if(cfg.has('job')){hubAction('hub-sample','1');sendAssistant()}

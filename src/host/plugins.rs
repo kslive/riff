@@ -1,4 +1,5 @@
-//! Declarative extensions are data. A Mac serves only its own catalog and preferences.
+//! Per-Mac manifests, versioned interactive views and optimistic shared state.
+//! Code runs only inside an isolated UI worker, never on this host.
 use super::journal::id;
 use anyhow::{bail, ensure, Context, Result};
 use fs2::FileExt;
@@ -8,7 +9,9 @@ use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
 use std::path::Path;
-const MAX_PANELS: usize = 16;
+const MAX_PANELS: usize = 64;
+const MAX_VIEW: usize = 92 * 1024;
+const MAX_STATE: usize = 16 * 1024;
 const MAX_BYTES: usize = 8192;
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -17,7 +20,17 @@ pub struct Panel {
     pub id: String,
     pub title: String,
     pub version: u32,
+    #[serde(default)]
     pub rows: Vec<Row>,
+    #[serde(default)]
+    pub interactive: bool,
+    #[serde(
+        default,
+        skip_deserializing,
+        skip_serializing_if = "is_zero",
+        rename = "stateRevision"
+    )]
+    pub state_revision: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -83,13 +96,20 @@ pub fn catalog(root: Option<&Path>) -> Vec<Panel> {
         {
             continue;
         }
-        let Some(p) = fs::read(&name)
+        let Some(mut p) = fs::read(&name)
             .ok()
             .and_then(|b| serde_json::from_slice::<Panel>(&b).ok())
         else {
             continue;
         };
         if p.valid() && name.file_stem().and_then(|v| v.to_str()) == Some(&p.id) {
+            if p.interactive {
+                let root = name.parent().unwrap();
+                if !view_path(root, &p).is_file() {
+                    continue;
+                }
+                p.state_revision = state(root, &p).map(|v| v.revision).unwrap_or_default();
+            }
             panels.push(p)
         }
     }
@@ -217,14 +237,127 @@ pub fn update(dir: &Path, root: Option<&Path>, req: &Value) -> Result<Value> {
     temp.persist(dir.join(".cove-layout"))?;
     Ok(out)
 }
+fn is_zero(v: &u64) -> bool {
+    *v == 0
+}
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields, default)]
+struct View {
+    html: String,
+    css: String,
+    script: String,
+}
+#[derive(Default, Serialize, Deserialize)]
+struct State {
+    revision: u64,
+    value: Value,
+}
+fn view_path(root: &Path, panel: &Panel) -> std::path::PathBuf {
+    root.join(format!(".cove-view-{}-{}", panel.id, panel.version))
+}
+fn state_path(root: &Path, panel: &Panel) -> std::path::PathBuf {
+    root.join(format!(".cove-state-{}", panel.id))
+}
+fn load<T: serde::de::DeserializeOwned>(path: &Path, max: usize) -> Result<T> {
+    let meta = path.symlink_metadata()?;
+    ensure!(
+        meta.is_file() && meta.len() <= max as u64,
+        "invalid plugin file"
+    );
+    Ok(serde_json::from_reader(
+        fs::File::open(path)?.take(max as u64 + 1),
+    )?)
+}
+fn state(root: &Path, panel: &Panel) -> Result<State> {
+    let path = state_path(root, panel);
+    if path.try_exists()? {
+        load(&path, MAX_STATE + 96)
+    } else {
+        Ok(State::default())
+    }
+}
+fn write_atomic(root: &Path, path: &Path, bytes: &[u8], replace: bool) -> Result<()> {
+    let mut f = tempfile::NamedTempFile::new_in(root)?;
+    f.write_all(bytes)?;
+    f.as_file().sync_all()?;
+    if replace {
+        f.persist(path)?;
+    } else {
+        f.persist_noclobber(path)?;
+    }
+    Ok(())
+}
+pub fn interactive(root: Option<&Path>, req: &Value) -> Result<Value> {
+    let dir = root.context("custom panels disabled")?;
+    let key = req["id"]
+        .as_str()
+        .filter(|v| id(v) && !v.starts_with('.'))
+        .context("invalid plugin key")?;
+    let _guard = lock(dir)?;
+    let panel: Panel = load(&dir.join(format!("{key}.json")), MAX_BYTES)?;
+    ensure!(
+        panel.id == key && panel.valid() && panel.interactive && req["version"] == panel.version,
+        "Обнови версию плагина"
+    );
+    let mut data = state(dir, &panel)?;
+    if req["type"] == "panel_action" {
+        ensure!(
+            req["revision"] == data.revision,
+            "Данные плагина уже изменились"
+        );
+        let value = req.get("value").context("missing plugin state")?;
+        ensure!(
+            serde_json::to_vec(value)?.len() <= MAX_STATE,
+            "Слишком много данных для плагина"
+        );
+        data.revision = data
+            .revision
+            .checked_add(1)
+            .context("state revision limit")?;
+        data.value = value.clone();
+        write_atomic(
+            dir,
+            &state_path(dir, &panel),
+            &serde_json::to_vec(&data)?,
+            true,
+        )?;
+        return Ok(json!(data));
+    }
+    let view: View = load(&view_path(dir, &panel), MAX_VIEW)?;
+    Ok(json!({"view":view,"state":data,"version":panel.version}))
+}
 pub fn create(root: Option<&Path>, req: &Value) -> Result<Panel> {
     let dir = root.context("custom panels disabled")?;
     let _guard = lock(dir)?;
     let existing = catalog(Some(dir));
-    ensure!(existing.len() < MAX_PANELS, "panel limit reached");
     let mut args = req.clone();
     let data = args.as_object_mut().context("expected object")?;
     data.remove("type");
+    let spec = data
+        .remove("view")
+        .map(serde_json::from_value::<View>)
+        .transpose()?;
+    let expected = data.remove("expectedVersion");
+    let previous = match data.remove("id") {
+        Some(key) => {
+            let v = existing
+                .iter()
+                .find(|p| key == p.id)
+                .context("No such plugin on this Mac")?;
+            ensure!(
+                v.id.starts_with("custom-") && expected == Some(json!(v.version)),
+                "Supply the current expectedVersion from plugin_list"
+            );
+            Some(v)
+        }
+        None => {
+            ensure!(
+                expected.is_none() && existing.len() < MAX_PANELS,
+                "panel limit or missing id"
+            );
+            None
+        }
+    };
     ensure!(
         data.keys().all(|k| matches!(
             k.as_str(),
@@ -232,23 +365,55 @@ pub fn create(root: Option<&Path>, req: &Value) -> Result<Panel> {
         )),
         "unexpected plugin field"
     );
-    let key = format!(
-        "custom-{:016x}",
-        u64::from_be_bytes(crate::wire::random()?[..8].try_into()?)
-    );
+    let (key, version) = if let Some(prev) = previous {
+        (
+            prev.id.clone(),
+            prev.version
+                .checked_add(1)
+                .context("plugin version limit")?,
+        )
+    } else {
+        (
+            format!(
+                "custom-{:016x}",
+                u64::from_be_bytes(crate::wire::random()?[..8].try_into()?)
+            ),
+            1,
+        )
+    };
     data.insert("id".into(), json!(key));
-    data.insert("version".into(), json!(1));
-    let panel: Panel = serde_json::from_value(args)?;
+    data.insert("version".into(), json!(version));
+    data.insert("interactive".into(), json!(spec.is_some()));
+    let mut panel: Panel = serde_json::from_value(args)?;
     ensure!(
-        panel.valid() && !existing.iter().any(|e| e.title == panel.title),
+        panel.valid()
+            && !existing
+                .iter()
+                .any(|e| e.id != key && e.title == panel.title),
         "invalid or duplicate panel"
     );
-    let body = serde_json::to_vec_pretty(&panel)?;
-    ensure!(body.len() <= MAX_BYTES, "panel too large");
-    let mut temp = tempfile::NamedTempFile::new_in(dir)?;
-    temp.write_all(&body)?;
-    temp.as_file().sync_all()?;
-    temp.persist_noclobber(dir.join(format!("{key}.json")))?;
+    let body = serde_json::to_vec(&panel)?;
+    ensure!(body.len() <= MAX_BYTES, "metadata too large");
+    if let Some(view) = spec {
+        ensure!(
+            !view.html.trim().is_empty() || !view.script.trim().is_empty(),
+            "empty plugin view"
+        );
+        let code = serde_json::to_vec(&view)?;
+        ensure!(code.len() <= MAX_VIEW, "plugin view too large");
+        // Manifest switches only after the new view has been flushed completely.
+        write_atomic(dir, &view_path(dir, &panel), &code, true)?;
+        panel.state_revision = state(dir, &panel)?.revision;
+    }
+    write_atomic(
+        dir,
+        &dir.join(format!("{key}.json")),
+        &body,
+        previous.is_some(),
+    )?;
+    if let Some(prev) = previous.filter(|p| p.interactive) {
+        let _ = fs::remove_file(view_path(dir, prev));
+    }
     Ok(panel)
 }
 #[cfg(test)]

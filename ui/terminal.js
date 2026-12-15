@@ -9,7 +9,7 @@ function openTerminal(p,profile,c=current()){
   for(const other of ls.sessions.values())if(other.chatId===chatId&&other.p===p&&other.key!==key){other.detached=true;other.visible=false}
   if(ls.sessions.get(key)?.closed){const old=ls.sessions.get(key);old.view?.dispose();old.node?.remove();ls.sessions.delete(key)}
   if(!ls.sessions.has(key)){
-    ls.sessions.set(key,{sid:++sessionCount,key,profile,p,chatId,remote,live:s.live,ack:0,queue:'',opened:false,cursor:0,history:[]})
+    ls.sessions.set(key,{sid:++sessionCount,key,profile,p,chatId,remote,cwd:cwdOf(c),live:s.live,ack:0,queue:'',opened:false,cursor:0,history:[]})
   }
   rememberThread(c)
   if(c)workspaceFor(c).active=''
@@ -220,7 +220,7 @@ function syncTerminal() {
   if (!t.view) mountTerminal(t)
   t.view.options.theme = termThemes[s.dark ? 'dark' : 'light']
   drawDock(t)
-  if (t.takeFocus&&!s.popup&&!s.nav&&!android()&&!appleMobile()) t.focus()
+  if (t.takeFocus&&!s.popup&&!s.nav&&!android()) t.focus()
   t.takeFocus=false
   if (t.live) pump(t)
 }
@@ -309,7 +309,7 @@ function mountTerminal(t) {
     term.onData(enqueue)
   }
   if (!t.live) demoSend(t, null)
-  if(!android()&&!appleMobile())t.focus()
+  if(!android())t.focus()
 }
 async function pump(t) {
   if (
@@ -332,7 +332,7 @@ async function pump(t) {
       type: 'terminal',
       profile: t.profile.id,
       chat:t.remote,offer:t.profile.offer,
-      open: !t.opened,
+      open: !t.opened,cwd:t.cwd,
       rows: term.rows,
       cols: term.cols,
       cursor: t.cursor,

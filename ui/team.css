@@ -53,3 +53,10 @@
 .permission-request .allow-once{background:var(--primary);color:var(--primary-foreground)}
 .permission-request footer{position:sticky;bottom:-14px;background:var(--tint);padding-block:8px}
 .permission-request .worker-choice:disabled{opacity:.5}
+.context-bar .worker-pill{flex-shrink:0;height:26px;padding:0 6px;border:0;background:none;color:var(--soft);font-size:12px;box-shadow:none;border-radius:6px;min-height:0}
+.context-bar .worker-pill:hover {background:var(--tint);color:var(--ink)}
+#worker-active {flex:none}
+#worker-active:empty {display:none}
+.worker-pill.working .worker-grid i {background:var(--soft)}
+.phone .context-bar .worker-pill{min-height:32px;font-size:11.5px;gap:4px;padding-right:2px}
+#worker-area>.permission-request{margin-bottom:8px}

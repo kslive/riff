@@ -243,6 +243,55 @@ def check_composer(base,left,right):
     print("PASS terminal request, decline, cross-chat and second-terminal rejection, interactive I/O, Claude resume and exit")
 
 
+def check_workspace(base,left,right):
+    path=base/"library"/"books"
+    path.mkdir(parents=True)
+    (path/"sample.txt").write_text("ok")
+    (path/"shortcut").symlink_to(base)
+    (base/".hidden").mkdir()
+    (base/"alias").symlink_to(path)
+    mapping=request(right,type="folders",base="")
+    assert mapping["path"]==str(base) and {"name":"library","path":"library","child":True} in mapping["folders"]
+    assert not any(v["name"] in ["alias",".hidden"] for v in mapping["folders"])
+    for directory in ["alias","library/books/shortcut","..","/","library/../.hidden",".hidden"]:
+        rejected(left,type="folders",base=directory)
+    req=dict(type="turn",profile="codex",id="chat-move")
+    request(left,**req,text="before",nonce="before")
+    until(right,"chat-move","done")
+    change=dict(type="change_directory",id="chat-move",base="library/books",previous="")
+    result=request(right,**change)
+    assert result["name"]=="books"
+    assert request(left,type="project_files",base="library/books")==["sample.txt"]
+    rejected(right,**change)
+    rejected(left,**req,nonce="stale",text="stale",cwd="")
+    request(right,**req,nonce="moved",text="moved",cwd="library/books")
+    assert until(left,"chat-move","done")[-1]["text"]=="ok-moved"
+    assert request(right,type="chat",id="chat-move")["session"]["project"]=="books"
+    assert request(right,type="chat",id="chat-codex")["session"]["cwd"]==""
+    shell=dict(type="terminal",chat="chat-move",profile="shell")
+    request(left,**shell,open=True,input="pwd\n",seq=1,rows=18,cols=80)
+    for _ in range(45):
+        if str(path).encode() in base64.b64decode(request(left,**shell)["output"]):break
+        time.sleep(.04)
+    else: raise AssertionError("terminal must start in selected workspace")
+    request(right,type="change_directory",id="chat-move",base="",previous="library/books")
+    request(left,**shell,input="pwd\n",seq=2)
+    time.sleep(.12)
+    assert base64.b64decode(request(left,**shell)["output"]).count(str(path).encode())>=2
+    request(left,**shell,close=True)
+    print("PASS directory scoped to one chat, retained public history, new and existing terminals, stale and symlink rejection")
+    request(left,type="turn",id="chat-native",profile="claude",nonce="workflow",text="native-work")
+    for _ in range(60):
+        s=request(right,type="chat",id="chat-native")["session"]
+        if len(s["nativeWorkers"])==1 and s["nativeWorkers"][0]["note"]=="Проверяю узкую ширину":break
+        time.sleep(.025)
+    else: raise AssertionError("missing native subagent")
+    assert s["nativeWorkers"][0]["title"]=="Проверка экрана"
+    messages=until(right,"chat-native","done")
+    assert "hidden-child" not in json.dumps(messages)
+    assert not request(left,type="chat",id="chat-native")["session"]["nativeWorkers"]
+    print("PASS Claude native worker status, hidden child transcript and automatic removal")
+
 def main():
     with TemporaryDirectory() as tmp:
         base = Path(tmp).resolve()
@@ -427,6 +476,7 @@ def main():
             assert until(left, "chat-kimi", "error")[-1]["text"] == "Остановлено"
             print("PASS stop from a second client")
             check_composer(base,left,right)
+            check_workspace(base,left,right)
         finally:
             for p in clients:
                 p.stdin.close()

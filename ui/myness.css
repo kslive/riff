@@ -1,0 +1,43 @@
+.myness .my-host{margin:0 0 16px}
+.my-screens,.show-screen,.my-windows header{display:flex;align-items:center;gap:7px}
+.show-screen{padding:7px 10px;border-radius:9px;font-size:12px;font-weight:510;background:var(--tint)}
+.show-screen:hover{background:var(--active)}
+.my-screens{flex-wrap:wrap}
+.my-sims h4{margin:0 0 10px;font-size:12.6px}
+.my-screens+.my-sims{margin-top:16px}
+.my-sims .device-grid{gap:7px;grid-template-columns:repeat(auto-fit,minmax(min(100%,226px),1fr))}
+.my-sims .device-row{min-height:66px;padding:8px 12px 8px 8px;gap:11px;border-radius:14px}
+.my-sims .model-art{width:53px;height:49px;overflow:hidden}
+.my-sims .model-art i{scale:.82}
+.my-sims .device-row b{font-size:13.6px}
+.my-sims .hint{font-variant-numeric:tabular-nums}
+.app-section{margin-top:21px}
+.app-searching .my-sims{display:none}
+.app-filter{margin:0;gap:8px;padding:0 9px;border-radius:10px;height:36px}
+.panel-top.viewing b{font-size:14px;font-weight:550;margin-inline:4px}
+.panel-top.viewing .hint{font-size:12px;margin-right:8px}
+.app-tile{justify-content:flex-start;min-width:0;padding:9px 3px 7px;gap:6px;flex-direction:column;border-radius:13px;font-size:12px;line-height:1.27}
+.mac-app-grid{margin:12px -5px 8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:5px 1px}
+.app-tile>span{display:-webkit-box;overflow:hidden;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;min-height:15px;max-width:100%;overflow-wrap:anywhere;letter-spacing:-.01em}
+.app-running{border-radius:100%;width:4px;height:4px;background:var(--soft);margin-top:-2px}
+.mac-app-art{width:42px;height:42px;object-fit:contain;display:grid;place-items:center;flex:none;transition:transform .19s}
+i.mac-app-art{width:38px;height:38px;margin:2px;background:linear-gradient(165deg,#fff3,transparent 58%,#0002),var(--art);box-shadow:0 1px 3px #0001,inset 0 1px 1px #fff3,inset 0 -1px 2px #0001;color:white;font-size:17px;font-weight:550;font-style:normal;border-radius:23%}
+.app-tile:hover .mac-app-art{transform:translateY(-2px)}
+.app-launching .app-tile{cursor:progress;opacity:.63}
+.my-windows{margin-top:12px}
+.my-windows header{padding-bottom:7px;text-align:left;font-size:14px}
+.my-windows .line{height:42px}
+.my-windows .mac-app-art{height:28px;width:28px}
+.my-empty{font-size:13px;text-align:center;margin-top:16px;color:var(--soft)}
+.screen-sample{position:relative;width:min(100%,110dvh);aspect-ratio:16/10;display:flex;align-items:center;justify-content:center;container-type:inline-size}
+.screen-sample.wallpaper{background:linear-gradient(18deg,#23185425,transparent),radial-gradient(145% 75% at 108% 8%,#f8d7c6 4%,#e0adcf 49%,#b1b8ee 67%,#6a79c4 78%,transparent 79%),linear-gradient(140deg,#514aa1,#9698ca 25%,#42438b 64%,#29245c)}
+.screen-sample .demo-window{overflow:hidden;width:100%;background:#000;border-radius:1.5cqw;box-shadow:0 2cqw 6cqw #0004}
+.screen-sample.wallpaper .demo-window{width:72%}
+.screen-sample .record{margin:0;width:100%;height:auto;min-height:0;aspect-ratio:1.9;border-radius:0}
+.example-menubar{display:flex;position:absolute;inset:0 0 auto;padding:.45cqw 1.5cqw;gap:1.5cqw;background:#ffffff54;font-size:1.2cqw;color:#231937}
+.example-dock{position:absolute;bottom:1.2cqw;display:flex;align-items:center;gap:.5cqw;padding:.4cqw;border:1px solid #fff4;border-radius:1.6cqw;background:#ffffff45;box-shadow:0 2px 6px #0001}
+.example-dock .mac-app-art{margin:0;width:4cqw;height:4cqw}
+.example-dock .mac-app-art svg{width:2.4cqw;height:2.4cqw}
+.app-sample{display:flex;align-items:center;gap:14px;font-size:16px}
+@container(max-width:350px){.mac-app-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.app-tile{font-size:11.4px}.myness{padding:13px}.my-sims .device-row{min-height:61px}}
+@media(prefers-reduced-motion:reduce){.mac-app-art{transition:none}.app-tile:hover .mac-app-art{transform:none}}

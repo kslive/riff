@@ -14,7 +14,7 @@ use std::path::PathBuf;
 const HELP: &str = r#"Cove preview
 
 cove host [--bind 127.0.0.1:0] [--name Mac] [--project DIR] [--state DIR]
-          [--clients 1] [--panels DIR] [--profiles FILE] [--terminal] [--agents] [--devices] [--usage] [--json] [--control]
+          [--primary] [--clients 1] [--panels DIR] [--profiles FILE] [--terminal] [--agents] [--devices [--desktop]] [--usage] [--json] [--control]
 cove catalog                        local MCP and agent counts without credentials
 cove peers                          discover Cove Macs on this LAN without MCP
 cove usage                          normalized quotas from Codex and OMP
@@ -167,7 +167,11 @@ fn main() -> Result<()> {
             profile.tools = profile.adapter().map(str::to_string)
         }
     }
+    let remember = flag(&mut args, "--remember");
+    let primary = flag(&mut args, "--primary");
     let devices = flag(&mut args, "--devices");
+    let desktop = flag(&mut args, "--desktop");
+    ensure!(!desktop || devices, "--desktop requires --devices");
     let quotas = flag(&mut args, "--usage")
         || profiles
             .iter()
@@ -175,6 +179,10 @@ fn main() -> Result<()> {
     let machine = flag(&mut args, "--json");
     let control = flag(&mut args, "--control");
     ensure!(!control || machine, "--control requires --json");
+    ensure!(
+        !remember || (control && base.is_some() && count >= 1),
+        "private storage needs --state and owner control"
+    );
     ensure!(args.is_empty(), "unexpected argument, see --help");
     let tmp = tempfile::Builder::new().prefix("cove-").tempdir()?;
     let state = base.unwrap_or_else(|| tmp.path().into());
@@ -196,7 +204,18 @@ fn main() -> Result<()> {
     if !machine && !options.profiles.is_empty() {
         eprintln!("Trusted clients can run programs as this user. Do not share the QR.")
     }
-    let (host, codes) = Host::create(options, socket.local_addr()?, count)?;
+    let tools = !options.profiles.is_empty();
+    let (mut host, mut codes) = Host::create(options, socket.local_addr()?, count)?;
+    if desktop {
+        host.enable_desktop()?
+    }
+    if remember {
+        let mut secret = zeroize::Zeroizing::new([0u8; 32]);
+        std::io::stdin().read_exact(secret.as_mut())?;
+        host.remember(*secret, &mut codes, primary, tools)?;
+    } else if primary {
+        host.enable_primary()
+    }
     for invite in codes {
         let code = invite.encode();
         let qr = QrCode::new(code.as_bytes())?;

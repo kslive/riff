@@ -34,10 +34,9 @@ function permissionButton(c){
  const mode=activeMode(c)
  return btn('menu:access',choiceIcon[mode],'Разрешения · '+choiceName[mode],mode==='full-access'?'danger-mode':'',17)
 }
-function permissionChoices(c,p){
+function permissionChoices(c){
  return `<header><b class="grow">Разрешения</b>${hint(c.provider)}</header>`+permissionModes(c).map(k=>
-   act('set-access:'+k,icon(choiceIcon[k],18)+`<span class="grow">${choiceName[k]}<small>${choiceDesc[k]}</small></span>${activeMode(c)===k?icon('check',15):''}`,'line policy '+(k==='full-access'?'powerful':''))).join('')+
-   (s.accessConfirm===c.id?`<section class="confirm-access"><p>Разрешить агенту на ${esc(p.name)} изменять любые файлы и использовать сеть без подтверждения в этом чате?</p>${act('dismiss','Отмена','inline')}${act('grant-access','Разрешить','inline')}</section>`:'')
+   act('set-access:'+k,icon(choiceIcon[k],18)+`<span class="grow">${choiceName[k]}<small>${choiceDesc[k]}</small></span>${activeMode(c)===k?icon('check',15):''}`,'line policy '+(k==='full-access'?'powerful':''))).join('')
 }
 function contextCard(c){
  const pct=contextAmount(c)
@@ -49,17 +48,17 @@ function contextCard(c){
  return `<div class="context-detail"><header><b>Контекст</b><span class="spacer"></span>${hint(shown)}</header><div class="context-line" role="progressbar" aria-valuenow="${pct}" aria-label="Заполнение окна контекста"><i style="width:${Math.max(0,Math.min(100,pct))}%"></i></div>${(usage.rows||[]).map(r=>`<div><span class="grow">${esc(r.label)}</span>${hint(r.deferred?n(r.tokens):r.percentage+'%')}</div>`).join('')}${usage.estimated?'<small>По последнему ответу</small>':''}</div>`
 }
 function checkoutControls(c){
- const branch=c.branch||hostOf(c)?.snapshot?.git?.current
- return (c.project?act('copy-checkout',icon('folder',13)+esc(c.project),'inline','Скопировать · '+c.project):'')+
+ const branch=c.branch||gitOf(c)?.current
+ return act('menu:cwd',icon('folder',13)+'<span class="grow">'+esc(c.project||'Папка')+'</span>','inline','Рабочая папка · '+(c.project||'Выбрать'))+
     (branch?act('menu:branch',icon('git-branch',13)+esc(branch),'inline','Ветки Git · '+branch):'')
 }
 function branchList(c){
  const p=hostOf(c)
- return s.live?p?.snapshot?.git?.branches||[]:[...new Set([c.branch,'main','feat/fold','fix/controls','release/1.4'].filter(Boolean))]
+ return s.live?gitOf(c)?.branches||[]:[...new Set([c.branch,'main','feat/fold','fix/controls','release/1.4'].filter(Boolean))]
 }
 function branchMenu(c){
  if(!c)return ''
- const git=hostOf(c)?.snapshot?.git
+ const git=gitOf(c)
  const chosen=c.branch||git?.current
  const list=branchList(c)
  const row=(v,i)=>act('select-branch:'+i,icon('git-branch',16)+'<span class="grow">'+esc(v)+'</span>'+(v===chosen?icon('check',15):''),'line branch-row')
@@ -117,12 +116,12 @@ async function fieldAction(k,v,c,anchor){
  const p=hostOf(c)
  const i=Number(v)
  if(k==='file-choose'){
-    if(small()||android()||appleMobile())return action('menu:add',anchor)
+    if(small()||android())return action('menu:add',anchor)
     return chooseFiles(c,false)
  }
  if(k==='file-open'||k==='file-gallery'){s.popup='';overlay();return chooseFiles(c,k==='file-gallery')}
  if(k==='file-project'){
-    try{s.projectItems=s.live?await rpc(p,{type:'project_files'}):['README.md','app/src/PlayerScreen.kt','app/src/RadioService.kt','build.gradle.kts','tests/PlayerTest.kt']}
+    try{s.projectItems=s.live?await rpc(p,{type:'project_files',base:cwdOf(c)}):['README.md','app/src/PlayerScreen.kt','app/src/RadioService.kt','build.gradle.kts','tests/PlayerTest.kt']}
     catch{return toast('Не удалось открыть список файлов')}
     if(current()?.id!==c.id||s.popup!=='add')return
     s.popup='projectFiles';overlay();return
@@ -142,16 +141,15 @@ async function fieldAction(k,v,c,anchor){
  }
  if(k==='set-access'){
    if(!permissionModes(c).includes(v))return
-   if(v==='full-access'){s.accessConfirm=c.id;overlay();return}
    c.permissionMode=v
+   c.overrides={...c.overrides,permissionMode:v}
  }
- if(k==='grant-access'&&s.accessConfirm===c.id&&permissionModes(c).includes('full-access'))c.permissionMode='full-access'
- if(k==='copy-branch'||k==='copy-checkout')clipboardPut(k==='copy-checkout'?c.project:c.branch||p?.snapshot?.git?.current)
+ if(k==='copy-branch')clipboardPut(c.branch||gitOf(c)?.current)
  if(k==='select-branch'){
    const target=branchList(c)[i]
    if(!target)return
-   if(target!==(c.branch||p?.snapshot?.git?.current)){
-      if(p?.snapshot?.git?.busy)return toast('Сначала дождись агента и заверши терминал')
+   if(target!==(c.branch||gitOf(c)?.current)){
+      if(gitOf(c)?.busy)return toast('Сначала дождись агента и заверши терминал')
       s.askBranch=target
       if(s.live){overlay();return}
       return fieldAction('branch-ok','',c)
@@ -161,10 +159,10 @@ async function fieldAction(k,v,c,anchor){
    const target=s.askBranch
    if(!s.live){
       for(const row of chats())if(row.hostId===c.hostId&&row.project===c.project)row.branch=target
-   }else try{await rpc(p,{type:'switch_branch',branch:target,previous:c.branch||p.snapshot?.git?.current});await refreshOne(p)}
+   }else try{await rpc(p,{type:'switch_branch',base:cwdOf(c),branch:target,previous:c.branch||gitOf(c)?.current});await refreshOne(p)}
    catch(e){s.askBranch=null;overlay();return toast(e.message||'Не удалось переключить ветку')}
  }
- s.popup='';s.askBranch=null;s.accessConfirm=null
+ s.popup='';s.askBranch=null
  draw()
 }
 function fieldEvents(){

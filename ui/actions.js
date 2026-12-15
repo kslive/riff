@@ -7,13 +7,14 @@ function toast(t) {
   }, 3100)
 }
 function back() {
+  if(recording&&desktop()){endDictation(true);return true}
   if($('#commands')){clearSlash(true);return true}
   if (s.popup) { hidePopup(); return true }
   else if (s.nav) s.nav = false
+  else if (s.preview) {s.preview=false;ls.activeDevice=null}
   else if(s.terminal?.max)s.terminal.max=false
   else if(s.terminal&&!getLayout().full)hideTerminal()
   else if(selectedDoc()&&!getLayout().full)returnToThread()
-  else if (s.preview) s.preview = false
   else if (s.full && !small()) s.full = false
   else if (s.panel) closePanel()
   else if (s.voice) s.voice = false
@@ -30,7 +31,7 @@ function growDraft(el) {
   const c=current()
   if(button)button.disabled=!!c?.submitting||(!el.value.trim()&&!c?.files?.length)
   const hub=el.closest('.composer')?.querySelector('[data-a="hub-send"]')
-  if(hub)hub.disabled=!el.value.trim()||!!assistantRoom()?.sending
+  if(hub)hub.disabled=!el.value.trim()||!!assistantRoom()?.pending
   el.style.height = 'auto'
   el.style.height = Math.min(el.scrollHeight, 128) + 'px'
 }
@@ -49,9 +50,9 @@ function action(a,anchor) {
     return
   }
   if(k==='offer-open'||k==='offer-decline')return terminalDecision(c,v,k==='offer-open')
-  if(k==='decision')return resolvePermission(c,a.split(':')[2],v==='yes')
+  if(k==='decision')return resolvePermission(s.assistant?assistantPermission():c,a.split(':')[2],v==='yes')
   if(k.startsWith('team-'))return teamChange(k,v,c,anchor)
-  if(k.startsWith('file-')||['grant-access','branch-ok','copy-checkout','copy-branch','pick-model','set-access','select-branch'].includes(k))return fieldAction(k,v,c,anchor)
+  if(k.startsWith('file-')||['branch-ok','copy-branch','pick-model','set-access','select-branch'].includes(k))return fieldAction(k,v,c,anchor)
   if(k==='command')return executeCommand(v)
   if(k==='create-profile'){
     s.prefHost=macs()[s.creating]?.host
@@ -63,19 +64,23 @@ function action(a,anchor) {
      if(!c)return
      if(k==='mode'){c.plan=v==='plan';if(c.plan)c.delegate=false}
      else c.effort=v==='auto'?'':v
+     c.overrides={...c.overrides,[k==='mode'?'plan':'effort']:k==='mode'?c.plan:c.effort}
      s.popup='';draw();$('#draft')?.focus();return
   }
   if(k.startsWith('cli-'))return cliAction(k,v,a.split(':')[2])
+  if(k.startsWith('cwd-'))return directoryAction(k,v,c)
+  if(k.startsWith('my-'))return myAction(k,v)
   if(k.startsWith('lib-'))return libraryAction(a,anchor)
   if (k === 'back') return back()
   if(k==='prefs'||k.startsWith('profile-')||k==='voice-mode'||k==='voice-lang')return preferenceAction(k,v,a.split(':')[2])
   if (k === 'menu') {
-    s.askBranch=null;s.accessConfirm=null
+    s.askBranch=null
     if(v==='updates')s.cliConfirm=null
     if(v==='settings'){s.profileForNew=false;s.prefPage='';s.prefs=true;s.prefHost=activeMac()?.host;s.nav=false}
     else if(!s.popup)s.prefs=false
     if (['agents', 'models', 'profiles'].includes(v)) s.creating = macs().indexOf(popupMac())
     if(s.popup===v)return hidePopup()
+    if(v==='cwd')return browseFolders(c,pathParent(cwdOf(c)))
     s.popup=v
     overlay()
     if(v==='hubTargets')$('#hub-search')?.focus()
@@ -169,18 +174,15 @@ function action(a,anchor) {
     if (s.terminal?.max) s.terminal.max=false
     s.voice = true
   } else if (k === 'voiceok' || k === 'voicecancel') {
+    if(edition==='native')return endDictation(k==='voicecancel')
     s.voice = false
     if (k === 'voiceok' && c) c.draft = 'Покажи плеер на планшете'
-  } else if (k === 'delegate') {
-    if(!c||c.parent||c.submitting)return
-    c.delegate=!c.delegate
-    draw();$('#draft')?.focus();return
   } else if (k === 'send') {
     if(c&&submitCommand(c))return
     if (!c?.draft.trim()&&!c?.files?.length) return
     if (c.agentChat) return sendTurn(c)
     if (c.live) return giveAnswer(c, c.rev, c.draft.trim()).catch((e) => toast(e.message))
-    if(requestsWorkers(c))teamExample(c,c.delegate?c.teamProfiles:null,false)
+    if(requestsWorkers(c))teamExample(c,requestedProfiles(c),false)
     c.delegate=false
     const files=c.files?.map(f=>f.name).join(' · ')
     const lineText=[c.draft.trim(),files].filter(Boolean).join('\n')
@@ -208,6 +210,7 @@ function action(a,anchor) {
     ls.activeDevice = null
   }
   else if (k === 'dev') {
+    if(peer()&&$('.myness'))myState(peer()).scroll=$('.myness').scrollTop
     if (s.live) {
       ls.activeDevice = ls.devices[n]
       if (!ls.activeDevice || ls.activeDevice.host!==peer()?.host) return
@@ -259,7 +262,6 @@ function action(a,anchor) {
   } else if (k === 'scan') {
     if(!$('#join-code')){s.popup='pair';s.nav=false;overlay()}
     s.popup = 'pair'
-    if(appleMobile())return window.webkit.messageHandlers.scan.postMessage('scan')
     return window.CoveAndroid?.scan(nativeTicket)
   } else if (k === 'host') {
     overlay()
@@ -295,8 +297,10 @@ function start() {
   document.addEventListener('input', (e) => {
     const el = e.target
     if(el.id==='assistant-note'){const r=assistantRoom();if(r)r.text=el.value;growDraft(el);return}
+    if(el.id==='app-filter')return myInput(el.value)
     if(el.id==='hub-search'){$('.hub-results').innerHTML=targetOptions(s.routeList||[],el.value);return}
     if(el.id==='worker-answer'){const m=workersOf(current()).find(m=>m.status===0&&m.question&&!m.permission);if(m)m.replyDraft=el.value;return}
+    if(el.id==='find-directory'){$$('.cwd-line').forEach(v=>v.hidden=!v.textContent.toLowerCase().includes(el.value.toLowerCase().trim()));positionPopup();return}
     if(el.id==='find-project'||el.id==='find-branch'){$$(el.id==='find-project'?'.project-item':'.branch-row').forEach(v=>v.hidden=!v.textContent.toLowerCase().includes(el.value.toLowerCase()));return}
     if(el.dataset.profileField&&s.profileEdit){s.profileEdit[el.dataset.profileField]=el.value;return}
     if (el.id === 'draft' && current()) {
@@ -408,8 +412,8 @@ function start() {
   })
   let previous = width()
   window.addEventListener('resize', () => {
-    clearTimeout(viewportTimer)
-    viewportTimer = setTimeout(() => {
+    cancelAnimationFrame(viewportTimer)
+    viewportTimer = requestAnimationFrame(() => {
       sizeSurface()
       if (previous === width()) {
         positionPopup()
@@ -419,7 +423,7 @@ function start() {
       previous = width()
       if (!small() && getLayout().left) s.nav = false
       draw()
-    }, 45)
+    })
   })
   new ResizeObserver(geometry).observe(app)
   document.addEventListener('visibilitychange', () => {

@@ -16,14 +16,13 @@ $('meta[name="cove-native"]')?.remove()
 const android = () => !!window.CoveAndroid && !!nativeTicket
 const desktop = () => !!window.webkit?.messageHandlers?.host
 const appleClient = () => !!window.webkit?.messageHandlers?.cove
-const appleMobile=()=>appleClient()&&!desktop()
 function bridge(cmd) {
   return new Promise((ok, fail) => {
     const id = ++ls.serial
     const timeout = setTimeout(() => {
       ls.pending.delete(id)
       fail(new Error('Нет ответа от хоста'))
-    }, 22000)
+    }, cmd.op==='voice_start'?75000:22000)
     ls.pending.set(id, { ok, fail, timeout })
     const message = JSON.stringify(cmd)
     if (android()) window.CoveAndroid.send(nativeTicket, id, message)
@@ -55,7 +54,7 @@ function initNative() {
   }, 950)
   if (edition === 'native') {
     discover()
-    restoreMacs()
+    if(!desktop())restoreMacs()
     setInterval(() => {
       if (
         !document.hidden &&
@@ -85,11 +84,42 @@ function toggleDemo() {
     draw()
   } else enterNative()
 }
-function nativeVoice() {
-  if (android()) window.CoveAndroid.voice(nativeTicket,voiceLanguage())
-  else toast('Используй системную диктовку macOS в поле ввода')
+let recording=null
+function endDictation(cancel){
+  if(!recording)return
+  if(cancel)recording.discard=true
+  if(desktop())bridge({op:cancel?'voice_cancel':'voice_finish'}).catch(()=>{})
+}
+async function nativeVoice() {
+  if(desktop()&&recording)return
+  const source={chat:current()?.id,room:s.assistant?assistantRoom()?.key:'',assistant:s.assistant}
+  recording=source
+  if(android())return window.CoveAndroid.voice(nativeTicket,voiceLanguage())
+  if(!desktop()){recording=null;return}
+  if(s.assistant)assistantState.listening=true
+  else s.voice=true
+  draw()
+  try{
+    const t=await bridge({op:'voice_start',lang:voiceLanguage()})
+    if(recording===source)window.coveVoice(t||'')
+  }catch(e){if(recording===source){window.coveVoice('');toast(e.message)}}
 }
 window.coveVoice = (t) => {
+  if(recording){
+    const from=recording
+    recording=null
+    if(desktop()){
+        s.voice=false
+        assistantState.listening=false
+        draw()
+    }
+    if(!t.trim()||from.discard)return
+    if(!!from.assistant!==!!s.assistant||(from.assistant?from.room!==assistantRoom()?.key:from.chat!==current()?.id)){
+        const old=from.assistant?assistantState.rooms.get(from.room):chats().find(m=>m.id===from.chat)
+        if(old){const field=from.assistant?'text':'draft';old[field]=[old[field],t].filter(Boolean).join(' ');toast('Диктовка осталась в исходном черновике')}
+        return
+    }
+  }
   const key = t
     .toLowerCase()
     .trim()
@@ -161,7 +191,7 @@ function welcome() {
  ${act('toggle:tasks', toolMark('tasks') + 'Задачи', 'cta flat')}
  ${act('toggle:myness', toolMark('myness') + 'Myness', 'cta flat')}</div></div>`
   return `<div class="welcome"><section class="connect-card"><span class="logo"></span><h2>Подключить Mac</h2>
- <p>Открой Cove на Маке. Устройства должны быть в одной сети Wi-Fi или в Tailscale.</p>
+ <p>${desktop()?'Открой доступ к этому Маку или подключи другой.':'Отсканируй QR основного Мака. Остальные Маки появятся автоматически.'}</p>
  ${desktop() ? act('host', icon('qr-code') + 'Показать QR этого Мака', 'cta primary') : act('scan', icon('qr-code') + 'Сканировать QR', 'cta primary')}
  ${act('pair', icon('link-2') + 'Ввести код приглашения', 'cta flat')}
  <div id="nearby">${nearbyList()}</div>
@@ -171,8 +201,8 @@ function pairing() {
   if (edition !== 'native')
     return '<p>На телефоне здесь открывается камера. В браузере доступен пример без подключения.</p>'
   return `<section class="pair">
- <p>Создай приглашение на другом Маке и отсканируй QR или введи одноразовый код.</p>
- ${android()||appleMobile() ? act('scan', icon('qr-code', 20) + 'Сканировать QR', 'cta primary') : ''}
+ <p>${desktop()?'Введи одноразовый код другого Мака.':'Покажи QR на основном Маке. Оба устройства должны быть в одной сети или в Tailscale.'}</p>
+ ${android() ? act('scan', icon('qr-code', 20) + 'Сканировать QR', 'cta primary') : ''}
  ${desktop() ? act('host', icon('monitor', 19) + 'Показать QR этого Мака', 'cta primary') : ''}
  <label for="join-code">Код приглашения</label><input id="join-code" type="password" placeholder="cove1/…" aria-label="Код приглашения" autocomplete="off" spellcheck="false">
  ${act('join', 'Подключиться' + icon('arrow-right', 16), 'cta flat')}
@@ -194,7 +224,9 @@ async function pairHost() {
     const entry = await bridge({ op: 'join', code })
     if (!Array.isArray(entry.profiles) || !entry.host || typeof entry.name !== 'string')
       throw new Error('Несовместимый хост')
-    ls.peers = ls.peers.filter((x) => x.host !== entry.host)
+    const old=ls.peers.find(x=>x.host===entry.host)
+    if(old)dropPeer(old)
+    entry.local=entry.host===window.coveOwner
     ls.peers.push(entry)
     s.live = true
     s.terminal = null
@@ -216,24 +248,17 @@ async function pairHost() {
   }
 }
 async function disconnect(p) {
-  if(!p||p.disconnecting)return
+  if(!p||p.via||p.disconnecting)return
   p.disconnecting=true
   let revoked=false
   try {
     try{await rpc(p, { type: 'forget' });revoked=true}catch{}
     await bridge({ op: 'forget', host: p.host })
-    ls.peers = ls.peers.filter((m) => m !== p)
-    releaseDocuments(p.host)
-    for (const [k, t] of ls.sessions)
-      if (t.p === p) {
-        t.closed = true
-        t.view?.dispose()
-        ls.sessions.delete(k)
-      }
+    forgetEveryone(p)
     rebuildRuns()
     if(!current()||s.hostId===p.host||s.terminal?.p===p)enterNative()
     else{s.popup='';s.prefs=false;draw()}
-    if(!revoked)toast('Удалено с устройства. Для отзыва доступа перезапусти хост на Маке.')
+    if(!revoked)toast('Удалено с устройства. Для отзыва доступа выбери «Остановить хост» на Маке.')
   }catch{toast('Не удалось удалить подключение')}
   finally{p.disconnecting=false}
 }
@@ -251,8 +276,13 @@ async function refreshOne(p,scan=false) {
   const update = async () => {
     let changed = false
     try {
-      const fresh = await rpc(p, { type: 'snapshot',scan:scan===true})
-      changed = JSON.stringify(fresh) !== JSON.stringify(p.snapshot) || p.offline
+      const surfaces=s.panel==='myness'&&peer()===p&&!s.preview
+      let fresh = await rpc(p, { type: 'snapshot',assistant:s.assistant&&!!p.primary,surfaces,desktopVersion:p.desktop?.version,scan:scan===true,since:scan?null:p.since})
+      if(!ls.peers.includes(p))return
+      if(fresh.same&&p.snapshot)fresh=p.snapshot
+      else {p.since=fresh.revision;syncPeers(p,fresh.remotes)}
+      if(fresh.desktop===null||fresh.desktop?.apps)p.desktop=fresh.desktop
+      changed = !p.snapshot||p.snapshot.revision!==fresh.revision || p.offline
       p.snapshot = fresh
       if(fresh.organization)applyOrg(p,fresh.organization)
       if(Array.isArray(fresh.profiles))p.profiles=fresh.profiles
@@ -266,19 +296,19 @@ async function refreshOne(p,scan=false) {
       return
     }
     rebuildRuns()
-    if (!s.live) return
+    if (!s.live||ls.restoring) return
     if (!s.assistant&&!s.terminal && !current() && !s.popup)
       s.id = ls.runs.find((r) => r.hostId === s.hostId)?.id || ls.runs[0]?.id || ''
     if (
       (!s.popup || ['usage','plugins','settings'].includes(s.popup)&&!['edit','mac'].includes(s.prefPage)) &&
-      !s.preview &&
-      !s.assistant&&document.activeElement?.id!=='worker-answer'&&document.activeElement?.id !== 'draft' &&
+      !s.preview && !(peer()&&myState(peer()).opening) &&
+      !s.assistant&&document.activeElement?.id!=='app-filter'&&document.activeElement?.id!=='worker-answer'&&document.activeElement?.id !== 'draft' &&
       !s.terminal
     )
       draw()
     else {
       if(s.assistant)updateAssistant()
-      if ($('.real-thread') && current()?.agentChat)
+      if ($('.real-thread') && current()?.agentChat&&$('#shell').dataset.current===s.id)
         $('.real-thread').innerHTML = typedMessages(current())
       loadBody(current())
       refreshWorkers(current())
@@ -384,7 +414,7 @@ async function frame(){
     }
     const box=img.parentElement
     const edge=Math.round(Math.max(box.clientWidth,box.clientHeight)*Math.min(2,window.devicePixelRatio||1))
-    const result=await rpc(p,{type:'frame',device:d.id,edge:Math.min(edge,img.cap||1728),stamp:img.stamp})
+    const result=await rpc(p,{type:d.desktop?'surface_frame':'frame',device:d.id,edge:Math.min(edge,img.cap||1728),stamp:img.stamp})
     if(!valid()||img.gesture)return
     if(result.unchanged){next=720;return}
     const fresh=new Image()
@@ -402,7 +432,7 @@ async function frame(){
     if(/display changed/.test(err.message)){toast('Экран изменился, повтори жест');return}
     if(/reduce preview/.test(err.message)){img.cap=960;return}
     img.hidden=true;loading.hidden=false
-    loading.textContent='Устройство недоступно. Обнови экран.'
+    loading.textContent=d.desktop?(/permission/i.test(err.message)?'Разреши Cove запись экрана на '+p.name:'Окно недоступно. Выбери источник заново.'):'Устройство недоступно. Обнови экран.'
     next=0
   }finally{
     ls.capturing=false
@@ -410,6 +440,7 @@ async function frame(){
   }
 }
 function rpc(p, request) {
+  if(p.via)return bridge({op:'call',host:p.via,request:{type:'route',host:p.host,request}})
   return bridge({ op: 'call', host: p.host, request })
 }
 function randomId() {
@@ -469,16 +500,18 @@ function liveChats(p, previous) {
       live: true,
       title: t.title,
       project: t.project || '',
-      branch: p.snapshot?.git?.current || t.branch || '',
+      cwd:t.cwd||'',git:t.cwd?t.git:null,
+      branch: t.cwd?t.git?.current||t.branch||'':p.snapshot?.git?.current || t.branch || '',
       provider: t.agent || 'Cove',
       account: 0,
-      model: old?.modelChoice??t.model??'', modelChoice:old?.modelChoice, permissionMode:old?.permissionMode??t.permissionMode,context:t.context,permission:t.permission,
+      model: old?.modelChoice??t.model??'', modelChoice:old?.modelChoice,
+      overrides:old?.overrides,permissionMode:old?.overrides?.permissionMode??t.permissionMode,context:t.context,permission:t.permission,
       agentChat: hasProfile,offer:t.terminal,working:t.status==='working',
       profile: t.profile,
       parent: t.parent?p.host+'.'+t.parent:null,
-      plan:old?.plan??t.plan,effort:old?.effort??t.effort,contextPct:t.contextPct,
+      plan:old?.overrides?.plan??t.plan,effort:old?.overrides?.effort??t.effort,contextPct:t.contextPct,
       fromChat:t.fork?p.host+'.'+t.fork:null,branchType:t.branchType,
-      lastPublic:t.lastPublic,teamProfiles:old?.teamProfiles,
+      lastPublic:t.lastPublic,nativeWorkers:t.nativeWorkers||[],
       delegate:!t.parent&&old?.delegate,submitting:old?.submitting,retry:old?.retry,
       queued: t.queued || 0,
       turnRev: hasProfile ? t.rev : 0,
@@ -550,7 +583,7 @@ async function loadBody(c) {
       active.status = r.session.status === 'done' ? 3 : r.session.status === 'error' ? 2 : 1
     active.failed = r.session.status==='error'&&active.progressStatus!==0
     active.queued = r.session.queued || 0
-    if (current() === active && $('.real-thread')) {
+    if (current() === active && $('#shell').dataset.current===active.id && $('.real-thread')) {
       const view = $('.transcript'),
         stick = view.scrollHeight <= view.offsetHeight + view.scrollTop + 100 || !c.loaded
       $('.real-thread').innerHTML = typedMessages(active)
@@ -572,9 +605,9 @@ async function sendTurn(c) {
   c.submitting = true
   c.retry = { text, nonce }
   try {
-    await rpc(p, { type: 'turn', id: c.remote, profile: c.profile, nonce, text,files:(c.files||[]).map(({name,body,path})=>({name,body,path})),model:c.modelChoice??undefined,permissionMode:activeMode(c),delegate:requestsWorkers(c),workers:requestsWorkers(c)?c.teamProfiles||[]:[],plan:!!c.plan,effort:c.effort||'',...(c.local&&c.fromChat?{fork:chats().find(m=>m.id===c.fromChat)?.remote,branchType:c.branchType,cutRev:c.cutRev}:{}) })
+    await rpc(p, { type: 'turn', id: c.remote, cwd:cwdOf(c), profile: c.profile, nonce, text,files:(c.files||[]).map(({name,body,path})=>({name,body,path})),model:c.modelChoice??(c.model||undefined),permissionMode:activeMode(c),delegate:requestsWorkers(c),workers:requestsWorkers(c)?requestedProfiles(c):[],plan:!!c.plan,effort:c.effort||'',...(c.local&&c.fromChat?{fork:chats().find(m=>m.id===c.fromChat)?.remote,branchType:c.branchType,cutRev:c.cutRev}:{}) })
     const active = ls.runs.find((a) => a.id === c.id)
-    if(active){active.delegate=false;active.retry=null}
+    if(active){active.delegate=false;active.retry=null;active.overrides=null;active.modelChoice=undefined}
     if (active?.draft.trim() === text) {
       active.draft = ''; active.files=[]
       if (s.id === c.id && $('#draft')) $('#draft').value = ''
@@ -620,20 +653,29 @@ async function restoreMacs(){
     const hosts=await bridge({op:'hosts'})
     if(!Array.isArray(hosts)||!hosts.length)return
     for(const entry of hosts){
+      entry.local=entry.host===window.coveOwner
       if(entry.host&&Array.isArray(entry.profiles)&&!ls.peers.some(p=>p.host===entry.host))ls.peers.push(entry)
     }
     if(!s.live)return
     const saved=fromStore('recent',{})
-    if(!s.assistant&&!current()&&!s.terminal&&!s.popup){
-      s.hostId=ls.peers.find(p=>p.host===saved.host)?.host||ls.peers[0]?.host
-      if(saved.chat&&s.hostId===saved.host)s.id=saved.chat
-      draw()
+    const canRestore=!s.assistant&&!current()&&!s.terminal&&!s.popup
+    if(canRestore){
+      ls.restoring=true
+      s.hostId=saved.host||ls.peers[0].host
+      s.id=''
     }
     await refreshAll()
-    if(s.live&&!s.assistant&&!s.popup&&!s.terminal&&!current()){
-       const next=ls.runs.find(t=>t.hostId===s.hostId)||ls.runs[0]
-       if(next)switchChat(next.id)
-       draw()
+    await Promise.all(ls.peers.filter(m=>m.via&&!m.snapshot).map(m=>m.loading||refreshOne(m)))
+    if(!s.live||!canRestore||s.assistant||s.popup||s.terminal||current())return
+    const savedMac=ls.peers.find(p=>p.host===saved.host)
+    s.hostId=savedMac?.host||ls.peers[0]?.host||''
+    const next=ls.runs.find(c=>c.id===saved.chat&&c.hostId===s.hostId)||
+      ls.runs.find(c=>!c.parent&&c.hostId===s.hostId)||ls.runs.find(c=>!c.parent)
+    if(next)switchChat(next.id)
+  }catch{}finally{
+    if(ls.restoring){
+      ls.restoring=false
+      if(s.live&&!s.popup&&!s.assistant)draw()
     }
-  }catch{}
+  }
 }

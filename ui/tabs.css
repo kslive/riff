@@ -3,10 +3,10 @@
 .topbar:has(.work-tabs){padding-left:9px}
 .work-tabs{position:relative;display:flex;align-items:stretch;min-width:0;height:100%;margin-right:3px;scrollbar-width:none;overflow-x:auto;overscroll-behavior-x:contain;touch-action:pan-x;gap:6px}
 .work-tabs::-webkit-scrollbar{display:none}
-.work-tab{position:relative;display:flex;align-items:center;min-width:0;flex:0 0 auto;color:var(--soft);gap:1px}
+.work-tab{position:relative;isolation:isolate;display:flex;align-items:center;min-width:0;flex:0 0 auto;color:var(--soft);gap:1px}
 .choose-tab{font-size:13px;font-weight:465;letter-spacing:-.012em;padding:0 6px 0 9px;min-width:0;height:34px;border-radius:7px;gap:7px;white-space:nowrap;line-height:1.35}
 .choose-tab span{max-width:clamp(92px,18cqw,208px);overflow:hidden;text-overflow:ellipsis}
-.work-tab:hover:before{content:'';position:absolute;inset:8px -2px;background:var(--tint);border-radius:8px;pointer-events:none}
+.work-tab:hover:before{content:'';position:absolute;z-index:-1;inset:8px -2px;background:var(--tint);border-radius:8px;pointer-events:none}
 .work-tab .choose-tab:hover{background:none}
 .work-tab.current-tab{color:var(--ink)}
 .work-tab.current-tab .choose-tab{font-weight:550}

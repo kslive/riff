@@ -37,13 +37,11 @@ function tabIcon(name){
  if(['html','htm'].includes(ext))return 'globe'
  return ['md','pdf','txt'].includes(ext)?'file-text':'file-code'
 }
-function fileListMenu(c){
- const files=resultList(c)
- const w=workspaceFor(c)
- return '<header><b>Файлы чата</b></header>'+files.map(e=>{
-   const selected=w.items.some(v=>v.ref===e.id)
-   return `<div class="result-line">${act('doc-show:'+e.id,icon(tabIcon(e.path),17)+'<span class="grow">'+esc(e.path)+'</span>'+(selected?icon('check',14):''),'line',e.title||e.path)}${btn('doc-save:'+e.id,'download','Скачать '+e.path,'',16)}</div>`
- }).join('')
+function showResults() {
+  openPanel('progress',placement('progress').full)
+  s.openResults=true
+  frameKind=''
+  draw()
 }
 function compactTabs(layout=getLayout()){
  return layout.w-layout.lw-(layout.rail?58:0)-(layout.right&&!layout.full?layout.rw:0)-(pinnedAt('right').length&&!small()?44:0)<515
@@ -52,7 +50,7 @@ function tabSwitcher(c,p){
  const w=workspaceFor(c),d=selectedDoc(c),t=terminalIn(c)
  const row=(id,ic,name,on)=>`<div class="result-line">${line('doc-focus:'+id,ic,name,on?icon('check',16):'')}${id==='chat'?'':btn('doc-close:'+id,'x',id==='term'?'Скрыть терминал':'Закрыть '+name,'',16)}</div>`
  const active=d?.blob?line('doc-save:'+d.ref,'download','Скачать файл')+(browserFile(d)?line('doc-external:'+d.ref,'external-link','Открыть в браузере'):'')+(d.mime==='text/html'?line('doc-code:'+d.ref,'file-code',d.source?'Просмотр страницы':'Исходный код'):''):s.terminal?line('end','power','Завершить процесс'):''
- const additions=(resultList(c).length?line('menu:documents','files','Файлы чата'):'')+(!t&&p?.profiles?.some(v=>v.id==='shell')?line('terminal','square-terminal','Терминал'):'')
+ const additions=(!t&&p?.profiles?.some(v=>v.id==='shell')?line('terminal','square-terminal','Терминал'):'')
  return row('chat','message-square',c.title,!d&&!s.terminal)+(t?row('term','square-terminal','Терминал',!!s.terminal):'')+
  w.items.map(i=>row(i.ref,tabIcon(i.name),i.name,i===d)).join('')+(active||additions?'<hr>'+active+additions:'')
 }
@@ -85,9 +83,7 @@ function headActions(c,p,t){
  const d=selectedDoc(c)
  if(compactTabs()&&(terminalIn(c)||workspaceFor(c)?.items.length))return ''
  const external=browserFile(d)
- const files=resultList(c)
  return (t?btn('end','power','Завершить процесс','',16):!terminalIn(c)&&p?terminalActions(c,p,null):'')+
-  (files.length?btn('menu:documents','files','Файлы чата','',17):'')+
   (d?.mime==='text/html'?btn('doc-code:'+d.ref,d.source?'globe':'file-code',d.source?'Просмотр страницы':'Исходный код','',16):'')+
   (d&&d.blob?(external?btn('doc-external:'+d.ref,'external-link','Открыть в браузере','doc-external',16):'')+btn('doc-save:'+d.ref,'download','Скачать '+d.name,'doc-save',17):'')
 }
@@ -142,7 +138,7 @@ function docNode(d){
    frame.setAttribute('sandbox','')
    frame.setAttribute('title',d.name)
    frame.referrerPolicy='no-referrer'
-   frame.srcdoc=`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; base-uri 'none'; form-action 'none'">`+d.text
+   frame.srcdoc=`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; base-uri 'none'; form-action 'none'"><style>*{scrollbar-width:none!important}*::-webkit-scrollbar{display:none!important}</style>`+d.text
    n.append(frame)
  }else if(d.mime.startsWith('text/')||d.mime==='application/json'){
    const pre=document.createElement('pre')

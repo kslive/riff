@@ -37,8 +37,7 @@
 .menu-access .line.policy{min-height:53px;height:auto;white-space:normal;gap:12px;padding-block:6px;line-height:1.35}
 .policy .grow,.menu-access .grow{white-space:normal;overflow:visible}
 .policy small{display:block;color:var(--soft);font-size:12px;font-weight:410;padding-top:1px}
-.powerful .icon:first-child,.danger-mode .icon,.confirm-access button:last-child{color:var(--amber)}
-.confirm-access{padding-inline:7px}
+.powerful .icon:first-child,.danger-mode .icon{color:var(--amber)}
 .context-detail{padding:5px 10px 10px}
 .context-detail header,.context-detail>div:not(.context-line){display:flex;align-items:center;gap:5px;line-height:1.75;font-size:13px;font-variant-numeric:tabular-nums}
 .context-detail header{font-size:14px;padding:0 0 8px;min-height:33px}

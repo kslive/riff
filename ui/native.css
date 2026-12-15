@@ -116,28 +116,6 @@
   max-width: 780px;
   margin: 0 auto;
 }
-.mac-switch,
-.app-search {
-  display: flex;
-  background: var(--tint);
-  padding: 4px;
-  border-radius: 12px;
-  gap: 2px;
-  overflow: auto;
-  align-items: center;
-}
-.mac-switch button {
-  white-space: nowrap;
-  flex: 1 0 auto;
-  padding: 9px 10px;
-  font-size: 12px;
-  color: var(--soft);
-  gap: 6px;
-}
-.mac-switch button.on {
-  background: var(--active);
-  color: var(--ink);
-}
 .myness h4{margin:22px 0 12px;font-size:13px;font-weight:510;color:var(--soft)}
 .device-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,287px),1fr));gap:10px}
 .device-row{display:flex;align-items:center;gap:14px;min-width:0;min-height:84px;border-radius:17px;border:1px solid var(--hair);padding:11px 15px 11px 10px;text-align:left;background:var(--background);transition:background .16s}

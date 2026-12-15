@@ -80,7 +80,7 @@ fn can_work(opt: &Options) -> bool {
 }
 #[derive(Default)]
 pub struct Checkout {
-    cache: Mutex<Option<(Instant, Value)>>,
+    cache: Mutex<std::collections::BTreeMap<PathBuf, (Instant, Value)>>,
     // The local check and a competing turn or terminal launch must not interleave.
     pub switching: Mutex<()>,
 }
@@ -91,12 +91,18 @@ impl Checkout {
         }
         let mut lock = self.cache.lock().unwrap();
         if lock
-            .as_ref()
+            .get(&opt.root)
             .is_none_or(|(time, _)| time.elapsed() > Duration::from_secs(8))
         {
-            *lock = Some((Instant::now(), inspect(&opt.root).unwrap_or_default()));
+            if lock.len() >= 64 {
+                lock.clear()
+            }
+            lock.insert(
+                opt.root.clone(),
+                (Instant::now(), inspect(&opt.root).unwrap_or_default()),
+            );
         }
-        let mut state = lock.as_ref().unwrap().1.clone();
+        let mut state = lock[&opt.root].1.clone();
         if !state.is_null() {
             state["busy"] = json!(busy)
         }
@@ -139,7 +145,8 @@ impl Checkout {
         }
         let result = inspect(root)?;
         ensure!(result["current"] == target, "Не удалось переключить ветку");
-        *lock = Some((Instant::now(), result.clone()));
+        lock.clear();
+        lock.insert(root.clone(), (Instant::now(), result.clone()));
         Ok(result)
     }
 }
@@ -319,6 +326,68 @@ impl Attachments {
         })
     }
 }
+pub fn directory(opt: &Options, base: &str) -> Result<Options> {
+    if base.is_empty() {
+        return Ok(opt.clone());
+    }
+    ensure!(can_work(opt) && base.len() <= 1024, "Недоступная папка");
+    let mut scoped = opt.clone();
+    let state = opt.state.canonicalize()?;
+    let root = opt.root.canonicalize()?;
+    for part in base.split('/') {
+        ensure!(allowed(part), "Недоступная папка");
+        scoped.root.push(part);
+        ensure!(
+            scoped.root.is_dir() && !scoped.root.is_symlink(),
+            "Недоступная папка"
+        );
+        let canonical = scoped.root.canonicalize()?;
+        ensure!(
+            canonical.starts_with(&root) && canonical != state,
+            "Недоступная папка"
+        );
+    }
+    Ok(scoped)
+}
+fn directories(path: &Path, state: &Path) -> impl Iterator<Item = String> {
+    let state = state.to_owned();
+    fs::read_dir(path)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(move |entry| {
+            let name = entry.file_name().into_string().ok()?;
+            let ft = entry.file_type().ok()?;
+            (ft.is_dir() && allowed(&name) && entry.path().canonicalize().ok()? != state)
+                .then_some(name)
+        })
+}
+pub fn folders(opt: &Options, v: &Value) -> Result<Value> {
+    ensure!(can_work(opt), "Нет доступа к рабочей папке");
+    let base = v["base"].as_str().context("missing base directory")?;
+    let scoped = directory(opt, base)?;
+    let state = opt.state.canonicalize()?;
+    let mut folders = directories(&scoped.root, &state)
+        .take(1000)
+        .collect::<Vec<_>>();
+    folders.sort_by_cached_key(|s| s.to_lowercase());
+    let folders = folders
+        .into_iter()
+        .map(|name| {
+            let rel = if base.is_empty() {
+                name.clone()
+            } else {
+                format!("{base}/{name}")
+            };
+            let child = directories(&scoped.root.join(&name), &state)
+                .next()
+                .is_some();
+            json!({"name":name,"path":rel,"child":child})
+        })
+        .collect::<Vec<_>>();
+    Ok(json!({"path":opt.root,"folders":folders}))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

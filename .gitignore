@@ -18,6 +18,11 @@ local.properties
 *.key
 **/build/
 credentials*
+__pycache__/
+*.pyc
 private/
 .cove-layout*
 .cove-preferences*
+.cove-vault/
+.cove-view-*
+.cove-state-*

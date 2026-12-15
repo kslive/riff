@@ -5,7 +5,8 @@ use serde_json::{json, Value};
 use snow::{Builder, HandshakeState, TransportState};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
-use std::time::Duration;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 const SUITE: &str = "Noise_NK_25519_ChaChaPoly_BLAKE2s";
 const PROLOGUE: &[u8] = b"cove/workspace/v1";
@@ -168,6 +169,7 @@ pub struct Client {
     endpoint: Invitation,
     session: String,
     pub(crate) metadata: Value,
+    idle: Mutex<Vec<(Instant, Channel)>>,
 }
 impl Client {
     pub fn pair(raw: &str) -> Result<(Self, Value)> {
@@ -195,6 +197,7 @@ impl Client {
                 endpoint,
                 session,
                 metadata: reply.clone(),
+                idle: Default::default(),
             },
             reply,
         ))
@@ -228,17 +231,33 @@ impl Client {
             },
             session,
             metadata,
+            idle: Default::default(),
         })
     }
     pub fn call(&self, request: Value) -> Result<Value> {
-        // Each exchange is independent. A lost reply never triggers a replay of input.
-        let mut link = Channel::dial(&self.endpoint)?;
-        link.write(&json!({"access":self.session,"request":request}))?;
-        let msg = link.read(CAP)?;
+        // A transport is checked out by a single request. Don't hold a lock
+        // during I/O or replay input if a response was lost on a stale connection.
+        let warm = {
+            let mut active = self.idle.lock().unwrap();
+            active.retain(|(at, _)| at.elapsed() < Duration::from_secs(3));
+            active.pop()
+        };
+        let mut link = match warm {
+            Some((_, c)) => c,
+            None => Channel::dial(&self.endpoint)?,
+        };
+        link.write(&json!({"access":self.session,"request":request,"keep":true}))?;
+        let mut msg = link.read(CAP)?;
+        if msg["keep"] == true {
+            let mut active = self.idle.lock().unwrap();
+            if active.len() < 2 {
+                active.push((Instant::now(), link))
+            }
+        }
         if let Some(error) = msg["error"].as_str() {
             bail!("{}", error)
         }
-        Ok(msg["data"].clone())
+        Ok(msg["data"].take())
     }
 }
 #[cfg(test)]

@@ -42,11 +42,27 @@ def progress(text):
     allowed={t["name"] for t in result[1]["tools"]}
     if text=="worker":
         assert "worker_start" not in allowed
-    if text in ("delegate","denied","publish","restricted","interactive","continue-claude"):
+    if not env["COVE_RUN"].startswith("chat-hub-"):
+        assert not any(name.startswith("workspace_") for name in allowed)
+    if text in ("delegate","denied","publish","restricted","interactive","continue-claude","review","upgrade") or text.startswith("assistant-"):
         def tool(name,ok=True,**args):
             r=send([{"id":24,"method":"tools/call","params":{"name":name,"arguments":args}}])[0]
             assert bool(r["isError"])!=ok
             if ok:return json.loads(r["content"][0]["text"])
+        if text.startswith("assistant-"):
+            assert {"workspace_sessions","workspace_prompt","workspace_status"}<=allowed
+            assert not {"worker_start","terminal_request","plugin_publish"}&allowed
+            targets=tool("workspace_sessions")
+            assert all("messages" not in t and "argv" not in t for t in targets)
+            target=next(t for t in targets if t["chat"]=="chat-shared")
+            action={"host":target["host"],"chat":target["chat"],"text":"from-assistant"}
+            if text=="assistant-list":
+                return "found-"+str(len(targets))
+            job=tool("workspace_prompt",**action)
+            assert job["id"]==tool("workspace_prompt",**action)["id"]
+            tool("workspace_prompt",False,**(action|{"text":"oops"}))
+            assert job["id"] in [v["id"] for v in tool("workspace_status")]
+            return "routed"
         if text in ("interactive","continue-claude"):
             assert tool("terminal_status")["available"]
             resume=text=="continue-claude"
@@ -54,6 +70,18 @@ def progress(text):
             proposed=tool("terminal_request",label="Interactive test",argv=[] if resume else ["cat"],resume=resume)
             assert tool("terminal_status")["request"]["id"]==proposed["id"]
             return "waiting to open"
+        if text in ("review","upgrade"):
+            from pathlib import Path
+            panel=json.loads((Path(__file__).resolve().parents[1]/"examples"/"review-plugin.json").read_text())
+            if text=="upgrade":
+                current_panel=next(p for p in tool("plugin_list") if p["title"]=="Ревью")
+                panel.update(id=current_panel["id"],expectedVersion=current_panel["version"])
+                panel["view"]["script"]=panel["view"]["script"].replace("'Проверить планшет'","'Проверить планшет','Проверить тёмную тему'")
+                panel["icon"]="list-checks"
+            new=tool("plugin_publish",**panel)
+            assert new["interactive"]
+            if text=="upgrade":tool("plugin_publish",False,**panel)
+            return "Плагин "+new["title"]+" · v"+str(new["version"])
         if text=="publish":
             assert "plugin_publish" in allowed
             published=tool("plugin_publish",title="QA",rows=[{"label":"Tests","value":"18"}])
@@ -255,6 +283,9 @@ else:
         assert args[args.index("--model")+1]=="sonnet" and "--effort" in args and args[args.index("--permission-mode")+1]=="acceptEdits"
     else:
         assert args[args.index("--model") + 1] == "demo/" + adapter
+    if text=="moved":
+        assert os.path.basename(os.getcwd())=="books" and sid not in args and "ok-before" in full_input
+        assert os.environ["COVE_PROJECT"]==os.getcwd()
     if text=="side-question":
         assert "ok-two" in full_input and "ok-one" in full_input and sid not in args
     if text=="with-files":
@@ -277,6 +308,12 @@ else:
             "fixture",
         }
         assert "--settings" in args
+        if text=="native-work":
+            emit(type="system",subtype="task_started",task_type="local_agent",task_id="a",description="Проверка экрана",subagent_type="review")
+            emit(type="assistant",parent_tool_use_id="c",session_id="hidden-child",message={"content":[{"type":"text","text":"hidden-child"}]})
+            emit(type="system",subtype="task_progress",task_id="a",description="Проверяю узкую ширину")
+            time.sleep(.65)
+            emit(type="system",subtype="task_notification",task_id="a",status="completed")
         if text in ("approve","deny","pending"):
             params={"file_path":"demo.txt","content":"test"}
             emit(type="control_request",request_id="provider1",request={"subtype":"can_use_tool","tool_name":"Write","input":params})

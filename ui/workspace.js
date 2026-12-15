@@ -40,6 +40,7 @@ function shelf(place){
 }
 function extensions(){
  const p=activeMac(),v=customPlugin(s.panel,p)
+ if(v?.interactive)return '<div id="plugin-rect"></div>'
  if(!v)return '<article class="extra"><p>На этом Маке плагин недоступен.</p></article>'
  return `<article class="extra"><section><div class="extension-origin">${macGlyph(p,21)}${esc(p.name)} ${hint('v'+v.version)}</div>${v.rows.map(t=>`<div class="stat"><strong>${esc(t.label)}</strong><span>${esc(t.value)}</span></div>`).join('')||'<p>Здесь пока нет данных.</p>'}</section></article>`
 }
@@ -55,7 +56,7 @@ function settingsScreen(){
  const arrow=icon('chevron-right',15)
  const group=(title,body,extra='')=>`<section><div class="pref-caption"><h2>${esc(title)}</h2>${extra}</div><div class="pref-items">${body}</div></section>`
  const entry=(id,ic,title,detail='')=>line(id,ic,title,detail+arrow)
- const macPicker=`<div class="pref-hosts">${macs().map((m,i)=>act('pref-host:'+i,macGlyph(m,22)+esc(m.name),'host-option'+(m===p?' selected':''))).join('')}${btn('pair','plus','Подключить Mac')}</div>`
+ const macPicker=`<div class="pref-hosts">${macs().map((m,i)=>act('pref-host:'+i,macGlyph(m,22)+esc(m.name),'host-option'+(m===p?' selected':''))).join('')}${mobilePrimary()?'':btn('pair','plus','Подключить Mac')}</div>`
  const textSize=`<div class="pref-static">${icon('type',18)}<span class="grow">Размер текста</span><div class="text-scale">${btn('font:-1','minus','Меньше','',15)}<span>${Math.round(100*s.scale)}%</span>${btn('font:1','plus','Больше','',15)}</div></div>`
  return `<section class="preferences" role="dialog" aria-modal="true" aria-label="Настройки">
  <header>${btn('back','arrow-left','Назад')}<b>Настройки</b></header>
@@ -81,8 +82,8 @@ function pluginMenu(which){
  '<div class="plugin-rows">'+pluginKeys(p).filter(k=>k!=='tasks').sort((a,b)=>small()?Number(placement(b,p).place==='right')-Number(placement(a,p).place==='right'):0).map((k,i)=>{
  const active=s.panel===k&&p===activeMac(), {place}=placement(k,p)
  const label=pluginTitle(k,p)
- const info=signalHint(k,p)||p.name
- const control=act('toggle:'+k,toolMark(k,24,p)+`<span class="grow">${esc(label)}<small>${esc(info)}</small></span>`+(active?icon('check',17):''),'plugin-item',signalTitle(k,p))
+ const info=signalHint(k,p)
+ const control=act('toggle:'+k,toolMark(k,24,p)+`<span class="grow">${esc(label)}${info?'<small>'+esc(info)+'</small>':''}</span>`+(active?icon('check',17):''),'plugin-item',signalTitle(k,p))
  return `<div class="plugin-row${active?' active':''}${i===2?' first-custom':''}">${control}${btn('place-plugin:'+k,place==='drawer'?'pin':locations[place][0],label+' · '+locations[place][1]+' · Изменить расположение','pin-place'+(place==='drawer'?'':' is-pinned'),17)}</div>`
  }).join('')+'</div>'
 }
@@ -105,12 +106,12 @@ function positionPopup(){
  if(!el||s.popup==='usage')return
  const a=app.getBoundingClientRect(),scale=a.width/app.offsetWidth||1,w=app.clientWidth,h=app.clientHeight
  const gap=8,offset=5
- const widths={hubTargets:329,hubProfiles:309,hubModels:295,workers:346,documents:288,access:338,contextUsage:288,branch:322,team:345,updates:406,library:264,folderForm:306,chatMenu:250,destination:272,connections:278,host:264,hostChats:302,context:306,profiles:345,agents:340,models:340,
+ const widths={hubTargets:329,hubProfiles:309,hubModels:295,workers:346,access:338,contextUsage:288,branch:322,cwd:316,updates:406,library:264,folderForm:306,chatMenu:250,destination:272,connections:278,host:264,hostChats:302,context:306,profiles:345,agents:340,models:340,
    accounts:334,plugins:308,placement:308,pair:370,quality:305,add:296}
  const ww=Math.min(w-2*gap,widths[s.popup]||300)
  Object.assign(el.style,{top:'auto',bottom:'auto',left:'auto',right:'auto',width:ww+'px',maxWidth:'none',minWidth:0,maxHeight:(h-2*gap)+'px'})
  const element=origin&&$$(origin.query)[origin.index]
- const fallback=({hubProfiles:$('[data-a="menu:hubProfiles"]'),hubTargets:$('[data-a="menu:hubTargets"]'),workers:$('.worker-pill'),documents:$('[data-a="menu:documents"]'),tabSwitcher:$('.compact-tabs'),add:$('[data-a="file-choose"]'),branch:$('[data-a="menu:branch"]'),access:$('[data-a="menu:access"]'),contextUsage:$('.context-meter'),team:$('.team-link'),updates:$('.cli-badge'),plugins:$('.topbar [data-a="menu:plugins"]')||$('.panel-picker'),agents:$('.context-bar [data-a="menu:agents"]'),models:$('.model-choice'),accounts:$('.model-choice'),connections:$('.network'),profiles:$('.sidebar-top [data-a="create"]')})[s.popup]
+ const fallback=({hubProfiles:$('[data-a="menu:hubProfiles"]'),hubTargets:$('[data-a="menu:hubTargets"]'),workers:$('.worker-pill'),tabSwitcher:$('.compact-tabs'),add:$('[data-a="file-choose"]'),branch:$('[data-a="menu:branch"]'),access:$('[data-a="menu:access"]'),contextUsage:$('.context-meter'),cwd:$('[data-a="menu:cwd"]'),updates:$('.cli-badge'),plugins:$('.topbar [data-a="menu:plugins"]')||$('.panel-picker'),agents:$('.context-bar [data-a="menu:agents"]'),models:$('.model-choice'),accounts:$('.model-choice'),connections:$('.network'),profiles:$('.sidebar-top [data-a="create"]')})[s.popup]
  const trigger=element?.offsetWidth?element:!origin?fallback:null
  const box=trigger?.getBoundingClientRect()||origin?.rect
  const height=el.offsetHeight

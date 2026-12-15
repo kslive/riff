@@ -35,6 +35,8 @@ public final class MainActivity extends Activity {
         nearby=new Nearby(this);
         exports=new Transfers(this);
         web=new WebView(this);
+        web.setVerticalScrollBarEnabled(false);
+        web.setHorizontalScrollBarEnabled(false);
         root.addView(web);
         setContentView(root);
         if (Build.VERSION.SDK_INT>=30) {
@@ -139,7 +141,7 @@ public final class MainActivity extends Activity {
                 i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true);
                 i.putExtra(RecognizerIntent.EXTRA_PROMPT,"Cove · Диктовка в черновик");
                 try { startActivityForResult(i,DICTATE); }
-                catch(ActivityNotFoundException e) { notice("Установи системный сервис распознавания речи"); }
+                catch(ActivityNotFoundException e) { evaluate("window.coveVoice('')"); notice("Установи системный сервис распознавания речи"); }
             });
         }
     }
@@ -162,13 +164,13 @@ public final class MainActivity extends Activity {
             }
             return;
         }
-        if(result!=RESULT_OK||data==null)return;
+        if(result!=RESULT_OK||data==null){if(request==DICTATE)evaluate("window.coveVoice('')");return;}
         if(request==SCAN){
             String code=data.getStringExtra("result");
             if(code!=null)evaluate("window.coveScan("+JSONObject.quote(code)+")");
         }else if(request==DICTATE){
             ArrayList<String> words=data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-            if(words!=null&&!words.isEmpty())evaluate("window.coveVoice("+JSONObject.quote(words.get(0))+")");
+            evaluate("window.coveVoice("+JSONObject.quote(words!=null&&!words.isEmpty()?words.get(0):"")+")");
         }
     }
     @Override public void onBackPressed(){

@@ -239,6 +239,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "base64",
+ "chacha20poly1305",
  "fs2",
  "getrandom 0.3.4",
  "if-addrs 0.16.0",
@@ -255,6 +256,7 @@ dependencies = [
  "tempfile",
  "toml",
  "wait-timeout",
+ "zeroize",
 ]
 
 [[package]]

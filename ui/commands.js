@@ -20,7 +20,7 @@ const commands = [
  ['myness','','Показать симуляторы этого Мака'],
  ['plugins','','Выбрать плагин'],
  ['orchestration','[задача]','Поручить части работы субагентам'],
- ['files','','Показать файлы чата'],
+ ['files','','Открыть результаты в Прогрессе'],
  ['cove','[поручение]','Открыть ассистента Cove'],
  ['settings','','Открыть настройки'],
 ]
@@ -158,7 +158,7 @@ function branchChat(c,k,body){
  else sampleChat(p,profile,c.account)
  const fresh=current()
  if(fresh===c)return
- Object.assign(fresh,{fromChat:c.id,branchType:side?'side':'fork',cutRev:c.loaded||c.turnRev,project:c.project,branch:c.branch,
+ Object.assign(fresh,{fromChat:c.id,branchType:side?'side':'fork',cutRev:c.loaded||c.turnRev,project:c.project,cwd:cwdOf(c),git:c.git,branch:c.branch,
    title:(side?'Вопрос · ':'Ветка · ')+c.title,account:c.account,plan:c.plan,effort:c.effort,inherited:src,draft:body||''})
  c.draft=''
  draw()
@@ -182,9 +182,10 @@ function executeCommand(name,body=''){
  if((name==='side'||name==='btw')&&!body)return editDraft(c,'/'+name+' ')
  if(name==='side'||name==='btw'||name==='fork')return branchChat(c,name,body)
  if(name==='orchestration'){
+    if(!body)return editDraft(c,'/orchestration ')
     editDraft(c,body,false)
-    if(body){c.delegate=true;return action('send')}
-    return action('menu:team',$('.team-link')||$('#draft'))
+    c.delegate=true
+    return action('send')
  }
  if(body&&!['plan','default','cove'].includes(name))return toast('Эта команда вызывается без текста')
  if(name==='copy'){
@@ -199,6 +200,7 @@ function executeCommand(name,body=''){
  }
  if(name==='plan'||name==='default'){
     c.plan=name==='plan'
+    c.overrides={...c.overrides,plan:c.plan}
     if(c.plan)c.delegate=false
     draw()
     editDraft(c,body)
@@ -206,7 +208,7 @@ function executeCommand(name,body=''){
     return
  }
  if(name==='cove')return openAssistant(body)
- if(name==='files')return action('menu:documents',$('[data-a="menu:documents"]')||$('#draft'))
+ if(name==='files')return showResults()
  if(['progress','tasks','myness'].includes(name)){
    if(s.panel===name&&!s.full)return
    return action('toggle:'+name)

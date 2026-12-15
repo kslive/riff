@@ -11,8 +11,8 @@ function runSignal(p=activeMac()){
  const ask=c.status===0||!!c.permission
  const stuck=summary?.stuck?.length>0
  const done=pct===100||!hasPlan&&c.status===3
- const state=ask?'ask':c.failed||stuck?'error':done?'check':c.status===1?'busy':'empty'
- const word=({ask:'Ждёт ответа',error:c.failed?'Ошибка':'Застряло',check:'Готово',busy:'В работе',empty:'Нет активного плана'})[state]
+ const state=ask?'ask':c.failed||stuck?'error':done?'check':(hasPlan&&c.progressStatus===1)||c.status===1?'busy':hasPlan?'paused':'empty'
+ const word=({ask:'Ждёт ответа',error:c.failed?'Ошибка':'Застряло',check:'Готово',busy:'В работе',paused:'Приостановлено',empty:'Нет активного плана'})[state]
  const text=[value,word,...(ask&&stuck?['Застряло']:[])].filter(Boolean).join(' · ')
  return {state,pct,value,text,stuck}
 }

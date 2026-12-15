@@ -25,12 +25,14 @@ impl Control {
         let socket = UnixListener::bind(&path)?;
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
         let weak = std::sync::Arc::downgrade(&chats.0);
+        let hub = chats.1.clone();
+        let store = chats.2.clone();
         std::thread::Builder::new()
             .name("cove-chat".into())
             .spawn(move || {
                 for connection in socket.incoming().flatten() {
                     let Some(state) = weak.upgrade() else { break };
-                    let chats = Chats(state);
+                    let chats = Chats(state, hub.clone(), store.clone());
                     let mut out = &connection;
                     let reply =
                         receive(&connection).and_then(|call| chats.route(&opts, &parent, &call));
@@ -68,7 +70,12 @@ pub(crate) fn call(key: &str, name: &str, args: &Value) -> Result<Value> {
     stream.set_write_timeout(Some(Duration::from_secs(2)))?;
     let request = json!({"name":name,"key":key,"args":args});
     ensure!(
-        request.to_string().len() < 24000,
+        request.to_string().len()
+            < if name == "plugin_publish" {
+                108 * 1024
+            } else {
+                24000
+            },
         "control request too large"
     );
     writeln!(stream, "{request}")?;
@@ -95,6 +102,28 @@ impl Chats {
                 && !owner.stop.load(std::sync::atomic::Ordering::Relaxed),
             "coordinator is inactive"
         );
+        if name == "macs_list" {
+            drop(all);
+            let mut rows = self.1.get().map(|h| h.peers.list()).unwrap_or_default();
+            if let Some(h) = self.1.get() {
+                rows.insert(0,json!({"host":h.own,"name":crate::host::preferences::Preferences::load(options)?.name(options),"local":true}));
+            }
+            return Ok(
+                json!({"connected":rows,"nearby":crate::host::network::scan(Duration::from_millis(650)).unwrap_or_default()}),
+            );
+        }
+        if name.starts_with("workspace_") {
+            let user = owner
+                .session
+                .history
+                .iter()
+                .rev()
+                .find(|m| m.role == "user")
+                .cloned()
+                .context("missing user request")?;
+            drop(all);
+            return self.assistant_action(options, parent, &user, name, arg);
+        }
         if name == "terminal_status" {
             return Ok(
                 json!({"available":options.profiles.iter().any(|p|p.id=="shell"),"request":owner.session.terminal}),
@@ -102,6 +131,9 @@ impl Chats {
         }
         if name == "terminal_request" {
             return all.get_mut(parent).unwrap().propose(options, arg);
+        }
+        if super::assistant::reserved(parent) {
+            bail!("requires a regular conversation")
         }
         if name == "plugin_publish" {
             drop(all);

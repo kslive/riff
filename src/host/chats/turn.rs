@@ -5,15 +5,17 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::VecDeque;
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Receipt {
     pub nonce: String,
-    pub status: &'static str,
+    #[serde(deserialize_with = "super::checkpoint::constant")]
+    pub status: super::StaticLabel,
     pub result: String,
 }
 
 pub(super) struct Turn {
+    pub target: Value,
     pub nonce: String,
     pub text: String,
     pub files: Attachments,
@@ -93,6 +95,7 @@ impl Turn {
             }
         }
         Ok(Self {
+            target: Value::Null,
             nonce: nonce.to_string(),
             text: text.to_string(),
             files,

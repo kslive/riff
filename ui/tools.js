@@ -18,6 +18,7 @@ function pluginData() {
     dark: s.dark,
     ask: s.ask,
     all: s.all,
+    results: s.openResults,
     version: ++panelVersion,
   }
 }
@@ -25,10 +26,14 @@ function postToPanel(body) {
   $('#plugslot iframe')?.contentWindow?.postMessage({ coveShell: 1, ...body }, '*')
 }
 function sendState() {
-  if (frameLoaded) postToPanel({ state: pluginData() })
+  if(s.panel?.startsWith('ext.'))return syncPanel()
+  if (frameLoaded) {postToPanel({ state: pluginData() });s.openResults=false}
 }
 function syncPanel() {
   const node = $('#plugslot')
+  const extension=customPlugin(s.panel)
+  if(extension?.interactive)return syncExtension(node,extension)
+  attachedExtension=null
   const next = Object.hasOwn(originalPanels, s.panel) ? s.panel : ''
   if (frameKind !== next || node.dataset.live !== String(s.live)) {
     frameKind = next
@@ -44,11 +49,11 @@ function syncPanel() {
       '<html lang="ru" class="' + (s.dark ? 'dark' : '') + '">',
     )
     node.append(frame)
-  } else sendState()
+  } else if(next)sendState()
 }
 window.addEventListener('message', async (event) => {
   if (
-    !event.source ||
+    !Object.hasOwn(originalPanels,frameKind)||!event.source ||
     event.source !== $('#plugslot iframe')?.contentWindow ||
     event.data?.covePanel !== 1
   )
@@ -111,21 +116,10 @@ const demoDevices = [
     ['Pixel Tablet', '2560 × 1600', 'tablet'],
     ['iPhone 17 Pro', '393 × 852', 'smartphone'],
   ],
-  [['iPad Pro', '1194 × 834', 'tablet']],
+  [['Galaxy Tab', '2560 × 1600', 'tablet']],
   [['Pixel 9', '1080 × 2424', 'smartphone']],
   [],
 ]
-function myness() {
-  const p=peer()
-  if (!p) return noMac()
-  if (s.preview) return viewer(p)
-  const devices=demoDevices[macs().indexOf(p)]||[]
-  return `<article class="myness"><div class="my-inner">
-    <div class="my-host">${macGlyph(p,23)}<b class="grow">${esc(p.name)}</b>${p.offline?hint('Нет связи'):''}</div>
-    <h4>Открытые симуляторы</h4>
-    <div id="devices" class="device-grid">${s.live?'<small>Проверяю устройства…</small>':devices.map(([name,size,ico],i)=>deviceRow(name,size,ico,i)).join('')||'<small>Нет запущенных устройств</small>'}</div>
-  </div></article>`
-}
 function deviceRow(name, size, ico, i) {
   const shape=/fold/i.test(name)?'folded':ico==='tablet'?'wide':'pocket'
   return act('dev:'+i,`<i class="model-art ${shape}"><i></i></i><span class="grow"><b>${esc(name)}</b>${hint(size)}</span>${icon('chevron-right',15)}`,'device-row','Открыть '+name)
@@ -133,11 +127,10 @@ function deviceRow(name, size, ico, i) {
 function viewer(p) {
   const identity=ls.activeDevice
   const demo=demoDevices[macs().indexOf(p)]?.[s.sim||0]
-  const name=s.live?[identity?.name,identity?.detail].filter(Boolean).join(' · '):demo?.[0]
+  const name=s.live||identity?.desktop?[identity?.name,identity?.detail].filter(Boolean).join(' · '):demo?.[0]
   const kind=demo?.[2]==='tablet'?'tablet-frame':/fold/i.test(name)?'':'slim'
   return `<div class="viewer">
-   <header>${btn('from-view','chevron-left','К симуляторам')}<b class="grow">${esc(name)}</b>${s.live&&!identity?.control?hint('Просмотр'):''}</header>
-   <div class="monitor">${s.live?'<img id="frame" hidden alt="Последний кадр устройства"><span id="loading">Загружаю кадр…</span>':`<div class="bezel ${kind}">${recordArt(true)}</div>`}</div>
+   <div class="monitor">${s.live?'<img id="frame" hidden alt="Последний кадр устройства"><span id="loading">Загружаю кадр…</span>':identity?.desktop?desktopExample(identity,p):`<div class="bezel ${kind}">${recordArt(true)}</div>`}</div>
   </div>`
 }
 function menu(title) {
@@ -150,9 +143,7 @@ function menu(title) {
     case 'access':case 'status':case 'effort':case 'mcp':return commandSettings(title,c,p)
     case 'hubProfiles':case 'hubModels':case 'hubTargets':return hubMenu(title)
     case 'workers':return workersMenu(c)
-    case 'team':return teamMenu(c,p)
     case 'tabSwitcher':return tabSwitcher(c,p)
-    case 'documents':return fileListMenu(c)
     case 'updates':return versions()
     case 'usage':
       return usageModal()
@@ -171,19 +162,19 @@ function menu(title) {
               'machine:' + i,
               macGlyph(m) +
                 `<span class="grow">${esc(m.name)}</span>` +
-                hint(m.offline ? 'Нет связи' : 'В сети'),
+                hint(peerRole(m)),
               'line',
             ),
           )
           .join('') +
-        line('pair', 'qr-code', 'Подключить Mac') +
-        nearbyList()
+        (mobilePrimary()?'':line('pair', 'qr-code', 'Подключить Mac')+nearbyList())
       )
     case 'profiles':
       return (
         h(macs()[s.creating]?.name || p?.name || 'Новая сессия') + profiles(macs()[s.creating] || p)
       )
     case 'add':return attachMenu(c)
+    case 'cwd':return directoryMenu(c)
     case 'branch':return branchMenu(c)
     case 'projectFiles':return projectFilesMenu(c)
     case 'contextUsage':return contextCard(c)
@@ -200,8 +191,8 @@ function menu(title) {
     case 'host':{
       const m=macs()[s.target]
       return h(m?.name||'Mac')+line('lib-custom:'+s.target,'pencil','Название и значок')+
-        (!m?.offline?line('mh:'+s.target,'smartphone','Симуляторы'):'')+
-        (s.live ? line('disconnect','link-2-off',m?.offline?'Убрать с устройства':'Отключить Mac'):'')
+        (!m?.offline?line('mh:'+s.target,'monitor-smartphone','Myness'):'')+
+        (s.live&&!m?.via&&!m?.local ? line('disconnect','link-2-off',m?.offline?'Убрать с устройства':'Отключить Mac'):'')
     }
     default:
       return h('Cove')

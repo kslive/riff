@@ -1,0 +1,81 @@
+"""Restart the Rust server, keeping the very same encrypted client process."""
+import json,os,subprocess
+from contextlib import ExitStack
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from network import line,link,app
+from roundtrip import config,request,rejected,until,exe
+
+def run():
+    with TemporaryDirectory() as tmp,ExitStack() as stack:
+        root=Path(tmp).resolve()
+        panels=root/"panels"
+        panels.mkdir()
+        config(root)
+        state=root/"state"
+        env={"COVE_CONFIG_DIR":str(root),"HOME":str(root),"LANG":"en_US.UTF-8","PATH":"/usr/bin:/bin"}
+        key=os.urandom(32)
+        address="127.0.0.1:0"
+        def start(secret=key,fail=False):
+            args=["host","--state",state,"--project",root,"--bind",address,"--panels",panels,"--profiles",root/"profiles.json","--clients","2","--json","--control","--primary","--remember"]
+            if fail:
+                bad=subprocess.run([exe,*args],input=secret,capture_output=True,env=env,timeout=6)
+                assert bad.returncode!=0 and not bad.stdout and b"wrong workspace" in bad.stderr
+                return
+            host=app(stack,args,env)
+            host.stdin.buffer.write(secret)
+            host.stdin.buffer.flush()
+            return host,[json.loads(host.stdout.readline())["code"] for i in range(2)]
+        def stop(process):
+            process.stdin.close()
+            assert process.wait(6)==0
+        server,codes=start()
+        address=codes[0].split('/')[1]
+        owner,m=link(stack,env,codes[0])
+        client,_=link(stack,env,codes[1])
+        sid="chat-restore"
+        request(client,type="turn",profile="codex",text="one",id=sid,nonce="n1")
+        until(client,sid,"done")
+        request(client,type="turn",profile="codex",text="a private message",id=sid,nonce="n2")
+        until(client,sid,"done")
+        request(client,type="turn",profile="codex",text="slow",id="chat-interrupted",nonce="n3")
+        until(client,"chat-interrupted","working")
+        request(client,type="pin",key="chats",item=sid,on=True)
+        proof=request(client,type="snapshot")
+        assert proof["pins"]["chats"]==[sid]
+        stop(server)
+        for file in (state/".cove-vault").iterdir():
+            assert file.stat().st_mode&0o077==0
+            raw=file.read_bytes()
+            assert b"a private message" not in raw and codes[0].encode() not in raw
+        start(os.urandom(32),True)
+        server,codes=start()
+        assert codes[1].split('/')[2]==m['host']
+        # Short-lived transports from the old host may close before their idle deadline.
+        def recover(c):
+            answer=line(c,json.dumps({"type":"snapshot"}))
+            if "error" in answer:answer=line(c,json.dumps({"type":"snapshot"}))
+            return answer
+        snap=recover(client)
+        assert snap["pins"]==proof["pins"]
+        assert "error" in recover(owner)
+        assert request(client,type="chat",id="chat-interrupted")["session"]["status"]=="error"
+        assert request(client,type="chat",id=sid)["messages"][-1]["text"]=="ok-a private message"
+        assert request(client,type="turn",profile="codex",text="one",id=sid,nonce="n1")["duplicate"]
+        request(client,type="turn",profile="codex",text="two",id=sid,nonce="n4")
+        assert until(client,sid,"done")[-1]["text"]=="ok-two"
+        print("PASS same mobile grant and provider conversation after restart, replay fenced, interrupted work paused")
+        assert line(server,"revoke")["revoked"]
+        rejected(client,type="snapshot")
+        stop(server)
+        server,codes=start()
+        assert "error" in recover(client)
+        fresh,_=link(stack,env,codes[1])
+        assert request(fresh,type="chat",id=sid)["messages"][-1]["text"]=="ok-two"
+        request(fresh,type="forget")
+        stop(server)
+        server,_=start()
+        assert "error" in recover(fresh)
+        stop(server)
+        print("PASS revocation and individual unpair persist, owner rejoin required, wrong storage key rejected")
+if __name__=="__main__":run()

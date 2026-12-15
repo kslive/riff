@@ -1,14 +1,17 @@
 mod artifacts;
 pub mod catalog;
 mod chats;
+mod desktop;
 mod devices;
 pub mod journal;
 pub mod network;
 mod plugins;
 mod preferences;
 mod pty;
+mod vault;
 mod workspace;
 use preferences::Preferences;
+mod routes;
 mod rpc;
 pub mod usage;
 
@@ -47,6 +50,7 @@ pub struct Options {
     pub quotas: bool,
     pub profiles: Vec<Profile>,
 }
+#[derive(Clone, Serialize, Deserialize)]
 struct Grant {
     token: Secret,
     device: String,
@@ -59,7 +63,11 @@ pub struct Host {
     addr: SocketAddr,
     options: Options,
     keys: snow::Keypair,
+    primary: Option<routes::Directory>,
+    vault: Option<Arc<vault::Vault>>,
+    owner_invite: Option<Secret>,
     quotas: usage::Cache,
+    desktop: Option<desktop::Desktop>,
     simulators: devices::Catalog,
     checkout: workspace::Checkout,
     chats: chats::Chats,
@@ -68,6 +76,18 @@ pub struct Host {
 }
 
 impl Host {
+    fn own_key(&self) -> String {
+        URL.encode(&self.keys.public)
+    }
+    pub fn enable_desktop(&mut self) -> Result<()> {
+        self.desktop = Some(desktop::Desktop::bundled()?);
+        Ok(())
+    }
+    pub fn enable_primary(&mut self) {
+        let peers = routes::Directory::default();
+        self.chats.enable_hub(self.own_key(), peers.clone());
+        self.primary = Some(peers)
+    }
     pub fn create(
         options: Options,
         addr: SocketAddr,
@@ -133,7 +153,11 @@ impl Host {
                 addr,
                 options,
                 keys,
+                primary: None,
+                vault: None,
+                owner_invite: None,
                 quotas: Default::default(),
+                desktop: None,
                 simulators: Default::default(),
                 checkout: Default::default(),
                 chats: Default::default(),
@@ -177,10 +201,20 @@ impl Host {
                 let prefs = Preferences::load(&self.options)?;
                 let effective = prefs.options(&self.options)?;
                 let token = random()?;
-                let device = URL.encode(&random()?[..8]);
+                let owner = self.owner_invite.is_some_and(|v| bool::from(v.ct_eq(&key)));
+                ensure!(owner || registry.grants.len() < 64, "device limit");
+                let device = if owner {
+                    "cove-owner0".to_owned()
+                } else {
+                    URL.encode(&random()?[..8])
+                };
                 registry.grants.push(Grant { token, device });
+                if let Err(e) = self.save_grants(&registry) {
+                    registry.grants.pop();
+                    return Err(e);
+                }
                 return Ok(
-                    json!({"access":URL.encode(token),"name":prefs.name(&self.options),"version":1,"project":self.options.root.file_name().unwrap_or_default().to_string_lossy(),"profiles":effective.profiles,"devices":self.options.devices}),
+                    json!({"primary":self.primary.is_some(),"access":URL.encode(token),"name":prefs.name(&self.options),"version":1,"project":self.options.root.file_name().unwrap_or_default().to_string_lossy(),"profiles":effective.profiles,"devices":self.options.devices}),
                 );
             }
             let key = URL.decode(v["access"].as_str().context("missing access")?)?;
@@ -191,20 +225,52 @@ impl Host {
                 .context("revoked session")?;
             if v["request"]["type"] == "forget" {
                 let g = registry.grants.swap_remove(i);
-                self.terminals
-                    .lock()
-                    .unwrap()
-                    .retain(|key, _| !key.starts_with(&format!("{}:", g.device)));
+                self.save_grants(&registry)?;
+                drop(registry);
+                self.terminals.lock().unwrap().retain(|key, _| {
+                    let owner = key.split(':').next().unwrap_or_default();
+                    owner != g.device && !owner.starts_with(&format!("{}.", g.device))
+                });
+                if let Some(peers) = &self.primary {
+                    peers.release(&g.device)
+                }
+                if let Some(d) = &self.desktop {
+                    d.release(&g.device)
+                }
                 return Ok(json!({"data":true}));
             }
             registry.grants[i].device.clone()
         };
         let req = &v["request"];
+        let indirect = req["type"] == "through";
+        let (device, req) = if indirect {
+            routes::allow(&req["operation"])?;
+            (routes::endpoint_id(&device, req)?, &req["operation"])
+        } else {
+            (device, req)
+        };
         let out = match req["type"].as_str() {
             Some(
                 "appearance" | "folder_save" | "folder_remove" | "file_chat" | "profile_save"
                 | "profile_remove",
             ) => Preferences::update(&self.options, req),
+            Some("route") => self
+                .primary
+                .as_ref()
+                .context("not a primary Mac")?
+                .forward(&device, req),
+            Some("release_view") => {
+                let endpoint = routes::endpoint_id(&device, req)?;
+                if let Some(d) = &self.desktop {
+                    d.release(&endpoint)
+                }
+                let owner = endpoint + ":";
+                self.terminals
+                    .lock()
+                    .unwrap()
+                    .retain(|key, _| !key.starts_with(&owner));
+                Ok(json!(true))
+            }
             Some("snapshot") => {
                 let prefs = Preferences::load(&self.options)?;
                 let effective = prefs.options(&self.options)?;
@@ -216,13 +282,24 @@ impl Host {
                         .unwrap_or(&self.options.state),
                     &panels,
                 );
+                let mut sessions = self.chats.list();
+                for session in sessions.iter_mut().filter(|s| !s.cwd.is_empty()) {
+                    if let Ok(scoped) = workspace::directory(&effective, &session.cwd) {
+                        session.git = self.checkout.snapshot(&scoped, self.busy())
+                    }
+                }
                 Ok(
-                    json!({"runs":journal::load(&self.options.state)?,"chats":self.chats.list(),"panels":panels,
+                    json!({"remotes":self.primary.as_ref().filter(|_|!indirect).map(|p|p.list()),"runs":journal::load(&self.options.state)?.into_iter().filter(|r|!chats::assistant::reserved(&r.id)).collect::<Vec<_>>(),"chats":sessions,
+                    "assistant":if indirect{Value::Null}else{self.chats.dashboard(&self.options,req["assistant"]==true)},"panels":panels,
                     "organization":prefs.organization,"profiles":prefs.public(&effective),
                     "git":self.checkout.snapshot(&effective,self.busy()),"mcp":catalog::Catalog::names(&effective),
+                    "desktop":self.desktop.as_ref().map(|d|d.snapshot(req)),
                     "placements":layout.placements,"pins":layout.pins,"simulators":self.options.devices.then(||self.simulators.read(req["scan"]==true)),
                     "usage":self.quotas.read(&self.options.state,self.options.quotas,false)}),
                 )
+            }
+            Some("panel" | "panel_action") => {
+                plugins::interactive(self.options.panels.as_deref(), req)
             }
             Some("place" | "pin") => plugins::update(
                 self.options
@@ -241,14 +318,48 @@ impl Host {
                 req["id"].as_str().context("missing session")?,
                 req["ref"].as_str().context("missing attachment")?,
             ),
-            Some("project_files") => workspace::list(&self.options),
+            Some("folders") => workspace::folders(&self.options, req),
+            Some("change_directory") => {
+                let _guard = self.checkout.switching.lock().unwrap();
+                let base = req["base"].as_str().context("missing folder")?;
+                let next = workspace::directory(&self.options, base)?;
+                let name = next.root.file_name().unwrap_or_default().to_string_lossy();
+                self.chats.change_directory(req, base, &name)?;
+                Ok(json!({"git":self.checkout.snapshot(&next,self.busy()),"name":name}))
+            }
+            Some("project_files") => workspace::list(&workspace::directory(
+                &self.options,
+                req["base"].as_str().unwrap_or_default(),
+            )?),
             Some("switch_branch") => {
                 let _guard = self.checkout.switching.lock().unwrap();
-                self.checkout.change(&self.options, req, self.busy())
+                self.checkout.change(
+                    &workspace::directory(&self.options, req["base"].as_str().unwrap_or_default())?,
+                    req,
+                    self.busy(),
+                )
             }
             Some("terminal_decline") => self.chats.decline_terminal(req),
             Some("decision") => self.chats.decide(req),
+            Some("assistant_index") => Ok(self.chats.index(
+                &self.options,
+                &self.own_key(),
+                req["queries"]
+                    .as_array()
+                    .map(Vec::as_slice)
+                    .unwrap_or_default(),
+            )),
+            Some("assistant_turn") => self.chats.assistant_turn(&self.options, req),
+            Some("assistant_decide") => self.chats.assistant_decide(&self.options, req),
+            Some("assistant_deliver") => {
+                let _guard = self.checkout.switching.lock().unwrap();
+                self.chats.deliver(&self.options, req)
+            }
             Some("turn") => {
+                ensure!(
+                    !chats::assistant::reserved(req["id"].as_str().unwrap_or("")),
+                    "reserved chat"
+                );
                 let _guard = self.checkout.switching.lock().unwrap();
                 self.chats.submit(
                     &Preferences::load(&self.options)?.options(&self.options)?,
@@ -268,12 +379,29 @@ impl Host {
                 "answer",
                 req,
             ),
+            Some("open_surface" | "surface_frame") => self
+                .desktop
+                .as_ref()
+                .context("screen sharing disabled")?
+                .request(&device, req),
             Some("devices" | "frame" | "tap" | "swipe") if self.options.devices => {
                 devices::request(req)
             }
             Some("terminal") => self.terminal(&device, req),
             _ => bail!("operation unavailable"),
         };
+        if req["type"] == "snapshot" {
+            use std::hash::{DefaultHasher, Hash, Hasher};
+            let mut result = out?;
+            let mut digest = DefaultHasher::new();
+            result.hash(&mut digest);
+            let revision = format!("{:016x}", digest.finish());
+            if req["since"] == revision {
+                return Ok(json!({"data":{"same":true}}));
+            }
+            result["revision"] = json!(revision);
+            return Ok(json!({"data":result}));
+        }
         out.map(|r| json!({"data":r}))
     }
     fn busy(&self) -> bool {
@@ -330,6 +458,11 @@ impl Host {
                     Some(id) => id.to_string(),
                     None => URL.encode(&random()?[..12]),
                 };
+                let location = chat.and_then(|id| self.chats.location(id));
+                let base = location
+                    .as_deref()
+                    .unwrap_or_else(|| req["cwd"].as_str().unwrap_or_default());
+                let scoped = workspace::directory(&effective, base)?;
                 let argv = if offer.is_empty() {
                     catalog::Catalog::load().launch(
                         p,
@@ -340,8 +473,7 @@ impl Host {
                 } else {
                     self.chats.approve_terminal(&effective, &run, offer)?
                 };
-                let opened =
-                    Terminal::open(&self.options.root, req, &argv, &run, &self.options.state);
+                let opened = Terminal::open(&scoped.root, req, &argv, &run, &self.options.state);
                 if opened.is_err() && !offer.is_empty() {
                     self.chats.terminal_ended(&run, offer, "failed")
                 }
@@ -366,12 +498,24 @@ impl Host {
     }
     pub fn exchange(&self, socket: TcpStream) -> Result<()> {
         let mut channel = Channel::accept(socket, &self.keys.private)?;
-        let request = channel.read(3_200_000)?;
-        let result = match self.handle(request) {
-            Ok(value) => value,
-            Err(e) => json!({"error":e.to_string()}),
-        };
-        channel.write(&result)
+        for n in 0..256 {
+            let request = channel.read(3_200_000)?;
+            let again = request["keep"] == true && request["access"].is_string() && n < 255;
+            // Each frame goes through the registry, including existing connections
+            // after revocation. A failed operation does not desync the transport.
+            let mut result = match self.handle(request) {
+                Ok(value) => value,
+                Err(e) => json!({"error":e.to_string()}),
+            };
+            if again {
+                result["keep"] = json!(true);
+            }
+            channel.write(&result)?;
+            if !again {
+                break;
+            }
+        }
+        Ok(())
     }
     pub fn run(self, listener: TcpListener) -> Result<()> {
         self.serve(listener, false)
@@ -390,7 +534,25 @@ impl Host {
             std::thread::spawn(move || {
                 use std::io::{BufRead, Write};
                 for line in std::io::stdin().lock().lines().map_while(Result::ok) {
-                    let result = if line == "invite" {
+                    if let Some(records) = line.strip_prefix("links ") {
+                        if let Some(peers) = &owner.primary {
+                            let _ = peers.replace(&owner.own_key(), records);
+                        }
+                        continue;
+                    }
+                    let result = if let Some(invite) = line.strip_prefix("link ") {
+                        owner
+                            .primary
+                            .as_ref()
+                            .context("not primary")
+                            .and_then(|d| d.pair(&owner.own_key(), invite))
+                            .unwrap_or_else(|_| json!({"error":"link failed"}))
+                    } else if line == "revoke" {
+                        owner
+                            .revoke_all()
+                            .map(|_| json!({"revoked":true}))
+                            .unwrap_or_else(|_| json!({"error":"revocation failed"}))
+                    } else if line == "invite" {
                         owner
                             .invite()
                             .map(|i| json!({"code":i.encode(),"expires_in":180}))
@@ -450,7 +612,7 @@ mod tests {
         let invite = codes[0].encode();
         let bad = invite.replace(&codes[0].host_key(), &URL.encode([1; 32]));
         let worker = std::thread::spawn(move || {
-            for socket in listener.incoming().take(9).flatten() {
+            for socket in listener.incoming().take(4).flatten() {
                 let _ = host.exchange(socket);
             }
         });
@@ -484,6 +646,7 @@ mod tests {
         assert!(c.call(json!({"type":"devices"})).is_err());
         c.call(json!({"type":"forget"})).unwrap();
         assert!(c.call(json!({"type":"snapshot"})).is_err());
+        drop(c);
         worker.join().unwrap()
     }
 }

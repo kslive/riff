@@ -1,5 +1,6 @@
 activity
 align-left
+app-window
 archive
 arrow-down
 arrow-down-to-line
@@ -94,6 +95,7 @@ git-pull-request
 globe
 grip
 grip-vertical
+hammer
 hand
 hard-drive
 headphones
@@ -149,6 +151,7 @@ move-horizontal
 music-2
 navigation
 network
+notebook-pen
 option
 package
 panel-bottom

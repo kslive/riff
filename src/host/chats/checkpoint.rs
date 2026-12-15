@@ -1,0 +1,106 @@
+//! Encrypted, bounded per-chat checkpoints. We never restart a command,
+//! a pending approval or a PTY merely because the owner relaunched Cove.
+use super::{Chats, Message, Receipt, Session, Task};
+use crate::host::vault::Vault;
+use anyhow::{ensure, Result};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::VecDeque;
+use std::sync::Arc;
+
+pub(super) fn constant<'de, D: serde::Deserializer<'de>>(d: D) -> Result<&'static str, D::Error> {
+    let s = String::deserialize(d)?;
+    [
+        "user",
+        "assistant",
+        "notice",
+        "tool",
+        "working",
+        "queued",
+        "done",
+        "error",
+        "waiting",
+        "stopped",
+    ]
+    .into_iter()
+    .find(|k| s == *k)
+    .ok_or_else(|| serde::de::Error::custom("invalid status"))
+}
+#[derive(Serialize, Deserialize)]
+struct Record {
+    session: Session,
+    history: VecDeque<Message>,
+    receipts: VecDeque<Receipt>,
+    requests: VecDeque<String>,
+    external: Option<String>,
+    jobs: Vec<Value>,
+}
+impl Chats {
+    pub fn restore(&self, vault: Arc<Vault>) -> Result<()> {
+        let mut loaded = Vec::new();
+        for name in vault.chats()? {
+            let Some(mut item) = vault.read::<Record>(&name)? else {
+                continue;
+            };
+            let mut session = item.session;
+            ensure!(name == session.id, "invalid conversation checkpoint");
+            session.history = item.history;
+            session.requests = item.requests;
+            session.queued = 0;
+            if session.status == "working" {
+                session.status = "error";
+                session.push(
+                    "notice",
+                    "Хост был остановлен. Продолжи задачу новым сообщением.",
+                    false,
+                );
+                item.external = None;
+            }
+            if let Some(h) = self.1.get() {
+                h.restore_jobs(&session.id, item.jobs)
+            }
+            let mut t = Task {
+                session,
+                queue: Default::default(),
+                receipts: item.receipts,
+                workers: vec![],
+                pending: None,
+                control: None,
+                delegating: false,
+                delegated: 0,
+                running: false,
+                stop: Default::default(),
+                acp: None,
+                rebase: item.external.is_none(),
+                external: item.external,
+            };
+            t.drain();
+            loaded.push((name, t));
+        }
+        self.0.lock().unwrap().extend(loaded);
+        let _ = self.2.set(vault);
+        Ok(())
+    }
+    pub(super) fn checkpoint(&self, task: &Task) {
+        let Some(vault) = self.2.get() else { return };
+        let mut session = task.session.clone();
+        let data = Record {
+            history: std::mem::take(&mut session.history),
+            requests: std::mem::take(&mut session.requests),
+            jobs: if super::assistant::reserved(&session.id) {
+                self.1
+                    .get()
+                    .map(|h| h.jobs(&session.id))
+                    .unwrap_or_default()
+            } else {
+                vec![]
+            },
+            session,
+            receipts: task.receipts.clone(),
+            external: task.external.clone(),
+        };
+        if vault.write(&task.session.id, &data).is_err() {
+            eprintln!("Cove could not write a conversation checkpoint");
+        }
+    }
+}

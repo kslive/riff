@@ -98,17 +98,6 @@ button:focus-visible {
 [hidden] {
   display: none !important;
 }
-::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
-}
-::-webkit-scrollbar-thumb {
-  background: transparent;
-  border-radius: 6px;
-}
-*:hover::-webkit-scrollbar-thumb {
-  background: var(--input);
-}
 .icon {
   fill: none;
   stroke: currentColor;

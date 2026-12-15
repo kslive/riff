@@ -4,7 +4,7 @@
   "scripts": {
     "build": "node scripts/assemble.mjs",
     "test": "npm run build && node --test test/*.test.mjs",
-    "test:ui": "npm test && node test/flows.mjs chromium && node test/flows.mjs webkit"
+    "test:ui": "npm test && node test/flows.mjs chromium && node test/flows.mjs webkit && node test/extensions.mjs chromium && node test/extensions.mjs webkit"
   },
   "devDependencies": {
     "@fontsource-variable/geist": "5.3.1",

@@ -26,7 +26,7 @@ function versions(){
  return `<section><div class="cli-machine">${macGlyph(p,21)}<span class="grow">${esc(p.name)}</span>${p.offline?hint('Нет связи'):''}</div>${items.map(r=>{
  const pending=r.status==='installing', retry=['failed','unknown'].includes(r.status),available=needsUpdate(r)
  let label=r.status==='failed'?'Ошибка':r.current||'Неизвестно'
- if(r.status==='disabled')label='Вручную'
+ if(r.status==='disabled')label=r.current||''
  const version=r.current&&r.latest&&r.latest!==r.current?esc(r.current)+icon('arrow-right',12)+esc(r.latest):esc(label)
  return `<div class="cli-line">${agentIcon(r.id,18)}<span class="grow">${cliLabels[r.id]||esc(r.id)}</span><span class="cli-state ${retry?'fail':''}">${r.status==='failed'?'Ошибка':pending?'Установка…':version}</span>${p.offline?'':pending?icon('loader-circle',16):available?act('cli-run:'+i+':'+r.id,retry?'Повторить':'Обновить','update-cta'):r.status==='current'?icon('check',16):r.status==='disabled'?hint('Вручную'):act('cli-check:'+i,'Проверить','update-cta')}</div>`
  }).join('')}</section>`

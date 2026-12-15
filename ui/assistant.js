@@ -1,6 +1,6 @@
 // An assistant belongs to its primary Mac. A destination keeps its own history and agent.
 const assistantState={rooms:new Map(),example:new Map(),previous:'',listening:false}
-const assistantMac=()=>s.live?macs().find(p=>p.snapshot?.assistant&&!p.offline)||macs().find(p=>p.snapshot?.assistant):demoMacs[0]
+const assistantMac=()=>s.live?macs().find(p=>p.local&&p.primary&&p.snapshot?.assistant)||macs().find(p=>p.primary&&p.snapshot?.assistant&&!p.offline)||macs().find(p=>p.primary&&p.snapshot?.assistant):demoMacs[0]
 const assistantProfiles=p=>orderedProfiles(p).filter(v=>v.id!=='shell'&&driverFor(v)).flatMap(v=>{
  if(s.live||v.label!=='Claude'||p!==demoMacs[0])return [v]
  return [1,2,3].map(n=>({...v,id:v.id+'-'+n,label:'Claude '+n,tools:'claude',account:n}))
@@ -52,6 +52,7 @@ function openAssistant(text=''){
  if(text)room.text=text
  draw()
  if(text)$('#assistant-note')?.focus()
+ if(s.live)Promise.resolve(p.loading).then(()=>s.assistant&&refreshOne(p))
 }
 function leaveAssistant(){
  s.assistant=false;assistantState.listening=false
@@ -105,6 +106,11 @@ function assistantJob(j,index){
  const note=j.status==='proposal'?j.prompt:j.result||j.note
  return `<article class="hub-job">${lead}<div class="route-state ${esc(j.status)}">${icon(symbol,15)}<span>${label}</span></div>${note?'<p>'+esc(note)+'</p>':''}${actions}</article>`
 }
+function assistantPermission(){
+ if(!s.live||!s.assistant)return null
+ const p=assistantMac(),h=assistantHistory(p),f=assistantProfile(p)
+ return h?.permission?{id:h.id,remote:h.id,provider:f?.label||'Ассистент',live:true,hostId:p.host,hostLabel:p.name,permission:h.permission}:null
+}
 function assistantTimeline(p,r,h){
  const jobs=h.jobs||[],shown=new Set()
  let content=''
@@ -115,7 +121,8 @@ function assistantTimeline(p,r,h){
  }
  jobs.forEach((j,i)=>{if(!shown.has(i))content+=assistantJob(j,i)})
  if(r.ambiguous)content+=`<section class="hub-choices"><p>Какой чат выбрать?</p>${r.ambiguous.matches.map((t,i)=>hubTargetButton(t,i,'hub-pick')).join('')}</section>`
- if(h.status==='working'||r.pending)content+='<div class="working-note">'+mark(1)+'Работаю</div>'
+ if(h.permission)content+=permissionCard(assistantPermission())
+ else if(h.status==='working'||r.pending)content+='<div class="working-note">'+mark(1)+'Работаю</div>'
  if(!content){
     const target=assistantTargets(p).find(t=>t.status==='done')
     const ex=target?'На '+target.mac+' найди чат «'+target.title+'» и проверь тесты':'Найди последний активный чат'
@@ -134,7 +141,7 @@ function assistantScreen(layout){
  if(p.offline)return title+'<div class="welcome">'+esc(p.name)+' недоступен</div>'
  const agent=(room.model&&room.model!==f.label?room.model:f.label)+(f.account?' · '+f.account:'')
  const caption=room.target?act('hub-untarget',agentIcon(room.target.provider,14)+esc(room.target.mac)+' · '+esc(room.target.title)+icon('x',13),'delegate-chip route-chip','Убрать адресата'):''
- const input=assistantState.listening?`<div class="listen">${btn('hub-cancel','x','Отменить диктовку')}${wave(54,true)}${btn('hub-transcript','check','Вставить пример','send')}</div>`:
+ const input=assistantState.listening?`<div class="listen">${btn('hub-cancel','x','Отменить диктовку')}${wave(54,true)}${btn('hub-transcript','check',edition==='native'?'Завершить диктовку':'Вставить пример','send')}</div>`:
  `<textarea id="assistant-note" rows="1" autocomplete="off" placeholder="Поручение для ассистента…" aria-label="Поручение">${esc(room.text)}</textarea>
  <div class="compose-tools">${btn('menu:hubTargets','at-sign','Выбрать чат','',18)}<div class="spacer"></div>${act('menu:hubProfiles',agentIcon(f.label,16)+'<span>'+esc(agent)+'</span>'+icon('chevron-down',13),'model-choice','Агент ассистента · '+f.label)}
  ${btn('hub-listen','mic','Продиктовать поручение','',18)}${btn('hub-send','arrow-up','Отправить','send',18)}</div>`
@@ -150,6 +157,14 @@ function updateAssistant(){
  const stick=el.scrollHeight-el.scrollTop-el.clientHeight<70
  el.innerHTML=assistantTimeline(p,r,h)
  if(stick)el.scrollTop=el.scrollHeight
+ if(s.popup==='hubTargets'&&$('#hub-search')){
+    const list=assistantTargets(p)
+    if(JSON.stringify(s.routeList)!==JSON.stringify(list)){
+        s.routeList=list
+        const options=$('#hub-search').parentElement.nextElementSibling
+        if(options)options.innerHTML=targetOptions(list,$('#hub-search').value)
+    }
+ }
 }
 function sampleAssignments(r,text,target,nonce){
  const p=assistantMac(),h=assistantHistory(p,r),list=assistantTargets(p)
@@ -233,6 +248,7 @@ async function hubAction(k,v,anchor){
  if(k==='hub-settings'||k==='hub-agents'){
    action('menu:settings');return action(k==='hub-settings'?'prefs:voice':'prefs:agents')
  }
+ if(edition==='native'&&(k==='hub-cancel'||k==='hub-transcript'))return endDictation(k==='hub-cancel')
  if(k==='hub-transcript')return receiveAssignment(r.example||'Где нужен мой ответ?')
  if(k==='hub-cancel'){assistantState.listening=false;draw();return}
  if(k==='hub-send')return sendAssistant()

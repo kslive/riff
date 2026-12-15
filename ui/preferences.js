@@ -12,7 +12,7 @@ function loadDemoProfiles(){
   }
 }
 function sampleChat(p,f,account=0){
- const chat={account:Number(account),rev:1,branch:'main',project:'',began:Date.now(),options:[],tickets:[],id:'preview-'+randomId(),hostId:p.host,hostLabel:p.name,provider:f.label,model:f.model||f.label,profile:f.id,
+ const chat={account:Number(account),rev:1,branch:'',project:'Projects',cwd:'',began:Date.now(),options:[],tickets:[],id:'preview-'+randomId(),hostId:p.host,hostLabel:p.name,provider:f.label,model:f.model||f.label,profile:f.id,
     title:'Новый чат',note:'',prompt:'',updated:Date.now(),status:3,draft:'',messages:[],sample:true}
  demos.push(chat)
  if(s.newFolder)storeOrg(p,{type:'file_chat',chat:chat.id,folder:s.newFolder});s.newFolder=''
