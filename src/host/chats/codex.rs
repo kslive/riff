@@ -1,5 +1,5 @@
 //! Codex app-server v2. Each process, thread and pending choice belongs to
-//! exactly one Cove conversation. Never fall back to exec after sending a turn.
+//! exactly one Riff conversation. Never fall back to exec after sending a turn.
 use super::{journal, Acp, Catalog, Launch, StdioClient, Turn};
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::{json, Value};
@@ -48,7 +48,7 @@ impl Launch {
         let argv = catalog.launch(&profile, &self.state, &self.id, self.slot)?;
         let mut cmd = self.command(&argv)?;
         let mut client = StdioClient::spawn(cmd.arg("app-server"))?;
-        client.call("initialize",json!({"clientInfo":{"name":"cove","title":"Cove","version":env!("CARGO_PKG_VERSION")}}),Duration::from_secs(30))?;
+        client.call("initialize",json!({"clientInfo":{"name":"cove","title":"Riff","version":env!("CARGO_PKG_VERSION")}}),Duration::from_secs(30))?;
         client.notify("initialized")?;
         let (approval, reviewer, sandbox, _) = policy(turn);
         let mut params = json!({"cwd":self.root,"sandbox":sandbox,"approvalPolicy":approval,"approvalsReviewer":reviewer});
@@ -73,7 +73,8 @@ impl Launch {
             client,
             id: id.to_owned(),
             model: turn.model.clone(),
-            config: Value::Null,
+            default_model: None,
+            config: json!({"workerActions":catalog.worker_actions}),
         })
     }
     fn codex_request(
@@ -167,10 +168,11 @@ impl Launch {
         external: &mut Option<String>,
         mut push: impl FnMut(&'static str, &str, bool),
     ) -> Result<()> {
-        if slot
-            .as_mut()
-            .is_some_and(|s| s.model != turn.model || !s.client.alive())
-        {
+        if slot.as_mut().is_some_and(|s| {
+            s.model != turn.model
+                || s.config["workerActions"] != catalog.worker_actions
+                || !s.client.alive()
+        }) {
             *slot = None
         }
         if slot.is_none() {
@@ -188,8 +190,16 @@ impl Launch {
                 .map(|p| json!({"type":"localImage","path":p})),
         );
         let mut params = json!({"threadId":thread,"input":items,"approvalPolicy":approval,"approvalsReviewer":reviewer,"sandboxPolicy":sandbox});
+        let caps = super::super::preferences::capabilities(&self.profile, turn.model.as_deref());
+        // The server carries effort into later turns. Restore the advertised
+        // default explicitly when the user has reset the selector.
         if !turn.effort.is_empty() {
             params["effort"] = json!(turn.effort)
+        } else if let Some(default) = caps.default_effort {
+            params["effort"] = json!(default)
+        }
+        if !turn.service_tier.is_empty() {
+            params["serviceTierForTurn"] = json!(turn.service_tier)
         }
         if let Some(model) = &turn.model {
             params["model"] = json!(model)
@@ -263,6 +273,11 @@ impl Launch {
                         u["modelContextWindow"].as_u64(),
                     );
                 }
+                "item/commandExecution/outputDelta" => {
+                    if let (Some(key), Some(data)) = (p["itemId"].as_str(), p["delta"].as_str()) {
+                        self.append_output(key, data);
+                    }
+                }
                 "item/agentMessage/delta" => {
                     let Some(key) = p["itemId"].as_str() else {
                         continue;
@@ -282,6 +297,9 @@ impl Launch {
                         self.observe_workers("codex", p);
                     }
                     if method == "item/started" {
+                        if kind == "commandExecution" {
+                            self.begin_command(id, item)
+                        }
                         if details.len() < 64 {
                             let data = match kind {
                                 "commandExecution" => &item["command"],
@@ -307,13 +325,11 @@ impl Launch {
                                 push("assistant", body, false)
                             }
                         }
-                        "commandExecution" => push(
-                            "tool",
-                            if item["status"] == "completed" {
-                                "Выполнена команда на Маке"
-                            } else {
-                                "Команда не выполнена"
-                            },
+                        "commandExecution" => self.finish_command(
+                            id,
+                            item["status"] == "completed"
+                                && item["exitCode"].as_i64().unwrap_or(0) == 0,
+                            item,
                             false,
                         ),
                         "fileChange" => push(

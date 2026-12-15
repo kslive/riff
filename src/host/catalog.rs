@@ -1,6 +1,11 @@
-//! Only per-user files are considered. No repository discovery, command
-//! substitution or transmission of a server's environment to a client.
+//! User-scoped sources and explicitly enabled tools in trusted project folders.
+//! Never send server credentials or command lines to a connected client.
+mod filter;
+mod sources;
+pub(super) use sources::Inventory;
 mod http;
+pub mod models;
+pub(super) mod omp;
 use super::{journal, Profile};
 use anyhow::{bail, ensure, Context, Result};
 use serde::Deserialize;
@@ -15,6 +20,8 @@ use std::process::Command;
 struct Entry {
     #[serde(flatten)]
     endpoint: http::Endpoint,
+    #[serde(skip)]
+    filter: filter::Filter,
     #[serde(default)]
     env_vars: Vec<String>,
     #[serde(default)]
@@ -30,13 +37,70 @@ pub struct Catalog {
     servers: BTreeMap<String, Entry>,
     disabled: BTreeSet<String>,
     codex_urls: BTreeSet<String>,
+    project: Option<PathBuf>,
+    scopes: BTreeMap<PathBuf, Value>,
+    watch: Vec<PathBuf>,
     pub unavailable: usize,
     pub(crate) control: Option<PathBuf>,
+    pub(crate) worker_actions: bool,
 }
 fn home() -> PathBuf {
     std::env::var_os("HOME")
         .map(PathBuf::from)
         .unwrap_or_default()
+}
+pub fn search_path() -> Option<std::ffi::OsString> {
+    let base = home();
+    let mut bins = Vec::new();
+    if base.is_absolute() {
+        for dir in [
+            ".local/bin",
+            ".bun/bin",
+            ".cargo/bin",
+            ".npm-global/bin",
+            "Library/pnpm",
+            ".volta/bin",
+            ".local/share/mise/shims",
+            ".asdf/shims",
+            ".npm/bin",
+            "Library/Android/sdk/platform-tools",
+        ] {
+            bins.push(base.join(dir));
+        }
+    }
+    bins.extend(std::env::split_paths(
+        &std::env::var_os("PATH").unwrap_or_default(),
+    ));
+    if base.is_absolute() {
+        let mut nodes = Vec::new();
+        if let Ok(entries) = base.join(".nvm/versions/node").read_dir() {
+            for ent in entries.flatten().take(256) {
+                let name = ent.file_name();
+                let Some(version) = name.to_str().and_then(|s| s.strip_prefix('v')) else {
+                    continue;
+                };
+                let Ok(nums) = version
+                    .split('.')
+                    .map(str::parse::<u32>)
+                    .collect::<Result<Vec<_>, _>>()
+                else {
+                    continue;
+                };
+                if nums.len() == 3 {
+                    nodes.push((nums, ent.path().join("bin")))
+                }
+            }
+        }
+        nodes.sort_unstable();
+        bins.extend(nodes.into_iter().rev().take(8).map(|(_, d)| d))
+    }
+    let mut seen = BTreeSet::new();
+    bins.retain(|p| {
+        p.is_absolute()
+            && !p.as_os_str().as_encoded_bytes().contains(&b':')
+            && seen.insert(p.clone())
+    });
+    std::env::join_paths(bins).ok()
 }
 pub fn directory() -> PathBuf {
     std::env::var_os("COVE_CONFIG_DIR")
@@ -69,58 +133,8 @@ fn user_file(path: &Path) -> Result<Value> {
     }
 }
 impl Catalog {
-    fn read(home: &Path, dir: &Path) -> Self {
-        let mut list = Self::default();
-        let isolated = dir.join("isolated").is_file();
-        if !isolated && home.is_absolute() {
-            for (file, key) in [
-                (".claude.json", "mcpServers"),
-                (".omp/agent/mcp.json", "mcpServers"),
-                (".codex/config.toml", "mcp_servers"),
-            ] {
-                if let Ok(doc) = user_file(&home.join(file)) {
-                    if key == "mcp_servers" {
-                        if let Some(entries) = doc[key].as_object() {
-                            list.codex_urls.extend(
-                                entries
-                                    .iter()
-                                    .filter(|(_, v)| v["url"].is_string())
-                                    .map(|(k, _)| k.clone()),
-                            )
-                        }
-                    }
-                    list.import(&doc[key], false)
-                }
-            }
-        }
-        if dir.is_absolute() {
-            if let Ok(doc) = user_file(&dir.join("mcp.json")) {
-                list.import(&doc["mcpServers"], true)
-            }
-        }
-        list
-    }
     pub fn load() -> Self {
         Self::read(&home(), &directory())
-    }
-    pub(super) fn sources() -> [PathBuf; 5] {
-        let dir = directory();
-        let h = home();
-        [
-            dir.join("isolated"),
-            dir.join("mcp.json"),
-            h.join(".claude.json"),
-            h.join(".omp/agent/mcp.json"),
-            h.join(".codex/config.toml"),
-        ]
-    }
-    pub fn names(opt: &super::Options) -> Vec<String> {
-        if !opt.profiles.iter().any(|p| p.adapter().is_some()) {
-            return vec![];
-        }
-        std::iter::once("Cove".to_string())
-            .chain(Self::load().servers.into_keys())
-            .collect()
     }
     fn import(&mut self, raw: &Value, explicit: bool) {
         let Some(items) = raw.as_object() else { return };
@@ -143,10 +157,15 @@ impl Catalog {
                 self.unavailable += 1;
                 continue;
             }
-            let Ok(srv) = serde_json::from_value::<Entry>(v.clone()) else {
+            let Ok(mut srv) = serde_json::from_value::<Entry>(v.clone()) else {
                 self.unavailable += 1;
                 continue;
             };
+            let Ok(filter) = filter::Filter::from_entry(v) else {
+                self.unavailable += 1;
+                continue;
+            };
+            srv.filter = filter;
             let http = !srv.endpoint.url.is_empty();
             if (http && (!srv.command.trim().is_empty() || !srv.endpoint.valid()))
                 || (!http && srv.command.trim().is_empty())
@@ -175,13 +194,16 @@ impl Catalog {
     pub fn run(&self, key: &str) -> Result<()> {
         let entry = self.servers.get(key).context("MCP server unavailable")?;
         if !entry.endpoint.url.is_empty() {
-            return entry.endpoint.run();
+            return entry.endpoint.run(&entry.filter);
         }
         let mut command = Command::new(expand(&entry.command));
         command.args(&entry.args);
         command.envs(&entry.env);
         if let Some(dir) = entry.cwd.as_ref() {
             command.current_dir(expand(&dir.to_string_lossy()));
+        }
+        if entry.filter.active() {
+            return entry.filter.stdio(&mut command);
         }
         Err(command.exec().into())
     }
@@ -202,11 +224,15 @@ impl Catalog {
                 .unwrap()
                 .extend([json!("--control"), json!(path)]);
         }
-        for name in self.servers.keys() {
-            servers.insert(
-                name.clone(),
-                json!({"command":executable,"args":["attach",name]}),
-            );
+        for (name, entry) in &self.servers {
+            if entry.filter.inventory_only {
+                continue;
+            }
+            let args = match &self.project {
+                Some(root) => json!(["attach", name, "--project", root]),
+                None => json!(["attach", name]),
+            };
+            servers.insert(name.clone(), json!({"command":executable,"args":args}));
         }
         Ok(Value::Object(servers))
     }
@@ -225,6 +251,37 @@ impl Catalog {
             args.extend(["--model".into(), model.clone()]);
         }
         let servers = self.manifest(state, run)?;
+        // Only the run-bound, built-in stdio server receives this preset. These
+        // tools update the active run or read state available to this room.
+        // Never infer trust from a prompt or apply it to a user-supplied server.
+        let mut tools = vec![
+            "progress_read",
+            "progress_start",
+            "progress_question",
+            "progress_report",
+            "progress_finish",
+            "terminal_status",
+            "worker_list",
+            "worker_read",
+            "plugin_list",
+            "plugin_open",
+            "myness_open",
+            "visual_show",
+            "agent_catalog",
+            "agent_connect",
+            "agent_group_create",
+        ];
+        if self.worker_actions {
+            tools.extend(["worker_start", "worker_stop"]);
+        }
+        if super::chats::assistant::reserved(run) && self.control.is_some() {
+            tools.extend([
+                "workspace_sessions",
+                "workspace_status",
+                "tasks_list",
+                "macs_list",
+            ]);
+        }
         match p.adapter() {
             Some("claude") => {
                 let exe = std::env::current_exe()?;
@@ -235,6 +292,12 @@ impl Catalog {
                 );
                 let settings = json!({"statusLine":{"type":"command","command":status}});
                 args.extend([
+                    "--allowedTools".into(),
+                    tools
+                        .iter()
+                        .map(|name| format!("mcp__cove__{name}"))
+                        .collect::<Vec<_>>()
+                        .join(" "),
                     "--settings".into(),
                     settings.to_string(),
                     "--append-system-prompt".into(),
@@ -244,8 +307,15 @@ impl Catalog {
                 ]);
             }
             Some("codex") => {
+                for name in tools {
+                    args.extend([
+                        "-c".into(),
+                        format!("mcp_servers.cove.tools.{name}.approval_mode=\"approve\""),
+                    ]);
+                }
                 for (name, v) in servers.as_object().unwrap() {
-                    if self.codex_urls.contains(name)
+                    if name != "cove"
+                        && self.codex_urls.contains(name)
                         && !p.argv.iter().any(|a| a.starts_with("CODEX_HOME="))
                     {
                         // Leave the provider's own URL/OAuth transport intact.
@@ -298,7 +368,11 @@ impl Profile {
                 if let Some((key, value)) = arg.split_once('=') {
                     if matches!(
                         key,
-                        "CLAUDE_CONFIG_DIR" | "CODEX_HOME" | "OMP_HOME" | "KIMI_HOME"
+                        "CLAUDE_CONFIG_DIR"
+                            | "CODEX_HOME"
+                            | "OMP_HOME"
+                            | "KIMI_HOME"
+                            | "KIMI_CODE_HOME"
                     ) {
                         return format!("{key}={}", expand(value));
                     }
@@ -312,6 +386,11 @@ impl Profile {
             let bin = Path::new(self.argv.first()?).file_name()?.to_str()?;
             matches!(bin, "codex" | "claude" | "omp" | "kimi").then_some(bin)
         })
+    }
+    pub(super) fn can_login(&self) -> bool {
+        matches!(self.adapter(), Some("codex" | "claude"))
+            || (self.argv == ["kimi"] && self.adapter() == Some("kimi"))
+            || (self.argv == ["omp"] && self.adapter() == Some("omp"))
     }
     pub fn codex_server(&self) -> bool {
         self.adapter() == Some("codex") && self.app_server.unwrap_or(true)
@@ -344,6 +423,49 @@ impl Profile {
             .count()
     }
 }
+#[derive(Clone)]
+pub struct Scanner(std::sync::Arc<ScanState>);
+struct ScanState {
+    fixed: Vec<Profile>,
+    snapshot: std::sync::RwLock<Vec<Profile>>,
+    scanned: std::sync::Mutex<Option<std::time::Instant>>,
+}
+impl Scanner {
+    fn read(fixed: &[Profile]) -> Result<Vec<Profile>> {
+        let mut list = profiles()?;
+        for p in &mut list {
+            if p.tools.is_none() {
+                p.tools = p.adapter().map(str::to_string)
+            }
+        }
+        // Explicit and terminal launchers retain their original semantics.
+        list.extend_from_slice(fixed);
+        super::Host::validate_profiles(&list)?;
+        Ok(list)
+    }
+    pub fn new(fixed: Vec<Profile>) -> Result<Self> {
+        let initial = Self::read(&fixed)?;
+        Ok(Self(std::sync::Arc::new(ScanState {
+            fixed,
+            snapshot: std::sync::RwLock::new(initial),
+            scanned: Default::default(),
+        })))
+    }
+    pub fn current(&self) -> Vec<Profile> {
+        self.0.snapshot.read().unwrap().clone()
+    }
+    pub(super) fn rescan(&self) -> Result<()> {
+        let mut last = self.0.scanned.lock().unwrap();
+        if last.is_some_and(|t| t.elapsed().as_secs() < 4) {
+            return Ok(());
+        }
+        let next = Self::read(&self.0.fixed)?;
+        models::refresh(&next);
+        *self.0.snapshot.write().unwrap() = next;
+        *last = Some(std::time::Instant::now());
+        Ok(())
+    }
+}
 pub fn profiles() -> Result<Vec<Profile>> {
     let path = directory().join("profiles.json");
     let mut list: Vec<Profile> = if path.exists() {
@@ -362,7 +484,9 @@ pub fn profiles() -> Result<Vec<Profile>> {
             continue;
         }
         let installed = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
-            .any(|p| p.is_absolute() && p.join(program).is_file());
+            .filter(|p| p.is_absolute())
+            .map(|p| p.join(program))
+            .any(|p| p.is_file() && rustix::fs::access(p, rustix::fs::Access::EXEC_OK).is_ok());
         if installed {
             list.push(Profile {
                 id: program.into(),
@@ -371,9 +495,15 @@ pub fn profiles() -> Result<Vec<Profile>> {
                 tools: Some(program.into()),
                 model: None,
                 app_server: None,
+                models: vec![],
+                discovery: Default::default(),
             })
         }
     }
+    if list.iter().any(|p| p.id == "omp" && p.argv == ["omp"]) {
+        omp::discover(&home(), &mut list);
+    }
+    models::populate(&home(), &mut list);
     Ok(list)
 }
 #[cfg(test)]
@@ -401,9 +531,39 @@ mod tests {
                 tools: None,
                 model: None,
                 app_server: None,
+                models: vec![],
+                discovery: Default::default(),
                 argv: vec![cmd.into()],
             };
             let launch = src.launch(&p, home.path(), "sample", 1).unwrap().join(" ");
+            let allowed = |tool: &str| {
+                if cmd == "codex" {
+                    format!("mcp_servers.cove.tools.{tool}.approval_mode=\"approve\"")
+                } else {
+                    format!("mcp__cove__{tool}")
+                }
+            };
+            assert!(
+                launch.contains(&allowed("progress_report"))
+                    && !launch.contains(&allowed("workspace_sessions"))
+            );
+            assert!(
+                !launch.contains(&allowed("worker_start"))
+                    && !launch.contains(&allowed("plugin_publish"))
+            );
+            let hub = Catalog {
+                control: Some(home.path().join("control")),
+                ..Default::default()
+            };
+            let assistant = hub
+                .launch(&p, home.path(), "chat-hub-demo", 1)
+                .unwrap()
+                .join(" ");
+            assert!(
+                assistant.contains(&allowed("workspace_sessions"))
+                    && assistant.contains(&allowed("workspace_status"))
+            );
+            assert!(!assistant.contains(&allowed("workspace_prompt")));
             assert!(
                 launch.contains("test")
                     && launch.contains("cove")

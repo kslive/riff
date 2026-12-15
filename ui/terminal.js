@@ -274,7 +274,11 @@ function syncTerminal() {
   const t = s.terminal,
     slot = $('#tty')
   if (t !== displayed) {
-    if (displayed?.node) displayed.node.remove()
+    if (displayed?.node) {
+      clearTimeout(displayed.timer)
+      if (!displayed.closed) displayed.view?.blur()
+      displayed.node.remove()
+    }
     displayed = t
   }
   if (!t || slot.hidden) return
@@ -285,7 +289,10 @@ function syncTerminal() {
   }
   if (!t.node.isConnected) slot.append(t.node)
   if (!t.view) mountTerminal(t)
-  t.view.options.theme = termThemes[s.dark ? 'dark' : 'light']
+  if (t.night !== s.dark) {
+    t.night = s.dark
+    t.view.options.theme = termThemes[s.dark ? 'dark' : 'light']
+  }
   drawDock(t)
   if (t.takeFocus && !s.popup && !s.nav && !android()) t.focus()
   t.takeFocus = false
@@ -410,8 +417,10 @@ async function pump(t) {
       seq: t.ack + 1,
     })
     t.opened = true
+    t.job = out.job
     if (t.closed || t.ending) return
     t.ack = out.ack
+    t.idle = input || out.output || out.job ? 0 : (t.idle || 0) + 1
     if (out.gap) term.writeln('\r\n[Часть истории вытеснена]\r\n')
     if (out.output) term.write(Uint8Array.from(atob(out.output), (c) => c.charCodeAt(0)))
     t.cursor = out.cursor
@@ -433,7 +442,7 @@ async function pump(t) {
   } finally {
     t.busy = false
     if (!t.closed && t === s.terminal)
-      t.timer = setTimeout(() => pump(t), t.err ? 2500 : t.queue ? 0 : 145)
+      t.timer = setTimeout(() => pump(t), t.err ? 2500 : t.queue ? 0 : t.idle >= 16 ? 500 : 145)
   }
 }
 function terminalProposal(c) {

@@ -1,6 +1,7 @@
 import { reduceProgress } from '../vendor/progress/src/shared/dashboard.ts'
 const date = (n) => new Date(n).toISOString()
 export function dashboard(r, preferences = {}) {
+  if (r.hasProgress === false) return reduceProgress({ events: [], issues: [] }, new Date()).dashboard
   if (r.events?.[0]?.type === 'run.start') {
     return reduceProgress(
       {

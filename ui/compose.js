@@ -1,4 +1,4 @@
-// The provider and account are fixed once a chat exists. Model changes apply on the next turn.
+// A model choice takes effect on the next turn.
 const demoFamilies = {
   Codex: ['GPT-5.5', 'GPT-5.4', 'GPT-5.4 mini', 'GPT-5.3 Codex'],
   Claude: ['Opus 4.8', 'Sonnet 4.6', 'Haiku 4.5'],
@@ -28,9 +28,8 @@ const choiceDesc = {
 function modelChoices(c) {
   const f = profileOf(c)
   if (!f) return [c.model || c.provider]
-  const options = s.live
-    ? f.models
-    : demoFamilies[f.label] || demoFamilies[profileDrivers[driverFor(f)]]
+  const options =
+    f.models || (!s.live ? demoFamilies[f.label] || demoFamilies[profileDrivers[driverFor(f)]] : [])
   return [
     ...new Set([
       f.model || (!s.live ? c.model : '') || '',
@@ -39,34 +38,122 @@ function modelChoices(c) {
     ]),
   ]
 }
+function modelCaps(c) {
+  const agent = profileOf(c)
+  const name = c?.modelChoice ?? c?.model ?? agent?.model ?? ''
+  if (agent?.capabilities && Object.hasOwn(agent.capabilities, name)) return agent.capabilities[name]
+  if (!s.live && ['claude', 'codex'].includes(driverFor(agent)))
+    return {
+      efforts:
+        driverFor(agent) === 'codex' ? ['low', 'medium', 'high', 'xhigh'] : ['low', 'medium', 'high'],
+      defaultEffort: 'medium',
+    }
+  return { efforts: [], fast: false }
+}
+function displayModel(name, profile) {
+  if (!name) return 'По умолчанию'
+  const title = profile?.capabilities?.[name]?.title
+  const label = (title && title !== name ? title : name.split('/').pop())
+    .replace(/\s+\(Retiring .+\)$/, '')
+    .replace(/\s+(\d+)x Usage Cost$/i, ' · ×$1')
+    .replace(
+      /^gpt-(\d+(?:\.\d+)?)(?:-([a-z0-9-]+))?$/i,
+      (_, num, family) =>
+        'GPT-' +
+        num +
+        (family
+          ? ' ' + family.replace(/(^|-)(\w)/g, (_, a, b) => (a ? ' ' : '') + b.toUpperCase())
+          : ''),
+    )
+    .replace(
+      /^claude-(\w+)-(\d+)-(\d+)(?:-\d{8})?$/i,
+      (_, family, a, b) => 'Claude ' + family[0].toUpperCase() + family.slice(1) + ' ' + a + '.' + b,
+    )
+    .replace(/^(opus|sonnet|haiku)$/i, (v) => v.charAt(0).toUpperCase() + v.slice(1))
+    .replace(
+      /^deepseek-(v[\d.]+-)?(.+)$/i,
+      (_, version, model) =>
+        'DeepSeek ' +
+        (version ? version.slice(0, -1).toUpperCase() + ' ' : '') +
+        model[0].toUpperCase() +
+        model.slice(1),
+    )
+    .replace(/^glm-([\d.]+)(.*)$/i, 'GLM $1$2')
+    .replace(/^k([\d.]+)-pro$/i, 'K$1 Pro')
+  return label || name
+}
+function turnSettings(c) {
+  const caps = modelCaps(c)
+  return {
+    effort: caps.efforts.includes(c.effort) ? c.effort : '',
+    serviceTier: caps.fast ? (c.serviceTier === 'priority' ? 'priority' : 'default') : '',
+  }
+}
+const effortLabel = (level) =>
+  ({
+    low: 'Low',
+    medium: 'Medium',
+    high: 'High',
+    xhigh: 'Extra high',
+    minimal: 'Minimal',
+    none: 'Off',
+    off: 'Off',
+    on: 'On',
+    auto: 'Авто',
+    max: 'Max',
+    ultra: 'Ultra',
+    persistent: 'Persistent',
+  })[level] ||
+  level ||
+  'Авто'
+function effortControl(c) {
+  const { efforts, fast, defaultEffort } = modelCaps(c)
+  if (!fast && !efforts.length) return ''
+  const { effort, serviceTier } = turnSettings(c)
+  const selected = effort || defaultEffort || efforts[Math.floor(efforts.length / 2)]
+  const idx = Math.max(0, efforts.indexOf(selected))
+  const ratio = efforts.length > 1 ? idx / (efforts.length - 1) : 0
+  const slider =
+    efforts.length > 1
+      ? `<div class="effort-range" style="--slot:${ratio}">
+      <div class="effort-track">${efforts.map((x, i) => `<i class="${i <= idx ? 'filled' : ''}" title="${esc(effortLabel(x))}"></i>`).join('')}</div>
+      <input id="effort-range" type="range" min="0" max="${efforts.length - 1}" step="1" value="${idx}" aria-label="Глубина рассуждения" aria-valuetext="${esc(effortLabel(selected))}">
+    </div>`
+      : '<div class="grow"></div>'
+  return `<section class="effort-control"><div class="effort-strip">
+    <output for="effort-range" title="Глубина рассуждения">${esc(effortLabel(selected))}</output>${slider}
+    ${fast ? `<button data-a="model-fast" class="fast-mode" aria-pressed="${serviceTier === 'priority'}" title="Ускоренный ответ расходует больше лимита">${icon('zap', 13)}Fast</button>` : ''}
+    </div></section>`
+}
+function changeEffort(el) {
+  const c = effortTarget(el)
+  if (!c) return
+  const levels = modelCaps(c).efforts
+  const value = levels[el.valueAsNumber]
+  if (!value) return
+  c.effort = value
+  c.overrides = { ...c.overrides, effort: value }
+  changedEffort(c)
+  const strip = el.closest('.effort-strip')
+  strip.querySelector('output').textContent = effortLabel(value)
+  el.setAttribute('aria-valuetext', effortLabel(value))
+  el.parentElement.style.setProperty('--slot', el.valueAsNumber / Math.max(levels.length - 1, 1))
+  strip.querySelectorAll('i').forEach((dot, i) => dot.classList.toggle('filled', i <= el.valueAsNumber))
+}
 function modelMenu(c, p) {
   if (!c) return ''
   const agent = profileOf(c)
-  const canThink = availableCommands(c).some(([k]) => k === 'effort')
   const choices = modelChoices(c)
     .map((name, i) => {
       const selected = (c.modelChoice ?? c.model ?? '') === name
       return act(
         'pick-model:' + i,
-        `<span class="grow">${esc(name || 'По умолчанию')}</span>${selected ? icon('check', 16) : ''}`,
-        'line',
+        `<span class="grow">${esc(displayModel(name, agent))}</span>${selected ? icon('check', 16) : ''}`,
+        'line' + (selected ? ' selected' : ''),
       )
     })
     .join('')
-  return (
-    `<header>${agentIcon(agent?.tools || c.provider, 18)}<b class="grow">${esc(c.provider)}</b>${hint('Модель')}</header>${choices}` +
-    (canThink
-      ? line(
-          'menu:effort',
-          'sparkles',
-          'Рассуждение',
-          hint(
-            { low: 'Низкое', medium: 'Среднее', high: 'Высокое', xhigh: 'Макс.' }[c.effort] || 'Авто',
-          ) + icon('chevron-right', 13),
-          'agent-account',
-        )
-      : '')
-  )
+  return `<header>${agentIcon(agent ? profileLogo(agent) : c.provider, 16)}<b class="grow">${esc(c.group && agent ? agent.label : c.provider)}</b>${hint(p?.name || '')}</header>${groupMembers(c, p)}<div class="model-rows">${choices}</div>${effortControl(c)}`
 }
 function permissionModes(c) {
   const f = profileOf(c)
@@ -110,21 +197,27 @@ function permissionChoices(c) {
 function contextCard(c) {
   const pct = contextAmount(c)
   if (pct == null) return ''
-  const sample = Math.round((200000 * pct) / 100)
-  const usage = c.context || {
-    used: sample,
-    window: 200000,
-    rows: [
-      ['Инструкции', Math.min(pct, 3)],
-      ['Инструменты', Math.min(5, Math.max(0, pct - 3))],
-      ['Сообщения', Math.max(0, pct - 8)],
-    ]
-      .filter(([, n]) => n > 0)
-      .map(([label, percentage]) => ({ label, percentage })),
-  }
+  const usage = c.context ?? (c.live ? {} : { used: pct * 2000, window: 200000 })
+  const valid = Number.isFinite(usage.used) && Number.isFinite(usage.window) && usage.window > 0
   const n = (v) => Number(v).toLocaleString('ru-RU')
-  const shown = usage.window ? n(usage.used) + ' / ' + n(usage.window) : pct + '%'
-  return `<div class="context-detail"><header><b>Контекст</b><span class="spacer"></span>${hint(shown)}</header><div class="context-line" role="progressbar" aria-valuenow="${pct}" aria-label="Заполнение окна контекста"><i style="width:${Math.max(0, Math.min(100, pct))}%"></i></div>${(usage.rows || []).map((r) => `<div><span class="grow">${esc(r.label)}</span>${hint(r.deferred ? n(r.tokens) : r.percentage + '%')}</div>`).join('')}${usage.estimated ? '<small>По последнему ответу</small>' : ''}</div>`
+  const ratio = valid ? (usage.used / usage.window) * 100 : pct
+  const fill = Math.max(0, Math.min(100, ratio))
+  const value = fill > 0 && fill < 1 ? '<1%' : fill > 99 && fill < 100 ? '>99%' : Math.round(fill) + '%'
+  const tokens = valid
+    ? `<div><span>Занято</span><strong>${n(usage.used)}<span> из ${n(usage.window)}</span></strong></div><div><span>Свободно</span><strong>${n(Math.max(usage.window - usage.used, 0))}</strong></div>`
+    : ''
+  const details = (usage.rows || [])
+    .map(
+      (r) =>
+        `<div><span>${esc(r.label)}</span><strong>${esc(r.deferred ? n(r.tokens) : r.percentage + '%')}</strong></div>`,
+    )
+    .join('')
+  return `<section class="context-detail${fill >= 90 ? ' near-limit' : fill >= 75 ? ' filling' : ''}">
+    <header><b>Контекст</b><strong>${esc(value)}</strong></header>
+    <div class="context-line" role="progressbar" aria-valuenow="${fill.toFixed(1)}" aria-label="Заполнение окна контекста"><i style="width:${fill}%"></i></div>
+    ${tokens}${details}
+    ${valid ? `<small>Токены${usage.estimated ? ' · по последнему ответу' : ''}</small>` : ''}
+   </section>`
 }
 function checkoutControls(c) {
   const branch = c.branch || gitOf(c)?.current
@@ -313,6 +406,11 @@ async function fieldAction(k, v, c, anchor) {
   if (k === 'pick-model') {
     const choice = modelChoices(c)[i]
     if (choice === undefined) return
+    if (c.model !== choice) {
+      c.effort = ''
+      c.serviceTier = ''
+      c.overrides = { ...c.overrides, effort: '', serviceTier: '' }
+    }
     c.modelChoice = c.model = choice
   }
   if (k === 'set-access') {

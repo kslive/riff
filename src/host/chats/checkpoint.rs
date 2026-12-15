@@ -1,5 +1,5 @@
 //! Encrypted, bounded per-chat checkpoints. We never restart a command,
-//! a pending approval or a PTY merely because the owner relaunched Cove.
+//! a pending approval or a PTY merely because the owner relaunched Riff.
 use super::{Chats, Message, Receipt, Session, Task};
 use crate::host::vault::Vault;
 use anyhow::{ensure, Result};
@@ -61,6 +61,8 @@ impl Chats {
             }
             let mut t = Task {
                 session,
+                traces: Default::default(),
+                visuals: Default::default(),
                 queue: Default::default(),
                 receipts: item.receipts,
                 workers: vec![],
@@ -95,7 +97,7 @@ impl Chats {
         };
         while let Some((number, chunk)) = session.pending_pages.front() {
             if vault.write(&session.page_key(*number), chunk).is_err() {
-                eprintln!("Cove could not save earlier messages");
+                eprintln!("Riff could not save earlier messages");
                 return false;
             }
             session.pending_pages.pop_front();
@@ -124,7 +126,7 @@ impl Chats {
             external: task.external.clone(),
         };
         if vault.write(&task.session.id, &data).is_err() {
-            eprintln!("Cove could not write a conversation checkpoint");
+            eprintln!("Riff could not write a conversation checkpoint");
         }
     }
 }

@@ -21,3 +21,6 @@ const Cove = (() => {
     escape: (v) => String(v ?? '').replace(/[<>"'&]/g, (c) => '&#' + c.charCodeAt(0) + ';'),
   })
 })()
+
+// Keep diagrams and plugins that were saved before the rename working.
+const Riff = Cove

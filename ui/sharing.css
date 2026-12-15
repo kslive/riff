@@ -1,0 +1,344 @@
+#sharing {
+  --field-bg: color-mix(in srgb, var(--ink) 4%, var(--popover));
+  background: var(--popover);
+  color: var(--ink);
+  border: 1px solid var(--hair);
+  border-radius: 18px;
+  width: min(440px, calc(100vw - 32px));
+  padding: 0;
+  max-height: calc(100vh - 60px);
+  margin: auto;
+  box-shadow:
+    0 20px 70px #0002,
+    0 3px 14px #0000000a;
+  overflow: auto;
+  scrollbar-width: none;
+  letter-spacing: -0.01em;
+}
+#sharing::backdrop {
+  background: #00000024;
+  backdrop-filter: blur(3px);
+}
+.dark #sharing::backdrop {
+  background: #0006;
+}
+#sharing header,
+#sharing footer,
+.host-toggle,
+#sharing button,
+.share-fields label,
+.share-caption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#sharing header {
+  padding: 16px 18px 14px 22px;
+  justify-content: space-between;
+}
+#sharing h2 {
+  outline: none;
+  font-size: 16px;
+  letter-spacing: -0.032em;
+  font-weight: 625;
+  margin: 0;
+}
+#sharing button {
+  justify-content: center;
+  min-height: 31px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 515;
+  gap: 6px;
+  transition:
+    background 0.15s,
+    opacity 0.16s;
+}
+#sharing button:disabled {
+  opacity: 0.42;
+}
+#sharing .share-close {
+  width: 28px;
+  min-height: 28px;
+  color: var(--soft);
+}
+.share-close span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+#sharing .share-close:hover {
+  background: var(--active);
+  color: var(--ink);
+}
+.share-fields,
+.host-grants {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  margin: 0 22px 18px;
+}
+.share-fields label > span {
+  width: 112px;
+  font-size: 13px;
+  font-weight: 480;
+}
+.share-fields label > :last-child {
+  flex: 1;
+  min-width: 0;
+  background: var(--field-bg);
+  border-radius: 8px;
+  border: 1px solid transparent;
+  padding: 0 10px;
+  height: 32px;
+  font: inherit;
+  font-size: 12.5px;
+  color: inherit;
+}
+#sharing .share-folder span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  text-align: left;
+}
+#sharing .share-folder:hover {
+  background: var(--active);
+}
+.share-fields input:focus,
+.share-fields select:focus-visible {
+  outline: none;
+  border-color: var(--ring);
+  background: var(--background);
+}
+.host-grants {
+  border-block: 1px solid var(--hair);
+  gap: 0;
+  padding: 4px 0;
+  margin-bottom: 12px;
+}
+#sharing .host-toggle {
+  gap: 12px;
+  cursor: pointer;
+  padding: 9px 0;
+}
+.host-toggle .icon {
+  color: var(--soft);
+}
+.host-toggle span {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 2px;
+}
+.host-toggle b {
+  font-size: 13px;
+  font-weight: 540;
+}
+.host-toggle small {
+  font-size: 11.5px;
+  color: var(--soft);
+  line-height: 1.35;
+}
+.host-toggle input {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  flex: none;
+  width: 30px;
+  height: 18px;
+  padding: 2px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--ink) 22%, var(--background));
+  cursor: pointer;
+}
+.host-toggle input:checked:not(:disabled) {
+  background: var(--blue);
+}
+.host-toggle input:after {
+  content: '';
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px #0003;
+}
+.host-toggle input:checked:not(:disabled):after {
+  transform: translateX(12px);
+}
+.host-toggle:has(input:disabled) {
+  opacity: 0.6;
+  cursor: default;
+}
+#sharing p {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--soft);
+  margin: 0 22px;
+  text-wrap: pretty;
+}
+#sharing p.share-issue {
+  color: var(--amber);
+  margin-top: 8px;
+}
+#sharing .share-issue:empty {
+  display: none;
+}
+#sharing footer {
+  padding: 18px 22px 20px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+#sharing footer button {
+  padding-inline: 13px;
+  background: var(--field-bg);
+}
+#sharing footer button:hover:not(:disabled) {
+  background: var(--active);
+}
+#sharing footer button.share-main {
+  background: var(--ink);
+  color: var(--background);
+}
+#sharing footer button.share-main:hover:not(:disabled) {
+  opacity: 0.88;
+}
+.share-invite {
+  text-align: center;
+}
+.share-ticket {
+  background: #fff;
+  margin: 3px auto 15px;
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px var(--hair);
+  width: clamp(168px, min(52vw, 36vh), 234px);
+  height: clamp(168px, min(52vw, 36vh), 234px);
+  padding: 16px;
+  position: relative;
+}
+.share-qr-space {
+  position: absolute;
+  inset: 16px;
+}
+.share-qr-status {
+  position: absolute;
+  inset: 0;
+  background: var(--field-bg);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  border-radius: inherit;
+}
+.share-qr-status[hidden] {
+  display: none;
+}
+.share-qr-status .icon {
+  color: var(--blue);
+}
+.share-caption {
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 500;
+  max-width: 90%;
+  margin: auto;
+}
+.share-caption b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 74%;
+}
+.share-caption span,
+.share-caption time {
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+#sharing .share-invite p {
+  max-width: 310px;
+  margin: 9px auto 3px;
+  padding: 0 10px;
+  text-wrap: balance;
+}
+#sharing .share-invite footer {
+  justify-content: center;
+}
+#sharing .share-invite kbd {
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--ink);
+}
+@media (max-width: 470px) {
+  .share-fields label {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .share-fields label > span {
+    font-size: 11.5px;
+    color: var(--soft);
+    width: auto;
+  }
+  .share-fields label > :last-child {
+    width: 100%;
+  }
+  #sharing footer {
+    padding: 12px 14px;
+  }
+  #sharing footer button {
+    padding-inline: 8px;
+  }
+  #sharing header {
+    padding-block: 11px;
+  }
+  #sharing h2 {
+    font-size: 14px;
+  }
+  #sharing .host-toggle {
+    padding-block: 7px;
+  }
+  #sharing .share-invite p {
+    font-size: 11.5px;
+    line-height: 1.35;
+  }
+  #sharing .share-ticket {
+    margin-block: 0 10px;
+  }
+
+  #sharing .share-invite footer {
+    padding-inline: 10px;
+    gap: 5px;
+  }
+  #sharing .share-invite footer button {
+    padding: 0 8px;
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .host-toggle input {
+    transition: background-color 0.17s;
+  }
+  .host-toggle input:after {
+    transition: transform 0.19s cubic-bezier(0.15, 0.83, 0.3, 1);
+  }
+  #sharing[open] {
+    animation: host-show 0.18s cubic-bezier(0.22, 0.65, 0.25, 1) both;
+  }
+  #sharing::backdrop {
+    animation: host-dim 0.17s ease;
+  }
+  @keyframes host-show {
+    from {
+      transform: translateY(4px) scale(0.99);
+      opacity: 0.2;
+    }
+  }
+  @keyframes host-dim {
+    from {
+      opacity: 0;
+    }
+  }
+}

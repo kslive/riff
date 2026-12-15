@@ -59,7 +59,7 @@ function appUpdateRow() {
   const button = label
     ? `<button data-a="${job}" ${disabled ? 'disabled' : ''} class="ota-action ${next ? 'new' : ''}">${esc(label)}</button>`
     : ''
-  return `<div class="pref-static ota-line">${icon('download', 18)}<div class="grow">Cove<small aria-live="polite">${esc(note)}</small></div>${button}</div>`
+  return `<div class="pref-static ota-line">${icon('download', 18)}<div class="grow">Riff<small aria-live="polite">${esc(note)}</small></div>${button}</div>`
 }
 function showUpdates() {
   const row = $('.ota-line')

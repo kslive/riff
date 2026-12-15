@@ -1,5 +1,10 @@
 import Foundation
 
+#if os(macOS)
+  import CoreGraphics
+  import ImageIO
+#endif
+
 // Only the app's own, random temporary directory is writable by the bridge.
 // Choosing a final destination always goes through an OS picker.
 final class Transfers {
@@ -14,7 +19,7 @@ final class Transfers {
   private let lock = NSLock()
   enum Failure: Error { case invalid }
   private let base = FileManager.default.temporaryDirectory.appendingPathComponent(
-    "Cove-Exports", isDirectory: true)
+    "Riff-Exports", isDirectory: true)
   init() {
     let fm = FileManager.default
     try? fm.createDirectory(
@@ -29,6 +34,51 @@ final class Transfers {
       }
     }
   }
+  #if os(macOS)
+    // Rasterize one page of a completed transfer. Pages and document links
+    // never run as active content in the WebView, and no path crosses the bridge.
+    func page(_ request: [String: Any]) throws -> [String: Any] {
+      guard let key = request["key"] as? String, let number = request["page"] as? Int, number > 0
+      else { throw Failure.invalid }
+      lock.lock()
+      let file = active[key]
+      lock.unlock()
+      guard let file, file.mime == "application/pdf", file.written == file.size,
+        file.url.pathExtension.lowercased() == "pdf",
+        let pdf = CGPDFDocument(file.url as CFURL), pdf.isUnlocked,
+        number <= pdf.numberOfPages, let page = pdf.page(at: number)
+      else { throw Failure.invalid }
+      let box = page.getBoxRect(.cropBox)
+      guard box.width.isFinite, box.height.isFinite, box.width > 0, box.height > 0 else {
+        throw Failure.invalid
+      }
+      let rotated = page.rotationAngle % 180 != 0
+      let scale = min(4, 2000 / max(box.width, box.height))
+      let width = max(1, Int(((rotated ? box.height : box.width) * scale).rounded()))
+      let height = max(1, Int(((rotated ? box.width : box.height) * scale).rounded()))
+      guard
+        let context = CGContext(
+          data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+      else { throw Failure.invalid }
+      let rect = CGRect(x: 0, y: 0, width: width, height: height)
+      context.setFillColor(gray: 1, alpha: 1)
+      context.fill(rect)
+      context.concatenate(
+        page.getDrawingTransform(.cropBox, rect: rect, rotate: 0, preserveAspectRatio: true))
+      context.drawPDFPage(page)
+      let data = NSMutableData()
+      guard let image = context.makeImage(),
+        let dest = CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil)
+      else { throw Failure.invalid }
+      CGImageDestinationAddImage(
+        dest, image, [kCGImageDestinationLossyCompressionQuality: 0.91] as CFDictionary)
+      guard CGImageDestinationFinalize(dest) else { throw Failure.invalid }
+      return [
+        "pages": pdf.numberOfPages, "page": number, "jpg": (data as Data).base64EncodedString(),
+      ]
+    }
+  #endif
   func receive(_ request: [String: Any]) throws -> File? {
     lock.lock()
     defer { lock.unlock() }

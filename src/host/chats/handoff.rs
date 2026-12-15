@@ -139,7 +139,7 @@ impl Chats {
                 .context("Профиль больше недоступен")?
                 .clone();
             profile.model = task.session.model.clone();
-            let mut argv = Catalog::load().launch(
+            let mut argv = Catalog::for_project(&opts.root.join(&task.session.cwd)).launch(
                 &profile,
                 &opts.state,
                 chat,

@@ -21,7 +21,7 @@ function row(c) {
   const selected = c.id === s.id
   return act(
     'chat:' + c.id,
-    agentIcon(c.provider, 16) +
+    agentIcon(profileOf(c) ? profileLogo(profileOf(c)) : c.provider, 16) +
       `<span class="grow">${esc(c.title)}</span>` +
       (pinnedChat(c) ? '<span class="tiny-pin">' + icon('pin', 12) + '</span>' : '') +
       (c.status < 3 ||
@@ -47,20 +47,20 @@ function macList(p, i) {
   const hide = s.folded.has(p.host) && !s.search
   if (s.search && !entries.length && !terminals.length && !match(p.name)) return ''
   return `<section class="mac-group" data-mac="${esc(p.host)}">
- <div class="mac-row">${act('lib-custom:' + i, macGlyph(p), 'mac-avatar', 'Оформление · ' + p.name)}${act('fold:' + i, `<span class="grow">${esc(p.name)}</span>` + icon(hide ? 'chevron-right' : 'chevron-down', 13), 'mac-label', p.name + (p.offline ? ' · Нет связи' : ''))}${btn('lib-add:' + i, 'plus', 'Добавить на ' + p.name, 'new-here', 16)}</div>
+ <div class="mac-row">${act('lib-custom:' + i, macGlyph(p, macLayout() ? 15 : 25), 'mac-avatar', 'Оформление · ' + p.name)}${act('fold:' + i, `<span class="grow">${esc(p.name)}</span>` + icon(hide ? 'chevron-right' : 'chevron-down', 13), 'mac-label', p.name + (p.offline ? ' · Нет связи' : ''))}${btn('lib-add:' + i, 'plus', 'Добавить на ' + p.name, 'new-here', 16)}</div>
  ${hide ? '' : entries + terminals.map((t) => act('resume:' + t.sid, icon('square-terminal', 16) + `<span class="grow">${esc(t.profile.label)}</span>` + (t.closed ? hint('выход') : ' '), 'chat-row ' + (t === s.terminal ? 'active' : ''))).join('') + (!entries.length && !terminals.length ? act('create:' + i, p.offline ? 'Нет связи' : 'Новая сессия', 'empty-row') : '')}
  </section>`
 }
 function sidebar() {
   const tree = macs().map(macList).join('')
   return `<aside class="sidebar">
- <div class="sidebar-top"><div class="brand">${logo()}</div><span class="spacer"></span>${btn('left', 'panel-left', 'Скрыть список Маков', '', 17)}${btn('create', 'square-pen', 'Новый чат', '', 17)}</div>
+ <div class="sidebar-top"><div class="brand">${logo()}</div><span class="spacer"></span>${macLayout() && !mobilePrimary() ? act('pair', icon('monitor', 16) + icon('plus', 10), 'btn add-mac', 'Подключить Mac') : ''}${btn('left', 'panel-left', 'Скрыть список Маков', '', 17)}${btn('create', 'square-pen', 'Новый чат', '', 17)}</div>
  <div class="find">${icon('search', 15)}<input id="find" type="search" autocomplete="off" placeholder="Поиск" value="${esc(s.search)}" aria-label="Поиск по Макам и чатам">${s.search ? btn('clear', 'x', 'Очистить', '', 14) : '<kbd>⌘ K</kbd>'}</div>
  <div class="nav-tools">${leftShortcuts()}</div>
- <div class="macs-title"><span>Маки</span>${mobilePrimary() ? '' : btn('pair', 'plus', 'Добавить Mac', '', 16)}</div>
- <div id="tree">${tree || (s.search ? `<div class="empty-row">Совпадений нет</div>` : line('pair', 'qr-code', 'Подключить Mac'))}</div>
- ${usageSidebar()}<footer>${btn('menu:settings', 'settings', 'Настройки', '', 17)}${btn('dark', s.dark ? 'sun' : 'moon', 'Сменить тему', '', 17)}${cliBadge()}<span class="spacer"></span>
- ${edition === 'native' && !s.live ? act('pair', 'Подключить Mac', 'link') : ''}
+ ${macLayout() ? '' : `<div class="macs-title"><span>Маки</span>${mobilePrimary() ? '' : btn('pair', 'plus', 'Добавить Mac', '', 16)}</div>`}
+ <div id="tree" role="navigation" aria-label="Маки и чаты">${tree || (s.search ? `<div class="empty-row">Совпадений нет</div>` : line('pair', 'qr-code', 'Подключить Mac'))}</div>
+ ${usageSidebar()}<footer>${btn('menu:settings', 'settings', 'Настройки', '', 17)}${btn('dark', s.dark ? 'sun' : 'moon', 'Сменить тему', '', 17)}${cliBadge()}<span class="spacer"></span>${wakeButton()}
+ ${edition === 'native' && !s.live && !desktop() ? act('pair', 'Подключить Mac', 'link') : ''}
  </footer></aside>`
 }
 function head(c, layout) {
@@ -77,15 +77,15 @@ function head(c, layout) {
 }
 function composer(c) {
   const transcript = s.voice
-    ? `<div class="listen">${btn('voicecancel', 'x', 'Отменить диктовку')}${wave(56, true)}${btn('voiceok', 'check', edition === 'native' ? 'Завершить диктовку' : 'Вставить пример', 'send')}</div>`
+    ? voiceStage()
     : `<textarea id="draft" rows="1" autocapitalize="off" autocomplete="off" placeholder="${c.live && !c.agentChat ? 'Ответить на вопрос…' : 'Написать сообщение…'}" aria-label="Сообщение">${esc(c.draft)}</textarea>
  <div class="compose-tools">${!c.live || c.agentChat ? btn('file-choose', 'plus', 'Прикрепить файл', '', 19) : ''}
  ${!c.live || c.agentChat ? permissionButton(c) : ''}
  <span class="spacer"></span>
- ${!c.live || c.agentChat ? act('menu:models', agentIcon(c.provider, 16) + `<span>${esc(c.model || c.provider)}${c.account ? ' · ' + (c.account + 1) : ''}</span>` + icon('chevron-down', 13), 'model-choice') : ''}
+ ${!c.live || c.agentChat ? act('menu:models', agentIcon(profileOf(c) ? profileLogo(profileOf(c)) : c.provider, 16) + `<span>${esc(displayModel(c.model || c.provider, profileOf(c)))}${c.account ? ' · ' + (c.account + 1) : ''}</span>` + icon('chevron-down', 13), 'model-choice') : ''}
  ${contextMeter(c)}${btn('voice', 'mic', voiceMode() ? 'Команда или диктовка' : 'Диктовка', '', 18)}
  ${btn('send', 'arrow-up', 'Отправить', 'send', 18)}</div>`
-  return `<div class="compose-wrap"><div id="worker-area">${workerDock(c)}</div><div class="composer">${attachments(c)}${c.plan ? act('mode:default', icon('list-checks', 14) + 'Планирование' + icon('x', 13), 'delegate-chip plan-active', 'Выйти из планирования') : ''}${transcript}</div>
+  return `<div class="compose-wrap">${c.live ? jumpButton() : ''}<div id="jobs" data-independent></div><div id="worker-area">${workerDock(c)}</div><div class="composer">${attachments(c)}${c.plan ? act('mode:default', icon('list-checks', 14) + 'Планирование' + icon('x', 13), 'delegate-chip plan-active', 'Выйти из планирования') : ''}${transcript}</div>
  <div class="context-bar">${!c.live || c.agentChat ? checkoutControls(c) : ''}<span class="spacer"></span><span id="worker-active">${teamControl(c)}</span></div></div>`
 }
 function workItem(ic, t, meta, a) {
@@ -162,6 +162,11 @@ function pluginBox(l) {
  </section>`
 }
 function overlay() {
+  if (
+    !['profiles', 'hubProfiles'].includes(s.popup) &&
+    !(s.popup === 'settings' && s.prefPage === 'agents')
+  )
+    catalogUI = null
   if (!s.popup || s.popup === 'settings') origin = null
   const pos = $('.preferences-body')?.scrollTop || 0
   const panelScroll = $('.menu-plugins .plugin-rows')?.scrollTop || 0
@@ -169,19 +174,30 @@ function overlay() {
   const lastLimit = limits?.dataset.limits,
     limitTop = limits?.scrollTop,
     limitLeft = $('.usage-macs')?.scrollLeft
-  $('#overlay').innerHTML =
-    `${s.nav ? '<div class="veil" data-a="back"></div><div class="drawer">' + sidebar() + '</div>' : ''}${s.popup === 'settings' || (s.prefs && s.popup) ? settingsScreen() : ''}${s.popup && s.popup !== 'settings' ? '<div class="veil popveil" data-a="dismiss"></div><section role="dialog" class="menu menu-' + s.popup + '">' + menu(s.popup) + '</section>' : ''}`
+  uiTree.patch(
+    $('#overlay'),
+    `${s.nav ? '<div class="veil" data-a="back"></div><div class="drawer">' + sidebar() + '</div>' : ''}${s.popup === 'settings' || (s.prefs && s.popup) ? settingsScreen() : ''}${s.popup && s.popup !== 'settings' ? '<div class="veil popveil" data-a="dismiss"></div><section role="dialog" class="menu menu-' + s.popup + '">' + menu(s.popup) + '</section>' : ''}`,
+  )
   if ($('.preferences-body')) $('.preferences-body').scrollTop = pos
   if ($('.menu-plugins .plugin-rows')) $('.menu-plugins .plugin-rows').scrollTop = panelScroll
   positionPopup()
+  const entry = $('.catalog-models .selected, .menu-models .model-rows .selected')
+  if (entry && entry.parentElement.__active !== entry) {
+    const box = entry.parentElement
+    box.__active = entry
+    const top = entry.offsetTop - box.offsetTop
+    if (top < box.scrollTop || top + entry.offsetHeight > box.scrollTop + box.clientHeight)
+      box.scrollTop = Math.max(0, top - (box.clientHeight - entry.offsetHeight) / 2)
+  }
   const cards = $('.usage-cards'),
     strip = $('.usage-macs')
-  if (cards && strip) {
+  if (cards) {
     if (lastLimit && cards.dataset.limits === lastLimit) {
       cards.scrollTop = limitTop
-      strip.scrollLeft = limitLeft
+      if (strip) strip.scrollLeft = limitLeft || 0
     } else {
-      const current = strip.querySelector('.selected')
+      cards.scrollTop = 0
+      const current = strip?.querySelector('.selected')
       if (current && strip.scrollWidth > strip.clientWidth)
         strip.scrollLeft =
           current.offsetLeft - strip.offsetLeft - (strip.clientWidth - current.offsetWidth) / 2
@@ -216,6 +232,10 @@ function geometry() {
   }
 }
 function draw() {
+  if (edition === 'design') {
+    document.body.classList.toggle('mac-mode', macLayout())
+    document.body.classList.toggle('full-screen', macLayout())
+  }
   if (!s.popup) s.prefs = false
   if (s.panel?.startsWith('ext.') && !customPlugin(s.panel)) closePanel()
   if ($('.myness')) {
@@ -228,14 +248,21 @@ function draw() {
       ? [document.activeElement.selectionStart, document.activeElement.selectionEnd]
       : null
   const thread = $('.transcript')
-  const save = thread && $('#shell').dataset.current === s.id ? thread.scrollTop : 0
+  const before = savePosition(thread)
+  const room = s.assistant ? 'assistant-' + assistantRoom()?.key : s.id
   document.documentElement.classList.toggle('dark', s.dark)
+  document.documentElement.style.colorScheme = s.dark ? 'dark' : 'light'
+  if (desktop() && ls.dark !== s.dark) {
+    window.webkit?.messageHandlers?.chrome?.postMessage(s.dark ? 'dark' : 'light')
+    ls.dark = s.dark
+  }
   if (android() && ls.dark !== s.dark) {
     window.CoveAndroid.appearance(nativeTicket, s.dark)
     ls.dark = s.dark
   }
   renderLab()
   app.dataset.renderedWidth = width()
+  app.dataset.motion = iconMotion()
   const l = getLayout(),
     c = current()
   if (s.live && c && !c.local) remember('recent', { host: c.hostId, chat: c.id })
@@ -252,41 +279,56 @@ function draw() {
   app.style.setProperty('--lw', l.lw + 'px')
   app.style.setProperty('--rw', l.rw + 'px')
   app.style.setProperty('--zoom', s.scale)
+  if (macLayout()) app.style.setProperty('--chat-size', Math.round(s.scale * 12) + 'px')
+  else app.style.removeProperty('--chat-size')
   $('#shell').dataset.current = s.id
-  $('#shell').innerHTML =
+  uiTree.patch(
+    $('#shell'),
     s.live && !ls.peers.length && !s.assistant && !s.terminal && !s.panel
       ? welcomeStart()
       : `${l.left ? sidebar() + '<div class="resize l-grip" data-drag="left" role="separator"></div>' : l.rail ? focusRail() : ''}
  ${!l.full ? `<section class="main">${s.assistant ? assistantScreen(l) : head(c, l) + workArea(c) + shelf('bottom')}</section>` : ''}
- ${l.right ? (!l.full ? '<div class="resize r-grip" data-drag="right" role="separator"></div>' : '') + pluginBox(l) : ''}${shelf('right')}`
+ ${l.right ? (!l.full ? '<div class="resize r-grip" data-drag="right" role="separator"></div>' : '') + pluginBox(l) : ''}${shelf('right')}`,
+  )
+  if (s.voice || assistantState.listening) animateVoice()
+  const real = $('.real-thread')
+  if (real && c) {
+    paintMessages(real, c)
+    updateJobs(c)
+  }
   overlay()
-  geometry()
   if ($('#tree')) $('#tree').scrollTop = scroll
   if ($('.myness') && peer()) $('.myness').scrollTop = myState(peer()).scroll
   if ($('.transcript')) {
     const view = $('.transcript')
-    view.scrollTop = c?.restoreScroll ?? save
-    if (c) delete c.restoreScroll
+    view.__room = room
+    view.onscroll = onThreadScroll
     if (s.terminal?.reveal && $('#term-rect')) {
       view.scrollTop = view.scrollHeight
       s.terminal.reveal = false
     }
-    view.addEventListener('scroll', geometry, { passive: true })
   }
   if ($('#assistant-note')) growDraft($('#assistant-note'))
   if ($('#draft')) {
     growDraft($('#draft'))
     commandMenu($('#draft'))
-    if (editing) {
+    if (editing && document.activeElement !== $('#draft')) {
       $('#draft').focus({ preventScroll: true })
       $('#draft').setSelectionRange(...editing)
     }
   }
+  const view = $('.transcript')
+  if (view) {
+    restorePosition(view, before, s.assistant ? null : c)
+    if (c && !s.assistant) delete c.restoreScroll
+  }
   geometry()
   syncPanel()
+  syncVisuals()
   syncTerminal()
   syncDoc()
   animateArt()
-  loadBody(c)
+  if (!s.assistant) loadBody(c)
+  scheduleStream()
   if (s.live && s.panel === 'myness') syncMyness()
 }

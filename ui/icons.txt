@@ -53,6 +53,7 @@ clipboard
 clipboard-paste
 clock
 clock-3
+coffee
 cloud
 cloud-off
 code-xml

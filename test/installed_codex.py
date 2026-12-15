@@ -43,6 +43,10 @@ def main():
             "mcp_servers.cove.args="
             + json.dumps(["mcp", "--state", str(state), "--run", "chat-probe"]),
             "-c",
+            'mcp_servers.cove.tools.progress_read.approval_mode="approve"',
+            "-c",
+            'mcp_servers.cove.tools.progress_report.approval_mode="approve"',
+            "-c",
             "developer_instructions="
             + json.dumps("Only work in the active conversation."),
             "app-server",
@@ -91,7 +95,7 @@ def main():
             call(
                 1,
                 "initialize",
-                {"clientInfo": {"name": "cove", "title": "Cove", "version": "0.1.0"}},
+                {"clientInfo": {"name": "cove", "title": "Riff", "version": "0.1.0"}},
             )
             call(0, "initialized")
             result = call(
@@ -108,15 +112,25 @@ def main():
             print(
                 "PASS installed Codex app-server initialized and created a temporary thread with manual review"
             )
+            config = call(4, "config/read", {"includeLayers": False})["config"]
+            preset = config["mcp_servers"]["cove"]["tools"]
+            assert all(
+                preset[name]["approval_mode"] == "approve"
+                for name in ("progress_read", "progress_report")
+            )
+            assert "plugin_publish" not in preset
+            print(
+                "PASS per-tool approval preset accepted for progress_read and progress_report"
+            )
             tools = call(3, "mcpServerStatus/list", {})
             panel = next(
                 (v for v in tools.get("data", []) if v.get("name") == "cove"), None
             )
             assert panel and "progress_read" in panel["tools"], (
-                "Cove not available as an MCP server"
+                "Riff not available as an MCP server"
             )
             print(
-                "PASS installed Codex discovered Cove tools via stdio. No model turn sent."
+                "PASS installed Codex discovered Riff tools via stdio. No model turn sent."
             )
         finally:
             signal.alarm(0)

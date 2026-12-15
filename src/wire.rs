@@ -234,6 +234,22 @@ impl Client {
             idle: Default::default(),
         })
     }
+    fn connect(&self) -> Result<Channel> {
+        #[cfg(target_os = "macos")]
+        if let Some(addr) =
+            crate::host::network::moved_lan(self.endpoint.addr, &self.endpoint.host_key())
+        {
+            let moved = Invitation {
+                addr,
+                pin: self.endpoint.pin,
+                token: [0; 32],
+            };
+            if let Ok(link) = Channel::dial(&moved) {
+                return Ok(link);
+            }
+        }
+        Channel::dial(&self.endpoint)
+    }
     pub fn call(&self, request: Value) -> Result<Value> {
         // A transport is checked out by a single request. Don't hold a lock
         // during I/O or replay input if a response was lost on a stale connection.
@@ -244,7 +260,7 @@ impl Client {
         };
         let mut link = match warm {
             Some((_, c)) => c,
-            None => Channel::dial(&self.endpoint)?,
+            None => self.connect()?,
         };
         link.write(&json!({"access":self.session,"request":request,"keep":true}))?;
         let mut msg = link.read(CAP)?;

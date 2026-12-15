@@ -1,0 +1,76 @@
+.chat-visual {
+  width: 100%;
+  margin: 12px 0;
+  min-width: 0;
+}
+.chat-visual dialog {
+  margin: 0;
+  padding: 0 12px 8px;
+  position: relative;
+  border: 1px solid var(--hair);
+  border-radius: 13px;
+  background: var(--background);
+  color: var(--ink);
+  overflow: hidden;
+  max-width: none;
+  max-height: none;
+  width: 100%;
+}
+.chat-visual dialog::backdrop {
+  background: #12121670;
+}
+.chat-visual dialog.large {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  width: min(1220px, calc(100% - 40px));
+  height: calc(100% - 54px);
+  box-shadow: 0 12px 54px #0002;
+}
+.chat-visual header {
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  gap: 8px;
+  min-height: 36px;
+  font-weight: 555;
+  color: var(--soft);
+}
+.chat-visual .btn {
+  width: 25px;
+  height: 25px;
+  margin-right: -5px;
+}
+.visual-canvas {
+  width: 100%;
+  height: var(--view-height, 120px);
+  overflow: hidden;
+}
+.large .visual-canvas {
+  flex: 1;
+}
+.visual-canvas iframe {
+  display: block;
+  border: none;
+  background: transparent;
+  width: 100%;
+  height: 100%;
+}
+.visual-canvas[aria-busy] {
+  background: var(--tint);
+  border-radius: 7px;
+}
+.visual-canvas[aria-busy] iframe {
+  opacity: 0;
+}
+.visual-retry {
+  color: var(--soft);
+  gap: 7px;
+  padding: 8px;
+  font-size: 12px;
+}
+.visual-retry:hover {
+  color: var(--ink);
+}

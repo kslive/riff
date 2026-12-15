@@ -1,6 +1,7 @@
 //! Adapt one owner-configured Streamable HTTP MCP server to stdio. Only
 //! the short catalogue key appears in argv. Endpoints, credentials and
 //! HTTP session handles remain in this process on the selected Mac.
+use super::filter::Filter;
 use anyhow::{bail, ensure, Context, Result};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -100,7 +101,16 @@ impl Endpoint {
             Ok(())
         };
         for (k, v) in &self.headers {
-            add(k, v)?
+            if let Some(var) = v
+                .strip_prefix("Bearer ${")
+                .and_then(|s| s.strip_suffix('}'))
+                .filter(|v| env_key(v))
+            {
+                add(k, &format!("Bearer {}", env(var)?))?
+            } else {
+                ensure!(!v.contains("${"), "unresolved header");
+                add(k, v)?
+            }
         }
         for (k, v) in &self.env_http_headers {
             add(k, &env(v)?)?
@@ -110,7 +120,7 @@ impl Endpoint {
         }
         Ok(out)
     }
-    pub fn run(&self) -> Result<()> {
+    pub fn run(&self, filter: &Filter) -> Result<()> {
         ensure!(self.valid(), "invalid MCP endpoint");
         use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
         let tls = TlsConfig::builder()
@@ -134,6 +144,7 @@ impl Endpoint {
                 .headers()
                 .map_err(|_| anyhow::anyhow!("MCP headers are unavailable"))?,
             state: Mutex::new(State::default()),
+            filter: filter.clone(),
         });
         let mut input = std::io::stdin().lock();
         let mut running = Vec::<std::thread::JoinHandle<()>>::new();
@@ -184,6 +195,7 @@ struct Bridge {
     url: String,
     headers: HeaderMap,
     state: Mutex<State>,
+    filter: Filter,
 }
 fn output(msg: &Value) -> Result<()> {
     let mut out = std::io::stdout().lock();
@@ -232,7 +244,9 @@ impl Bridge {
         }
     }
     fn forward(&self, input: Value) {
-        if self.post(&input, false).is_err() {
+        if !self.filter.allows(&input) {
+            report_error(&input, "Tool not permitted on this Mac");
+        } else if self.post(&input, false).is_err() {
             // Never relay HTTP headers, a server error page or the request URL.
             report_error(&input, "MCP HTTP request failed on this Mac");
         }
@@ -269,6 +283,12 @@ impl Bridge {
             }
             bail!("MCP session expired");
         }
+        if matches!(res.status().as_u16(), 401 | 403) {
+            if !quiet {
+                report_error(input, "MCP authorization required on this Mac");
+            }
+            return Ok(());
+        }
         ensure!(res.status().is_success(), "MCP status");
         if !request {
             return Ok(());
@@ -283,7 +303,7 @@ impl Bridge {
                 value.set_sensitive(true);
                 value
             });
-        let handle = |msg: Value| -> Result<bool> {
+        let handle = |mut msg: Value| -> Result<bool> {
             ensure!(msg["jsonrpc"] == "2.0", "expected JSON-RPC");
             let done = msg["method"].is_null();
             if done {
@@ -304,6 +324,9 @@ impl Bridge {
                 }
             }
             if !quiet {
+                if done && msg.get("result").is_some() {
+                    self.filter.restrict(input, &mut msg["result"])
+                }
                 output(&msg)?
             }
             Ok(done)

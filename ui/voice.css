@@ -1,0 +1,129 @@
+.dictation-strip {
+  min-height: 59px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 7px;
+}
+.dictation-strip > div:last-child,
+.voice-status,
+.voice-transport,
+.voice-route {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.dictation-strip [data-voice-level] {
+  flex: 1;
+  width: 0;
+  object-fit: contain;
+  min-width: 24px;
+}
+[data-voice-words] {
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  text-wrap: pretty;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.dictation-strip [data-voice-words] {
+  line-height: 1.55;
+  padding-inline: 5px;
+  min-height: 1.55em;
+  max-height: 5em;
+  font-size: var(--chat-size, 13px);
+}
+.dictation-strip [data-voice-words]:empty::before {
+  content: 'TinyASR · На этом Маке';
+  color: var(--quiet);
+}
+[data-voice-time] {
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+[data-voice-level] {
+  width: 124px;
+  height: 22px;
+}
+.voice-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px var(--gutter) clamp(20px, 5vh, 50px);
+}
+.voice-focus,
+.voice-tray {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  gap: 14px;
+}
+.voice-focus {
+  flex: 1;
+  justify-content: center;
+  padding-block: 10px;
+}
+.voice-stage [data-voice-orb] {
+  width: min(240px, 45cqw, 31dvh);
+  height: auto;
+}
+.voice-stage [data-voice-words] {
+  font-size: clamp(17px, 3cqw, 24px);
+  font-weight: 475;
+  letter-spacing: -0.03em;
+  text-align: center;
+  max-width: min(28em, 100%);
+  line-height: 1.4;
+  min-height: 2.8em;
+  max-height: min(7em, 24vh);
+}
+.voice-status,
+.voice-route,
+[data-voice-phase] {
+  font-size: 13px;
+  color: var(--soft);
+}
+.voice-stage [data-voice-phase] {
+  color: var(--ink);
+  font-weight: 525;
+}
+.voice-transport {
+  justify-content: center;
+  gap: clamp(14px, 4cqw, 34px);
+}
+.voice-stage .btn {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+}
+.voice-stage .voice-discard {
+  background: var(--active);
+}
+.voice-stage .voice-discard:hover {
+  background: var(--hair);
+}
+.voice-source {
+  font-size: 11.5px;
+  color: var(--soft);
+}
+.voice-route {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .voice-stage {
+    animation: voice-in 0.18s ease-out;
+  }
+  @keyframes voice-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+}

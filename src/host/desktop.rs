@@ -87,14 +87,35 @@ impl Desktop {
         let bin = std::env::current_exe()?;
         ensure!(
             cfg!(target_os = "macos")
-                && bin.file_name().is_some_and(|n| n == "cove-host")
-                && bin.ends_with("Contents/MacOS/cove-host"),
-            "desktop sharing requires Cove.app"
+                && bin.file_name().is_some_and(|n| n == "riff-host")
+                && bin.ends_with("Contents/MacOS/riff-host"),
+            "desktop sharing requires Riff.app"
         );
-        let path = bin.with_file_name("Cove");
+        let path = bin.with_file_name("Riff");
         ensure!(
             path.is_file() && !path.is_symlink(),
-            "missing Cove executable"
+            "missing Riff executable"
+        );
+        Ok(Self {
+            path,
+            state: Default::default(),
+        })
+    }
+    pub(super) fn service() -> Result<Self> {
+        use std::os::unix::fs::MetadataExt;
+        let bin = std::env::current_exe()?;
+        ensure!(
+            cfg!(target_os = "macos") && bin.file_name().is_some_and(|n| n == "riff-host"),
+            "invalid server executable"
+        );
+        let path = bin.with_file_name("riff-surfaces");
+        let m = path.symlink_metadata()?;
+        ensure!(
+            m.is_file()
+                && m.uid() == rustix::process::geteuid().as_raw()
+                && m.mode() & 0o022 == 0
+                && m.mode() & 0o100 != 0,
+            "invalid server helper"
         );
         Ok(Self {
             path,
@@ -216,7 +237,7 @@ mod tests {
     #[test]
     fn only_selected_device_can_request_a_frame() {
         let base = tempfile::tempdir().unwrap();
-        let path = base.path().join("Cove");
+        let path = base.path().join("Riff");
         std::fs::write(&path,r#"#!/bin/sh
 while read -r line;do
 case "$line" in

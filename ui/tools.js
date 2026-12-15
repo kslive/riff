@@ -1,7 +1,30 @@
 let frameKind = '',
   panelVersion = 0,
-  frameLoaded = false
+  frameLoaded = false,
+  panelSignature = '',
+  retirePanel = null
+const panelFields =
+  'id remote hostId hostLabel live title provider model project branch parent status failed terminal prompt rev began updated hasProgress events progressStatus progressTitle subtitle ticket tickets activities results note total step asked qid question subject options consequences recommend background answer'.split(
+    ' ',
+  )
+const panelSettingKeys = new Set(
+  'language questions.mode answers.whenWorking density doneWindow hideSubtasks showArchived statusCount cardThinking cardProject cardWorkspace cardBranch cardContext cardSubtasks'.split(
+    ' ',
+  ),
+)
+function panelRow(c) {
+  const row = { permission: !!c.permission }
+  for (const field of panelFields) if (c[field] !== undefined) row[field] = c[field]
+  if (c.local) row.hasProgress = false
+  return row
+}
 function pluginData() {
+  const target = s.assistant ? assistantRoom()?.target : null
+  const active = s.assistant
+    ? target
+      ? chats().find((c) => c.hostId === target.host && localKey(c) === target.chat)?.id
+      : assistantState.previous
+    : current()?.id
   const macList = macs().map((p) => ({
     id: p.host,
     label: p.name,
@@ -9,47 +32,110 @@ function pluginData() {
     status: p.offline ? 'offline' : 'online',
   }))
   const runs = chats()
-    .filter((c) => !c.local)
-    .map(({ messages, draft, retry, submitting, files, inherited, ...safe }) => safe)
+    .filter((c) => !c.local || (s.panel === 'progress' && c.id === active))
+    .map(panelRow)
   return {
     runs,
     macs: macList,
-    active: current()?.id,
+    active,
     dark: s.dark,
+    mac: macLayout(),
     ask: s.ask,
     all: s.all,
     results: s.openResults,
-    version: ++panelVersion,
+    settings: fromStore('panel.' + s.panel, {}),
+    board: s.panel === 'tasks' ? fromStore('taskLanes', {}) : undefined,
   }
+}
+// A new WebKit subframe may display its blank page before srcdoc loads.
+// Keep the themed slot visible until this exact frame paints the requested theme.
+function prepareFrame(frame) {
+  const wanted = s.dark ? 'dark' : 'light'
+  if (frame.dataset.theme === wanted) return
+  frame.dataset.theme = wanted
+  frame.inert = true
+  frame.setAttribute('aria-busy', 'true')
+}
+function revealFrame(frame, theme) {
+  if (frame?.isConnected && frame.dataset.theme === theme) {
+    frame.inert = false
+    frame.removeAttribute('aria-busy')
+  }
+}
+function extensionDocument() {
+  return extensionFrame.replace(
+    '<html lang="ru">',
+    '<html lang="ru" data-theme="' + (s.dark ? 'dark' : 'light') + '">',
+  )
 }
 function postToPanel(body) {
   $('#plugslot iframe')?.contentWindow?.postMessage({ coveShell: 1, ...body }, '*')
 }
-function sendState() {
+function sendState(force = false) {
   if (s.panel?.startsWith('ext.')) return syncPanel()
-  if (frameLoaded) {
-    postToPanel({ state: pluginData() })
+  if (frameLoaded && s.panel === frameKind && frameKind) {
+    const state = pluginData()
+    // Progress events already have a monotonic revision. Ignore their
+    // potentially long bodies when checking a live snapshot for changes.
+    const signature = JSON.stringify(
+      state,
+      s.live
+        ? function (k, v) {
+            return k === 'events' && this.rev != null ? undefined : v
+          }
+        : undefined,
+    )
+    if (!force && !state.results && signature === panelSignature) return
+    panelSignature = signature
+    const frame = $('#plugslot iframe')
+    if (frame) prepareFrame(frame)
+    postToPanel({ state: { ...state, version: ++panelVersion } })
     s.openResults = false
   }
 }
 function syncPanel() {
   const node = $('#plugslot')
   const extension = customPlugin(s.panel)
-  if (extension?.interactive) return syncExtension(node, extension)
-  attachedExtension = null
   const next = Object.hasOwn(originalPanels, s.panel) ? s.panel : ''
+  if (
+    !next &&
+    !extension?.interactive &&
+    Object.hasOwn(originalPanels, frameKind) &&
+    node.dataset.live === String(s.live)
+  ) {
+    // Reopen instantly after a short detour. A long-closed plug-in should
+    // release its document, fonts and timers instead of running indefinitely.
+    if (!retirePanel)
+      retirePanel = setTimeout(() => {
+        retirePanel = null
+        if (s.panel === frameKind || !Object.hasOwn(originalPanels, frameKind)) return
+        node.replaceChildren()
+        frameKind = panelSignature = ''
+        frameLoaded = false
+      }, 20000)
+    return
+  }
+  clearTimeout(retirePanel)
+  retirePanel = null
+  if (extension?.interactive) {
+    panelSignature = ''
+    return syncExtension(node, extension)
+  }
+  attachedExtension = null
   if (frameKind !== next || node.dataset.live !== String(s.live)) {
+    panelSignature = ''
     frameKind = next
     frameLoaded = false
     node.replaceChildren()
     node.dataset.live = String(s.live)
     if (!next) return
     const frame = document.createElement('iframe')
+    prepareFrame(frame)
     frame.title = panelName(next)
     frame.setAttribute('sandbox', 'allow-scripts')
     frame.srcdoc = originalPanels[next].replace(
       '<html lang="en">',
-      '<html lang="ru" class="' + (s.dark ? 'dark' : '') + '">',
+      '<html lang="ru"' + (macLayout() ? ' data-mac' : '') + ' class="' + (s.dark ? 'dark' : '') + '">',
     )
     node.append(frame)
   } else if (next) sendState()
@@ -63,13 +149,38 @@ window.addEventListener('message', async (event) => {
   )
     return
   const { op, seq, id, rev, answer } = event.data
+  if (op === 'painted') return revealFrame($('#plugslot iframe'), event.data.theme)
   if (op === 'ready') {
     frameLoaded = true
-    sendState()
+    sendState(true)
+    return
+  }
+  if (s.panel !== frameKind) return
+  if (op === 'board-setting' && frameKind === 'tasks') {
+    const { key, value } = event.data
+    if (
+      !['board.opened', 'board.folded'].includes(key) ||
+      !Array.isArray(value) ||
+      value.length > 5 ||
+      !value.every((v) => ['needs_input', 'running', 'review', 'done', 'archived'].includes(v))
+    )
+      return
+    remember('taskLanes', { ...fromStore('taskLanes', {}), [key]: value })
+    return
+  }
+  if (op === 'setting') {
+    const { key, value } = event.data
+    if (
+      !panelSettingKeys.has(key) ||
+      !(typeof value === 'boolean' || (typeof value === 'string' && value.length <= 64))
+    )
+      return
+    const store = 'panel.' + frameKind
+    remember(store, { ...fromStore(store, {}), [key]: value })
     return
   }
   if (op === 'escape') return back()
-  if (op === 'refresh') return s.live ? refreshAll() : sendState()
+  if (op === 'refresh') return s.live ? refreshAll() : sendState(true)
   const r = chats().find((c) => c.id === id)
   if (!r) return
   if (op === 'open') {
@@ -132,10 +243,9 @@ const demoDevices = [
   [],
 ]
 function deviceRow(name, size, ico, i) {
-  const shape = /fold/i.test(name) ? 'folded' : ico === 'tablet' ? 'wide' : 'pocket'
   return act(
     'dev:' + i,
-    `<i class="model-art ${shape}"><i></i></i><span class="grow"><b>${esc(name)}</b>${hint(size)}</span>${icon('chevron-right', 15)}`,
+    `<span class="sim-icon">${icon(ico, 19)}</span><span class="grow"><b>${esc(name)}</b>${hint(size)}</span>${icon('chevron-right', 14)}`,
     'device-row',
     'Открыть ' + name,
   )
@@ -170,7 +280,6 @@ function menu(title) {
     case 'mcp':
       return commandSettings(title, c, p)
     case 'hubProfiles':
-    case 'hubModels':
     case 'hubTargets':
       return hubMenu(title)
     case 'workers':
@@ -179,6 +288,8 @@ function menu(title) {
       return tabSwitcher(c, p)
     case 'updates':
       return versions()
+    case 'wake':
+      return wakeMenu()
     case 'usage':
       return usageModal()
     case 'plugins':
@@ -200,12 +311,14 @@ function menu(title) {
             ),
           )
           .join('') +
-        (mobilePrimary() ? '' : line('pair', 'qr-code', 'Подключить Mac') + nearbyList())
+        (mobilePrimary()
+          ? ''
+          : line('pair', 'qr-code', 'Подключить Mac') + '<div data-nearby>' + nearbyList() + '</div>')
       )
+    case 'iconMotion':
+      return motionMenu()
     case 'profiles':
-      return (
-        h(macs()[s.creating]?.name || p?.name || 'Новая сессия') + profiles(macs()[s.creating] || p)
-      )
+      return agentPicker(macs()[s.creating] || p, 'create')
     case 'add':
       return attachMenu(c)
     case 'cwd':
@@ -238,41 +351,6 @@ function menu(title) {
       )
     }
     default:
-      return h('Cove')
+      return h('Riff')
   }
-}
-function profiles(p) {
-  if (!p) return line('pair', 'qr-code', 'Подключить Mac')
-  const rows = orderedProfiles(p).filter((v) => v.id !== 'shell' && (!s.live || v.tools))
-  const choices = rows
-    .map((v) => {
-      const provider = ['Kimi', 'GLM', 'DeepSeek', 'OMP', 'Claude', 'Codex'].includes(v.label)
-        ? v.label
-        : driverFor(v) || v.label
-      const model = v.model && v.model !== v.label ? v.model : ''
-      const accounts = !s.live && p === demoMacs[0] && v.label === 'Claude'
-      return (accounts ? [0, 1, 2] : [0])
-        .map((n) =>
-          act(
-            'run:' + v.i + (n ? ':' + n : ''),
-            agentIcon(provider, 18) +
-              '<span class="grow">' +
-              esc(v.label) +
-              (accounts ? ' ' + (n + 1) : '') +
-              (model ? hint(model) : '') +
-              '</span>',
-            'line new-session-profile',
-          ),
-        )
-        .join('')
-    })
-    .join('')
-  return (
-    choices +
-    (agentTypes(p).length
-      ? line('create-profile', 'plus', 'Добавить агента', '', 'add-agent')
-      : !choices
-        ? '<p>На этом Маке нет доступных агентов.</p>'
-        : '')
-  )
 }

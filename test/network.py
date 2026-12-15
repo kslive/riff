@@ -112,8 +112,10 @@ def check():
         root = Path(tmp).resolve()
         primary, env, codes = machine(stack, root / "Studio", True)
         phone, a = link(stack, env, codes[0])
+        assert line(primary, "invite_status") == {"pending": True, "redeemed": False}
         tablet, b = link(stack, env, codes[1])
         assert a["host"] == b["host"] and b["primary"]
+        assert line(primary, "invite_status") == {"pending": False, "redeemed": True}
         direct = request(phone, type="snapshot")
         assert direct["remotes"] == []
         leaf, leafenv, invites = machine(stack, root / "Mini")
@@ -196,7 +198,7 @@ def check():
                 break
             time.sleep(0.09)
         else:
-            raise AssertionError("Cove assistant still sees stale chat title")
+            raise AssertionError("Riff assistant still sees stale chat title")
         route(tablet, host, **(named | {"name": "", "previous": named["name"]}))
         assert sid not in route(phone, host, type="snapshot")["organization"]["aliases"]
         print(
@@ -290,7 +292,7 @@ def check_extension(phone, tablet, host, sid):
     route(phone, host, type="place", key="ext." + key, place="right", full=True)
     view = {"type": "panel", "id": key, "version": 1}
     initial = route(tablet, host, **view)
-    assert "Cove.save" in initial["view"]["script"]
+    assert "Riff.save" in initial["view"]["script"]
     action = {**view, "type": "panel_action", "revision": 0, "value": [0]}
     assert route(phone, host, **action) == {"value": [0], "revision": 1}
     rejected(tablet, type="route", host=host, request=action)

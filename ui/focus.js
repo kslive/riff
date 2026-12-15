@@ -5,7 +5,7 @@ function focusRail() {
  ${btn('left', 'panel-left-open', 'Развернуть список')}
  ${btn('create', 'square-pen', 'Новая сессия')}
  <div class="rule"></div>
- ${assistantMac() ? act('hub-open', assistantMark(21), 'btn' + (s.assistant ? ' lit' : ''), 'Ассистент Cove') : ''}
+ ${assistantMac() ? act('hub-open', assistantMark(21), 'btn' + (s.assistant ? ' lit' : ''), 'Ассистент Riff') : ''}
  ${pinnedAt('left')
    .map((k) =>
      act('toggle:' + k, toolMark(k, 22), 'btn ' + (s.panel === k ? 'lit' : ''), signalTitle(k)),

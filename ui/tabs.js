@@ -39,7 +39,7 @@ function tabIcon(name) {
   const ext = name.split('.').pop().toLowerCase()
   if (['mp4', 'm4v', 'mov', 'webm'].includes(ext)) return 'film'
   if (['wav', 'mp3', 'm4a', 'ogg'].includes(ext)) return 'audio-lines'
-  if (['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(ext)) return 'image'
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'].includes(ext)) return 'image'
   if (['html', 'htm'].includes(ext)) return 'globe'
   return ['md', 'pdf', 'txt'].includes(ext) ? 'file-text' : 'file-code'
 }
@@ -59,6 +59,15 @@ function compactTabs(layout = getLayout()) {
     515
   )
 }
+// Equal filenames may represent distinct immutable snapshots. Keep the
+// Progress number outside the ellipsized name, and only show it on collision.
+function docTag(w, d) {
+  return w.items.some((item) => item !== d && item.name === d.name) ? d.ref : ''
+}
+function docLabel(w, d) {
+  const tag = docTag(w, d)
+  return tag ? tag + ' · ' + d.name : d.name
+}
 function tabSwitcher(c, p) {
   const w = workspaceFor(c),
     d = selectedDoc(c),
@@ -68,9 +77,7 @@ function tabSwitcher(c, p) {
   const active = d?.blob
     ? line('doc-save:' + d.ref, 'download', 'Скачать файл') +
       (browserFile(d) ? line('doc-external:' + d.ref, 'external-link', 'Открыть в браузере') : '') +
-      (d.mime === 'text/html'
-        ? line('doc-code:' + d.ref, 'file-code', d.source ? 'Просмотр страницы' : 'Исходный код')
-        : '')
+      (docSource(d) ? line('doc-code:' + d.ref, 'file-code', docSourceLabel(d)) : '')
     : s.terminal
       ? line('end', 'power', 'Завершить процесс')
       : ''
@@ -81,7 +88,7 @@ function tabSwitcher(c, p) {
   return (
     row('chat', 'message-square', c.title, !d && !s.terminal) +
     (t ? row('term', 'square-terminal', 'Терминал', !!s.terminal) : '') +
-    w.items.map((i) => row(i.ref, tabIcon(i.name), i.name, i === d)).join('') +
+    w.items.map((i) => row(i.ref, tabIcon(i.name), docLabel(w, i), i === d)).join('') +
     (active || additions ? '<hr>' + active + additions : '')
   )
 }
@@ -89,13 +96,13 @@ function headContent(c, p, t, layout) {
   const w = workspaceFor(c)
   const terminal = terminalIn(c)
   const hasTabs = terminal || w?.items.length
-  const name = c?.title || t?.profile.label || 'Cove'
+  const name = c?.title || t?.profile.label || 'Riff'
   const desc = !layout.left && p && !hasTabs ? `<span class="host-caption">${esc(p.name)}</span>` : ''
   if (!hasTabs)
     return `<div class="chat-info" title="${esc([c?.provider, p?.name].filter(Boolean).join(' · '))}"><b class="title">${esc(name)}</b>${desc}</div>`
   if (compactTabs(layout)) {
     const d = selectedDoc(c)
-    const trigger = d ? d.name : t ? 'Терминал' : name
+    const trigger = d ? docLabel(w, d) : t ? 'Терминал' : name
     return act(
       'menu:tabSwitcher',
       (d ? icon(tabIcon(d.name), 16) : t ? icon('square-terminal', 17) : '') +
@@ -107,20 +114,20 @@ function headContent(c, p, t, layout) {
       'Вкладки · ' + trigger,
     )
   }
-  const tab = (ref, label, glyph, selected, detail) => {
+  const tab = (ref, label, glyph, selected, detail, tag = '') => {
     const main = ref === 'chat'
     return `<div class="work-tab${main ? ' tab-chat' : ''}${selected ? ' current-tab' : ''}">
-    <button class="choose-tab" data-a="doc-focus:${esc(ref)}" role="tab" aria-selected="${selected}" title="${esc(detail || label)}" aria-label="${esc(label)}">${icon(glyph, 16)}<span>${esc(label)}</span></button>
+    <button class="choose-tab" data-a="doc-focus:${esc(ref)}" role="tab" aria-selected="${selected}" title="${esc(detail || label)}" aria-label="${esc(label)}">${icon(glyph, 16)}<span>${esc(label)}</span>${tag ? '<small class="result-ref">' + esc(tag) + '</small>' : ''}</button>
     ${main ? '' : btn('doc-close:' + ref, 'x', ref === 'term' ? 'Скрыть терминал и оставить процесс' : 'Закрыть ' + label, 'close-work-tab', 14)}
    </div>`
   }
   return `<div class="work-tabs" role="tablist" aria-label="Вкладки чата">
  ${tab('chat', name, 'message-square', !t && !w.active, p?.name + ' · ' + name)}
  ${terminal ? tab('term', 'Терминал', 'square-terminal', !!t, terminal.profile.label + ' · ' + p.name) : ''}
- ${w.items.map((d) => tab(d.ref, d.name, tabIcon(d.name), !t && w.active === d.ref, d.title)).join('')}</div>`
+ ${w.items.map((d) => tab(d.ref, d.name, tabIcon(d.name), !t && w.active === d.ref, [p?.name, d.ref, d.title || d.name].filter(Boolean).join(' · '), docTag(w, d))).join('')}</div>`
 }
 const browserFile = (d) =>
-  !!d && /^(text\/html|video\/|audio\/|image\/|application\/pdf|text\/plain)/.test(d.mime)
+  !!d?.blob && /\.(html?|txt|md|mp4|m4v|mov|webm|webp|jpe?g|png|gif|mp3|wav|m4a|ogg|pdf)$/i.test(d.name)
 function headActions(c, p, t) {
   const d = selectedDoc(c)
   if (compactTabs() && (terminalIn(c) || workspaceFor(c)?.items.length)) return ''
@@ -131,14 +138,8 @@ function headActions(c, p, t) {
       : !terminalIn(c) && p
         ? terminalActions(c, p, null)
         : '') +
-    (d?.mime === 'text/html'
-      ? btn(
-          'doc-code:' + d.ref,
-          d.source ? 'globe' : 'file-code',
-          d.source ? 'Просмотр страницы' : 'Исходный код',
-          '',
-          16,
-        )
+    (docSource(d)
+      ? btn('doc-code:' + d.ref, d.source ? tabIcon(d.name) : 'file-code', docSourceLabel(d), '', 16)
       : '') +
     (d && d.blob
       ? (external
@@ -218,21 +219,32 @@ function docNode(d) {
     n.append(node)
     return node
   }
-  if (d.mime === 'text/html' && !d.source) {
+  if (pagedText(d)) startTextPages(n, d)
+  else if (d.mime === 'text/html' && !d.source) {
     const frame = document.createElement('iframe')
     frame.setAttribute('sandbox', '')
     frame.setAttribute('title', d.name)
     frame.referrerPolicy = 'no-referrer'
+    prepareFrame(frame)
+    frame.addEventListener('load', () => {
+      requestAnimationFrame(() => revealFrame(frame, frame.dataset.theme))
+    })
     frame.srcdoc =
-      `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; base-uri 'none'; form-action 'none'"><style>*{scrollbar-width:none!important}*::-webkit-scrollbar{display:none!important}</style>` +
+      `<!doctype html><meta name="color-scheme" content="${s.dark ? 'dark light' : 'light dark'}"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; base-uri 'none'; form-action 'none'"><style>*{scrollbar-width:none!important}*::-webkit-scrollbar{display:none!important}</style>` +
       d.text
     n.append(frame)
-  } else if (d.mime.startsWith('text/') || d.mime === 'application/json') {
-    const pre = document.createElement('pre')
-    pre.textContent = d.text
-    n.append(pre)
-  } else if (/^image\/(png|jpeg|gif|webp)$/.test(d.mime)) media('img')
-  else if (/^(video|audio)\//.test(d.mime)) {
+  } else if (
+    d.mime.startsWith('text/') ||
+    d.mime === 'application/json' ||
+    (docExt(d) === 'svg' && d.source)
+  )
+    textPreview(n, d)
+  else if (/^image\/(png|jpeg|gif|webp)$/.test(d.mime) || docExt(d) === 'svg') {
+    const img = media('img')
+    img.addEventListener('error', () => {
+      n.innerHTML = docFallback(d, 'Не удалось показать изображение')
+    })
+  } else if (/^(video|audio)\//.test(d.mime)) {
     const movie = media(d.mime.startsWith('video/') ? 'video' : 'audio')
     movie.playsInline = true
     movie.controls = true
@@ -243,7 +255,9 @@ function docNode(d) {
     movie.addEventListener('error', () => {
       n.innerHTML = docFallback(d, 'Не удалось воспроизвести на этом устройстве')
     })
-  } else n.innerHTML = docFallback(d, d.name)
+  } else if (d.mime === 'application/pdf' && desktop() && appleClient()) startPDF(n, d)
+  else if (archiveTypes.has(docExt(d))) openArchive(n, d)
+  else n.innerHTML = docFallback(d, d.name)
   return n
 }
 function docFallback(d, text) {
@@ -268,7 +282,10 @@ function syncDoc() {
         onScreenDoc.time = player.currentTime
         player.pause()
       }
-      onScreenDoc.scroll = n.querySelector('pre')?.scrollTop || 0
+      onScreenDoc.scroll = n.querySelector('.preview-scroll')?.scrollTop || 0
+      releaseNativeDoc(onScreenDoc)
+      // Stop decoders and subframes. Keep the tab, playback point and scroll offset.
+      onScreenDoc.node = onScreenDoc.chunk = null
     }
     slot.replaceChildren()
     onScreenDoc = null
@@ -278,23 +295,54 @@ function syncDoc() {
     d.node ||= docNode(d)
     slot.append(d.node)
     onScreenDoc = d
+    retainBlob(d)
     const player = d.node.querySelector('video,audio')
     if (player && d.time && Number.isFinite(player.duration)) player.currentTime = d.time
-    if (d.scroll && d.node.querySelector('pre')) d.node.querySelector('pre').scrollTop = d.scroll
+    const scroll = d.node.querySelector('.preview-scroll')
+    if (d.scroll && scroll) scroll.scrollTop = d.scroll
   }
 }
 function fileSurface(d) {
+  if (d.evicted && !d.loading) {
+    const c = current(),
+      record = resultList(c).find((v) => v.id === d.ref)
+    if (record) fetchDoc(c, d, record)
+    else d.error = 'Результат недоступен'
+  }
   if (d.error)
     return `<div class="file-message"><p>${esc(d.error)}</p>${act('doc-show:' + d.ref, 'Загрузить ещё раз', 'update-cta')}</div>`
   if (!d.blob)
     return `<div class="file-message"><p>${esc(d.name)}</p><progress id="file-progress" value="${d.pct || 0}" max="100"></progress></div>`
   return '<div id="doc-rect"></div>'
 }
+// Evict inactive file data, never tabs. Only the visible document holds a live viewer.
+const recentDocs = new Set()
+function retainBlob(d) {
+  recentDocs.delete(d)
+  recentDocs.add(d)
+  let bytes = 0,
+    count = 0
+  for (const item of [...recentDocs].reverse()) {
+    const size = item.blob?.size || 0
+    if (item !== selectedDoc() && (bytes + size > 48 * 1024 * 1024 || count >= 8)) {
+      item.evicted = true
+      clearBlob(item)
+    } else {
+      count++
+      bytes += size
+    }
+  }
+}
 function discardDoc(d) {
   d.disposed = true
+  clearBlob(d)
+}
+function clearBlob(d) {
+  recentDocs.delete(d)
+  releaseNativeDoc(d)
   if (d.url) URL.revokeObjectURL(d.url)
   d.node?.remove()
-  d.node = d.blob = null
+  d.chunk = d.node = d.blob = d.text = d.url = null
 }
 function presentDoc(c, ref, source) {
   const record = resultList(c).find((v) => v.id === ref)
@@ -307,7 +355,9 @@ function presentDoc(c, ref, source) {
     w.items.push(d)
   }
   if (source !== undefined && !!d.source !== source) {
+    d.chunk = null
     d.source = source
+    d.scroll = 0
     d.node?.remove()
     d.node = null
     if (onScreenDoc === d) onScreenDoc = null
@@ -317,28 +367,34 @@ function presentDoc(c, ref, source) {
   w.active = ref
   s.popup = ''
   if (getLayout().full) closePanel()
-  if (!d.blob && !d.loading) {
-    d.error = ''
-    d.loading = loadPublished(c, record, d)
-      .then(async (blob) => {
-        if (d.disposed) return
-        if (/^(text\/|application\/json)/.test(blob.type))
-          d.text = await blob.slice(0, 6 * 1024 * 1024).text()
-        if (d.disposed) return
-        d.mime = blob.type
-        d.blob = blob
-        d.url = URL.createObjectURL(blob)
-      })
-      .catch((e) => {
-        d.error = e.message
-      })
-      .finally(() => {
-        d.loading = null
-        if (!d.disposed && selectedDoc() === d) draw()
-      })
-  }
+  if (!d.blob && !d.loading) fetchDoc(c, d, record)
   draw()
   return d
+}
+function fetchDoc(c, d, record) {
+  d.evicted = false
+  d.pct = 0
+  d.error = ''
+  d.loading = loadPublished(c, record, d)
+    .then(async (blob) => {
+      if (d.disposed) return
+      if (/^(text\/|application\/json)/.test(blob.type) || docExt(d) === 'svg') {
+        if (blob.size <= textLimit) d.text = await blob.text()
+      }
+      if (d.disposed) return
+      d.mime = blob.type
+      d.blob = blob
+      if (docExt(d) === 'svg') d.url = URL.createObjectURL(blob.slice(0, blob.size, 'image/svg+xml'))
+      else if (/^(video|audio|image)\//.test(blob.type)) d.url = URL.createObjectURL(blob)
+    })
+    .catch((e) => {
+      d.error = e.message
+    })
+    .finally(() => {
+      d.loading = null
+      if (!d.disposed && d.blob) retainBlob(d)
+      if (!d.disposed && selectedDoc() === d) draw()
+    })
 }
 async function exportDoc(c, ref, external) {
   const record = resultList(c).find((v) => v.id === ref)
@@ -348,11 +404,7 @@ async function exportDoc(c, ref, external) {
   if (android() || appleClient()) {
     const key = randomId()
     try {
-      await bridge({ op: 'file_begin', key, size: blob.size, name: record.path, mime: blob.type })
-      for (let i = 0; i < blob.size; i += 262144) {
-        const bytes = new Uint8Array(await blob.slice(i, i + 262144).arrayBuffer())
-        await bridge({ op: 'file_append', key, offset: i, body: fileBytes(bytes) })
-      }
+      await stageNativeBlob(blob, record.path, key)
       await bridge({ op: external ? 'file_open' : 'file_save', key })
     } catch (e) {
       bridge({ op: 'file_abort', key }).catch(() => {})
@@ -380,7 +432,10 @@ function docAction(k, ref, c) {
     overlay()
   }
   const term = terminalIn(c)
-  if (k === 'doc-code' && selectedDoc()?.ref === ref) {
+  if (k.startsWith('doc-text-') && selectedDoc(c)?.ref === ref) return textStep(selectedDoc(c), k)
+  if (['doc-prev', 'doc-next', 'doc-zoom'].includes(k) && selectedDoc(c)?.ref === ref)
+    return pdfAction(selectedDoc(c), k)
+  if (k === 'doc-code' && selectedDoc()?.ref === ref && docSource(selectedDoc(c))) {
     presentDoc(c, ref, !selectedDoc().source)
     return
   }

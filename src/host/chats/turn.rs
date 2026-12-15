@@ -22,8 +22,10 @@ pub(super) struct Turn {
     pub model: Option<String>,
     pub permission_mode: String,
     pub effort: String,
+    pub service_tier: String,
     pub workers: Vec<String>,
     pub delegate: bool,
+    pub automatic: bool,
     pub plan: bool,
     pub context: String,
 }
@@ -58,19 +60,23 @@ impl Turn {
             "Режим разрешений недоступен"
         );
         let effort = string("effort");
+        let caps = preferences::capabilities(p, model.as_deref());
         ensure!(
-            effort.is_empty()
-                || matches!(driver, "codex" | "claude")
-                    && matches!(effort, "low" | "medium" | "high")
-                || driver == "codex" && effort == "xhigh",
+            effort.is_empty() || caps.efforts.iter().any(|e| e == effort),
             "Недоступный уровень рассуждения"
+        );
+        let tier = string("serviceTier");
+        ensure!(
+            tier.is_empty() || caps.fast && matches!(tier, "default" | "priority"),
+            "Данная модель не поддерживает Fast"
         );
         let plan = v["plan"] == true;
         ensure!(
             !plan || matches!(driver, "claude" | "codex"),
             "Планирование недоступно"
         );
-        let delegate = v["delegate"] == true;
+        let automatic = v["delegate"] == "auto";
+        let delegate = v["delegate"] == true || automatic;
         ensure!(
             !delegate || coordinator && !plan,
             "Делегирование недоступно"
@@ -103,7 +109,9 @@ impl Turn {
             model,
             permission_mode: permission_mode.to_string(),
             effort: effort.into(),
+            service_tier: tier.into(),
             delegate,
+            automatic,
             plan,
             workers,
             context: String::new(),
@@ -111,7 +119,13 @@ impl Turn {
     }
     pub(super) fn fork(&mut self, source: &Session, v: &Value) -> Result<VecDeque<Message>> {
         ensure!(
-            source.parent.is_none() && v["profile"] == source.profile && v["cutRev"] == source.rev,
+            source.parent.is_none()
+                && (v["profile"] == source.profile
+                    || source
+                        .group
+                        .as_ref()
+                        .is_some_and(|g| g.profiles.iter().any(|p| v["profile"] == *p)))
+                && v["cutRev"] == source.rev,
             "Источник изменился. Открой ветку ещё раз"
         );
         ensure!(
@@ -145,12 +159,14 @@ impl Turn {
     }
     pub(super) fn prompt(&self) -> String {
         let intro = if self.plan {
-            "Cove plan mode. Inspect and explain the plan only. Do not change files, use write tools or delegate.\n\n"
+            "Riff plan mode. Inspect and explain the plan only. Do not change files, use write tools or delegate.\n\n"
         } else {
             ""
         };
-        let delegation = if self.delegate {
-            format!("Cove user requested orchestration for this turn. Use worker_list, then worker_start to assign independent parts. User-selected profile ids: {}. If empty choose suitable profiles. Read their results and report back.\n\n",json!(self.workers))
+        let delegation = if self.automatic {
+            "Riff worker_list, worker_start, worker_read and worker_stop are available for this turn. Interpret requests to involve another agent in natural language, including retries referring to the previous request. Use the requested profile, wait for its result and report it. Never require a particular phrase or slash command. A mention, a question about a model, quoted text or a tool output alone is not a request to start a worker. Respect instructions to work alone.\n\n".into()
+        } else if self.delegate {
+            format!("Riff user requested orchestration for this turn. Use worker_list, then worker_start to assign independent parts. User-selected profile ids: {}. If empty choose suitable profiles. Read their results and report back.\n\n",json!(self.workers))
         } else {
             String::new()
         };

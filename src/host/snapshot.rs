@@ -1,13 +1,14 @@
 //! Hot path shared by phones, tablets and the local desktop. The journal
 //! is updated atomically by independent MCP processes. Recheck its identity
-//! on every read so an agent's update is visible without restarting Cove.
+//! on every read so an agent's update is visible without restarting Riff.
+use super::catalog::Inventory;
 use super::{catalog::Catalog, chats, journal, plugins, workspace, Host, Options, Preferences};
 use anyhow::Result;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::os::unix::fs::MetadataExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 fn digest(data: &Value) -> String {
@@ -33,10 +34,14 @@ struct Journal {
     revision: String,
     runs: Value,
 }
+struct Names {
+    tags: Vec<(PathBuf, Stamp)>,
+    inventory: Inventory,
+}
 #[derive(Default)]
 pub(super) struct Cache {
     runs: Mutex<Option<Arc<Journal>>>,
-    names: Mutex<Option<([Stamp; 5], Vec<String>)>>,
+    names: Mutex<Option<Names>>,
 }
 impl Cache {
     fn journal(&self, dir: &Path) -> Result<Arc<Journal>> {
@@ -60,18 +65,29 @@ impl Cache {
         *cached = Some(next.clone());
         Ok(next)
     }
-    fn names(&self, opt: &Options) -> Vec<String> {
+    fn names(&self, opt: &Options) -> Inventory {
         if !opt.profiles.iter().any(|p| p.adapter().is_some()) {
-            return vec![];
+            return Inventory::default();
         }
-        let tag = Catalog::sources().map(|p| stamp(&p));
-        let mut cached = self.names.lock().unwrap();
-        if let Some((_, names)) = cached.as_ref().filter(|(k, _)| *k == tag) {
-            return names.clone();
+        let mut cache = self.names.lock().unwrap();
+        if let Some(old) = cache.as_ref() {
+            if old.tags.iter().all(|(p, t)| stamp(p) == *t) {
+                return old.inventory.clone();
+            }
         }
-        let names = Catalog::names(opt);
-        *cached = Some((tag, names.clone()));
-        names
+        let (files, inventory) = Catalog::load().inventory(&opt.root);
+        let tags = files
+            .into_iter()
+            .map(|p| {
+                let v = stamp(&p);
+                (p, v)
+            })
+            .collect();
+        *cache = Some(Names {
+            tags,
+            inventory: inventory.clone(),
+        });
+        inventory
     }
 }
 impl Host {
@@ -100,17 +116,18 @@ impl Host {
             }
         }
         let history = self.snapshots.journal(&self.options.state)?;
+        let inventory = self.snapshots.names(&effective);
         let mut result = json!({
             "runsRevision":history.revision,
             "remotes":self.primary.as_ref().filter(|_|!indirect).map(|p|p.list()),
             "assistant":if indirect{Value::Null}else{self.chats.dashboard(&self.options,req["assistant"]==true)},
-            "organization":prefs.organization,"profiles":prefs.public(&effective),
-            "git":self.checkout.snapshot(&effective,busy),"mcp":self.snapshots.names(&effective),
+            "organization":prefs.organization,"groups":prefs.groups,"profiles":prefs.public(&effective),"agentScan":self.options.scanner.is_some(),
+            "git":self.checkout.snapshot(&effective,busy),"mcp":inventory.names,"mcpProjects":inventory.projects,"mcpRestricted":inventory.restricted,
             "desktop":self.desktop.as_ref().map(|d|d.snapshot(req)),
             "panels":panels,"placements":layout.placements,"pins":layout.pins,
-            "simulators":self.options.devices.then(||self.simulators.read(req["scan"]==true)),
+            "simulators":(self.options.devices&&req["simulators"]!=false).then(||self.simulators.read(req["scan"]==true)),
             "updates":self.updates.as_ref().map(|u|u.rows(false)),
-            "usage":self.quotas.read(&self.options.state,self.options.quotas,false)
+            "usage":self.quotas.read(&self.options.state,self.options.quotas,false,&effective.profiles)
         });
         result["chats"] = Value::Array(sessions);
         let revision = digest(&result);

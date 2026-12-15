@@ -1,4 +1,4 @@
-//! Owner-only CLI and the Mac's local update feed. A machine running Cove
+//! Owner-only CLI and the Mac's local update feed. A machine running Riff
 //! needs the public verification key. Only the publisher holds the private key.
 use super::*;
 use ed25519_dalek::{Signer, SigningKey};
@@ -204,7 +204,7 @@ pub(super) fn fetch(root: &Path, key: &VerifyingKey) -> Result<bool> {
                 "--pattern",
                 "Cove-arm64.apk.json",
                 "--pattern",
-                "Cove-macOS.zip.json",
+                "Riff-macOS.zip.json",
                 "--dir",
                 path,
             ],

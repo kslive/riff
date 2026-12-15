@@ -19,9 +19,11 @@ await pilot(engine, async ({ page, goto, a, click }) => {
     const post = ({ id, message }) => {
       const cmd = JSON.parse(message)
       const result =
-        cmd.op === 'join'
-          ? { error: 'expired' }
-          : { data: cmd.op === 'ota_check' ? { current: 1, version: 'local', disabled: true } : [] }
+        cmd.op === 'peers' && location.hash.includes('server')
+          ? { data: [{ name: 'Studio', host: 'test-room', address: '192.0.2.1:48376', server: true }] }
+          : ['join', 'join_server'].includes(cmd.op)
+            ? { error: 'expired' }
+            : { data: cmd.op === 'ota_check' ? { current: 1, version: 'local', disabled: true } : [] }
       window.events.push(cmd.op)
       queueMicrotask(() => window.coveReply(id, JSON.stringify(result)))
     }
@@ -54,12 +56,18 @@ await pilot(engine, async ({ page, goto, a, click }) => {
       }
     }
   })
-  for (const [width, height, mac] of [
-    [1280, 790, true],
-    [1030, 720, false],
-    [344, 760, false],
-    [720, 364, false],
-  ]) {
+  const desktopOnly = process.env.COVE_DESKTOP_ONLY === '1'
+  for (const [width, height, mac] of desktopOnly
+    ? [
+        [1280, 790, true],
+        [960, 620, true],
+      ]
+    : [
+        [1280, 790, true],
+        [1030, 720, false],
+        [344, 760, false],
+        [720, 364, false],
+      ]) {
     await page.setViewportSize({ width, height })
     await goto(mac ? 'desktop' : '', 'native')
     if (mac) await page.evaluate(() => window.coveHostStarted())
@@ -82,12 +90,41 @@ await pilot(engine, async ({ page, goto, a, click }) => {
     await page.locator('.preferences').waitFor()
     assert.equal(await page.locator('.pref-content [data-a="pair"]').count(), 1)
     await click('back')
-    await click('demo')
-    await page.locator('#draft').waitFor()
-    if (!(await a('menu:settings').count())) await click('left')
+    assert.equal(await a('demo').count(), 0)
     await click('menu:settings')
-    await click('demo')
+    assert.equal(await page.locator('[data-a="demo"]').count(), 0)
+    await click('back')
     await page.locator('.intro').waitFor()
+    if (mac) {
+      await page.evaluate(() => {
+        localStorage.setItem('cove.dark', 'true')
+      })
+      await goto('desktop&demo', 'native')
+      await page.evaluate(() => window.coveHostStarted())
+      await page.locator('.intro').waitFor()
+      assert.equal(await page.locator('html').evaluate((e) => e.classList.contains('dark')), true)
+      assert.equal(
+        await page.locator('body').evaluate((e) => getComputedStyle(e).backgroundColor),
+        'rgb(0, 0, 0)',
+      )
+      assert.equal(await page.locator('.chat-row').count(), 0)
+      await goto('desktop&server', 'native')
+      await page.evaluate(() => window.coveHostStarted())
+      await page.locator('.intro .ssh-peer').waitFor()
+      assert.equal(await page.evaluate(() => window.events.includes('join_server')), false)
+      await click('join-server:test-room')
+      await page.locator('#join-help').filter({ hasText: 'Studio' }).waitFor()
+      assert.match(
+        await a('copy-invite-command').getAttribute('title'),
+        /Riff Server\/bin\/riff-host" invite$/,
+      )
+      assert.equal(await page.locator('#join-code').inputValue(), '')
+    }
   }
-  console.log(engine, '· empty desktop, Android QR entry, expired invite, example and back')
+  console.log(
+    engine,
+    desktopOnly
+      ? '· empty desktop, clean start and saved dark appearance'
+      : '· empty desktop, Android QR entry, expired invite, clean start and saved dark appearance',
+  )
 })

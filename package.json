@@ -1,9 +1,10 @@
 {
-  "name": "cove-design",
+  "name": "riff-design",
   "private": true,
   "scripts": {
     "build": "node scripts/assemble.mjs",
     "test": "npm run build && node --test test/*.test.mjs",
+    "test:mac": "npm test && cargo build --locked && node test/mac_suite.mjs",
     "test:live": "npm run build && cargo build --locked && node test/live.mjs chromium && node test/live.mjs webkit",
     "test:ui": "npm test && node test/flows.mjs chromium && node test/flows.mjs webkit && node test/extensions.mjs chromium && node test/extensions.mjs webkit && node test/welcome.mjs chromium && node test/welcome.mjs webkit"
   },
@@ -14,6 +15,7 @@
     "esbuild": "0.28.2",
     "lucide-static": "1.92.0",
     "marked": "18.4.2",
+    "morphdom": "2.7.7",
     "playwright": "1.66.0",
     "prettier": "3.10.3"
   }

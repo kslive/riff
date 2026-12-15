@@ -194,9 +194,6 @@ kbd {
   height: 26px;
   display: inline-block;
 }
-.dark .logo {
-  filter: invert(1);
-}
 .word {
   font-weight: 655;
   font-size: 18px;
@@ -430,7 +427,7 @@ input[type='search']::-webkit-search-cancel-button {
   background: var(--quiet);
 }
 .chat-row {
-  font-size: calc(13.45px * var(--zoom, 1));
+  font-size: 13px;
   height: 34px;
   font-weight: 420;
   letter-spacing: -0.012em;
@@ -551,6 +548,7 @@ input[type='search']::-webkit-search-cancel-button {
   flex: 1;
   overflow: auto;
   overscroll-behavior: contain;
+  overflow-anchor: none;
 }
 .thread,
 .compose-wrap {
@@ -559,9 +557,9 @@ input[type='search']::-webkit-search-cancel-button {
   padding-inline: var(--gutter);
 }
 .thread {
-  font-size: calc(15.3px * var(--zoom));
-  line-height: 1.555;
-  padding-top: clamp(22px, 3.8vh, 48px);
+  font-size: var(--chat-size, calc(12px * var(--zoom)));
+  line-height: 1.55;
+  padding-top: clamp(18px, 2.5vh, 28px);
   padding-bottom: 20px;
   display: flex;
   flex-direction: column;
@@ -570,9 +568,9 @@ input[type='search']::-webkit-search-cancel-button {
   max-width: 83%;
   width: fit-content;
   margin-left: auto;
-  padding: 12px 17px;
+  padding: 8px 12px;
   background: var(--tint);
-  border-radius: 19px 19px 5px 19px;
+  border-radius: 13px 13px 5px 13px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   letter-spacing: -0.016em;
@@ -654,13 +652,14 @@ input[type='search']::-webkit-search-cancel-button {
   flex: none;
 }
 .compose-wrap {
+  position: relative;
   flex: none;
   padding-bottom: 7px;
   padding-top: 8px;
 }
 .composer {
   border: 1px solid var(--input);
-  border-radius: 20px;
+  border-radius: 17px;
   background: var(--card);
   padding: 12px 12px 10px;
   box-shadow: var(--shadow);
@@ -677,7 +676,7 @@ textarea {
   width: 100%;
   resize: none;
   padding: 1px 4px;
-  font-size: calc(15px * var(--zoom));
+  font-size: var(--chat-size, calc(12px * var(--zoom)));
   line-height: 1.5;
   min-height: 30px;
 }
@@ -758,7 +757,14 @@ input::placeholder {
   overflow: hidden;
   background: var(--background);
 }
+#plugslot iframe[aria-busy],
+.doc-view iframe[aria-busy] {
+  opacity: 0;
+  pointer-events: none;
+}
 #plugslot iframe {
+  color-scheme: inherit;
+  background: var(--background);
   display: block;
   border: 0;
   width: 100%;

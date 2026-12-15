@@ -44,7 +44,7 @@ fn channel() -> &'static str {
 fn asset(target: &str) -> Result<&'static str> {
     match target {
         ANDROID => Ok("Cove-arm64.apk"),
-        MAC => Ok("Cove-macOS.zip"),
+        MAC => Ok("Riff-macOS.zip"),
         _ => bail!("unsupported build target"),
     }
 }

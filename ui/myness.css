@@ -21,39 +21,86 @@
 .my-screens {
   flex-wrap: wrap;
 }
-.my-sims h4 {
-  margin: 0 0 10px;
-  font-size: 12.6px;
+.myness {
+  padding: 0 12px 20px;
 }
-.my-screens + .my-sims {
-  margin-top: 16px;
+.myness .my-host {
+  min-height: 47px;
+  margin: 0 -12px;
+  padding: 0 13px;
+  border-bottom: 1px solid var(--hair);
+  font-size: 13px;
+}
+.my-sims h4 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 16px 0 7px;
+  font-size: 11.5px;
+  font-weight: 550;
+  letter-spacing: 0.015em;
+  text-transform: uppercase;
+}
+.my-count {
+  border-radius: 8px;
+  font-size: 10px;
+  font-weight: 550;
+  color: var(--ink);
+  border: 1px solid var(--hair);
+  line-height: 14px;
+  min-width: 18px;
+  text-align: center;
+  padding: 0 5px;
 }
 .my-sims .device-grid {
-  gap: 7px;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 226px), 1fr));
+  gap: 0;
+  grid-template-columns: 1fr;
 }
 .my-sims .device-row {
-  min-height: 66px;
-  padding: 8px 12px 8px 8px;
-  gap: 11px;
-  border-radius: 14px;
+  min-height: 52px;
+  padding: 8px;
+  gap: 10px;
+  border: none;
+  border-radius: 8px;
 }
-.my-sims .model-art {
-  width: 53px;
-  height: 49px;
-  overflow: hidden;
-}
-.my-sims .model-art i {
-  scale: 0.82;
+.my-sims .device-row:hover,
+.app-tile:hover {
+  background: var(--active);
 }
 .my-sims .device-row b {
-  font-size: 13.6px;
+  font-weight: 525;
+  font-size: 13px;
 }
 .my-sims .hint {
+  color: var(--soft);
+  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
+  margin-top: 1px;
+}
+.sim-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 24px;
+  color: var(--ink);
+  flex: none;
+}
+.sim-icon:after {
+  content: '';
+  position: absolute;
+  bottom: 1px;
+  right: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 0 1.5px var(--background);
 }
 .app-section {
-  margin-top: 21px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--hair);
 }
 .app-searching .my-sims {
   display: none;
@@ -74,66 +121,59 @@
   font-size: 12px;
   margin-right: 8px;
 }
+
 .app-tile {
-  justify-content: flex-start;
   min-width: 0;
-  padding: 9px 3px 7px;
-  gap: 6px;
-  flex-direction: column;
-  border-radius: 13px;
-  font-size: 12px;
-  line-height: 1.27;
+  padding: 6px 8px;
+  gap: 10px;
+  justify-content: flex-start;
+  border-radius: 7px;
+  font-size: 12.5px;
+  line-height: 1.35;
+  text-align: left;
 }
 .mac-app-grid {
-  margin: 12px -5px 8px;
+  margin: 8px 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
-  gap: 5px 1px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: 1px 8px;
 }
 .app-tile > span {
-  display: -webkit-box;
+  display: block;
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
   overflow: hidden;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  -webkit-box-orient: vertical;
-  min-height: 15px;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+}
+.app-tile > .icon {
+  color: var(--quiet);
 }
 .app-running {
-  border-radius: 100%;
-  width: 4px;
-  height: 4px;
-  background: var(--soft);
-  margin-top: -2px;
+  border-radius: 50%;
+  width: 5px;
+  height: 5px;
+  background: var(--green);
+  flex: none;
 }
 .mac-app-art {
-  width: 42px;
-  height: 42px;
+  width: 24px;
+  height: 24px;
   object-fit: contain;
   display: grid;
   place-items: center;
   flex: none;
-  transition: transform 0.19s;
 }
 i.mac-app-art {
-  width: 38px;
-  height: 38px;
-  margin: 2px;
-  background: linear-gradient(165deg, #fff3, transparent 58%, #0002), var(--art);
-  box-shadow:
-    0 1px 3px #0001,
-    inset 0 1px 1px #fff3,
-    inset 0 -1px 2px #0001;
-  color: white;
-  font-size: 17px;
-  font-weight: 550;
+  background: var(--art);
+  color: #fff;
+  font-size: 13px;
   font-style: normal;
-  border-radius: 23%;
+  border-radius: 6px;
 }
-.app-tile:hover .mac-app-art {
-  transform: translateY(-2px);
+i.mac-app-art .icon {
+  width: 15px;
+  height: 15px;
 }
 .app-launching .app-tile {
   cursor: progress;
@@ -238,17 +278,8 @@ i.mac-app-art {
   font-size: 16px;
 }
 @container (max-width:350px) {
-  .mac-app-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-  .app-tile {
-    font-size: 11.4px;
-  }
-  .myness {
-    padding: 13px;
-  }
   .my-sims .device-row {
-    min-height: 61px;
+    padding-inline: 3px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -258,4 +289,40 @@ i.mac-app-art {
   .app-tile:hover .mac-app-art {
     transform: none;
   }
+}
+.panel-jump {
+  display: flex;
+  align-items: center;
+  margin-block: 6px;
+  max-width: 100%;
+}
+.panel-ref {
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--hair);
+  border-radius: 8px;
+  background: var(--tint);
+  padding: 7px 10px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.panel-ref:hover {
+  background: var(--active);
+}
+.panel-ref b {
+  font-weight: 550;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.panel-ref > span:not(.custom-glyph),
+.panel-ref > .icon:last-child {
+  color: var(--soft);
+}
+.panel-ref > span:not(.custom-glyph) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

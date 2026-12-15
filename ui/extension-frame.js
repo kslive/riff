@@ -13,7 +13,9 @@ function abort() {
   worker = null
   for (const timer of pending.values()) clearTimeout(timer)
   pending.clear()
-  root.textContent = 'Не удалось запустить плагин. Попроси агента проверить его.'
+  root.textContent = document.documentElement.hasAttribute('data-inline')
+    ? 'Не удалось отобразить пример.'
+    : 'Не удалось запустить плагин. Попроси агента проверить его.'
 }
 const tags = new Set(
   'article main aside section nav header footer figure figcaption div span p small strong em b i s sup sub code pre kbd br hr h1 h2 h3 h4 h5 h6 ul ol li table thead th tbody td tr tfoot time label output input select textarea option button progress meter details summary img svg g circle path line polyline rect polygon text tspan ellipse'.split(
@@ -86,6 +88,11 @@ function launch(view, api) {
       }
       if (data?.op === 'render') render(data.html)
       if (data?.op === 'save' && !saving) {
+        try {
+          if (JSON.stringify(data.value).length > 16384) return abort()
+        } catch {
+          return abort()
+        }
         saving = true
         parent.postMessage({ coveExtension: 1, op: 'save', value: data.value }, '*')
       }
@@ -97,10 +104,32 @@ function launch(view, api) {
 window.addEventListener('message', (e) => {
   if (e.source !== parent || e.data?.coveExtension !== 1) return
   const { view, api, theme, value } = e.data
-  if (!loaded && view) launch(view, api)
+  const repaint = !loaded || document.documentElement.dataset.theme !== theme
+  if (!loaded && view) {
+    if (e.data.inline) {
+      const page = document.documentElement
+      page.dataset.inline = ''
+      let previous = 0
+      const size = new ResizeObserver(() => {
+        const height = Math.ceil(document.body.getBoundingClientRect().height)
+        if (previous === height && height) return
+        previous = height
+        parent.postMessage({ coveExtension: 1, op: 'resize', height }, '*')
+      })
+      size.observe(document.body)
+    }
+    launch(view, api)
+  }
   document.documentElement.dataset.theme = theme
   saving = false
   dispatch({ op: 'state', value, theme })
+  if (repaint)
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (document.documentElement.dataset.theme === theme)
+          parent.postMessage({ coveExtension: 1, op: 'painted', theme }, '*')
+      }),
+    )
 })
 function act(e) {
   const el = e.target.closest('[data-action]')

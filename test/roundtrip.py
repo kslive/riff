@@ -622,7 +622,9 @@ def main():
                 nonce="publish",
                 text="publish",
             )
-            until(left, "chat-plugin", "done")
+            transcript = until(left, "chat-plugin", "done")
+            link = next(m for m in transcript if "panel" in m)
+            assert link["nonce"] == "publish" and not link["panel"]["focus"]
             snap = request(right, type="snapshot")
             assert len(snap["panels"]) == 1
             panel = snap["panels"][0]
@@ -630,6 +632,7 @@ def main():
                 {"label": "Tests", "value": "18"}
             ]
             key = "ext." + panel["id"]
+            assert link["panel"]["key"] == key
             request(right, type="place", key=key, place="bottom", full=False)
             request(left, type="place", key="progress", place="left", full=True)
             for family, item in [

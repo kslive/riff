@@ -236,7 +236,7 @@
 @media (max-height: 430px) {
   .sidebar .nav-tools,
   .sidebar .find,
-  .sidebar .usage-entry .usage-title {
+  .sidebar .usage-entry.has-pins .usage-title {
     display: none;
   }
   .sidebar .macs-title {

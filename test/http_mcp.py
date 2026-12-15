@@ -67,7 +67,7 @@ class Endpoint(BaseHTTPRequestHandler):
             return self.reply(202)
         assert initialized.is_set()
         if method == "tools/list":
-            reply["result"] = {"tools": [{"name": "peek"}]}
+            reply["result"] = {"tools": [{"name": "hidden"}, {"name": "peek"}]}
             return self.reply(
                 200, json.dumps(reply).encode(), "application/json; charset=utf-8"
             )
@@ -107,6 +107,7 @@ def run():
         endpoint = dict(
             url=f"http://127.0.0.1:{server.server_port}/mcp",
             type="http",
+            toolFilter={"include": ["peek", "expired", "redirect", "wrong-id"]},
             http_headers={"X-Group": "example"},
             env_http_headers={"X-Action": "FIXTURE_ACTION"},
             bearer_token_env_var="FIXTURE_MCP",
@@ -170,6 +171,8 @@ def run():
             )
             send("notifications/initialized")
             assert send("tools/list", 2)["result"]["tools"][0]["name"] == "peek"
+            assert "error" in send("tools/call", "blocked", name="hidden")
+            assert calls["hidden"] == 0
             for i, key in enumerate(["expired", "redirect", "wrong-id"]):
                 assert "error" in send("tools/call", 3 + i, name=key)
             assert (

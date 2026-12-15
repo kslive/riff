@@ -10,7 +10,9 @@ const PART: u64 = 384 * 1024;
 fn format(ext: &str) -> Option<&'static str> {
     Some(match ext.to_ascii_lowercase().as_str() {
         "txt" | "md" | "rs" | "toml" | "js" | "css" | "tsx" | "ts" | "py" | "java" | "diff"
-        | "swift" | "kt" | "csv" | "log" | "xml" | "yaml" | "yml" => "text/plain",
+        | "swift" | "kt" | "csv" | "tsv" | "log" | "xml" | "yaml" | "yml" | "markdown" | "jsx"
+        | "c" | "cpp" | "h" | "hpp" | "go" | "sql" | "rb" | "jsonl" | "patch" | "ini" | "mjs"
+        | "vue" | "svelte" | "dart" => "text/plain",
         "json" => "application/json",
         "html" | "htm" => "text/html",
         "png" => "image/png",
@@ -146,7 +148,7 @@ pub fn preview(dir: &Path, run: &str, id: &str) -> Result<Value> {
         file.take(400_001).read_to_end(&mut bytes)?;
         let text = String::from_utf8_lossy(&bytes);
         return Ok(
-            json!({"kind":"text","text":text.chars().take(100_000).collect::<String>(),"markdown":name.ends_with(".md"),"truncated":text.chars().count()>100_000}),
+            json!({"kind":"text","text":text.chars().take(100_000).collect::<String>(),"markdown":matches!(name.to_ascii_lowercase().rsplit('.').next(),Some("md"|"markdown")),"truncated":text.chars().count()>100_000}),
         );
     }
     if mime.starts_with("image/") {

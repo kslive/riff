@@ -472,7 +472,7 @@ impl Chats {
                 "invalid job id"
             );
             json!({"id":id,"nonce":v["nonce"],"text":v["text"],"profile":s.profile,"model":s.model,"plan":s.plan,
-                "effort":s.effort,"cwd":s.cwd,"permissionMode":"ask"})
+                "effort":s.effort,"serviceTier":s.service_tier,"cwd":s.cwd,"permissionMode":"ask"})
         };
         self.submit(&Preferences::load(opt)?.options(opt)?, &request, None)
     }
@@ -514,7 +514,7 @@ impl Chats {
                 }
             }
         }
-        let request = json!({"id":id,"profile":profile,"text":v["text"],"model":v["model"],"nonce":v["nonce"],"target":target});
+        let request = json!({"id":id,"profile":profile,"text":v["text"],"model":v["model"],"effort":v["effort"],"serviceTier":v["serviceTier"],"nonce":v["nonce"],"target":target});
         self.submit(&Preferences::load(opt)?.options(opt)?, &request, None)
     }
     pub fn assistant_decide(&self, opt: &Options, v: &Value) -> Result<Value> {
@@ -614,7 +614,7 @@ impl Chats {
             let s=&t.session;
             let jobs=l.jobs.iter().filter(|j|j["room"]==s.id).filter(|j|visible||active(&j["status"])||j["status"]=="proposal").collect::<Vec<_>>();
             let messages=if visible{s.history.iter().filter(|v|matches!(v.role,"user"|"assistant"|"notice")).rev().take(24).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>()}else{vec![]};
-            json!({"id":s.id,"profile":s.profile,"model":s.model,"messages":messages,"status":s.status,"permission":s.permission,"jobs":jobs})
+            json!({"id":s.id,"rev":s.rev,"profile":s.profile,"model":s.model,"effort":s.effort,"serviceTier":s.service_tier,"messages":messages,"status":s.status,"permission":s.permission,"jobs":jobs})
         }).collect::<Vec<_>>();
         json!({"sessions":sessions,"rooms":rooms})
     }

@@ -5,7 +5,10 @@ const workersOf = (c) =>
         .filter((m) => m.parent === c.id && m.hostId === c.hostId)
         .sort((a, b) => a.began - b.began)
     : []
-const teamCandidates = (p) => orderedProfiles(p).filter((v) => v.id !== 'shell' && driverFor(v))
+const teamCandidates = (p, c) =>
+  c?.group
+    ? ompProfiles(p, c.group)
+    : orderedProfiles(p).filter((v) => v.id !== 'shell' && driverFor(v))
 function workerStatus(m) {
   if (m.failed) return 'Ошибка'
   if (m.permission || m.status === 0) return 'Ждёт ответа'
@@ -75,8 +78,8 @@ function refreshWorkers(c) {
     [c, ...workersOf(c)].some((v) => v?.permission?.id === document.activeElement.dataset.request)
   )
     return
-  dock.innerHTML = workerDock(c)
-  if ($('#worker-active')) $('#worker-active').innerHTML = teamControl(c)
+  uiTree.patch(dock, workerDock(c))
+  uiTree.patch($('#worker-active'), teamControl(c))
   if (s.popup === 'workers') {
     if (!activeWorkers(c).length) s.popup = ''
     overlay()
@@ -121,7 +124,7 @@ function requestedProfiles(c) {
   if (!c || !c.draft) return []
   const text = c.draft.toLowerCase(),
     matches = []
-  for (const f of teamCandidates(hostOf(c))) {
+  for (const f of teamCandidates(hostOf(c), c)) {
     const byName = {
       codex: /кодекс[ауе]?|codex/i,
       claude: /кло[уд]д?[ауе]?|claude/i,
@@ -138,6 +141,23 @@ function requestedProfiles(c) {
     .slice(0, 3)
     .map((v) => v[1])
 }
+// An ordinary conversation permits a coordinator to interpret the actual
+// conversation, including replies like "try again". Permission and a forced
+// orchestration command are separate. A model mention is never an instruction.
+function workerOptions(c) {
+  if (
+    !c ||
+    c.parent ||
+    c.plan ||
+    /(?:без|не)\s+(?:запускай\s+|используй\s+|включай\s+)?(?:с[ау]б[ -]?агент|оркестр)|\b(?:no|without|don't use)\s+sub[ -]?agents?/i.test(
+      c.draft || '',
+    )
+  )
+    return { delegate: false, workers: [] }
+  if (c.delegate) return { delegate: true, workers: requestedProfiles(c) }
+  return { delegate: 'auto', workers: [] }
+}
+// Used by the standalone, offline design preview only.
 function requestsWorkers(c) {
   if (!c || c.parent || c.plan) return false
   if (c.delegate) return true
@@ -149,7 +169,7 @@ function requestsWorkers(c) {
   )
     return false
   if (
-    /(?:запусти|подключи|назначь|поручи|позови|привлеки|делегируй|spawn|delegate)\s+(?!(?:без|не)\s)/i.test(
+    /(?:попроси|запусти|подключи|назначь|поручи|позови|привлеки|делегируй|spawn|delegate|ask)\s+(?!(?:без|не)\s)/i.test(
       text,
     ) &&
     requestedProfiles(c).length
@@ -162,7 +182,7 @@ function requestsWorkers(c) {
 function teamExample(c = demos[0], profiles = null, fixture = true) {
   if (s.live || !c || c.parent) return
   const p = hostOf(c)
-  const choices = teamCandidates(p)
+  const choices = teamCandidates(p, c)
   const ids = profiles?.length
     ? profiles
     : choices
@@ -231,7 +251,84 @@ function teamExample(c = demos[0], profiles = null, fixture = true) {
   }
   closePanel()
 }
-// Resolve against the live chat and request ID on click. Never reuse a previous answer.
+// Present the requested scope without losing command arguments or affected paths.
+// This is display code only. Only an explicit click answers the bound request.
+function scopeFields(value) {
+  if (typeof value !== 'object' || value == null)
+    return esc(value === true ? 'Да' : value === false ? 'Нет' : String(value ?? ''))
+  if (Array.isArray(value)) return value.map((v) => `<div>${scopeFields(v)}</div>`).join('')
+  const labels = new Map(
+    Object.entries({
+      command: 'Команда',
+      cwd: 'Папка',
+      reason: 'Причина',
+      grantRoot: 'Доступ к папке',
+      changes: 'Изменения',
+      path: 'Путь',
+      diff: 'Правка',
+      permissions: 'Доступ',
+      network: 'Сеть',
+      enabled: 'Включено',
+      kind: 'Тип',
+      host: 'Хост',
+      port: 'Порт',
+      protocol: 'Протокол',
+      fileSystem: 'Файлы',
+      read: 'Чтение',
+      write: 'Запись',
+      server: 'Сервер',
+      message: 'Запрос',
+      input: 'Параметры',
+      description: 'Описание',
+      file_path: 'Файл',
+    }),
+  )
+  return Object.entries(value)
+    .filter(([, v]) => v != null)
+    .map(([k, v]) => {
+      const rendered =
+        typeof v === 'string' && ['command', 'diff'].includes(k)
+          ? `<pre>${esc(v)}</pre>`
+          : scopeFields(v)
+      return `<div class="scope-line"><span>${esc(labels.get(k) || k)}</span><div>${rendered}</div></div>`
+    })
+    .join('')
+}
+function permissionDetails(r) {
+  let payload
+  try {
+    payload = JSON.parse(r.detail)
+  } catch {
+    payload = r.detail
+  }
+  if (
+    r.tool === 'Запрос MCP' &&
+    typeof payload?.server === 'string' &&
+    typeof payload.message === 'string'
+  ) {
+    const m = /^Allow the ([\w.-]+) MCP server to run tool "([\w.-]+)"\?$/.exec(payload.message)
+    const name = m?.[1] === payload.server ? m?.[2] : null
+    const action =
+      payload.server === 'cove' &&
+      new Map(
+        Object.entries({
+          progress_read: 'Прочитать прогресс этого чата',
+          progress_report: 'Обновить шаги задачи',
+          progress_start: 'Создать план в этом чате',
+          progress_finish: 'Завершить задачу',
+          progress_attach: 'Добавить файл к результатам чата',
+          plugin_publish: 'Установить или обновить плагин',
+          workspace_prompt: 'Передать поручение в другой чат',
+          workspace_sessions: 'Найти чаты на подключённых Маках',
+          worker_start: 'Запустить субагента',
+          worker_stop: 'Остановить субагента',
+          terminal_request: 'Предложить команду для терминала',
+        }),
+      ).get(name)
+    return `<b>${esc(action || (name ? 'Вызвать инструмент «' + name + '»' : 'Запрос сервера'))}</b><small>${esc(payload.server)}${name ? ' · ' + esc(name) : ''}</small>${name ? '' : `<div>${esc(payload.message)}</div>`}`
+  }
+  return `<b>${esc(r.tool)}</b>${scopeFields(payload)}`
+}
 function permissionCard(c) {
   const pending = [c, ...workersOf(c)].find((v) => v?.permission)
   if (!pending) return ''
@@ -239,8 +336,8 @@ function permissionCard(c) {
   const origin = pending === c ? pending.provider : pending.provider + ' · ' + pending.title
   const label = origin + ' · ' + pending.hostLabel
   if (r.question) return providerQuestion(pending, r, label)
-  return `<section class="worker-question permission-request" aria-label="Запрос разрешения"><header>${agentIcon(pending.provider, 16)}<span>${esc(label)}</span></header>
-   <div><b>${esc(r.tool)}</b></div><pre>${esc(r.detail)}</pre>
+  return `<section class="worker-question permission-request decision" data-request="${esc(r.id)}" aria-label="Запрос разрешения"><header>${agentIcon(pending.provider, 15)}<span>${esc(label)}</span></header>
+   <div class="scope">${permissionDetails(r)}</div>
    <footer>${act('decision:no:' + r.id, 'Отклонить', 'worker-choice')}${act('decision:yes:' + r.id, 'Разрешить один раз', 'worker-choice allow-once')}</footer>
  </section>`
 }

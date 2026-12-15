@@ -77,7 +77,7 @@ function settingsScreen() {
       ),
     )
     .join('')}${mobilePrimary() ? '' : btn('pair', 'plus', 'Подключить Mac')}</div>`
-  const textSize = `<div class="pref-static">${icon('type', 18)}<span class="grow">Размер текста</span><div class="text-scale">${btn('font:-1', 'minus', 'Меньше', '', 15)}<span>${Math.round(100 * s.scale)}%</span>${btn('font:1', 'plus', 'Больше', '', 15)}</div></div>`
+  const textSize = `<div class="pref-static">${icon('type', 18)}<span class="grow">Текст в чате</span><div class="text-scale">${btn('font:-1', 'minus', 'Меньше', '', 15)}<span>${macLayout() ? Math.round(12 * s.scale) + ' px' : Math.round(100 * s.scale) + '%'}</span>${btn('font:1', 'plus', 'Больше', '', 15)}</div></div>`
   return `<section class="preferences" role="dialog" aria-modal="true" aria-label="Настройки">
  <header>${btn('back', 'arrow-left', 'Назад')}<b>Настройки</b></header>
  <div class="preferences-body"><div class="pref-content">
@@ -91,7 +91,7 @@ function settingsScreen() {
            'prefs:agents',
            'bot',
            'Агенты',
-           preview(p.profiles.filter((m) => m.id !== 'shell').map((m) => agentIcon(m.label, 16))),
+           preview(pickerFamilies(orderedProfiles(p)).map((m) => agentIcon(m.name, 14))),
          ) +
          entry(
            'menu:plugins',
@@ -107,7 +107,7 @@ function settingsScreen() {
        : entry('pair', 'qr-code', 'Подключить Mac')),
    act('menu:connections', 'Подключения' + arrow, 'pref-link'),
  )}
- ${group('Управление', entry('prefs:voice', 'mic', 'Голосовое управление') + appUpdateRow() + (edition === 'native' ? entry('demo', 'panels-top-left', s.live ? 'Посмотреть пример' : 'К своим Макам') : ''))}
+ ${group('Управление', entry('prefs:voice', 'mic', 'Голосовое управление') + appUpdateRow())}
  </div></div></section>`
 }
 function pluginMenu(which) {
@@ -121,7 +121,7 @@ function pluginMenu(which) {
       line(key, ic, label, yes ? icon('check', 15) : '', yes ? 'current-choice' : '')
     return (
       top(pluginTitle(k, p), true) +
-      `<div class="picker-caption">Закрепить · ${esc(p?.name || 'Cove')}</div>${Object.entries(
+      `<div class="picker-caption">Закрепить · ${esc(p?.name || 'Riff')}</div>${Object.entries(
         locations,
       )
         .map(([v, [ic, t]]) => opt('place:' + v, t, ic, place === v))
@@ -180,7 +180,7 @@ function popupOrigin(a, node) {
 }
 function positionPopup() {
   const el = $('#overlay .menu')
-  if (!el || s.popup === 'usage') return
+  if (!el || (s.popup === 'usage' && app.classList.contains('phone'))) return
   const a = app.getBoundingClientRect(),
     scale = a.width / app.offsetWidth || 1,
     w = app.clientWidth,
@@ -188,12 +188,14 @@ function positionPopup() {
   const gap = 8,
     offset = 5
   const widths = {
+    usage: 394,
+    wake: 263,
     hubTargets: 329,
-    hubProfiles: 309,
+    hubProfiles: 416,
     hubModels: 295,
     workers: 346,
     access: 338,
-    contextUsage: 288,
+    contextUsage: 264,
     branch: 322,
     cwd: 316,
     updates: 406,
@@ -206,9 +208,10 @@ function positionPopup() {
     host: 264,
     hostChats: 302,
     context: 306,
-    profiles: 345,
+    iconMotion: 158,
+    profiles: 416,
     agents: 340,
-    models: 340,
+    models: 292,
     accounts: 334,
     plugins: 308,
     placement: 308,
@@ -225,11 +228,12 @@ function positionPopup() {
     width: ww + 'px',
     maxWidth: 'none',
     minWidth: 0,
-    maxHeight: h - 2 * gap + 'px',
+    maxHeight: (s.popup === 'usage' ? Math.min(426, h - 2 * gap) : h - 2 * gap) + 'px',
   })
   const element = origin && $$(origin.query)[origin.index]
   const fallback = {
     hubProfiles: $('[data-a="menu:hubProfiles"]'),
+    usage: $('.usage-entry'),
     hubTargets: $('[data-a="menu:hubTargets"]'),
     workers: $('.worker-pill'),
     tabSwitcher: $('.compact-tabs'),
@@ -291,7 +295,7 @@ function positionPopup() {
   Object.assign(el.style, {
     left: Math.round(x) + 'px',
     top: Math.round(Math.max(gap, y)) + 'px',
-    maxHeight: Math.floor(max) + 'px',
+    maxHeight: Math.floor(s.popup === 'usage' ? Math.min(max, 426) : max) + 'px',
     transformOrigin: corner,
   })
 }
@@ -308,7 +312,12 @@ function visitMac(p) {
 }
 function hidePopup() {
   if (s.popup === 'disconnect') s.popup = 'host'
-  else if (s.popup === 'settings' && s.prefPage === 'edit' && s.profileForNew) {
+  else if (s.popup === 'settings' && s.prefPage === 'edit' && s.profileEdit?.proposed) {
+    s.profileEdit = null
+    s.prefPage = ''
+    s.popup = ''
+    s.prefs = false
+  } else if (s.popup === 'settings' && s.prefPage === 'edit' && s.profileForNew) {
     s.profileForNew = false
     s.profileEdit = null
     s.prefPage = ''

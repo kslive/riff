@@ -3,6 +3,96 @@ const profileDrivers = { codex: 'Codex', claude: 'Claude', omp: 'OMP', kimi: 'Ki
 const driverFor = (f) =>
   f?.tools ||
   { Codex: 'codex', Claude: 'claude', GLM: 'omp', DeepSeek: 'omp', Kimi: 'kimi', OMP: 'omp' }[f?.label]
+function profileLogo(f) {
+  const prefix = String(f.model || '')
+    .toLowerCase()
+    .split('/')[0]
+  return (
+    {
+      anthropic: 'Claude',
+      zai: 'GLM',
+      'zai-coding-plan': 'GLM',
+      glm: 'GLM',
+      'kimi-code': 'Kimi',
+      moonshot: 'Kimi',
+      deepseek: 'DeepSeek',
+      'deepseek-api': 'DeepSeek',
+    }[prefix] ||
+    providers.find((v) => f.label?.toLowerCase().startsWith(v.toLowerCase())) ||
+    driverFor(f) ||
+    f.label
+  )
+}
+function profileTemplates(p, tools) {
+  return p.profiles.filter((v) => !v.custom && v.id !== 'shell' && driverFor(v) === tools)
+}
+function profileOptions(p, f, field) {
+  const bases = profileTemplates(p, f.tools)
+  const base = bases.find((x) => x.id === f.base) || bases.find((x) => x.id === f.tools) || bases[0]
+  const select = (key, label, values, current) =>
+    `<label class="pref-field"><span>${label}</span><select data-profile-field="${key}">${values.map(([id, text]) => `<option value="${esc(id)}" ${id === current ? 'selected' : ''}>${esc(text)}</option>`).join('')}</select>${icon('chevron-down', 14)}</label>`
+  const picker =
+    !f.id && bases.length > 1
+      ? select(
+          'base',
+          f.tools === 'omp' ? 'Профиль OMP' : 'Профиль',
+          bases.map((x) => [x.id, x.label]),
+          base.id,
+        )
+      : ''
+  const models = base?.models || []
+  if (f.tools === 'omp' && models.length && base.id !== 'omp') {
+    const selected = models.includes(f.model) ? f.model : models[0]
+    return (
+      picker +
+      select(
+        'model',
+        'Модель',
+        models.map((m) => [m, displayModel(m, base)]),
+        selected,
+      )
+    )
+  }
+  return picker + field('model', 'Модель', f.tools === 'omp' ? 'provider/model' : 'По умолчанию', 128)
+}
+function showProfileOffer(p, m, key) {
+  const f = m.profile_offer
+  const base = p?.profiles.find((x) => x.id === f.base && !x.custom)
+  if (!base) return `<div class="action-note">Профиль недоступен на этом Маке</div>`
+  const saved = p.profiles.find(
+    (v) => v.label === f.label && (v.base || v.id) === f.base && (!f.model || v.model === f.model),
+  )
+  const subtitle = [p.name, base.label, f.model && displayModel(f.model, base)]
+    .filter(Boolean)
+    .join(' · ')
+  const label = saved ? 'Добавлено' : 'Настроить'
+  return `<button class="agent-proposal" data-a="agent-offer" data-host="${esc(p.host)}" data-base="${esc(f.base)}" data-label="${esc(f.label)}" data-model="${esc(f.model || '')}" data-msg="${key}" ${saved ? 'disabled' : ''}>
+  ${agentIcon(profileLogo(base), 19)}<span class="grow">${esc(f.label)}<small>${esc(subtitle)}</small></span><span>${label}</span>${icon(saved ? 'check' : 'chevron-right', 14)}</button>`
+}
+function editProposedProfile(el) {
+  const { host, base, label, model } = el.dataset
+  const p = macs().find((m) => m.host === host)
+  const f = p?.profiles.find((x) => x.id === base && !x.custom)
+  if (!f || p.offline || !driverFor(f)) return toast('Профиль на этом Маке недоступен')
+  if (model && !f.models?.includes(model) && f.model !== model)
+    return toast('Модель уже недоступна на этом Маке')
+  s.prefHost = p.host
+  s.profileForNew = false
+  s.prefs = true
+  s.popup = 'settings'
+  s.prefPage = 'edit'
+  s.profileEdit = {
+    tools: driverFor(f),
+    custom: true,
+    base,
+    label,
+    model,
+    separate: false,
+    proposed: true,
+  }
+  s.confirmRemove = false
+  overlay()
+}
 const voiceMode = () => fromStore('commands', true)
 const languages = [
   ['system', 'Как на устройстве'],
@@ -17,7 +107,7 @@ function loadDemoProfiles() {
     applyOrg(p, fromStore('organization.' + p.host, null))
   }
 }
-function sampleChat(p, f, account = 0) {
+function sampleChat(p, f, account = 0, selection = {}) {
   const chat = {
     account: Number(account),
     rev: 1,
@@ -31,7 +121,10 @@ function sampleChat(p, f, account = 0) {
     hostId: p.host,
     hostLabel: p.name,
     provider: f.label,
-    model: f.model || f.label,
+    group: selection.group,
+    model: selection.model ?? (f.model || f.label),
+    effort: selection.effort ?? f.effort ?? '',
+    serviceTier: selection.serviceTier ?? f.serviceTier ?? '',
     profile: f.id,
     title: 'Новый чат',
     note: '',
@@ -74,7 +167,15 @@ function preferenceDetail(p, page) {
       ) +
       group(
         'Язык распознавания',
-        languages.map(([k, t]) => pick('voice-lang:' + k, t, voiceLanguage() === k)).join(''),
+        (desktop()
+          ? [['system', 'Автоматически'], ...languages.slice(1), ['uk-UA', 'Українська']]
+          : languages
+        )
+          .map(([k, t]) => pick('voice-lang:' + k, t, voiceLanguage() === k))
+          .join(''),
+        desktop()
+          ? 'TinyASR распознаёт речь на этом Маке. Аудио не сохраняется. В черновик попадает только текст.'
+          : '',
       ) +
       (voiceMode()
         ? `<section><div class="pref-caption"><h2>Примеры команд</h2></div><div class="phrase-list">${['Покажи задачи', 'Открой терминал', 'Покажи лимиты', 'Открой симуляторы' + (p ? ' на ' + p.name : '')].map((t) => '<span>' + icon('audio-lines', 16) + esc(t) + '</span>').join('')}</div></section>`
@@ -82,23 +183,18 @@ function preferenceDetail(p, page) {
   } else if (!p) {
     body = noMac()
   } else if (page === 'agents') {
-    const pins = macPins(p, 'models')
-    const rows = orderedProfiles(p)
-      .filter((v) => v.id !== 'shell' && driverFor(v))
-      .map((v) => {
-        const yes = pins.includes(v.id)
-        return `<div class="pref-profile">${act('prefs:edit:' + v.i, agentIcon(v.label === profileDrivers[driverFor(v)] || ['GLM', 'DeepSeek'].includes(v.label) ? v.label : driverFor(v), 22) + `<span class="grow">${esc(v.label)}<small>${esc([profileDrivers[driverFor(v)] !== v.label ? profileDrivers[driverFor(v)] : '', v.model === v.label ? '' : v.model || 'По умолчанию', v.separate ? 'Отдельный вход' : ''].filter(Boolean).join(' · '))}</small></span>`, 'profile-select')}${btn('model-pin:' + v.i, yes ? 'pin-off' : 'pin', yes ? 'Открепить' : 'Закрепить профиль', 'pin-place' + (yes ? ' is-pinned' : ''), 16)}${btn('prefs:edit:' + v.i, 'chevron-right', 'Изменить ' + v.label, '', 16)}</div>`
-      })
-      .join('')
-    const allowed = agentTypes(p).length > 0
-    body = group(
-      p.name,
-      rows +
-        (allowed
-          ? line('prefs:edit', 'plus', 'Добавить агента', '', 'add-agent')
-          : '<p class="pref-note">Запусти хост с доступом к агентам.</p>'),
-      '',
-    )
+    const scan =
+      s.live && p.snapshot?.agentScan && !p.offline
+        ? btn('catalog-refresh', 'refresh-cw', 'Найти агентов и модели заново', '', 15)
+        : ''
+    body =
+      '<section><div class="pref-caption"><h2>' +
+      esc(p.name) +
+      '</h2>' +
+      scan +
+      '</div><div class="pref-items">' +
+      agentPicker(p, 'settings') +
+      '</div></section>'
   } else if (page === 'edit' && s.profileEdit) {
     const f = s.profileEdit
     const provider = `<div class="driver-list">${agentTypes(p)
@@ -125,7 +221,7 @@ function preferenceDetail(p, page) {
     const saved = p.profiles.find((v) => v.id === f.id)
     const login =
       saved &&
-      ['claude', 'codex'].includes(f.tools) &&
+      (saved.login ?? ['claude', 'codex'].includes(f.tools)) &&
       !!saved.separate === f.separate &&
       p.profiles.some((v) => v.id === 'shell')
         ? group(
@@ -137,10 +233,10 @@ function preferenceDetail(p, page) {
     body =
       group(
         p.name,
-        provider +
-          field('label', 'Название', profileDrivers[f.tools]) +
-          field('model', 'Модель', f.tools === 'omp' ? 'provider/model' : 'По умолчанию', 128),
-        f.tools === 'omp' ? 'Для GLM и DeepSeek укажи идентификатор модели из OMP на этом Маке.' : '',
+        provider + field('label', 'Название', profileDrivers[f.tools]) + profileOptions(p, f, field),
+        f.tools === 'omp'
+          ? 'Аккаунт и список моделей берутся из выбранного профиля OMP на этом Маке.'
+          : '',
       ) +
       account +
       login +
@@ -161,12 +257,15 @@ function preferenceAction(k, v, index) {
     if (v === 'edit') {
       const f = index != null ? p.profiles[Number(index)] : null
       const tools = driverFor(f) || agentTypes(p)[0]
+      const choices = profileTemplates(p, tools)
+      const base = choices.find((t) => t.id === tools) || choices[0]
       s.profileEdit = {
         id: f?.id,
+        base: f?.base || f?.id || base?.id,
         tools,
         custom: f?.custom ?? !f,
         label: f?.label || '',
-        model: f?.model || '',
+        model: f?.model || (!f && tools === 'omp' ? base?.model || base?.models?.[0] : '') || '',
         separate: !!f?.separate,
       }
       s.confirmRemove = false
@@ -174,6 +273,11 @@ function preferenceAction(k, v, index) {
   } else if (k === 'voice-mode') remember('commands', v === '1')
   else if (k === 'voice-lang') remember('speech-language', v)
   else if (k === 'profile-driver' && !s.profileEdit.id) {
+    if (s.profileEdit.tools === v) return
+    const options = profileTemplates(p, v)
+    const base = options.find((t) => t.id === v) || options[0]
+    s.profileEdit.base = base?.id
+    s.profileEdit.model = base?.model || base?.models?.[0] || ''
     s.profileEdit.tools = v
     if (!['claude', 'codex'].includes(v)) s.profileEdit.separate = false
   } else if (k === 'profile-auth') s.profileEdit.separate = v === '1'
@@ -220,6 +324,7 @@ async function saveProfile(p, remove) {
     return toast('Проверь идентификатор модели')
   const item = {
     id: form.id,
+    base: form.base,
     tools: form.tools,
     label,
     model: model || null,
@@ -243,7 +348,11 @@ async function saveProfile(p, remove) {
       remember('profiles.' + p.host, p.profiles)
     }
     if (s.profileEdit === form) {
-      if (s.profileForNew) {
+      if (form.proposed) {
+        s.prefs = false
+        s.prefPage = ''
+        s.popup = ''
+      } else if (s.profileForNew) {
         s.prefPage = ''
         s.profileForNew = false
         s.prefs = false

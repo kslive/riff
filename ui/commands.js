@@ -21,11 +21,14 @@ const commands = [
   ['plugins', '', 'Выбрать плагин'],
   ['orchestration', '[задача]', 'Поручить части работы субагентам'],
   ['files', '', 'Открыть результаты в Прогрессе'],
-  ['cove', '[поручение]', 'Открыть ассистента Cove'],
+  ['cove', '[поручение]', 'Открыть ассистента Riff'],
   ['settings', '', 'Открыть настройки'],
 ]
 const commandUI = { items: [], slot: 0, hidden: '', id: '' }
 function profileOf(c) {
+  if (c?.pickerProfile) return c.pickerProfile
+  if (c?.group)
+    return ompProfiles(hostOf(c), c.group).find((f) => f.id === (c.nextProfile || c.profile))
   const p = hostOf(c)
   return (
     p?.profiles?.find((v) => v.id === c?.profile) || p?.profiles?.find((v) => v.label === c?.provider)
@@ -36,10 +39,10 @@ function availableCommands(c) {
   const driver = driverFor(agent)
   const caps = hostOf(c)
   return commands.filter(([k]) => {
-    if (k === 'effort') return driver === 'codex' || driver === 'claude'
+    if (k === 'effort') return !!modelCaps(c).efforts.length
     if (k === 'plan')
       return !s.live || ['codex', 'claude'].includes(driver) || c.modes?.includes('plan')
-    if (k === 'orchestration') return !c.parent && !c.plan && teamCandidates(caps).length > 0
+    if (k === 'orchestration') return !c.parent && !c.plan && teamCandidates(caps, c).length > 0
     if (k === 'files') return !!resultList(c).length
     if (k === 'cove') return typeof assistantMac === 'function' && assistantMac()
     if (k === 'terminal') return caps?.profiles?.some((v) => v.id === 'shell')
@@ -199,6 +202,7 @@ function branchChat(c, k, body) {
   if (fresh === c) return
   Object.assign(fresh, {
     fromChat: c.id,
+    group: c.group,
     branchType: side ? 'side' : 'fork',
     cutRev: c.loaded || c.turnRev,
     project: c.project,
@@ -208,7 +212,7 @@ function branchChat(c, k, body) {
     title: (side ? 'Вопрос · ' : 'Ветка · ') + c.title,
     account: c.account,
     plan: c.plan,
-    effort: c.effort,
+    ...turnSettings(c),
     inherited: src,
     draft: body || '',
   })
@@ -288,7 +292,6 @@ function executeCommand(name, body = '') {
 }
 function commandSettings(what, c, p) {
   if (!c) return ''
-  const driver = driverFor(profileOf(c))
   const title = {
     access: 'Режим работы',
     status: 'О чате',
@@ -300,55 +303,57 @@ function commandSettings(what, c, p) {
   const choices = (rows, selected) =>
     rows.map(([key, label, ic, value]) => line(key, ic, label, check(value === selected))).join('')
   if (what === 'access') return permissionChoices(c, p)
-  if (what === 'effort') {
-    return (
-      top +
-      choices(
-        [
-          ['effort:auto', 'Авто', 'sparkles', ''],
-          ['effort:low', 'Низкая', 'circle', 'low'],
-          ['effort:medium', 'Средняя', 'circle-dot', 'medium'],
-          ['effort:high', 'Высокая', 'circle-check', 'high'],
-          ...(driver === 'codex'
-            ? [['effort:xhigh', 'Максимальная', 'circle-check-big', 'xhigh']]
-            : []),
-        ],
-        c.effort || '',
-      )
-    )
-  }
+  if (what === 'effort') return top + effortControl(c)
   if (what === 'mcp') {
-    const names = s.live ? p.snapshot?.mcp || ['Cove'] : ['Cove', 'Браузер', 'Почта', 'Календарь']
+    const snap = s.live ? p?.snapshot : null
+    const names = s.live ? snap?.mcp || [] : ['Riff', 'Браузер', 'Почта', 'Календарь']
+    const projects = snap?.mcpProjects || []
+    const cwd = cwdOf(c)
+    const active = projects
+      .filter(({ folder }) => cwd === folder || cwd.startsWith(folder + '/'))
+      .sort((a, b) => b.folder.length - a.folder.length)[0]
+    const row = (name, label = '') =>
+      `<div class="cmd-info">${icon('blocks', 14)}<span class="grow">${esc(name)}</span>${label ? hint(label) : ''}</div>`
     return (
       top +
-      names
+      names.map((v) => row(v, snap?.mcpRestricted?.includes(v) ? 'Только в OpenClaw' : '')).join('') +
+      projects
         .map(
-          (v) => `<div class="cmd-info">${icon('blocks', 15)}<span class="grow">${esc(v)}</span></div>`,
+          (project) =>
+            `<div class="cmd-info project-tools">${icon('folder', 14)}<b class="grow">${esc(project.folder)}</b>${hint(project === active ? 'В этом чате' : 'Только в папке')}</div>` +
+            project.names.map((v) => row(v)).join(''),
         )
         .join('') +
-      ''
+      (names.length ? '' : '<p class="pref-note">На этом Маке нет доступных агентов.</p>')
     )
   }
   const amount = contextAmount(c)
   return (
     top +
-    `<div class="cmd-info">${agentIcon(c.provider)}${esc(c.provider)}<span class="spacer"></span>${hint(c.model || '')}</div>` +
+    `<div class="cmd-info">${agentIcon(c.provider)}${esc(c.provider)}<span class="spacer"></span>${hint(c.model ? displayModel(c.model, profileOf(c)) : '')}</div>` +
     (amount != null
       ? `<div class="cmd-info">Контекст<span class="spacer"></span>${hint('Занято ' + amount + '%')}</div>`
       : '') +
     line('menu:access', 'shield-check', 'Режим', hint(c.plan ? 'План' : 'Обычный')) +
     line('usage', 'chart-no-axes-column', 'Лимиты') +
     (availableCommands(c).some(([k]) => k === 'effort')
-      ? line('menu:effort', 'sparkles', 'Рассуждение', hint(c.effort || 'Авто'))
+      ? line(
+          'menu:effort',
+          'sparkles',
+          'Рассуждение',
+          hint(effortLabel(turnSettings(c).effort || modelCaps(c).defaultEffort)),
+        )
       : '')
   )
 }
 const contextAmount = (c) =>
-  c.live
-    ? (c.contextPct ?? null)
-    : c.sample
-      ? 0
-      : Math.min(96, 17 + c.messages.length * 2 + (c === demos[0] ? 17 : 0))
+  c.context?.window > 0 && Number.isFinite(c.context.used)
+    ? Math.min(100, Math.max(0, Math.round((c.context.used * 100) / c.context.window)))
+    : c.live
+      ? (c.contextPct ?? null)
+      : c.sample
+        ? 0
+        : Math.min(96, 17 + c.messages.length * 2 + (c === demos[0] ? 17 : 0))
 function contextMeter(c) {
   const n = contextAmount(c)
   return n === null

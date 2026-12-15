@@ -3,6 +3,7 @@
 import { pilot } from './pilot.mjs'
 import assert from 'node:assert/strict'
 const engine = process.argv[2] || 'chromium'
+const desktopOnly = process.env.COVE_DESKTOP_ONLY === '1'
 await pilot(engine, async ({ page, goto, a, click }) => {
   const dom = (s) => page.locator(s)
   const text = async (s) => await dom(s).innerText()
@@ -19,8 +20,15 @@ await pilot(engine, async ({ page, goto, a, click }) => {
     )
   }
   await goto('limits')
-  await view(376, 766)
+  await view(desktopOnly ? 1024 : 376, desktopOnly ? 550 : 766)
   await check('$(".usage-macs .selected").textContent.includes("Mac Studio")')
+  if (desktopOnly) await check('$(".usage-macs").scrollWidth===$(".usage-macs").clientWidth')
+  // Seed extra profiles to exercise overflow even in the dense layout.
+  await page.evaluate(() => {
+    for (const i of [4, 5, 6, 7])
+      samples.push({ ...samples[1], id: 'overflow-' + i, account: String(i) })
+    overlay()
+  })
   await dom('.usage-cards').evaluate((el) => (el.scrollTop = el.scrollHeight))
   const beforePin = await dom('.usage-cards').evaluate((el) => el.scrollTop)
   assert.ok(beforePin > 100)
@@ -71,7 +79,7 @@ await pilot(engine, async ({ page, goto, a, click }) => {
   await check(
     'window.seenUrl[0]===$(".web-link").dataset.url && window.seenUrl[2]==="noopener,noreferrer"',
   )
-  await view(330, 720)
+  await view(desktopOnly ? 960 : 330, 720)
   await check(
     '$(".snippet pre").scrollWidth<=$(".snippet pre").clientWidth && $(".transcript").scrollWidth<=$(".transcript").clientWidth',
   )
@@ -209,8 +217,9 @@ await pilot(engine, async ({ page, goto, a, click }) => {
   await click('close')
   await click('hub-open')
   await click('menu:hubProfiles')
-  await click('hub-profile:1')
-  await click('hub-model:0')
+  await click('catalog-family:1')
+  await click('catalog-model:0')
+  await click('catalog-apply')
   await check('s.assistant&&assistantProfile().tools==="claude"')
   await page.evaluate(() => {
     const r = assistantRoom()
@@ -226,13 +235,18 @@ await pilot(engine, async ({ page, goto, a, click }) => {
   await click('chat:run0')
   await check('!s.assistant&&current()===demos[0]&&current().provider==="Codex"')
   console.log('Slash keyboard, forks, dictation and Assistant profile isolation')
-  for (const [width, height] of [
-    [320, 652],
-    [377, 842],
-    [788, 884],
-    [834, 1194],
-    [1194, 834],
-  ]) {
+  for (const [width, height] of desktopOnly
+    ? [
+        [1024, 740],
+        [1470, 910],
+      ]
+    : [
+        [320, 652],
+        [377, 842],
+        [788, 884],
+        [834, 1194],
+        [1194, 834],
+      ]) {
     await view(width, height)
     const start = await page.evaluate(() => current().id)
     await click('menu:plugins')
@@ -334,6 +348,8 @@ await pilot(engine, async ({ page, goto, a, click }) => {
   await click('offer-open:continue')
   await check('s.terminal.chatId===current().id && s.terminal.profile.offer==="continue"')
   console.log(
-    engine + ' · approval, manual terminal continuation, navigation on phone, Fold and tablet',
+    engine +
+      ' · approval, manual terminal continuation, navigation on ' +
+      (desktopOnly ? 'Mac' : 'phone, Fold and tablet'),
   )
 })

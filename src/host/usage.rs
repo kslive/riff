@@ -1,5 +1,7 @@
 //! Only normalized numbers and local profile aliases cross the wire.
-use super::rpc::StdioClient;
+use super::{rpc::StdioClient, Profile};
+mod deepseek;
+mod zai;
 use anyhow::{bail, ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -10,15 +12,57 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use wait_timeout::ChildExt;
 
+// The address is compiled into each provider. Never send a local secret to
+// a URL taken from a profile, proxy setting or redirect response.
+fn provider_json(url: &'static str, authorization: &str) -> Option<Value> {
+    use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
+    let tls = TlsConfig::builder()
+        .provider(TlsProvider::NativeTls)
+        .root_certs(RootCerts::PlatformVerifier)
+        .build();
+    let agent = ureq::Agent::new_with_config(
+        ureq::Agent::config_builder()
+            .tls_config(tls)
+            .timeout_connect(Some(Duration::from_secs(5)))
+            .timeout_global(Some(Duration::from_secs(12)))
+            .max_redirects(0)
+            .proxy(None)
+            .build(),
+    );
+    let mut res = agent
+        .get(url)
+        .header("Authorization", authorization)
+        .header("Accept", "application/json")
+        .call()
+        .ok()?;
+    if !res.status().is_success() {
+        return None;
+    }
+    let bytes = res
+        .body_mut()
+        .with_config()
+        .limit(256 * 1024)
+        .read_to_vec()
+        .ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
 pub fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis() as u64
 }
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Kind {
+    Total,
+    Code,
+}
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Window {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    kind: Option<Kind>,
     hours: f64,
     remaining: f64,
     reset: Option<u64>,
@@ -61,6 +105,7 @@ impl Report {
                 .windows
                 .iter()
                 .all(|w| (0.0..=100.0).contains(&w.remaining) && (0.0..=8760.0).contains(&w.hours))
+            && self.balance.is_none_or(|x| x.is_finite())
             && (self.balance.is_none()
                 || matches!(self.currency.as_deref(), Some("USD" | "CNY" | "EUR")))
             && (!self.windows.is_empty() || self.balance.is_some())
@@ -76,6 +121,7 @@ fn codex_windows(raw: &Value) -> Vec<Window> {
         .filter_map(|k| {
             let w = &raw[k];
             Some(Window {
+                kind: None,
                 hours: w["windowDurationMins"].as_f64().unwrap_or(0.0) / 60.0,
                 remaining: (100.0 - w["usedPercent"].as_f64()?).clamp(0.0, 100.0),
                 reset: epoch_ms(&w["resetsAt"]),
@@ -83,16 +129,19 @@ fn codex_windows(raw: &Value) -> Vec<Window> {
         })
         .collect()
 }
-fn codex() -> Result<Vec<Report>> {
-    let mut cli = StdioClient::spawn(
-        Command::new("codex")
-            .arg("app-server")
-            .current_dir(std::env::temp_dir()),
-    )?;
+fn codex(extra: Option<(&str, &Path, usize)>) -> Result<Vec<Report>> {
+    let mut cmd = Command::new("codex");
+    cmd.arg("app-server").current_dir(std::env::temp_dir());
+    if let Some((_, home, _)) = extra {
+        cmd.env("CODEX_HOME", home)
+            .env_remove("CODEX_API_KEY")
+            .env_remove("OPENAI_API_KEY");
+    }
+    let mut cli = StdioClient::spawn(&mut cmd)?;
     let timeout = Duration::from_secs(10);
     cli.call(
         "initialize",
-        json!({"clientInfo":{"name":"Cove","version":env!("CARGO_PKG_VERSION")}}),
+        json!({"clientInfo":{"name":"Riff","version":env!("CARGO_PKG_VERSION")}}),
         timeout,
     )?;
     cli.notify("initialized")?;
@@ -100,9 +149,9 @@ fn codex() -> Result<Vec<Report>> {
     let windows = codex_windows(&response["rateLimits"]);
     ensure!(!windows.is_empty(), "Codex did not supply rate limits");
     Ok(vec![Report::new(
-        "codex".into(),
+        extra.map_or("codex", |e| e.0).into(),
         "Codex",
-        String::new(),
+        extra.map(|e| e.2.to_string()).unwrap_or_default(),
         windows,
     )])
 }
@@ -135,6 +184,11 @@ fn omp_windows(raw: &Value) -> Vec<Window> {
                     _ => 0.,
                 });
             Some(Window {
+                kind: match w["id"].as_str() {
+                    Some("limit_month_code") => Some(Kind::Code),
+                    Some("limit_month_total") => Some(Kind::Total),
+                    _ => None,
+                },
                 hours,
                 remaining: (fraction * 100.).clamp(0., 100.),
                 reset: epoch_ms(&w["resetsAt"]),
@@ -146,7 +200,7 @@ fn omp_windows(raw: &Value) -> Vec<Window> {
 fn omp() -> Result<Vec<Report>> {
     let mut buf = tempfile::tempfile()?;
     let mut child = Command::new("omp")
-        .args(["usage", "--json", "--redact"])
+        .args(["usage", "--json", "--redact", "--no-extensions"])
         .current_dir(std::env::temp_dir())
         .stdin(Stdio::null())
         .stderr(Stdio::null())
@@ -202,6 +256,7 @@ pub fn capture_claude(dir: &Path, slot: &str, raw: &Value) -> Result<()> {
         .filter_map(|(k, h)| {
             let w = &raw["rate_limits"][k];
             Some(Window {
+                kind: None,
                 hours: *h,
                 remaining: (100. - w["used_percentage"].as_f64()?).clamp(0., 100.),
                 reset: epoch_ms(&w["resets_at"]),
@@ -241,20 +296,121 @@ fn local(dir: &Path) -> Vec<Report> {
     reports
 }
 pub fn current() -> Value {
-    let (a, b) = std::thread::scope(|scope| {
-        let a = scope.spawn(codex);
-        let b = scope.spawn(omp);
-        (
-            a.join()
-                .unwrap_or_else(|_| Err(anyhow::anyhow!("Codex unavailable"))),
-            b.join()
-                .unwrap_or_else(|_| Err(anyhow::anyhow!("OMP unavailable"))),
-        )
+    current_for(&super::catalog::profiles().unwrap_or_default())
+}
+fn current_for(profiles: &[Profile]) -> Value {
+    let mut reports = Vec::new();
+    let mut missing = Vec::new();
+    std::thread::scope(|scope| {
+        let mut calls = vec![
+            ("codex", scope.spawn(|| codex(None))),
+            ("omp", scope.spawn(omp)),
+        ];
+        if profiles.iter().any(|p| {
+            p.id == "omp-deepseek"
+                || p.model
+                    .iter()
+                    .chain(&p.models)
+                    .any(|s| s.starts_with("deepseek/") || s.starts_with("deepseek-api/"))
+        }) {
+            calls.push((
+                deepseek::ID,
+                scope.spawn(|| {
+                    std::env::var_os("HOME")
+                        .and_then(|h| deepseek::query(Path::new(&h)))
+                        .map(|report| vec![report])
+                        .context("DeepSeek balance unavailable")
+                }),
+            ));
+        }
+        let mut dirs = Vec::new();
+        for p in profiles.iter().filter(|p| p.codex_server()) {
+            let Some(dir) = p
+                .argv
+                .iter()
+                .find_map(|s| s.strip_prefix("CODEX_HOME=").map(Path::new))
+                .filter(|s| s.is_absolute() && s.is_dir() && !s.is_symlink())
+            else {
+                continue;
+            };
+            if dirs.contains(&dir) || dirs.len() >= 8 {
+                continue;
+            }
+            dirs.push(dir);
+            let slot = dirs.len() + 1;
+            let name = &p.id;
+            calls.push((name, scope.spawn(move || codex(Some((name, dir, slot))))));
+        }
+        for (src, thread) in calls {
+            match thread.join() {
+                Ok(Ok(new)) => reports.extend(new),
+                _ => missing.push(src),
+            }
+        }
     });
-    let missing = a.is_err() || b.is_err();
-    let mut reports = a.unwrap_or_default();
-    reports.extend(b.unwrap_or_default());
-    json!({"reports":reports,"partial":missing,"at":now()})
+    if profiles.iter().any(|p| p.id == "omp-zai") && !reports.iter().any(|r| r.provider == "GLM") {
+        if let Some(record) = std::env::var_os("HOME").and_then(|h| zai::query(Path::new(&h))) {
+            reports.push(record)
+        } else {
+            missing.push("omp-zai-1")
+        }
+    }
+    if let Some(i) = reports.iter().position(|r| r.id == deepseek::ID) {
+        if let Some(other) = reports
+            .iter()
+            .position(|r| r.provider == "DeepSeek" && r.id != deepseek::ID)
+        {
+            reports[i].windows = std::mem::take(&mut reports[other].windows);
+            reports.remove(other);
+        }
+    }
+    json!({"reports":reports,"partial":!missing.is_empty(),"missing":missing,"at":now()})
+}
+fn merge(rows: &mut Vec<Value>, incoming: impl IntoIterator<Item = Value>) {
+    for item in incoming {
+        if let Some(old) = rows.iter_mut().find(|r| r["id"] == item["id"]) {
+            if item["at"].as_u64() > old["at"].as_u64() {
+                *old = item
+            }
+        } else {
+            rows.push(item)
+        }
+    }
+}
+// A failed refresh may reuse only that source's last value. Dropping a
+// profile must not resurrect its limits when a different provider is down.
+fn preserve_failed(current: &mut Value, previous: &Value) {
+    let Some(missing) = current["missing"].as_array() else {
+        return;
+    };
+    let now = current["at"].as_u64().unwrap_or_default();
+    let mut previous_rows = vec![];
+    for v in previous["reports"].as_array().into_iter().flatten() {
+        let id = v["id"].as_str().unwrap_or_default();
+        let fallback = missing
+            .iter()
+            .any(|key| key == id || (key == "omp" && id.starts_with("omp-")));
+        let at = v["at"].as_u64().unwrap_or_default();
+        if !fallback || now.saturating_sub(at) > 3600000 {
+            continue;
+        }
+        let mut row = v.clone();
+        if let Some(windows) = row["windows"].as_array_mut() {
+            windows.retain(|w| w["reset"].as_u64().is_none_or(|t| t > now));
+            if windows.is_empty() && row["balance"].is_null() {
+                continue;
+            }
+        }
+        if current["reports"]
+            .as_array()
+            .is_some_and(|rows| rows.iter().all(|n| n["id"] != id))
+        {
+            previous_rows.push(row);
+        }
+    }
+    if let Some(rows) = current["reports"].as_array_mut() {
+        rows.extend(previous_rows)
+    }
 }
 #[derive(Default)]
 struct Snapshot {
@@ -265,7 +421,7 @@ struct Snapshot {
 #[derive(Clone, Default)]
 pub struct Cache(Arc<Mutex<Snapshot>>);
 impl Cache {
-    pub fn read(&self, dir: &Path, enabled: bool, force: bool) -> Value {
+    pub fn read(&self, dir: &Path, enabled: bool, force: bool, profiles: &[Profile]) -> Value {
         let mut data = self.0.lock().unwrap();
         let age = if force { 15 } else { 300 };
         if enabled
@@ -276,19 +432,12 @@ impl Cache {
         {
             data.busy = true;
             let cache = self.clone();
+            let profiles = profiles.to_owned();
             std::thread::spawn(move || {
-                let mut values = current();
+                let mut values = current_for(&profiles);
                 let mut data = cache.0.lock().unwrap();
                 if values["partial"] == true {
-                    if let Some(old) = data.values["reports"].as_array() {
-                        for report in old {
-                            if let Some(rows) = values["reports"].as_array_mut() {
-                                if rows.iter().all(|new| new["id"] != report["id"]) {
-                                    rows.push(report.clone())
-                                }
-                            }
-                        }
-                    }
+                    preserve_failed(&mut values, &data.values);
                 }
                 data.when = Some(Instant::now());
                 data.busy = false;
@@ -299,7 +448,7 @@ impl Cache {
         values["busy"] = json!(data.busy);
         let mut rows = values["reports"].as_array().cloned().unwrap_or_default();
         drop(data);
-        rows.extend(local(dir).into_iter().map(|r| json!(r)));
+        merge(&mut rows, local(dir).into_iter().map(|r| json!(r)));
         values["reports"] = Value::Array(rows);
         values
     }
@@ -307,6 +456,18 @@ impl Cache {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_a_failed_source_keeps_its_unexpired_limits() {
+        let prev = json!({"reports":[{"id":"omp-zai-1","at":5000000,"windows":[{"reset":5000002},{"reset":6000000}]},{"id":"codex","at":0},{"id":"account-removed","at":5000000}]});
+        let mut current = json!({"reports":[],"at":5050000,"missing":["omp","codex"]});
+        preserve_failed(&mut current, &prev);
+        assert_eq!(
+            current["reports"],
+            json!([{"id":"omp-zai-1","at":5000000,"windows":[{"reset":6000000}]}])
+        );
+        preserve_failed(&mut current, &prev);
+        assert_eq!(current["reports"].as_array().unwrap().len(), 1);
+    }
     #[test]
     fn amounts_and_missing_values() {
         let raw = json!({"primary":{"usedPercent":38,"windowDurationMins":300,"resetsAt":1700000000},"secondary":{"usedPercent":100},"accountId":"private"});
@@ -326,7 +487,7 @@ mod tests {
     fn status_line_is_projected() {
         let d = tempfile::tempdir().unwrap();
         capture_claude(d.path(),"2",&json!({"rate_limits":{"five_hour":{"used_percentage":17}},"secret":"omit-me","email":"private"})).unwrap();
-        let val = Cache::default().read(d.path(), false, false);
+        let val = Cache::default().read(d.path(), false, false, &[]);
         assert_eq!(val["reports"][0]["windows"][0]["remaining"], 83.);
         assert!(!val.to_string().contains("omit-me"));
         assert!(!val.to_string().contains("private"));

@@ -69,7 +69,7 @@ function refreshCliMenu() {
     overlay()
     $('.cli-list').scrollTop = top
   }
-  for (const el of $$('.cli-badge')) el.outerHTML = cliBadge()
+  for (const el of $$('.cli-badge')) uiTree.replace(el, cliBadge())
 }
 async function cliAction(k, v, id) {
   if (k === 'cli-run') {

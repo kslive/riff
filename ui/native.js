@@ -24,7 +24,7 @@ function bridge(cmd) {
         ls.pending.delete(id)
         fail(new Error('Нет ответа от хоста'))
       },
-      cmd.op?.startsWith('ota_') ? 360000 : cmd.op === 'voice_start' ? 75000 : 22000,
+      cmd.op?.startsWith('ota_') ? 360000 : cmd.op === 'voice_start' ? 200000 : 22000,
     )
     ls.pending.set(id, { ok, fail, timeout })
     const message = JSON.stringify(cmd)
@@ -33,7 +33,7 @@ function bridge(cmd) {
     else {
       clearTimeout(timeout)
       ls.pending.delete(id)
-      fail(new Error('Требуется приложение Cove'))
+      fail(new Error('Требуется приложение Riff'))
     }
   })
 }
@@ -52,6 +52,30 @@ window.coveReply = (id, raw) => {
 }
 function initNative() {
   document.body.classList.toggle('android-mode', android())
+  document.body.classList.toggle('mac-mode', desktop())
+  if (desktop() || edition === 'design') {
+    s.leftSize = fromStore('left', 224)
+    s.rightSize = fromStore('right', 312)
+  }
+  if (desktop()) {
+    document.addEventListener('mousedown', (e) => {
+      if (
+        !e.isTrusted ||
+        e.button !== 0 ||
+        e.clientY > 44 ||
+        e.target.closest('button,input,textarea,select,a,[data-a],[data-drag],.menu,.work-tabs')
+      )
+        return
+      if (
+        e.target.closest(
+          '.sidebar-top,.topbar,.panel-top,.intro,.restoring,.preferences,.assistant-top',
+        )
+      ) {
+        e.preventDefault()
+        window.webkit?.messageHandlers?.chrome?.postMessage(e.detail === 2 ? 'zoom' : 'drag')
+      }
+    })
+  }
   setInterval(() => {
     if (!document.hidden && s.live && ls.peers.length) refreshAll()
   }, 950)
@@ -60,13 +84,16 @@ function initNative() {
     watchUpdates()
     discover()
     if (!desktop()) restoreMacs()
+    const checkNearby = () => {
+      if (s.live && (!ls.peers.length || s.popup === 'pair' || s.popup === 'connections')) discover()
+    }
+    // Bonjour replies arrive after the initial, non-blocking bridge call.
+    if (desktop()) {
+      setTimeout(checkNearby, 240)
+      setTimeout(checkNearby, 960)
+    }
     setInterval(() => {
-      if (
-        !document.hidden &&
-        s.live &&
-        (!ls.peers.length || s.popup === 'pair' || s.popup === 'connections')
-      )
-        discover()
+      if (!document.hidden) checkNearby()
     }, 3200)
   }
 }
@@ -87,12 +114,6 @@ function enterNative() {
 }
 function nativeGo(page) {
   if (page === 'pair') action('pair')
-}
-function toggleDemo() {
-  if (s.live) {
-    variant('studio')
-    draw()
-  } else enterNative()
 }
 let recording = null
 function endDictation(cancel) {
@@ -120,7 +141,9 @@ async function nativeVoice(request = null) {
   }
   draw()
   try {
-    const t = await bridge({ op: 'voice_start', lang: voiceLanguage() })
+    const result = bridge({ op: 'voice_start', lang: voiceLanguage() })
+    source.id = ls.serial
+    const t = await result
     if (recording === source) window.coveVoice(t || '')
   } catch (e) {
     if (recording === source) {
@@ -211,30 +234,66 @@ window.coveVoice = (t) => {
 function dictate(t) {
   const c = current()
   if (c && (!s.terminal || s.terminal.chatId) && (!c.live || c.agentChat || c.status === 0)) {
-    closePanel()
-    c.draft += (c.draft ? ' ' : '') + t
-    draw()
-    $('#draft')?.focus()
+    const field = $('#draft')
+    const value = c.draft || ''
+    const insert = t.trim()
+    if (!insert) return
+    const focused = field && document.activeElement === field
+    const start = focused ? field.selectionStart : value.length
+    const end = focused ? field.selectionEnd : start
+    const left = value.slice(0, start)
+    const right = value.slice(end)
+    const prefix = left + (/\S$/.test(left) ? ' ' : '') + insert
+    c.draft = prefix + (/^[\p{L}\p{N}]/u.test(right) ? ' ' : '') + right
+    if (field) {
+      field.value = c.draft
+      field.setSelectionRange(prefix.length, prefix.length)
+      growDraft(field)
+      commandMenu(field, true)
+      if (!small() && !s.popup && !s.full) field.focus({ preventScroll: true })
+    }
     return
   }
   toast('Скажи «покажи задачи», «открой терминал» или «покажи симуляторы»')
 }
 function nearbyList() {
   if (!s.live || !ls.nearby.length) return ''
-  return (
-    '<p>Рядом в сети</p>' +
-    ls.nearby.map((v, i) => line('nearby:' + i, 'monitor', v.name, icon('qr-code', 16))).join('')
-  )
+  const rows = ls.nearby
+    .map((v, i) => {
+      if (v.host && (v.host === window.coveOwner || ls.peers.some((p) => p.host === v.host))) return ''
+      if (desktop() && v.server && v.host) {
+        return act(
+          'join-server:' + v.host,
+          icon('monitor', 15) +
+            '<span class="grow">' +
+            esc(v.name) +
+            '</span>' +
+            hint('По SSH') +
+            icon('chevron-right', 12),
+          'line ssh-peer',
+          'Подключить ' + v.name + ' по SSH · ' + v.address,
+        )
+      }
+      return line('nearby:' + i, 'monitor', v.name, icon('qr-code', 16))
+    })
+    .join('')
+  return rows ? '<p>Рядом в сети</p>' + rows : ''
 }
 async function discover() {
-  if (edition !== 'native') return
+  if (edition !== 'native' || ls.pairing || ls.discovering) return
+  ls.discovering = true
   try {
     const found = await bridge({ op: 'peers' })
-    if (Array.isArray(found)) {
+    if (Array.isArray(found) && !ls.pairing) {
       ls.nearby = found
-      for (const node of $$('[data-nearby]')) node.innerHTML = nearbyList()
+      for (const node of $$('[data-nearby]')) uiTree.patch(node, nearbyList())
+      const hint = $('[data-pair-hint]')
+      if (hint) hint.textContent = pairHint()
     }
-  } catch {}
+  } catch {
+  } finally {
+    ls.discovering = false
+  }
 }
 function describeMac(n) {
   const name = ls.nearby[n]?.name
@@ -263,20 +322,31 @@ function welcomeStart() {
     return `<div class="welcome restoring" aria-label="Подключение">${symbol}</div>`
   const details = local
     ? 'Выбери рабочую папку, чтобы начать на этом Маке и подключить другие устройства.'
-    : 'На основном Маке открой Cove и нажми <kbd>⌘I</kbd>. Один QR подключит все твои Маки.'
+    : 'На основном Маке открой Riff и нажми <kbd>⌘I</kbd>. Один QR подключит все твои Маки.'
   return `<div class="welcome intro"><nav>${btn('dark', s.dark ? 'sun' : 'moon', 'Сменить тему') + btn('menu:settings', 'settings', 'Настройки')}</nav>
-  <section class="connect-card">${symbol}<h1>${local ? 'Начать в Cove' : 'Подключить Mac'}</h1>
+  <section class="connect-card">${symbol}<h1>${local ? 'Начать в Riff' : 'Подключить Mac'}</h1>
   <p>${details}</p>
   ${local ? act('host', icon('monitor') + 'Настроить этот Mac', 'cta primary') : act(scan ? 'scan' : 'pair', icon('qr-code') + 'Сканировать QR', 'cta primary')}
   ${act('pair', icon('link-2') + (local ? 'Подключить другой Mac' : 'Ввести код приглашения'), 'cta flat')}
   <div data-nearby>${nearbyList()}</div>
-  ${act('demo', 'Посмотреть пример' + icon('arrow-up-right', 14), 'try-demo')}</section></div>`
+  </section></div>`
+}
+const inviteShellCommand = '"$HOME/Library/Application Support/Riff Server/bin/riff-host" invite'
+function pairHint() {
+  if (!desktop())
+    return 'Покажи QR на основном Маке. Оба устройства должны быть в одной сети или в Tailscale.'
+  const available = ls.nearby.some(
+    (v) => v.server && v.host !== window.coveOwner && !ls.peers.some((p) => p.host === v.host),
+  )
+  return available
+    ? 'Выбери сервер внизу для подключения по SSH или введи одноразовый код.'
+    : 'Введи одноразовый код другого Мака.'
 }
 function pairing() {
   if (edition !== 'native')
     return '<p>На телефоне здесь открывается камера. В браузере доступен пример без подключения.</p>'
   return `<section class="pair">
- <p>${desktop() ? 'Введи одноразовый код другого Мака.' : 'Покажи QR на основном Маке. Оба устройства должны быть в одной сети или в Tailscale.'}</p>
+ <p data-pair-hint>${pairHint()}</p>
  ${android() ? act('scan', icon('qr-code', 20) + 'Сканировать QR', 'cta primary') : ''}
  ${desktop() ? act('host', icon('monitor', 19) + 'Показать QR этого Мака', 'cta primary') : ''}
  <label for="join-code">Код приглашения</label><input id="join-code" type="password" placeholder="cove1/…" aria-label="Код приглашения" autocomplete="off" spellcheck="false">
@@ -290,21 +360,27 @@ window.coveScan = (code) => {
   $('#join-help').textContent = 'Подключаюсь к Маку из QR…'
   pairHost()
 }
-async function pairHost() {
-  const b = $('[data-a="join"]'),
+async function pairHost(server = null, button = null) {
+  const b = button || $('[data-a="join"]'),
     code = $('#join-code')?.value.trim()
-  if (!code?.startsWith('cove1/')) return toast('Вставь код приглашения Cove')
+  const mac = server && ls.nearby.find((v) => v.server && v.host === server)
+  if (server && (!mac || !desktop())) return toast('Мак не в сети')
+  if (!server && !code?.startsWith('cove1/')) return toast('Вставь код приглашения Riff')
   if (ls.pairing || !b) return
   ls.pairing = true
   b.disabled = true
   b.textContent = 'Подключаюсь…'
   try {
-    const entry = await bridge({ op: 'join', code })
+    const entry = await bridge(
+      mac ? { op: 'join_server', host: mac.host, address: mac.address } : { op: 'join', code },
+    )
     if (!Array.isArray(entry.profiles) || !entry.host || typeof entry.name !== 'string')
       throw new Error('Несовместимый хост')
     const old = ls.peers.find((x) => x.host === entry.host)
     if (old) dropPeer(old)
     entry.local = entry.host === window.coveOwner
+    s.popup = ''
+    s.prefs = false
     ls.peers.push(entry)
     s.live = true
     s.terminal = null
@@ -321,6 +397,26 @@ async function pairHost() {
     draw()
   } catch (e) {
     b.disabled = false
+    if (mac) {
+      action('pair')
+      const msg = $('#join-help')
+      if (msg) {
+        msg.textContent =
+          'Не удалось подключиться по SSH. Проверь доступ к ' +
+          mac.name +
+          ' или запусти на нём команду для получения кода.'
+        msg.insertAdjacentHTML(
+          'beforeend',
+          act(
+            'copy-invite-command',
+            icon('copy', 14) + 'Скопировать команду',
+            'invite-command',
+            inviteShellCommand,
+          ),
+        )
+      }
+      return
+    }
     b.textContent = 'Ещё раз'
     const message = 'Не удалось подключиться. Проверь сеть и срок действия кода.'
     if ($('#join-help')) $('#join-help').textContent = message
@@ -368,11 +464,12 @@ async function refreshOne(p, scan = false) {
   const update = async () => {
     let changed = false
     try {
-      const surfaces = s.panel === 'myness' && peer() === p && !s.preview
+      const surfaces = !localSimulatorsOnly(p) && s.panel === 'myness' && peer() === p && !s.preview
       let fresh = await rpc(p, {
         type: 'snapshot',
         assistant: s.assistant && !!p.primary,
         surfaces,
+        simulators: scan === true || (s.panel === 'myness' && peer() === p && !s.preview),
         desktopVersion: p.desktop?.version,
         scan: scan === true,
         since: scan ? null : p.since,
@@ -386,10 +483,18 @@ async function refreshOne(p, scan = false) {
             throw Error('Состояние изменилось')
           fresh.runs = p.snapshot.runs
         }
+        // An assistant delta can return while an older Mac snapshot is in flight.
+        if (s.assistant && p.primary)
+          for (const room of fresh.assistant?.rooms || []) {
+            const prior = p.snapshot?.assistant?.rooms?.find((r) => r.id === room.id)
+            if (prior?.rev > room.rev)
+              for (const key of ['rev', 'status', 'permission', 'messages']) room[key] = prior[key]
+          }
         p.since = fresh.revision
         syncPeers(p, fresh.remotes)
       }
-      if (fresh.desktop === null || fresh.desktop?.apps) p.desktop = fresh.desktop
+      if (!surfaces) p.desktop = null
+      else if (fresh.desktop === null || fresh.desktop?.apps) p.desktop = fresh.desktop
       changed = !p.snapshot || p.snapshot.revision !== fresh.revision || p.offline
       p.snapshot = fresh
       if (fresh.organization) applyOrg(p, fresh.organization)
@@ -423,21 +528,24 @@ async function refreshOne(p, scan = false) {
       draw()
     else {
       if (s.assistant) updateAssistant()
+      if (s.popup === 'usage' && p === usageHost()) overlay()
+      if (catalogUI?.host === p.host || (s.popup === 'models' && hostOf(current()) === p)) overlay()
       if ($('.real-thread') && current()?.agentChat && $('#shell').dataset.current === s.id)
-        $('.real-thread').innerHTML = typedMessages(current())
+        liveMessages(current())
       loadBody(current())
       refreshWorkers(current())
       sendState()
-      if ($('#tree')) $('#tree').innerHTML = macs().map(macList).join('')
-      if ($('.nav-tools')) $('.nav-tools').innerHTML = leftShortcuts()
+      uiTree.patch($('#tree'), macs().map(macList).join(''))
+      uiTree.patch($('.nav-tools'), leftShortcuts())
       if (s.popup === 'updates' || $('.cli-badge')) refreshCliMenu()
-      if ($('.usage-entry')) $('.usage-entry').outerHTML = usageSidebar()
-      if ($('.context-meter') && current()) $('.context-meter').outerHTML = contextMeter(current())
+      if ($('.usage-entry')) uiTree.replace($('.usage-entry'), usageSidebar())
+      if ($('.context-meter') && current()) uiTree.replace($('.context-meter'), contextMeter(current()))
       if (s.panel === 'myness' && !s.preview && p === peer()) syncMyness()
     }
   }
   p.loading = update().finally(() => {
     p.loading = null
+    scheduleStream()
   })
   return p.loading
 }
@@ -467,17 +575,20 @@ function syncMyness() {
   if (!root) return
   ls.devices = []
   if (!p.devices) {
-    root.innerHTML = '<small>На этом Маке доступ к устройствам отключён.</small>'
+    uiTree.patch(root, '<small>На этом Маке доступ к устройствам отключён.</small>')
     return
   }
   if (p.offline) {
-    root.innerHTML = '<small>Мак не в сети</small>'
+    uiTree.patch(root, '<small>Мак не в сети</small>')
     return
   }
   const list = p.snapshot?.simulators
   if (!Array.isArray(list)) return
   ls.devices = list.map((d) => ({ ...d, host: p.host }))
-  root.innerHTML =
+  const count = $('.my-sims .my-count')
+  if (count) count.textContent = String(ls.devices.length)
+  uiTree.patch(
+    root,
     ls.devices
       .map((d, i) =>
         deviceRow(
@@ -487,7 +598,8 @@ function syncMyness() {
           i,
         ),
       )
-      .join('') || '<small>Нет активных устройств</small>'
+      .join('') || '<small>Запущенные симуляторы появятся здесь</small>',
+  )
 }
 // Track one selected host and display. A delayed response may never retarget a gesture.
 function bindGesture(img, device) {
@@ -613,7 +725,7 @@ async function frame() {
     loading.hidden = false
     loading.textContent = d.desktop
       ? /permission/i.test(err.message)
-        ? 'Разреши Cove запись экрана на ' + p.name
+        ? 'Разреши Riff запись экрана на ' + p.name
         : 'Окно недоступно. Выбери источник заново.'
       : 'Устройство недоступно. Обнови экран.'
     next = 0
@@ -632,7 +744,7 @@ function randomId() {
     b.toString(16).padStart(2, '0'),
   ).join('')
 }
-function startAgent(p, profile) {
+function startAgent(p, profile, selection = {}) {
   const remote = 'chat-' + randomId()
   const draft = {
     id: p.host + '.' + remote,
@@ -642,7 +754,10 @@ function startAgent(p, profile) {
     profile: profile.id,
     title: 'Новый чат',
     provider: profile.label,
-    model: profile.model,
+    group: selection.group,
+    model: selection.model ?? profile.model,
+    effort: selection.effort ?? profile.effort ?? '',
+    serviceTier: selection.serviceTier ?? profile.serviceTier ?? '',
     agentChat: true,
     live: true,
     local: true,
@@ -678,6 +793,8 @@ function liveChats(p, previous) {
       old = previous.get(id),
       time = Date.now(),
       hasProfile = !!t.profile
+    if (hasProfile && old?.loaded > t.rev) t = { ...t, ...old.lastSession }
+    const preferences = !old || old.profile === t.profile ? old : null
     const changed = old?.rev !== (r?.rev || 0)
     const askedAt = r?.asked || r?.updated || (changed ? time : old?.asked || time)
     return {
@@ -692,12 +809,14 @@ function liveChats(p, previous) {
       cwd: t.cwd || '',
       git: t.cwd ? t.git : null,
       branch: t.cwd ? t.git?.current || t.branch || '' : p.snapshot?.git?.current || t.branch || '',
-      provider: t.agent || 'Cove',
+      provider: t.agent || 'Riff',
       account: 0,
-      model: old?.modelChoice ?? t.model ?? '',
-      modelChoice: old?.modelChoice,
-      overrides: old?.overrides,
-      permissionMode: old?.overrides?.permissionMode ?? t.permissionMode,
+      group: t.group,
+      nextProfile: preferences?.nextProfile,
+      model: preferences?.modelChoice ?? t.model ?? '',
+      modelChoice: preferences?.modelChoice,
+      overrides: preferences?.overrides,
+      permissionMode: preferences?.overrides?.permissionMode ?? t.permissionMode,
       context: t.context,
       permission: t.permission,
       agentChat: hasProfile,
@@ -705,19 +824,22 @@ function liveChats(p, previous) {
       working: t.status === 'working',
       profile: t.profile,
       parent: t.parent ? p.host + '.' + t.parent : null,
-      plan: old?.overrides?.plan ?? t.plan,
-      effort: old?.overrides?.effort ?? t.effort,
+      plan: preferences?.overrides?.plan ?? t.plan,
+      effort: preferences?.overrides?.effort ?? t.effort,
+      serviceTier: preferences?.overrides?.serviceTier ?? t.serviceTier,
       contextPct: t.contextPct,
       fromChat: t.fork ? p.host + '.' + t.fork : null,
       branchType: t.branchType,
       lastPublic: t.lastPublic,
       nativeWorkers: t.nativeWorkers || [],
+      activeCommands: t.activeCommands || [],
       delegate: !t.parent && old?.delegate,
       submitting: old?.submitting,
       retry: old?.retry,
       queued: t.queued || 0,
       turnRev: hasProfile ? t.rev : 0,
       loaded: old?.loaded,
+      lastSession: old?.lastSession,
       hasProgress: !!r,
       rev: r?.rev || 0,
       progressTitle: r?.title,
@@ -757,21 +879,12 @@ function typedMessages(c) {
     (c.page || 0) >= (c.firstPage || 1)
       ? act('read-earlier', icon('chevron-up', 14) + 'Предыдущие сообщения', 'history-previous')
       : ''
-  const content =
-    older +
-    (c.older || [])
-      .concat(c.messages)
-      .map((m) => {
-        if (m.role === 'user') return `<div class="bubble">${esc(m.text)}</div>`
-        if (m.role === 'assistant') return agentText(m.text)
-        return `<div class="action-note">${icon(m.role === 'tool' ? 'terminal' : 'info', 15)}${esc(m.text)}</div>`
-      })
-      .join('')
+  const content = older + messageHistory(c)
   return (
     content +
     branchNote(c) +
     (c.view === 'myness'
-      ? line('toggle:myness', 'smartphone', 'Открыть симуляторы на ' + c.hostLabel)
+      ? panelLink(c, { panel: { key: 'myness' }, text: 'Myness' }, 'legacy', 'legacy')
       : '') +
     (c.permission
       ? ''
@@ -787,7 +900,7 @@ function typedMessages(c) {
   )
 }
 function realConversation(c) {
-  return `<div class="transcript"><div class="thread real-thread">${typedMessages(c)}</div></div>${composer(c)}`
+  return `<div class="transcript"><div class="thread real-thread" data-independent></div></div>${composer(c)}`
 }
 async function readEarlier(c, button) {
   const host = ls.peers.find((p) => p.host === c?.hostId)
@@ -804,7 +917,7 @@ async function readEarlier(c, button) {
     const view = $('.transcript'),
       height = view.scrollHeight,
       top = view.scrollTop
-    $('.real-thread').innerHTML = typedMessages(active)
+    paintMessages($('.real-thread'), active)
     view.scrollTop = Math.max(0, top + view.scrollHeight - height)
   } catch {
     toast('Не удалось получить предыдущие сообщения')
@@ -826,51 +939,65 @@ function advanceArchive(c, session, first) {
   }
   c.archived = archived
 }
-async function loadBody(c) {
-  if (!s.live || !c?.agentChat || c.local || c.loaded === c.turnRev) return
+async function loadBody(c, watch = false) {
+  if (!s.live || !c?.agentChat || c.local || (!watch && c.loaded === c.turnRev)) return
   const p = ls.peers.find((p) => p.host === c.hostId)
-  if (!p || p.pendingBody === c.id || p.offline) return
-  p.pendingBody = c.id
+  if (!p || p.offline) return
+  const pending = (p.pendingBodies ??= new Set())
+  if (pending.has(c.id)) return
+  pending.add(c.id)
   try {
     const before = c.messages,
       cursor = c.cursor
-    let r = await rpc(p, { type: 'chat', id: c.remote, cursor })
+    let r = await rpc(p, { type: 'chat', id: c.remote, cursor, since: c.loaded })
+    if (r.same) return
     if (r.skip > 0 && (!before || r.skip !== before.length || r.skip !== cursor?.count))
       r = await rpc(p, { type: 'chat', id: c.remote })
     const active = ls.runs.find((a) => a.id === c.id)
     if (!active) return
-    if (
-      r.session.id !== c.remote ||
-      r.session.rev < active.turnRev ||
-      r.session.rev < (active.loaded || 0)
-    )
-      return
+    if (r.session.id !== c.remote || r.session.rev <= (active.loaded ?? -1)) return
     advanceArchive(active, r.session, r.firstPage)
-    if (r.skip > 0) {
-      const kept = before.slice()
-      if (r.append) {
-        const last = kept[kept.length - 1]
-        kept[kept.length - 1] = { ...last, text: last.text + r.append }
-      }
-      active.messages = kept.concat(r.messages)
-    } else active.messages = r.messages
+    const messages = messageDelta(before, cursor, r)
+    if (!messages) return
+    active.messages = messages
     active.cursor = r.cursor
-    active.loaded = active.turnRev = r.session.rev
+    const wasWaiting = active.permission?.id
+    const streaming =
+      active.status === 1 &&
+      active.working &&
+      !wasWaiting &&
+      (active.queued || 0) === (r.session.queued || 0)
+    active.loaded = r.session.rev
+    active.lastSession = r.session
+    active.turnRev = Math.max(active.turnRev || 0, active.loaded)
+    active.working = r.session.status === 'working'
+    active.permission = r.session.permission
+    active.activeCommands = r.session.activeCommands || []
+    active.nativeWorkers = r.session.nativeWorkers || []
+    active.context = r.session.context
+    active.contextPct = r.session.contextPct
     if (active.progressStatus !== 0)
       active.status = r.session.status === 'done' ? 3 : r.session.status === 'error' ? 2 : 1
     active.failed = r.session.status === 'error' && active.progressStatus !== 0
     active.queued = r.session.queued || 0
     if (current() === active && $('#shell').dataset.current === active.id && $('.real-thread')) {
-      const view = $('.transcript'),
-        stick = view.scrollHeight <= view.offsetHeight + view.scrollTop + 100 || !c.loaded
-      $('.real-thread').innerHTML = typedMessages(active)
-      if (stick) view.scrollTop = view.scrollHeight
-      geometry()
+      if (wasWaiting !== active.permission?.id || active.nativeWorkers.length) refreshWorkers(active)
+      updateJobs(active)
+      const appendOnly =
+        streaming &&
+        active.working &&
+        active.status === 1 &&
+        !active.permission &&
+        r.skip > 0 &&
+        !!r.append &&
+        !r.messages.length
+      liveMessages(active, appendOnly, r.append)
+      acceptPanel(active)
     }
   } catch {
-    if (current()?.id === c.id) toast('Не удалось получить историю с Мака')
+    if (!watch && current()?.id === c.id) toast('Не удалось получить историю с Мака')
   } finally {
-    if (p.pendingBody === c.id) p.pendingBody = null
+    pending.delete(c.id)
   }
 }
 async function sendTurn(c) {
@@ -881,21 +1008,23 @@ async function sendTurn(c) {
   const nonce = c.retry?.text === text ? c.retry.nonce : randomId()
   c.submitting = true
   c.retry = { text, nonce }
+  rememberPanelIntent(c, nonce, text)
   try {
     await rpc(p, {
       type: 'turn',
       id: c.remote,
       cwd: cwdOf(c),
-      profile: c.profile,
+      profile: c.nextProfile || c.profile,
+      group: c.group?.id,
+      fromProfile: c.group && !c.local ? c.profile : undefined,
       nonce,
       text,
       files: (c.files || []).map(({ name, body, path }) => ({ name, body, path })),
       model: c.modelChoice ?? (c.model || undefined),
       permissionMode: activeMode(c),
-      delegate: requestsWorkers(c),
-      workers: requestsWorkers(c) ? requestedProfiles(c) : [],
+      ...workerOptions(c),
       plan: !!c.plan,
-      effort: c.effort || '',
+      ...turnSettings(c),
       ...(c.local && c.fromChat
         ? {
             fork: chats().find((m) => m.id === c.fromChat)?.remote,
@@ -910,6 +1039,7 @@ async function sendTurn(c) {
       active.retry = null
       active.overrides = null
       active.modelChoice = undefined
+      if (active.nextProfile === c.nextProfile) active.nextProfile = null
     }
     if (active?.draft.trim() === text) {
       active.draft = ''
@@ -920,9 +1050,8 @@ async function sendTurn(c) {
     await refreshOne(p)
     if (s.id === c.id) {
       draw()
-      $('#draft')?.focus()
+      $('#draft')?.focus({ preventScroll: true })
       await loadBody(current())
-      if ($('.transcript')) $('.transcript').scrollTop = 1e7
     }
   } catch (e) {
     toast('Ход не подтверждён · ' + e.message)

@@ -12,6 +12,7 @@ try {
   assert.equal((await lines.next()).value, 'ready')
   await pilot(engine, async ({ page, a, click, goto }) => {
     page.setDefaultTimeout(7500)
+    await page.setViewportSize({ width: 1280, height: 840 })
     let stream = Promise.resolve()
     await page.exposeFunction('bridgeCall', (raw) => {
       const read = async () => {
@@ -27,6 +28,8 @@ try {
           configurable: true,
           value: {
             messageHandlers: {
+              host: { postMessage() {} },
+              chrome: { postMessage() {} },
               cove: {
                 postMessage({ id, message }) {
                   window.bridgeCall(message).then((result) => window.coveReply(id, result))
@@ -48,6 +51,7 @@ try {
       await page.locator('.real-thread').getByText(text, { exact: true }).last().waitFor()
     }
     await goto('', 'native')
+    await page.evaluate(() => window.coveHostStarted())
     await page.locator('.intro').waitFor()
     assert.equal(await page.locator('#tree').count(), 0)
     await click('pair')
@@ -70,13 +74,11 @@ try {
     await send('check-alias')
     await reply('ok-check-alias')
     await page.reload()
+    await page.evaluate(() => window.coveHostStarted())
     await wait(() => current()?.title === 'Лёша · Android' && peer().via)
     await reply('ok-check-alias')
     await page.locator('.title').filter({ hasText: 'Лёша · Android' }).first().waitFor()
-    console.log(
-      engine,
-      '· single mobile grant, identical titles, renamed remote chat, history and reload',
-    )
+    console.log(engine, '· single Mac grant, identical titles, renamed remote chat, history and reload')
     await send('attach')
     await reply('ok-attach')
     if (!(await page.evaluate(() => s.panel === 'progress'))) {
@@ -86,7 +88,7 @@ try {
     const frame = page.frameLocator('#plugslot iframe')
     await frame.getByText('Результаты', { exact: false }).first().click()
     await frame.locator('[data-k="d:D1"]').click()
-    await page.locator('#docslot pre').filter({ hasText: 'Два клиента' }).waitFor()
+    await page.locator('#docslot .doc-article').filter({ hasText: 'Два клиента' }).waitFor()
     await click('doc-focus:chat')
     await draft.fill('Черновик')
     await click('terminal')
@@ -96,10 +98,23 @@ try {
     await page.keyboard.type('printf "cove-test-%d\\n" 123')
     await page.keyboard.press('Enter')
     await wait(() => document.querySelector('#xterm').textContent.includes('cove-test-123'))
+    await page.keyboard.type('sleep 25')
+    await page.keyboard.press('Enter')
+    await click('doc-focus:chat')
+    const jobs = page.locator('.job-list')
+    await jobs.locator('summary').click()
+    await jobs.locator('[data-a^="job-interrupt:"]').click()
+    await jobs.waitFor({ state: 'detached', timeout: 4400 })
+    await click('doc-focus:term')
+    await page.locator('#xterm textarea').focus()
+    await page.keyboard.type('printf "job-alive-%d\\n" 456')
+    await page.keyboard.press('Enter')
+    await wait(() => document.querySelector('#xterm').textContent.includes('job-alive-456'))
     await click('doc-focus:chat')
     assert.equal(await draft.inputValue(), 'Черновик')
+    console.log(engine, '· single-job interruption keeps the same terminal alive')
     await click('doc-focus:D1')
-    await page.locator('#docslot pre').filter({ hasText: 'Два клиента' }).waitFor()
+    await page.locator('#docslot .doc-article').filter({ hasText: 'Два клиента' }).waitFor()
     await click('doc-focus:chat')
     await chat('chat-main').click()
     await wait(
@@ -120,13 +135,115 @@ try {
     await chat('chat-shared').click()
     await wait(() => current()?.remote === 'chat-shared')
     assert.equal(await draft.inputValue(), 'Черновик')
+    for (const [phrase, result] of [
+      ['Попроси кими написать ок как саб агента', 'ok-kimiAsk'],
+      ['попробуй еще раз', 'ok-kimiRetry'],
+    ]) {
+      await send(phrase)
+      await reply(result)
+    }
+    await wait(() => workersOf(current()).filter((w) => w.provider === 'Kimi').length === 2)
+    assert.equal(await page.locator('#worker-active .worker-pill').count(), 0)
+    console.log(engine, '· Kimi worker via natural request and retry, scoped to this thread')
+    await send('trace')
+    await reply('ok-trace')
+    const entry = page.locator('.real-thread details[data-trace]').last()
+    await entry.locator('summary').click()
+    await entry.locator('.trace-output pre').waitFor()
+    const detail = await entry.innerText()
+    assert.match(detail, /python3 sample.py/)
+    assert.match(detail, /Код выхода 1/)
+    assert.match(detail, /ошибка <script>/)
+    assert(!detail.includes('not-visible'))
+    assert.equal(await entry.locator('script').count(), 0)
+    await entry.locator('summary').click()
+    await entry.locator('.trace-content').waitFor({ state: 'detached' })
+    console.log(engine, '· inspect failed command, escaped output, exit code and redaction')
     await send('review')
     await wait(() => peer().snapshot.panels.some((p) => p.version === 1))
+    await page.locator('.panel-ref').filter({ hasText: 'Ревью' }).first().click()
+    await wait(() => s.panel.startsWith('ext.'))
+    await click('close')
     await send('upgrade')
     await wait(() => peer().snapshot.panels.some((p) => p.version === 2))
+    await send('Покажи плагин Ревью')
+    await wait(() => s.panel === 'ext.' + peer().snapshot.panels[0].id)
+    await click('close')
     await chat('chat-main').click()
     await wait(() => current()?.remote === 'chat-main' && peer().snapshot.panels.length === 0)
     console.log(engine, '· live decisions and plugin replacements stay on the selected Mac')
+    await send('visual')
+    await reply('Варианты в сообщении')
+    const card = page.locator('.chat-visual')
+    const widget = card.frameLocator('iframe')
+    await widget.getByText('A', { exact: true }).waitFor()
+    assert.equal(await card.locator('iframe').getAttribute('sandbox'), 'allow-scripts')
+    assert.equal(await widget.locator('main :is(a,script,input[type=file])').count(), 0)
+    await widget.getByText('D', { exact: true }).click()
+    await widget.locator('article').filter({ hasText: '· D' }).waitFor()
+    await click('figure-zoom')
+    await card.locator('dialog.large').waitFor()
+    await widget.locator('article').filter({ hasText: '· D' }).waitFor()
+    await widget.getByText('D', { exact: true }).press('Escape')
+    await card.locator('dialog.large').waitFor({ state: 'detached' })
+    await page.evaluate(() => {
+      s.dark = !s.dark
+      draw()
+    })
+    await widget.locator('article').filter({ hasText: '· D' }).waitFor()
+    await click('hub-open')
+    const inbox = page.locator('#assistant-note')
+    await inbox.fill('assistant-visual')
+    await inbox.press('Enter')
+    await widget.locator('article').filter({ hasText: '· A' }).waitFor()
+    await click('hub-back')
+    await widget.locator('article').filter({ hasText: '· D' }).waitFor()
+    assert.equal(await card.count(), 1)
+    console.log(
+      engine,
+      '· isolated comparison in both chats, expanded and restored with independent state',
+    )
+    await send('new-profile')
+    await reply('Проверь профиль')
+    const offered = () => page.evaluate(() => peer().profiles.find((f) => f.label === 'Черновики'))
+    assert.equal(await offered(), undefined)
+    await click('agent-offer')
+    const selector = (k) => page.locator('[data-profile-field="' + k + '"]')
+    assert.equal(await selector('base').inputValue(), 'omp-zai')
+    assert.equal(await selector('label').inputValue(), 'Черновики')
+    assert.equal(await selector('model').inputValue(), 'zai/fast')
+    await click('back')
+    assert.equal(await offered(), undefined)
+    await click('agent-offer')
+    await selector('base').selectOption('omp')
+    await selector('base').selectOption('omp-zai')
+    assert.equal(await selector('model').inputValue(), 'zai/standard')
+    await selector('model').selectOption('zai/fast')
+    await click('profile-save')
+    await wait(() => !s.popup)
+    const saved = await offered()
+    assert.equal(saved.base, 'omp-zai')
+    assert.equal(saved.model, 'zai/fast')
+    assert.equal(saved.tools, 'omp')
+    assert(await a('agent-offer').isDisabled())
+    assert(!JSON.stringify(saved).includes('argv'))
+    assert(
+      await page.evaluate(async () => {
+        try {
+          await rpc(peer(), {
+            type: 'profile_save',
+            base: 'omp-zai',
+            tools: 'omp',
+            label: 'Недоступный',
+            model: 'test/fake',
+          })
+          return false
+        } catch {
+          return true
+        }
+      }),
+    )
+    console.log(engine, '· OMP agent proposal, cancellation, template switch and validated save')
   })
 } finally {
   child.stdin.end()

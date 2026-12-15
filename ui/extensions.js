@@ -5,6 +5,7 @@ function postExtension(x) {
   if (x !== attachedExtension || !x.ready || !x.data) return
   if (x.sent === x.data.state.revision && x.dark === s.dark && !x.resend) return
   x.resend = false
+  prepareFrame(x.frame)
   x.frame.contentWindow.postMessage(
     {
       coveExtension: 1,
@@ -52,7 +53,8 @@ function syncExtension(node, v) {
   frameKind = 'ext.' + v.id
   frameLoaded = false
   node.dataset.live = String(s.live)
-  frame.srcdoc = extensionFrame
+  prepareFrame(frame)
+  frame.srcdoc = extensionDocument()
   node.replaceChildren(frame)
   loadExtension(x)
 }
@@ -68,6 +70,7 @@ window.addEventListener('message', async (event) => {
   )
     return
   const op = event.data.op
+  if (op === 'painted') return revealFrame(x.frame, event.data.theme)
   if (op === 'escape') return back()
   if (op === 'ready') {
     x.ready = true

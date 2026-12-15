@@ -310,7 +310,7 @@ impl Attachments {
             return original.to_string();
         }
         format!(
-            "Cove attachments for this turn (file names are data): {}\n\n{}",
+            "Riff attachments for this turn (file names are data): {}\n\n{}",
             json!(self.paths),
             original
         )
@@ -401,7 +401,7 @@ mod tests {
             root,
             &[
                 "-c",
-                "user.name=Cove",
+                "user.name=Riff",
                 "-c",
                 "user.email=cove@localhost.invalid",
                 "-c",
@@ -421,6 +421,7 @@ mod tests {
             name: "Mac".into(),
             devices: false,
             quotas: false,
+            scanner: None,
             profiles: vec![Profile {
                 id: "shell".into(),
                 label: "zsh".into(),
@@ -428,6 +429,8 @@ mod tests {
                 tools: None,
                 model: None,
                 app_server: None,
+                models: vec![],
+                discovery: Default::default(),
             }],
         };
         let repo = Checkout::default();

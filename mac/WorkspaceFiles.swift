@@ -20,6 +20,12 @@ extension Workspace: WKUIDelegate {
   }
   func receiveFile(_ cmd: [String: Any], _ id: Int) {
     do {
+      if cmd["op"] as? String == "file_page" {
+        let data = try JSONSerialization.data(
+          withJSONObject: ["data": try exports.page(cmd)], options: [.withoutEscapingSlashes])
+        reply(id, String(decoding: data, as: UTF8.self))
+        return
+      }
       let file = try exports.receive(cmd)
       reply(id, "{\"data\":true}")
       guard let file else { return }

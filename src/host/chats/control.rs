@@ -14,6 +14,32 @@ use std::sync::{
 };
 use std::time::Duration;
 
+// A link is data in the transcript. Only a client that initiated this turn can
+// present it automatically. Never accept executable code, a host or an app path.
+#[derive(Clone, serde::Serialize, serde::Deserialize, Hash)]
+pub(super) struct PanelLink {
+    key: String,
+    platform: String,
+    target: String,
+    focus: bool,
+}
+impl Task {
+    fn present(&mut self, title: &str, link: PanelLink) {
+        let nonce = self
+            .receipts
+            .iter()
+            .rev()
+            .find(|r| r.status == "working")
+            .map(|r| r.nonce.clone())
+            .unwrap_or_default();
+        self.session.push("notice", title, false);
+        if let Some(m) = self.session.history.back_mut() {
+            m.nonce = nonce;
+            m.panel = Some(link);
+        }
+    }
+}
+
 pub(super) struct Control {
     _directory: tempfile::TempDir,
     pub path: PathBuf,
@@ -32,6 +58,7 @@ impl Control {
         let weak = std::sync::Arc::downgrade(&chats.0);
         let closed = Arc::new(AtomicBool::new(false));
         let closing = closed.clone();
+        let origin = path.clone();
         let hub = chats.1.clone();
         let store = chats.2.clone();
         std::thread::Builder::new()
@@ -44,8 +71,8 @@ impl Control {
                     let Some(state) = weak.upgrade() else { break };
                     let chats = Chats(state, hub.clone(), store.clone());
                     let mut out = &connection;
-                    let reply =
-                        receive(&connection).and_then(|call| chats.route(&opts, &parent, &call));
+                    let reply = receive(&connection)
+                        .and_then(|call| chats.route(&opts, &parent, &call, &origin));
                     let payload = match reply {
                         Ok(data) => json!({"data":data}),
                         Err(e) => json!({"error":e.to_string()}),
@@ -83,7 +110,7 @@ pub(crate) fn call(key: &str, name: &str, args: &Value) -> Result<Value> {
     let request = json!({"name":name,"key":key,"args":args});
     ensure!(
         request.to_string().len()
-            < if name == "plugin_publish" {
+            < if matches!(name, "plugin_publish" | "visual_show") {
                 108 * 1024
             } else {
                 24000
@@ -102,7 +129,13 @@ fn summary(t: &Task) -> Value {
     json!({"id":s.id,"profile":s.profile,"title":s.title,"status":s.status,"updated":s.updated,"parent":s.parent})
 }
 impl Chats {
-    fn route(&self, options: &Options, parent: &str, msg: &Value) -> Result<Value> {
+    fn route(
+        &self,
+        options: &Options,
+        parent: &str,
+        msg: &Value,
+        origin: &std::path::Path,
+    ) -> Result<Value> {
         ensure!(msg["key"] == parent, "wrong conversation");
         let name = msg["name"].as_str().context("missing action")?;
         let arg = &msg["args"];
@@ -110,10 +143,70 @@ impl Chats {
         let owner = all.get(parent).context("unknown coordinator")?;
         ensure!(
             owner.running
+                && owner.control.as_ref().is_some_and(|c| c.path == origin)
                 && owner.session.parent.is_none()
                 && !owner.stop.load(std::sync::atomic::Ordering::Relaxed),
             "coordinator is inactive"
         );
+        if name == "agent_group_create" {
+            ensure!(!owner.session.plan, "Недоступно в режиме плана");
+            let mut request = arg.clone();
+            let fields = request.as_object_mut().context("invalid group")?;
+            ensure!(
+                fields
+                    .keys()
+                    .all(|k| matches!(k.as_str(), "label" | "profiles")),
+                "Укажи только название и профили"
+            );
+            if let Some(g) = owner.session.group.as_ref() {
+                ensure!(
+                    arg["profiles"]
+                        .as_array()
+                        .is_some_and(|ids| ids.iter().all(|k| k
+                            .as_str()
+                            .is_some_and(|id| g.profiles.iter().any(|m| m == id)))),
+                    "Только участники группы"
+                )
+            }
+            fields.insert("type".into(), json!("group_save"));
+            return crate::host::preferences::Preferences::update(options, &request);
+        }
+        if matches!(name, "agent_catalog" | "agent_connect") {
+            let group = owner.session.group.clone();
+            ensure!(
+                group.is_none() || name == "agent_catalog",
+                "Этот чат ограничен группой OMP"
+            );
+            let turn = owner.session.started;
+            drop(all);
+            let prefs = crate::host::preferences::Preferences::load(options)?;
+            if name == "agent_catalog" {
+                let mut effective = prefs.options(options)?;
+                if let Some(group) = group {
+                    effective.profiles.retain(|p| group.contains(p))
+                }
+                return Ok(json!(prefs.agent_catalog(&effective)));
+            }
+            let offer = prefs.offer(options, arg)?;
+            let mut all = self.0.lock().unwrap();
+            let task = all
+                .get_mut(parent)
+                .filter(|t| {
+                    t.session.started == turn && t.running && !t.stop.load(Ordering::Relaxed)
+                })
+                .context("conversation changed")?;
+            task.session.push("notice", &offer.label, false);
+            task.session.history.back_mut().unwrap().profile_offer = Some(offer);
+            self.checkpoint(task);
+            return Ok(
+                json!({"proposed":true,"note":"The user can review and save this profile in the current chat. No account has been created or signed in."}),
+            );
+        }
+        if name == "visual_show" {
+            let turn = owner.session.started;
+            drop(all);
+            return self.illustrate(parent, turn, arg);
+        }
         if name == "macs_list" {
             drop(all);
             let mut rows = self.1.get().map(|h| h.peers.list()).unwrap_or_default();
@@ -151,12 +244,60 @@ impl Chats {
         if super::assistant::reserved(parent) {
             bail!("requires a regular conversation")
         }
-        if name == "plugin_publish" {
+        if name == "myness_open" {
+            ensure!(options.devices, "Simulator access is off on this Mac");
+            let platform = arg["platform"].as_str().unwrap_or("any");
+            let target = arg["target"].as_str().unwrap_or("").trim();
+            ensure!(
+                matches!(platform, "any" | "ios" | "android")
+                    && target.len() <= 160
+                    && !target.contains(char::is_control),
+                "Invalid simulator"
+            );
+            all.get_mut(parent).unwrap().present(
+                "Myness",
+                PanelLink {
+                    key: "myness".into(),
+                    platform: platform.into(),
+                    target: target.into(),
+                    focus: true,
+                },
+            );
+            return Ok(
+                json!({"requested":true,"platform":platform,"target":target,"note":"The requesting Riff client shows one matching active simulator directly, or a picker. Do not instruct the user to click a link or claim a stream has started."}),
+            );
+        }
+        if matches!(name, "plugin_open" | "plugin_publish") {
+            let publish = name == "plugin_publish";
+            let root = options.panels.as_deref();
+            let turn = owner.session.started;
             drop(all);
-            return Ok(json!(super::super::plugins::create(
-                options.panels.as_deref(),
-                arg
-            )?));
+            let panel = if publish {
+                super::super::plugins::create(root, arg)?
+            } else {
+                super::super::plugins::catalog(root)
+                    .into_iter()
+                    .find(|p| arg["id"] == p.id)
+                    .context("No such panel on this Mac")?
+            };
+            if let Some(task) = self
+                .0
+                .lock()
+                .unwrap()
+                .get_mut(parent)
+                .filter(|t| t.session.started == turn && t.running)
+            {
+                task.present(
+                    &panel.title,
+                    PanelLink {
+                        key: format!("ext.{}", panel.id),
+                        platform: String::new(),
+                        target: String::new(),
+                        focus: !publish,
+                    },
+                );
+            }
+            return Ok(json!(panel));
         }
         if name == "plugin_list" {
             drop(all);
@@ -169,7 +310,7 @@ impl Chats {
         if name == "worker_list" {
             return Ok(
                 json!({"canStart":owner.delegating&&owner.delegated<3,"maxConcurrent":3,"remainingThisTurn":if owner.delegating{3-owner.delegated}else{0},
-                "profiles":options.profiles.iter().filter(|p|p.adapter().is_some()&&(owner.workers.is_empty()||owner.workers.contains(&p.id))).collect::<Vec<_>>(),
+                "profiles":options.profiles.iter().filter(|p|p.adapter().is_some()&&owner.session.group.as_ref().is_none_or(|g|g.contains(p))&&(owner.workers.is_empty()||owner.workers.contains(&p.id))).collect::<Vec<_>>(),
                 "workers":workers().map(summary).collect::<Vec<_>>() }),
             );
         }

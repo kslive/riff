@@ -154,6 +154,7 @@ const s = {
   full: false,
   left: true,
   leftSize: fromStore('left', 264),
+  motion: fromStore('motion', 'signature'),
   rightSize: fromStore('right', 398),
   termSize: fromStore('term', 277),
   nav: false,
@@ -182,10 +183,12 @@ const current = () => chats().find((c) => c.id === s.id)
 const hostOf = (c) => macs().find((p) => p.host === (c?.hostId || s.hostId)) || macs()[0]
 const width = () => app.clientWidth || innerWidth
 const small = () => width() < 640
+const macLayout = () =>
+  desktop() || (edition === 'design' && (s.device === 'mac' || (s.device === 'auto' && width() >= 960)))
 const compact = () => width() < 960
 const count = (k) => chats().filter((c) => c.status === k).length
 const badge = (n, cl = '') => `<span class="badge ${cl}">${n}</span>`
-const logo = () => '<span class="logo"></span><strong class="word">Cove</strong>'
+const logo = () => '<span class="logo"></span><strong class="word">Riff</strong>'
 const mark = (k) =>
   `<span class="mark ${cNames[k]}" title="${labels[k]}" aria-label="${labels[k]}">${k === 0 ? '' : k === 1 ? '' : icon(k === 2 ? 'circle-dot' : 'check', 14)}</span>`
 function panelName(name) {
@@ -226,6 +229,7 @@ function switchChat(id) {
   if (!c) return
   if (c.parent) return switchChat(c.parent)
   if (recording && desktop()) endDictation(false)
+  if (id !== s.id) panelIntents.delete(s.id)
   s.assistant = false
   assistantState.listening = false
   s.voice = false
@@ -321,13 +325,15 @@ function sizeSurface() {
 }
 function renderLab() {
   if (edition !== 'design') return
-  lab.innerHTML = `<span class="lab-title">${logo()}<small>Пример</small></span><div class="switch">${[
-    ['studio', 'Диалог'],
-    ['solo', 'Фокус'],
-    ['board', 'Доска'],
-  ]
-    .map(([k, t]) => act('variant:' + k, t, s.view === k ? 'on' : ''))
-    .join('')}</div>
+  uiTree.patch(
+    lab,
+    `<span class="lab-title">${logo()}</span><div class="switch">${[
+      ['studio', 'Диалог'],
+      ['solo', 'Фокус'],
+      ['board', 'Доска'],
+    ]
+      .map(([k, t]) => act('variant:' + k, t, s.view === k ? 'on' : ''))
+      .join('')}</div>
  <div class="switch">${[
    ['auto', 'Авто'],
    ['mac', 'Mac'],
@@ -337,7 +343,8 @@ function renderLab() {
  ]
    .map(([k, t]) => act('device:' + k, t, s.device === k ? 'on' : ''))
    .join('')}</div>
- ${act('usage', icon('chart-no-axes-column', 15) + 'Лимиты', 'lab-usage')}${btn('dark', s.dark ? 'sun' : 'moon', 'Сменить тему')}${btn('reset', 'rotate-ccw', 'Сбросить пример')}`
+ ${act('usage', icon('chart-no-axes-column', 15) + 'Лимиты', 'lab-usage')}${btn('dark', s.dark ? 'sun' : 'moon', 'Сменить тему')}${btn('reset', 'rotate-ccw', 'Сбросить макет')}`,
+  )
 }
 function launchConfig() {
   if (edition !== 'native') window.addEventListener('hashchange', () => location.reload())
@@ -349,13 +356,14 @@ function launchConfig() {
   if (edition === 'design' && Object.hasOwn(deviceSizes, cfg.get('device')))
     s.device = cfg.get('device')
   sizeSurface()
-  variant(['board', 'solo'].includes(cfg.get('view')) ? cfg.get('view') : 'studio')
+  if (edition !== 'native')
+    variant(['board', 'solo'].includes(cfg.get('view')) ? cfg.get('view') : 'studio')
   s.dark = cfg.has('dark')
     ? cfg.get('dark') !== '0'
     : edition === 'native'
       ? fromStore('dark', matchMedia('(prefers-color-scheme: dark)').matches)
       : false
-  if (edition === 'native' && !cfg.has('demo')) {
+  if (edition === 'native') {
     s.live = true
     s.id = ''
     s.hostId = ''

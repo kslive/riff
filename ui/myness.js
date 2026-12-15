@@ -18,7 +18,11 @@ const sampleApps = [
   ['Редактор', 'file-code', '#1b9591'],
   ['Просмотр', 'image', '#3a76bd'],
 ]
+function localSimulatorsOnly(p) {
+  return s.live && desktop() && !!p?.local
+}
 function desktopOn(p) {
+  if (localSimulatorsOnly(p)) return null
   if (s.live) return p?.desktop || null
   const i = macs().indexOf(p)
   const ids =
@@ -62,7 +66,9 @@ function macApps(p) {
   if (app && app.windows.length > 1) {
     return `<div class="my-windows"><header>${btn('my-close', 'chevron-left', 'Все приложения')}${macAppIcon(app)}<b>${esc(app.name)}</b></header>${app.windows.map((w) => line('my-window:' + w.id, 'app-window', w.name, icon('chevron-right', 14))).join('')}</div>`
   }
-  const list = d.apps.filter((a) => a.name.toLocaleLowerCase().includes(q))
+  const list = d.apps
+    .filter((a) => a.name.toLocaleLowerCase().includes(q))
+    .sort((a, b) => Number(!!b.running) - Number(!!a.running))
   return `<div class="mac-app-grid">${list
     .map((a) =>
       act(
@@ -71,7 +77,8 @@ function macApps(p) {
           '<span>' +
           esc(a.name) +
           '</span>' +
-          (a.running ? '<i class="app-running"></i>' : ''),
+          (a.running ? '<i class="app-running" title="Открыто"></i>' : '') +
+          icon('chevron-right', 13),
         'app-tile',
         a.name + (a.windows.length > 1 ? ' · Выбрать окно' : a.running ? ' · Открыто' : ' · Открыть'),
       ),
@@ -79,6 +86,7 @@ function macApps(p) {
     .join('')}</div>${list.length ? '' : '<p class="my-empty">Ничего не найдено</p>'}`
 }
 function surfaceSection(p) {
+  if (localSimulatorsOnly(p)) return ''
   const d = desktopOn(p)
   if (!d)
     return p.snapshot?.desktop?.unavailable
@@ -115,8 +123,8 @@ function myness() {
     <div class="my-host">${macGlyph(p, 23)}<b class="grow">${esc(p.name)}</b>${p.offline ? hint('Нет связи') : d?.screens.length === 1 ? showScreens(p) : ''}</div>
     ${d?.screens.length > 1 ? '<div class="my-screens">' + showScreens(p) + '</div>' : ''}
     <section class="my-sims">
-    <h4>Открытые симуляторы</h4>
-    <div id="devices" class="device-grid">${s.live ? '<small>Проверяю устройства…</small>' : devices.map(([name, size, ico], i) => deviceRow(name, size, ico, i)).join('') || '<small>Нет запущенных устройств</small>'}</div>
+    <h4>Симуляторы<span class="my-count">${s.live ? p.snapshot?.simulators?.length || 0 : devices.length}</span></h4>
+    <div id="devices" class="device-grid" ${s.live ? 'data-independent' : ''}>${s.live ? '<small>Проверяю устройства…</small>' : devices.map(([name, size, ico], i) => deviceRow(name, size, ico, i)).join('') || '<small>Запущенные симуляторы появятся здесь</small>'}</div>
     </section>
     ${!p.offline ? surfaceSection(p) : ''}
   </div></article>`
@@ -180,7 +188,7 @@ async function myAction(k, id) {
       : { id: target.id, name: target.name, example: kind, app: a }
     if (!view.isConnected || peer() !== p || s.preview) return
     if (live.permission) {
-      toast('Разреши Cove запись экрана на ' + p.name)
+      toast('Разреши Riff запись экрана на ' + p.name)
       return
     }
     if (live.choose && a) {
@@ -202,7 +210,7 @@ async function myAction(k, id) {
     if (view.isConnected)
       toast(
         /permission/i.test(e.message)
-          ? 'Разреши Cove запись экрана на ' + p.name
+          ? 'Разреши Riff запись экрана на ' + p.name
           : 'Окно недоступно. Обнови список.',
       )
   } finally {
@@ -225,4 +233,113 @@ function desktopExample(dev, p) {
    .slice(0, 6)
    .map((a) => macAppIcon(a))
    .join('')}</div></div>`
+}
+// Keep direct navigation local to the submitting client. A background chat, restored
+// history, quoted command, or message on a paired device can only offer a link.
+const panelIntents = new Map()
+function rememberPanelIntent(c, nonce, text) {
+  panelIntents.delete(c.id)
+  if (
+    !/(?:откро[йи]|откройте|откроем|открыть|покаж[ие]|показывай|выведи|разверни|дай потыкать|(?:^|\s)(?:open|show|view|display|bring up)\b)/iu.test(
+      text,
+    ) ||
+    /(?:^|\s)(?:не|без|не надо|не нужно|не стоит)\s+(?:откр|пока|вывод|развер)|\b(?:no|never|don't|do not)\s+(?:open|show|display)/iu.test(
+      text,
+    )
+  )
+    return
+  panelIntents.set(c.id, { nonce, at: Date.now(), panel: s.panel })
+  if (panelIntents.size > 24) panelIntents.delete(panelIntents.keys().next().value)
+}
+function panelLink(c, m, key, position) {
+  const p = hostOf(c)
+  const { key: name, platform, target } = m.panel
+  const isMyness = name === 'myness'
+  const title = isMyness ? 'Myness' : customPlugin(name, p)?.title
+  if (!title) return `<span class="action-note" data-msg="${key}">${esc(m.text)} · Плагин удалён</span>`
+  const subtitle = isMyness
+    ? target || { ios: 'iOS', android: 'Android' }[platform] || 'Симуляторы'
+    : p.name
+  return `<div class="panel-jump" data-msg="${key}">${act('panel-link:' + position, toolMark(name, 18, p) + '<b>' + esc(title) + '</b><span>' + esc(subtitle) + '</span>' + icon('arrow-up-right', 14), 'panel-ref', 'Открыть ' + title + ' · ' + subtitle)}</div>`
+}
+let panelRequest = 0
+async function followPanel(c, index, link) {
+  const requestId = ++panelRequest
+  if (!c || current() !== c || peer()?.host !== c.hostId || s.terminal) return
+  const p = peer()
+  const past = c.older || []
+  const offset = Math.max(0, (c.archived || 0) - past.length)
+  const ref =
+    link ||
+    (index === 'legacy' ? { key: 'myness' } : past.concat(c.messages)[Number(index) - offset]?.panel)
+  if (!ref || !p || p.offline) return
+  if (ref.key === 'myness') {
+    openPanel('myness')
+    let list = p.devices && Array.isArray(p.snapshot?.simulators) ? p.snapshot.simulators : []
+    if (s.live && p.devices && !Array.isArray(p.snapshot?.simulators)) {
+      draw()
+      // The regular snapshot skips simulator discovery while the panel is closed.
+      // Resolve an explicit chat request once, and never steal a newer selection.
+      try {
+        list = await rpc(p, { type: 'devices' })
+      } catch {
+        list = []
+      }
+      if (
+        !Array.isArray(list) ||
+        requestId !== panelRequest ||
+        s.panel !== 'myness' ||
+        s.preview ||
+        s.terminal ||
+        s.assistant ||
+        s.popup ||
+        peer() !== p ||
+        current()?.id !== c.id
+      )
+        return
+      if (p.snapshot) p.snapshot.simulators = list
+    }
+    const rows = list
+      .map((d, i) => ({ d, i }))
+      .filter(
+        ({ d }) =>
+          (!ref.platform || ref.platform === 'any' || d.id.startsWith(ref.platform + '-')) &&
+          (!ref.target ||
+            d.id === ref.target ||
+            d.name.toLocaleLowerCase() === ref.target.toLocaleLowerCase()),
+      )
+    if (rows.length === 1 && activeMac() === p) {
+      ls.activeDevice = { ...rows[0].d, host: p.host }
+      s.sim = rows[0].i
+      s.preview = true
+    }
+    draw()
+    if (!rows.length && list.length && (ref.target || (ref.platform && ref.platform !== 'any')))
+      toast('Выбранный симулятор не запущен')
+  } else if (customPlugin(ref.key, p)) {
+    openPanel(ref.key, !!placement(ref.key, p)?.full)
+    draw()
+  } else toast('Плагин недоступен на этом Маке')
+}
+function acceptPanel(c) {
+  const intent = panelIntents.get(c.id)
+  if (!intent || !c.messages) return
+  const m = c.messages.find((v) => v.role === 'notice' && v.panel?.focus && v.nonce === intent.nonce)
+  if (!m) return
+  panelIntents.delete(c.id)
+  if (
+    Date.now() - intent.at > 180000 ||
+    document.hidden ||
+    s.popup ||
+    s.nav ||
+    s.assistant ||
+    s.full ||
+    s.terminal ||
+    s.preview ||
+    s.voice ||
+    s.panel !== intent.panel ||
+    c.draft?.trim()
+  )
+    return
+  followPanel(c, null, m.panel)
 }

@@ -43,6 +43,7 @@ pub struct Terminal {
     log: Arc<Mutex<Log>>,
     last_input: u64,
     size: PtySize,
+    foreground: Option<(i32, String, u64)>,
 }
 fn size(req: &Value) -> PtySize {
     PtySize {
@@ -106,13 +107,58 @@ impl Terminal {
             sink,
             log,
             last_input: 0,
+            foreground: None,
             size,
         })
     }
     pub fn closed(&self) -> bool {
         self.log.lock().unwrap().closed
     }
+    // Never accept a process ID from a client. Inspect the terminal we already
+    // own and expire the UI control whenever its foreground job changes.
+    fn inspect(&mut self, req: &Value) -> Result<Value> {
+        let closed = self.closed();
+        let direct =
+            req["profile"] != "shell" || req["offer"].as_str().is_some_and(|s| !s.is_empty());
+        #[cfg(unix)]
+        let group = self
+            .master
+            .process_group_leader()
+            .filter(|pid| !closed && (direct || self.child.process_id() != Some(*pid as u32)));
+        #[cfg(not(unix))]
+        let group = None::<i32>;
+        if self.foreground.as_ref().map(|f| f.0) != group {
+            self.foreground = if let Some(pid) = group {
+                Some((
+                    pid,
+                    format!(
+                        "{:032x}",
+                        u128::from_le_bytes(crate::wire::random()?[..16].try_into()?)
+                    ),
+                    super::usage::now(),
+                ))
+            } else {
+                None
+            };
+        }
+        if let Some(key) = req.get("interrupt") {
+            ensure!(
+                self.foreground.as_ref().is_some_and(|job| key == &job.1),
+                "Команда уже завершилась"
+            );
+            // Equivalent to Ctrl-C in this PTY. Do not close the shell, terminate
+            // the conversation or signal any unrelated system process.
+            self.sink.write_all(&[3])?;
+            self.sink.flush()?;
+        }
+        Ok(
+            json!({"closed":closed,"job":self.foreground.as_ref().map(|(_,key,started)|json!({"key":key,"started":started}))}),
+        )
+    }
     pub fn exchange(&mut self, req: &Value) -> Result<Value> {
+        if req["inspect"] == true || req.get("interrupt").is_some() {
+            return self.inspect(req);
+        }
         let next = size(req);
         if self.size.cols != next.cols || self.size.rows != next.rows {
             self.master.resize(next)?;
@@ -135,6 +181,7 @@ impl Terminal {
             .unwrap()
             .after(req["cursor"].as_u64().unwrap_or(0));
         out["ack"] = json!(self.last_input);
+        out["job"] = self.inspect(req)?["job"].take();
         Ok(out)
     }
 }

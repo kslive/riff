@@ -69,6 +69,27 @@ fn dispatch(input: &str) -> Result<Value> {
             });
             Ok(Value::Array(list))
         }
+        #[cfg(target_os = "macos")]
+        Some("join_server") => {
+            let selected = host::network::nearby()?
+                .into_iter()
+                .find(|p| {
+                    p.server
+                        && p.host.as_deref() == Some(host)
+                        && cmd["address"] == p.address.to_string()
+                })
+                .context("Mac больше не виден в сети")?;
+            anyhow::ensure!(
+                !devices.lock().unwrap().contains_key(host),
+                "Mac уже подключён"
+            );
+            let (client, meta) = host::service_pair::connect(&selected)?;
+            devices
+                .lock()
+                .unwrap()
+                .insert(host.to_string(), Arc::new(client));
+            Ok(meta)
+        }
         Some("join") => {
             let (client, meta) =
                 wire::Client::pair(cmd["code"].as_str().context("missing invite")?)?;

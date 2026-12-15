@@ -74,18 +74,78 @@
   padding-inline: 6px;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .live-progress.state-check .resolved {
-    stroke-dasharray: 1;
-    animation: ok-stroke 0.44s ease-out;
+  [data-motion] {
+    --orbit-motion: none;
+    --glyph-motion: none;
+    --mac-motion: none;
+    --chat-motion: none;
+    --task-motion: none;
+    --sign-motion: none;
+    --center-motion: none;
   }
-  .live-tasks.working .paper-back {
-    animation: move-sheet 3s ease-in-out infinite;
+  [data-motion='signature'] {
+    --orbit-motion: mark-rotate 6.4s linear infinite;
+    --mac-motion: mac-breathe 5.2s ease-in-out infinite;
+    --chat-motion: chat-tilt 7s ease-in-out infinite;
+    --task-motion: leaf-through 4.65s ease-in-out infinite;
+    --sign-motion: write-sheet 4.65s ease-in-out infinite;
+    --center-motion: waiting-dot 2.45s ease-in-out infinite;
   }
-  .live-tasks.working .paper-sign {
-    stroke-dasharray: 17;
-    animation: write-sheet 3s ease-in-out infinite;
+  [data-motion='float'] {
+    --glyph-motion: drift-mark 3.2s ease-in-out infinite;
+  }
+  [data-motion='pulse'] {
+    --glyph-motion: breathe-mark 2.65s ease-in-out infinite;
+  }
+  [data-motion='spin'] {
+    --glyph-motion: mark-rotate 13s linear infinite;
+  }
+  .live-progress .run-orbit,
+  .live-progress .indeterminate,
+  .live-tasks .paper-back {
+    transform-origin: 12px 12px;
+  }
+  .live-progress .run-orbit {
+    animation: var(--orbit-motion);
+  }
+  .live-progress.state-busy .run-orbit {
+    animation-duration: 3.75s;
   }
   .live-progress .run-tip,
+  .live-progress .resolved {
+    animation: var(--center-motion);
+  }
+  .live-tasks .paper-back {
+    animation: var(--task-motion);
+  }
+  .live-tasks .paper-sign {
+    stroke-dasharray: 1;
+    animation: var(--sign-motion);
+  }
+  .live-tasks.working :is(.paper-back, .paper-sign) {
+    animation-duration: 2.6s;
+  }
+  .live-glyph:is(.live-progress, .live-tasks),
+  .mac-avatar > .hardware,
+  .chat-row > .provider {
+    animation: var(--glyph-motion);
+  }
+  .mac-avatar .hardware i {
+    animation: var(--mac-motion);
+  }
+  [data-motion='signature'] .chat-row > .provider {
+    animation: var(--chat-motion);
+  }
+  .chat-link:nth-child(3n + 2) .chat-row > .provider {
+    animation-delay: -1.6s;
+  }
+  .chat-link:nth-child(3n) .chat-row > .provider {
+    animation-delay: -3.2s;
+  }
+  #app[data-motion='none'] :is(.live-glyph, .custom-glyph),
+  #app[data-motion='none'] :is(.live-myness, .custom-glyph) * {
+    animation: none;
+  }
   .panel-light.state-ask {
     animation: waiting-dot 2.2s ease-in-out infinite;
   }
@@ -99,24 +159,78 @@
     animation-duration: 1.35s;
   }
 }
-@keyframes move-sheet {
+@keyframes mac-breathe {
   0%,
-  30%,
   100% {
-    transform: translate(0, 0);
+    opacity: 1;
   }
-  12% {
-    transform: translate(1.7px, 1.7px);
+  50% {
+    opacity: 0.74;
+  }
+}
+@keyframes chat-tilt {
+  0%,
+  57%,
+  100% {
+    transform: none;
+  }
+  72% {
+    transform: rotate(-9deg) scale(1.05);
+  }
+  86% {
+    transform: rotate(5deg);
+  }
+}
+@keyframes drift-mark {
+  0%,
+  100% {
+    transform: translateY(0.6px);
+  }
+  50% {
+    transform: translateY(-1.6px);
+  }
+}
+@keyframes breathe-mark {
+  0%,
+  100% {
+    transform: scale(0.94);
+    opacity: 0.84;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+@keyframes leaf-through {
+  0%,
+  54%,
+  100% {
+    transform: none;
+  }
+  70% {
+    transform: rotate(13deg) translate(1.1px, 1.3px);
+  }
+  88% {
+    transform: rotate(-4deg);
   }
 }
 @keyframes write-sheet {
   0%,
-  55%,
+  52%,
+  95%,
   100% {
     stroke-dashoffset: 0;
   }
-  20% {
-    stroke-dashoffset: 14;
+  67% {
+    stroke-dashoffset: 1;
+    opacity: 1;
+  }
+  68% {
+    opacity: 0;
+  }
+  69% {
+    stroke-dashoffset: 1;
+    opacity: 1;
   }
 }
 @keyframes waiting-dot {
@@ -126,13 +240,5 @@
   }
   50% {
     opacity: 1;
-  }
-}
-@keyframes ok-stroke {
-  from {
-    stroke-dashoffset: 1;
-  }
-  to {
-    stroke-dashoffset: 0;
   }
 }

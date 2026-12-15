@@ -96,7 +96,13 @@ function folderRows(p, i, matches) {
   return branch('', 0)
 }
 function chatEntry(c) {
-  const control = btn('lib-chat:' + c.id, 'settings-2', 'Действия с чатом', 'chat-options', 15)
+  const control = btn(
+    'lib-chat:' + c.id,
+    macLayout() ? 'ellipsis' : 'settings-2',
+    'Действия с чатом',
+    'chat-options',
+    15,
+  )
   return `<div class="chat-link" draggable="true" data-chatid="${esc(c.id)}">${row(c)}${control}</div>`
 }
 const folderIcons = [
@@ -258,7 +264,7 @@ function macForm(p) {
   return `<section class="preferences" role="dialog" aria-label="Оформление Мака"><header>${btn('back', 'arrow-left', 'Назад')}<b>Оформление Мака</b></header>
  <div class="preferences-body"><div class="pref-content mac-config">
  <div class="mac-form-preview">${macGlyph(sample, 72)}<strong id="mac-preview">${esc(sample.name)}</strong></div>
- <div class="pref-items"><label class="pref-field"><span>Имя в Cove</span><input id="mac-name" maxlength="42" autocomplete="off" value="${esc(f.name)}" aria-label="Имя Мака"></label>
+ <div class="pref-items"><label class="pref-field"><span>Имя в Riff</span><input id="mac-name" maxlength="42" autocomplete="off" value="${esc(f.name)}" aria-label="Имя Мака"></label>
  <div class="color-picks">${swatches.map((color) => act('lib-color:' + color, `<i style="background:${color}">${f.color === color ? icon('check', 14) : ''}</i>`, 'color-choice', color)).join('')}</div></div>
  <section><div class="pref-caption"><h2>Значок</h2></div>
  <div class="pref-items"><div class="avatar-list">${['studio', 'mini', 'notebook'].map((key) => act('lib-symbol:' + key, macGlyph({ name: p.name, identity: { kind: key } }, 29), 'avatar-choice' + (key === f.kind ? ' selected' : ''), key)).join('')}${emojiSet.map((x, i) => act('lib-emoji:' + i, x, 'avatar-choice' + (x === f.emoji && f.kind === 'emoji' ? ' selected' : ''))).join('')}</div>
@@ -474,6 +480,17 @@ function libraryEvents() {
     touch = null
   }
   document.addEventListener('contextmenu', (e) => {
+    const trigger = e.target.closest?.(
+      '[data-a="toggle:tasks"],[data-a="toggle:progress"],.panel-picker:has(.live-progress),[data-a="hub-open"]',
+    )
+    if (trigger && macLayout()) {
+      e.preventDefault()
+      cancelHold()
+      popupOrigin(trigger.dataset.a, trigger)
+      s.popup = 'iconMotion'
+      overlay()
+      return
+    }
     const target = originFor(e)
     if (!target) return
     e.preventDefault()

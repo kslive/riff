@@ -25,17 +25,30 @@ function assistantProfile(p = assistantMac()) {
   const saved = fromStore(hubProfileKey(p), {})
   return all.find((f) => f.id === saved.profile) || all[0]
 }
+function savedAssistantChoice(p, f) {
+  const recent = fromStore(hubProfileKey(p), {})
+  const saved = recent.profile === f?.id ? recent : fromStore(hubProfileKey(p) + '.' + f?.id, {})
+  if (
+    f &&
+    saved.profile === f.id &&
+    (!s.live || !saved.model || f.models?.includes(saved.model) || f.model === saved.model)
+  )
+    return saved
+  return f || {}
+}
 function assistantRoom(p = assistantMac()) {
   if (!p) return
   const f = assistantProfile(p)
-  const saved = fromStore(hubProfileKey(p), {})
+  const saved = savedAssistantChoice(p, f)
   const key = p.host + '/' + (f?.id || '')
   if (!assistantState.rooms.has(key))
     assistantState.rooms.set(key, {
       key,
       text: '',
       profile: f?.id,
-      model: saved.profile === f?.id ? saved.model || '' : f?.model || '',
+      model: saved.model || '',
+      effort: saved.effort || '',
+      serviceTier: saved.serviceTier || '',
       target: null,
     })
   return assistantState.rooms.get(key)
@@ -62,8 +75,17 @@ function assistantTargets(p = assistantMac()) {
       summary: c.note,
     }))
 }
+// At toolbar size, fewer hairlines keep the hollow centre legible on Retina.
+const assistantRing = Array.from({ length: 19 }, (_, i) => {
+  const z = (i * 2 * Math.PI) / 19
+  return `<ellipse rx="23" ry="15" transform="rotate(${((i * 180) / 19).toFixed(2)}) translate(${(Math.sin(z) * 3.1).toFixed(2)} ${(2.4 * Math.cos(z)).toFixed(2)})"/>`
+}).join('')
 function assistantMark(n = 19) {
-  return `<svg class="icon assistant-mark" width="${n}" height="${n}" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 10v4M7.5 6v12M12 3v18M16.5 7v10M21 10v4"/></svg>`
+  const ink = 'hub-mesh-' + n
+  return `<svg class="assistant-mark" width="${n}" height="${n}" viewBox="-28 -28 56 56" aria-hidden="true">
+   <defs><linearGradient id="${ink}" gradientUnits="userSpaceOnUse" x1="20" y1="-23" x2="-19" y2="21">
+   <stop stop-color="var(--aqua)"/><stop offset=".54" stop-color="var(--blue)"/><stop offset="1" stop-color="var(--violet)"/></linearGradient></defs>
+   <g stroke="url(#${ink})" stroke-width="1.75" stroke-opacity=".75" fill="none">${assistantRing}</g></svg>`
 }
 function assistantShortcut() {
   const p = assistantMac()
@@ -71,7 +93,7 @@ function assistantShortcut() {
   const todo = assistantHistory(p)?.jobs?.filter((j) =>
     ['proposal', 'waiting', 'error'].includes(j.status),
   ).length
-  return `<div class="assistant-shortcut${s.assistant && !s.full ? ' active' : ''}">${act('hub-open', assistantMark() + '<span class="grow">Ассистент</span>' + (todo ? badge(todo, 'hub-news') : ''), 'hub-button', 'Ассистент Cove')}${btn('hub-listen', 'mic', 'Продиктовать поручение', '', 15)}</div>`
+  return `<div class="assistant-shortcut${s.assistant && !s.full ? ' active' : ''}">${act('hub-open', assistantMark() + '<span class="grow">Ассистент</span>' + (todo ? badge(todo, 'hub-news') : ''), 'hub-button', 'Ассистент Riff')}${btn('hub-listen', 'mic', 'Продиктовать поручение', '', 15)}</div>`
 }
 function openAssistant(text = '') {
   const p = assistantMac()
@@ -80,7 +102,8 @@ function openAssistant(text = '') {
     assistantState.previous = current()?.id || ''
     rememberThread(current())
   }
-  closePanel()
+  if (s.full || s.panel?.startsWith('ext.') || s.panel === 'myness' || small()) closePanel()
+  s.popup = ''
   s.voice = false
   s.nav = false
   s.prefs = false
@@ -95,6 +118,7 @@ function openAssistant(text = '') {
   if (s.live) Promise.resolve(p.loading).then(() => s.assistant && refreshOne(p))
 }
 function leaveAssistant() {
+  if (recording?.assistant && desktop()) endDictation(false)
   s.assistant = false
   assistantState.listening = false
   const to = chats().find((c) => c.id === assistantState.previous) || chats().find((c) => !c.parent)
@@ -106,12 +130,66 @@ function leaveAssistant() {
   draw()
 }
 function hubIcon() {
-  const orbits = Array.from({ length: 34 }, (_, i) => {
-    const a = i / 33,
+  const orbits = Array.from({ length: 36 }, (_, i) => {
+    const a = i / 36,
       z = a * Math.PI * 2
-    return `<ellipse cx="70" cy="70" rx="${46 + 7 * Math.cos(z * 2)}" ry="${26 + 10 * Math.sin(z)}" stroke="currentColor" stroke-width="1.2" stroke-opacity="${0.25 + 0.64 * (1 - a)}" fill="none" transform="rotate(${240 * a} 70 70)"/>`
+    return `<ellipse cx="70" cy="70" rx="${(49 + 4 * Math.cos(z * 2)).toFixed(2)}" ry="${(28 + 12 * Math.sin(z)).toFixed(2)}" transform="rotate(${i * 5} 70 70)"/>`
   }).join('')
-  return `<svg class="assistant-orbit" width="112" height="112" viewBox="0 0 140 140" aria-hidden="true">${orbits}</svg>`
+  return `<svg class="assistant-orbit" width="128" height="128" viewBox="0 0 140 140" aria-hidden="true">
+    <defs><linearGradient id="hub-light" x1="0" x2="1" y1="0" y2="1">
+    <stop stop-color="var(--aqua)"/><stop offset=".54" stop-color="var(--blue)"/><stop offset="1" stop-color="var(--violet)"/>
+    </linearGradient></defs>
+    <g stroke="url(#hub-light)" fill="none" stroke-opacity=".62" stroke-width=".8">${orbits}</g>
+  </svg>`
+}
+const targetStatus = {
+  waiting: 'Ждёт ответа',
+  working: 'В работе',
+  queued: 'В очереди',
+  offline: 'Нет связи',
+  error: 'Ошибка',
+}
+function hubSummary(p) {
+  const list = assistantTargets(p)
+  if (!list.length || assistantState.listening || p.offline || !assistantProfile(p)) return ''
+  const waiting = list.filter((t) => t.status === 'waiting').length
+  const working = list.filter((t) => t.status === 'working').length
+  const counts =
+    [
+      waiting ? `<span class="hub-waiting">Ждут ответа · ${waiting}</span>` : '',
+      working ? `<span>В работе · ${working}</span>` : '',
+    ].join('') || `<span>Чаты · ${list.length}</span>`
+  return act(
+    'menu:hubTargets',
+    counts + icon('chevron-down', 13),
+    'hub-overview',
+    'Выбрать чат для поручения',
+  )
+}
+function hubWelcome(p, room) {
+  const live = assistantTargets(p)
+    .filter((t) => t.status === 'waiting' || t.status === 'working')
+    .sort((a, b) => Number(b.status === 'waiting') - Number(a.status === 'waiting'))
+    .slice(0, 3)
+  const active = room.target
+    ? ''
+    : live
+        .map((t) => {
+          const ref = encodeURIComponent(JSON.stringify([t.host, t.chat]))
+          return act(
+            'hub-address:' + ref,
+            agentIcon(t.provider, 14) +
+              `<span class="grow">${esc(t.title)}</span><small>${esc(t.mac)}</small><span class="hub-state ${t.status}">${targetStatus[t.status]}</span>`,
+            'hub-live',
+            'Выбрать чат «' + t.title + '» на ' + t.mac,
+          )
+        })
+        .join('')
+  const prompt = room.target ? 'Что передать в чат?' : 'Что поручить?'
+  return `<section class="assistant-empty">
+    <h1>${act('hub-record', hubIcon() + '<b>' + prompt + '</b>' + `<span>${icon('mic', 14)}Нажми и говори</span>`, 'hub-record', 'Начать диктовку')}</h1>
+    ${active ? `<div class="hub-now">${active}</div>` : ''}
+  </section>`
 }
 function hubTargetButton(t, i, key = 'hub-target') {
   const p = macs().find((p) => p.host === t.host)
@@ -119,17 +197,20 @@ function hubTargetButton(t, i, key = 'hub-target') {
     key + ':' + i,
     agentIcon(t.provider, 18) +
       `<span class="grow"><b>${esc(t.title)}</b><small>${esc(p?.name || t.mac)}${t.project ? ' · ' + esc(t.project) : ''}</small></span>` +
-      icon('chevron-right', 14),
+      (Object.hasOwn(targetStatus, t.status)
+        ? `<span class="hub-state ${esc(t.status)}">${targetStatus[t.status]}</span>`
+        : icon('chevron-right', 14)),
     'line hub-target',
   )
 }
 const sameTarget = (a, b) => a?.host === b?.host && a?.chat === b?.chat
 function targetOptions(list, q) {
+  if (!list.length) return '<p class="mode-note">На подключённых Маках пока нет чатов.</p>'
   const tokens = q.toLowerCase().trim().split(/\s+/)
   return (
     list
       .map((t, i) =>
-        tokens.every((s) => [t.mac, t.title, t.provider].join(' ').toLowerCase().includes(s))
+        tokens.every((s) => [t.mac, t.title, t.provider, t.project].join(' ').toLowerCase().includes(s))
           ? hubTargetButton(t, i)
           : '',
       )
@@ -137,53 +218,28 @@ function targetOptions(list, q) {
   )
 }
 function hubMenu(which) {
-  const p = assistantMac(),
-    f = assistantProfile(p),
-    r = assistantRoom(p)
-  if (!p || !f) return ''
+  const p = assistantMac()
+  if (!p || !assistantProfile(p)) return ''
   if (which === 'hubTargets') {
     const targets = assistantTargets(p)
     s.routeList = targets
     return `<div class="find">${icon('search', 15)}<input id="hub-search" type="search" autocomplete="off" placeholder="Мак или чат" aria-label="Найти чат"></div><section class="hub-results">${targetOptions(targets, '')}</section>`
   }
-  const list = assistantProfiles(p)
-  if (which === 'hubModels') {
-    const profile = list.find((v) => v.id === s.hubAgent) || f
-    const choices = s.live ? profile.models : demoFamilies[profile.account ? 'Claude' : profile.label]
-    s.hubModels = [...new Set([profile.model || '', ...(choices || [])])]
-    return (
-      `<header>${btn('menu:hubProfiles', 'chevron-left', 'Все агенты', '', 15)}<b class="grow">${esc(profile.label)}</b></header>` +
-      s.hubModels
-        .map((m, i) =>
-          act(
-            'hub-model:' + i,
-            '<span class="grow">' +
-              esc(m || 'По умолчанию') +
-              '</span>' +
-              (r.profile === profile.id && r.model === m ? icon('check', 16) : ''),
-            'line',
-          ),
-        )
-        .join('')
-    )
+  return agentPicker(p, 'assistant')
+}
+function setAssistantModel(p, selection) {
+  const prev = assistantRoom(p)
+  const { profile, model, effort, serviceTier } = selection
+  remember(hubProfileKey(p), { profile, model, effort, serviceTier })
+  remember(hubProfileKey(p) + '.' + profile, { profile, model, effort, serviceTier })
+  const next = assistantRoom(p)
+  Object.assign(next, { model, effort, serviceTier })
+  if (next !== prev && !next.text && !next.target && !prev.pending) {
+    next.text = prev.text
+    next.target = prev.target
+    prev.text = ''
+    prev.target = null
   }
-  return (
-    `<header><b class="grow">Агент ассистента</b>${hint(p.name)}</header>` +
-    list
-      .map((v, i) =>
-        act(
-          'hub-profile:' + i,
-          agentIcon(v.label, 17) +
-            '<span class="grow">' +
-            esc(v.label) +
-            '</span>' +
-            (v.id === f.id ? icon('check', 15) : '') +
-            icon('chevron-right', 14),
-          'line',
-        ),
-      )
-      .join('')
-  )
 }
 function assistantJob(j, index) {
   index = j.id || String(index)
@@ -251,6 +307,14 @@ function assistantTimeline(p, r, h) {
   let content = ''
   for (const m of h.messages || []) {
     if (!m.text) continue
+    if (m.role === 'notice' && m.profile_offer) {
+      content += showProfileOffer(p, m, esc(h.id + '-offer-' + h.messages.indexOf(m)))
+      continue
+    }
+    if (m.role === 'notice' && m.visual) {
+      content += visualMarkup(p.host, h.id, m)
+      continue
+    }
     content +=
       m.role === 'assistant'
         ? agentText(m.text)
@@ -272,15 +336,8 @@ function assistantTimeline(p, r, h) {
       `<section class="hub-choices"><header><b>Какой чат выбрать?</b>${btn('hub-dismiss', 'x', 'Отменить поручение', '', 16)}</header>${r.ambiguous.matches.map((t, i) => hubTargetButton(t, i, 'hub-pick')).join('')}</section>`
   if (h.permission) content += permissionCard(assistantPermission())
   else if (h.status === 'working' || r.pending)
-    content += '<div class="working-note">' + mark(1) + 'Работаю</div>'
-  if (!content) {
-    const target = assistantTargets(p).find((t) => t.status === 'done')
-    const ex = target
-      ? 'На ' + target.mac + ' найди чат «' + target.title + '» и проверь тесты'
-      : 'Найди последний активный чат'
-    r.example = ex
-    return `<div class="assistant-empty">${hubIcon()}<h1>Что поручить?</h1><div>${act('hub-sample:0', icon('circle-help', 15) + 'Где нужен мой ответ?', 'hub-sample')}${act('hub-sample:1', icon('arrow-up-right', 15) + esc(ex), 'hub-sample')}</div></div>`
-  }
+    content += '<div class="working-note hub-busy" role="status">' + assistantMark(17) + 'Работаю</div>'
+  if (!content) return hubWelcome(p, r)
   return '<div class="thread hub-thread">' + content + '</div>'
 }
 function assistantButton(r, h) {
@@ -311,12 +368,15 @@ function assistantScreen(layout) {
     layout.left || layout.rail
       ? btn('hub-back', 'arrow-left', 'К диалогу')
       : btn('left', 'panel-left', 'Маки')
-  const title = `<header class="topbar hub-top">${left}<div class="chat-info"><b class="title">Ассистент</b><span class="host-caption">${esc(p.name)}</span></div><div class="spacer"></div>${btn('hub-settings', 'settings', 'Настройки голоса', '', 17)}</header>`
+  const title = `<header class="topbar hub-top">${left}<div class="chat-info"><b class="title">Ассистент</b><span class="host-caption">${esc(p.name)}</span></div><div class="spacer"></div><div class="hub-summary">${hubSummary(p)}</div>${btn('hub-settings', 'settings', 'Настройки голоса', '', 17)}</header>`
   if (!f)
     return title + '<div class="welcome">' + line('hub-agents', 'plus', 'Добавить агента') + '</div>'
   if (p.offline) return title + '<div class="welcome">' + esc(p.name) + ' недоступен</div>'
+  if (assistantState.listening)
+    return title + voiceStage(true, room.target ? [room.target.mac, room.target.title].join(' · ') : '')
   const agent =
-    (room.model && room.model !== f.label ? room.model : f.label) + (f.account ? ' · ' + f.account : '')
+    (room.model && room.model !== f.label ? displayModel(room.model, f) : f.label) +
+    (f.account ? ' · ' + f.account : '')
   const caption = room.target
     ? act(
         'hub-untarget',
@@ -329,14 +389,12 @@ function assistantScreen(layout) {
         'Убрать адресата',
       )
     : ''
-  const input = assistantState.listening
-    ? `<div class="listen">${btn('hub-cancel', 'x', 'Отменить диктовку')}${wave(54, true)}${btn('hub-transcript', 'check', edition === 'native' ? 'Завершить диктовку' : 'Вставить пример', 'send')}</div>`
-    : `<textarea id="assistant-note" rows="1" autocomplete="off" placeholder="Поручение для ассистента…" aria-label="Поручение">${esc(room.text)}</textarea>
- <div class="compose-tools">${btn('menu:hubTargets', 'at-sign', 'Выбрать чат', '', 18)}<div class="spacer"></div>${act('menu:hubProfiles', agentIcon(f.label, 16) + '<span>' + esc(agent) + '</span>' + icon('chevron-down', 13), 'model-choice', 'Агент ассистента · ' + f.label)}
- ${btn('hub-listen', 'mic', 'Продиктовать поручение', '', 18)}${assistantButton(room, h)}</div>`
+  const input = `<textarea id="assistant-note" rows="1" autocomplete="off" placeholder="${room.target ? 'Поручение для чата…' : 'Спроси или дай поручение…'}" aria-label="Поручение">${esc(room.text)}</textarea>
+ <div class="compose-tools">${btn('menu:hubTargets', 'at-sign', 'Выбрать чат', '', 18)}<div class="spacer"></div>${act('menu:hubProfiles', agentIcon(profileLogo(f), 16) + '<span>' + esc(agent) + '</span>' + icon('chevron-down', 13), 'model-choice', 'Агент ассистента · ' + f.label)}
+ ${btn('hub-listen', 'audio-lines', 'Продиктовать поручение', 'hub-mic', 18)}${assistantButton(room, h)}</div>`
   return (
     title +
-    `<div class="transcript assistant-feed">${assistantTimeline(p, room, h)}</div><div class="compose-wrap assistant-entry"><div class="composer">${caption}${input}</div></div>`
+    `<div class="transcript assistant-feed">${assistantTimeline(p, room, h)}</div><div class="compose-wrap assistant-entry">${jumpButton()}<div class="composer">${caption}${input}</div></div>`
   )
 }
 function updateAssistant() {
@@ -347,19 +405,18 @@ function updateAssistant() {
   if (!p || p.offline) return draw()
   const r = assistantRoom(p),
     h = assistantHistory(p, r)
-  const stick = el.scrollHeight - el.scrollTop - el.clientHeight < 70
+  const saved = savePosition(el)
   const html = assistantTimeline(p, r, h)
   if (
     document.activeElement?.id === 'provider-reply' &&
     h.permission?.id === document.activeElement.dataset.request
   )
     return
-  if (el.lastTimeline !== html) {
-    el.innerHTML = html
-    el.lastTimeline = html
-  }
+  uiTree.patch(el, html)
+  uiTree.patch($('.hub-summary'), hubSummary(p))
+  syncVisuals()
   updateHubButton($('#assistant-note'))
-  if (stick) el.scrollTop = el.scrollHeight
+  restorePosition(el, saved)
   if (s.popup === 'hubTargets' && $('#hub-search')) {
     const list = assistantTargets(p)
     if (JSON.stringify(s.routeList) !== JSON.stringify(list)) {
@@ -426,7 +483,8 @@ async function sendAssistant() {
     target = r.target
   r.pending = true
   r.ambiguous = null
-  const key = JSON.stringify([text, r.model, target?.host, target?.chat])
+  const settings = turnSettings({ ...r, pickerProfile: assistantProfile(p) })
+  const key = JSON.stringify([text, r.profile, r.model, settings, target?.host, target?.chat])
   const nonce = key === r.retry?.key ? r.retry.nonce : randomId()
   r.retry = { key, nonce }
   try {
@@ -437,6 +495,7 @@ async function sendAssistant() {
         text,
         profile: r.profile,
         model: r.model || undefined,
+        ...settings,
         nonce,
         target: target ? { host: target.host, chat: target.chat } : undefined,
       })
@@ -480,7 +539,7 @@ async function hubAction(k, v, anchor) {
     openAssistant()
     return
   }
-  if (k === 'hub-listen') {
+  if (k === 'hub-listen' || k === 'hub-record') {
     if (!s.assistant || s.nav) openAssistant()
     if (edition === 'native') return nativeVoice()
     assistantState.listening = true
@@ -493,7 +552,7 @@ async function hubAction(k, v, anchor) {
   }
   if (edition === 'native' && (k === 'hub-cancel' || k === 'hub-transcript'))
     return endDictation(k === 'hub-cancel')
-  if (k === 'hub-transcript') return receiveAssignment(r.example || 'Где нужен мой ответ?')
+  if (k === 'hub-transcript') return receiveAssignment('Где нужен мой ответ?')
   if (k === 'hub-cancel') {
     assistantState.listening = false
     draw()
@@ -513,11 +572,23 @@ async function hubAction(k, v, anchor) {
   }
   if (k === 'hub-send') return sendAssistant()
   if (k === 'hub-sample') {
-    r.text = i ? r.example : 'Где нужен мой ответ?'
+    const sample = assistantTargets(p).find((t) => t.status === 'done')
+    r.text = i
+      ? sample
+        ? 'На ' + sample.mac + ' найди чат «' + sample.title + '» и проверь тесты'
+        : 'Найди последний активный чат'
+      : 'Где нужен мой ответ?'
     if (!i) return sendAssistant()
     draw()
     $('#assistant-note')?.focus()
     return
+  }
+  if (k === 'hub-address') {
+    const [host, chat] = JSON.parse(decodeURIComponent(v))
+    const target = assistantTargets(p).find((t) => sameTarget(t, { host, chat }))
+    if (!target) return toast('Этот чат больше недоступен')
+    r.target = target
+    r.ambiguous = null
   }
   if (k === 'hub-target') {
     r.target = s.routeList?.[i]
@@ -547,28 +618,6 @@ async function hubAction(k, v, anchor) {
     r.target = target
     return sendAssistant()
   }
-  if (k === 'hub-profile') {
-    const f = assistantProfiles(p)[i]
-    if (!f) return
-    s.hubAgent = f.id
-    s.popup = 'hubModels'
-    overlay()
-    return
-  }
-  if (k === 'hub-model') {
-    const f = assistantProfiles(p).find((v) => v.id === s.hubAgent)
-    if (!f) return
-    const model = s.hubModels?.[i] || ''
-    remember(hubProfileKey(p), { profile: f.id, model })
-    const next = assistantRoom(p)
-    next.model = model
-    if (next !== r && r.text && !next.text) {
-      next.text = r.text
-      next.target = r.target
-      r.text = ''
-      r.target = null
-    }
-  }
   const job = assistantHistory(p, r).jobs?.find((j, n) => (j.id || String(n)) === v)
   if (k === 'hub-visit' && job) {
     const c = chats().find((c) => c.hostId === job.host && localKey(c) === job.chat)
@@ -589,5 +638,5 @@ async function hubAction(k, v, anchor) {
   }
   s.popup = ''
   draw()
-  if (k === 'hub-target') $('#assistant-note')?.focus()
+  if (k === 'hub-target' || k === 'hub-address') $('#assistant-note')?.focus({ preventScroll: true })
 }

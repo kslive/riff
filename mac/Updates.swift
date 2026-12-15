@@ -9,7 +9,7 @@ enum AppRelease {
   static let files = FileManager.default
   static let root = files.homeDirectoryForCurrentUser.appendingPathComponent(
     "Library/Application Support/Cove/Releases", isDirectory: true)
-  static var host: URL { Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/cove-host") }
+  static var host: URL { Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/riff-host") }
   static let seed: Void = {
     do {
       try files.createDirectory(
@@ -49,7 +49,7 @@ enum AppRelease {
       let meta = try PropertyListSerialization.propertyList(
         from: Data(contentsOf: file), format: nil) as? [String: Any],
       meta["CFBundleIdentifier"] as? String == "app.cove.workspace",
-      meta["CFBundleExecutable"] as? String == "Cove"
+      meta["CFBundleExecutable"] as? String == "Riff"
     else { throw Failure.package }
     return meta
   }
@@ -76,7 +76,7 @@ enum AppRelease {
     func clean() { try? files.removeItem(at: parent) }
   }
   static func stage(_ target: URL, storage: URL, release: [String: Any]) throws -> Candidate {
-    let zip = storage.appendingPathComponent("verified/Cove-macOS.zip")
+    let zip = storage.appendingPathComponent("verified/Riff-macOS.zip")
     let bytes = try Data(contentsOf: zip, options: .mappedIfSafe)
     guard release["target"] as? String == "macos-arm64",
       let hash = release["sha256"] as? String,
@@ -93,7 +93,7 @@ enum AppRelease {
     let folder = base.appendingPathComponent(".cove-update-" + UUID().uuidString, isDirectory: true)
     try files.createDirectory(
       at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-    let app = folder.appendingPathComponent("Cove.app", isDirectory: true)
+    let app = folder.appendingPathComponent("Riff.app", isDirectory: true)
     let candidate = Candidate(target: target, incoming: app, parent: folder)
     do {
       // Make a private copy of the exact verified bytes used for extraction.
@@ -106,7 +106,7 @@ enum AppRelease {
         meta["CFBundleShortVersionString"] as? String == version.components(separatedBy: "-")[0],
         try team(app) == team(target)
       else { throw Failure.package }
-      let executable = app.appendingPathComponent("Contents/MacOS/Cove")
+      let executable = app.appendingPathComponent("Contents/MacOS/Riff")
       let probe = try run(executable, ["--self-test"])
       guard probe.contains("PASS WebKit to native Rust bridge") else { throw Failure.package }
       return candidate
@@ -117,7 +117,7 @@ enum AppRelease {
   }
   static func relaunch() throws {
     let runner = Process()
-    runner.executableURL = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/Cove")
+    runner.executableURL = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/Riff")
     runner.arguments = ["--after-update"]
     runner.standardInput = FileHandle.nullDevice
     runner.standardOutput = FileHandle.nullDevice
@@ -144,8 +144,8 @@ enum AppRelease {
     defer { try? files.removeItem(at: scratch) }
     let old = scratch.appendingPathComponent("Previous.app", isDirectory: true)
     try files.copyItem(at: Bundle.main.bundleURL, to: old)
-    let record = "Cove-macOS.zip.json"
-    let archive = "Cove-macOS.zip"
+    let record = "Riff-macOS.zip.json"
+    let archive = "Riff-macOS.zip"
     for name in [record, archive] {
       try files.copyItem(
         at: source.appendingPathComponent(name), to: scratch.appendingPathComponent(name))
@@ -184,14 +184,14 @@ extension Workspace {
     picker.canChooseFiles = false
     picker.canChooseDirectories = true
     picker.allowsMultipleSelection = false
-    picker.message = "Папка с пакетом Cove и его подписью .json"
+    picker.message = "Папка с пакетом Riff и его подписью .json"
     picker.prompt = "Проверить"
     picker.beginSheetModal(for: window) { [weak self] outcome in
       guard outcome == .OK, let url = picker.url, let self else { return }
       self.bridgeQueue.async {
         _ = AppRelease.seed
         do {
-          let entries = [("android-arm64", "Cove-arm64.apk"), ("macos-arm64", "Cove-macOS.zip")]
+          let entries = [("android-arm64", "Cove-arm64.apk"), ("macos-arm64", "Riff-macOS.zip")]
             .filter { item in
               AppRelease.files.fileExists(atPath: url.appendingPathComponent(item.1 + ".json").path)
             }
@@ -214,7 +214,7 @@ extension Workspace {
           DispatchQueue.main.async {
             self.alert(
               "Не удалось проверить пакет",
-              "В одной папке должны лежать архив или APK и его подписанный файл .json для этой сборки Cove."
+              "В одной папке должны лежать архив или APK и его подписанный файл .json для этой сборки Riff."
             )
           }
         }
@@ -275,7 +275,7 @@ extension Workspace {
         let message: String
         switch error {
         case AppRelease.Failure.disk:
-          message = "Перенеси Cove в доступную для записи папку «Программы»"
+          message = "Перенеси Riff в доступную для записи папку «Программы»"
         case AppRelease.Failure.busy:
           message = "Дождись завершения запросов и закрой активные терминалы"
         default: message = "Не удалось проверить и установить пакет macOS"

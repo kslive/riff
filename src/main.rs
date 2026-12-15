@@ -11,17 +11,19 @@ use std::net::{SocketAddr, TcpListener};
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
-const HELP: &str = r#"Cove preview
+const HELP: &str = r#"Riff preview
 
 cove host [--bind 127.0.0.1:0] [--name Mac] [--project DIR] [--state DIR]
           [--primary] [--releases DIR] [--clients 1] [--panels DIR] [--profiles FILE] [--terminal] [--agents [--updates]] [--devices [--desktop]] [--usage] [--json] [--control]
+riff-host host --service --state DIR --bind lan:48376  background server for one account
+riff-host status|invite|revoke [--state DIR]            local server administration
 cove release key KEY                create or read the publisher public key
 cove release sign KEY TARGET DIR BUILD VERSION
 cove release verify TARGET DIR
 cove release import TARGET SOURCE DIR
 cove release fetch DIR
 cove catalog                        local MCP and agent counts without credentials
-cove peers                          discover Cove Macs on this LAN without MCP
+cove peers                          discover Riff Macs on this LAN without MCP
 cove updates                        read-only CLI inventory and available versions
 cove usage                          normalized quotas from Codex and OMP
 cove mcp --state DIR --run ID
@@ -31,7 +33,7 @@ cove client                         read invitation, then requests as JSON lines
 Default access is to the run list and answers in this host instance.
 --terminal and --profiles grant full user-level access to trusted devices.
 --devices allows emulator screenshots and Android taps. Never share invitation output.
-Only expose a specific private address to your own devices. Stop the host to revoke all access."#;
+Use only a private network you trust. Use revoke to invalidate remembered grants."#;
 
 fn parse(args: &mut Vec<String>, key: &str) -> Result<Option<String>> {
     if let Some(i) = args.iter().position(|v| v == key) {
@@ -57,12 +59,26 @@ fn main() -> Result<()> {
         return Ok(());
     }
     let op = args.remove(0);
+    // Single-threaded startup. Finder and launchd do not run shell initialization.
+    if matches!(
+        op.as_str(),
+        "host" | "catalog" | "attach" | "updates" | "usage"
+    ) {
+        if let Some(paths) = catalog::search_path() {
+            std::env::set_var("PATH", paths);
+        }
+    }
     if op == "release" {
         return cove_core::ota::command(&args);
     }
     if op == "attach" {
+        let workspace = parse(&mut args, "--project")?.map(PathBuf::from);
         ensure!(args.len() == 1, "expected one server name");
-        return catalog::Catalog::load().run(&args[0]);
+        let list = workspace
+            .as_deref()
+            .map(catalog::Catalog::for_project)
+            .unwrap_or_else(catalog::Catalog::load);
+        return list.run(&args[0]);
     }
     if op == "catalog" {
         let entries = catalog::Catalog::load();
@@ -105,6 +121,23 @@ fn main() -> Result<()> {
     let base = parse(&mut args, "--state")?
         .or_else(|| std::env::var("COVE_STATE").ok())
         .map(PathBuf::from);
+    if matches!(
+        op.as_str(),
+        "status" | "invite" | "revoke" | "prepare_update" | "cancel_update"
+    ) {
+        ensure!(args.is_empty(), "unexpected arguments");
+        let dir = match base {
+            Some(path) => path,
+            None => cove_core::host::service::default_state()?,
+        };
+        let result = cove_core::host::service::command(&dir, &op)?;
+        if op == "invite" {
+            println!("{}", result["code"].as_str().context("missing invitation")?)
+        } else {
+            println!("{result}")
+        }
+        return Ok(());
+    }
     if op == "claude-status" {
         let dir = base.context("missing state")?;
         let slot = parse(&mut args, "--slot")?.context("missing slot")?;
@@ -136,10 +169,15 @@ fn main() -> Result<()> {
     if op != "host" {
         bail!("{HELP}")
     }
-    let addr: SocketAddr = parse(&mut args, "--bind")?
-        .as_deref()
-        .unwrap_or("127.0.0.1:0")
-        .parse()?;
+    let service = flag(&mut args, "--service");
+    let bind = parse(&mut args, "--bind")?.unwrap_or_else(|| "127.0.0.1:0".to_string());
+    let dynamic = bind.starts_with("lan:");
+    let addr: SocketAddr = if let Some(port) = bind.strip_prefix("lan:") {
+        ensure!(service, "lan: requires --service");
+        cove_core::host::network::service_address(port.parse()?)?
+    } else {
+        bind.parse()?
+    };
     ensure!(
         wire::allowed(addr),
         "bind only to a private, tailnet or loopback address"
@@ -163,9 +201,6 @@ fn main() -> Result<()> {
     let agents = flag(&mut args, "--agents");
     let updates = flag(&mut args, "--updates");
     ensure!(!updates || agents, "--updates requires --agents");
-    if agents {
-        profiles.extend(catalog::profiles()?);
-    }
     if flag(&mut args, "--terminal") {
         profiles.push(Profile {
             id: "shell".into(),
@@ -177,6 +212,8 @@ fn main() -> Result<()> {
             tools: None,
             model: None,
             app_server: None,
+            models: vec![],
+            discovery: Default::default(),
         })
     }
     for profile in &mut profiles {
@@ -184,6 +221,13 @@ fn main() -> Result<()> {
             profile.tools = profile.adapter().map(str::to_string)
         }
     }
+    let scanner = if agents {
+        let scan = catalog::Scanner::new(profiles)?;
+        profiles = scan.current();
+        Some(scan)
+    } else {
+        None
+    };
     let remember = flag(&mut args, "--remember");
     let releases = parse(&mut args, "--releases")?.map(PathBuf::from);
     let primary = flag(&mut args, "--primary");
@@ -197,6 +241,17 @@ fn main() -> Result<()> {
     let machine = flag(&mut args, "--json");
     let control = flag(&mut args, "--control");
     ensure!(!control || machine, "--control requires --json");
+    ensure!(
+        !service
+            || (base.is_some()
+                && !primary
+                && !control
+                && !machine
+                && !remember
+                && count == 1
+                && releases.is_none()),
+        "service needs a dedicated --state and local owner socket"
+    );
     ensure!(
         !remember || (control && base.is_some() && count >= 1),
         "private storage needs --state and owner control"
@@ -217,9 +272,10 @@ fn main() -> Result<()> {
         devices,
         quotas,
         profiles,
+        scanner,
         panels,
     };
-    if !machine && !options.profiles.is_empty() {
+    if !machine && !service && !options.profiles.is_empty() {
         eprintln!("Trusted clients can run programs as this user. Do not share the QR.")
     }
     let tools = !options.profiles.is_empty();
@@ -230,8 +286,13 @@ fn main() -> Result<()> {
     if updates {
         host.enable_updates()?;
     }
-    if desktop {
+    if desktop && service {
+        host.enable_server_desktop()?
+    } else if desktop {
         host.enable_desktop()?
+    }
+    if service {
+        return host.serve_service(socket, &mut codes, dynamic);
     }
     if remember {
         let mut secret = zeroize::Zeroizing::new([0u8; 32]);

@@ -1,17 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleExecutable</key><string>Cove</string>
+<key>CFBundleExecutable</key><string>Riff</string>
 <key>CFBundleIdentifier</key><string>app.cove.workspace</string>
-<key>CFBundleName</key><string>Cove</string>
-<key>CFBundleIconFile</key><string>Cove</string>
+<key>CFBundleName</key><string>Riff</string>
+<key>CFBundleIconFile</key><string>Riff</string>
 <key>CFBundleShortVersionString</key><string>0.1.0</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
-<key>NSMicrophoneUsageDescription</key><string>Cove записывает диктовку только по нажатию микрофона.</string>
-<key>NSSpeechRecognitionUsageDescription</key><string>Преобразовать речь в команды и черновики. При отсутствии локальной модели macOS может использовать серверы Apple.</string>
+<key>NSMicrophoneUsageDescription</key><string>Riff распознаёт речь на этом Маке с помощью TinyASR. Запись начинается по нажатию на микрофон.</string>
 <key>NSHighResolutionCapable</key><true/>
-<key>NSLocalNetworkUsageDescription</key><string>Cove connects only to Macs you select for your workspace.</string>
+<key>NSLocalNetworkUsageDescription</key><string>Riff connects only to Macs you select for your workspace.</string>
 <key>NSBonjourServices</key><array><string>_cove._tcp</string></array>
 </dict></plist>

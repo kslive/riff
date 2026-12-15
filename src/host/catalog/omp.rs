@@ -1,0 +1,304 @@
+//! Import model IDs, never arbitrary launch commands, from an existing OMP setup.
+use super::Profile;
+use crate::host::preferences::valid_model;
+use serde::Deserialize;
+use std::collections::BTreeMap;
+use std::fs::{File, OpenOptions};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::path::Path;
+
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct Config {
+    main_groups: BTreeMap<String, String>,
+    model_order: Vec<String>,
+    hidden: Vec<String>,
+    variants: Vec<Variant>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Variant {
+    id: String,
+    command: Vec<String>,
+    models: Vec<Model>,
+}
+#[derive(Deserialize)]
+struct Model {
+    id: String,
+}
+
+pub(crate) fn owner_file(home: &Path, file: &str, private: bool, max: u64) -> Option<File> {
+    if !home.is_absolute() {
+        return None;
+    }
+    let path = home.join(file);
+    if !path
+        .canonicalize()
+        .ok()?
+        .starts_with(home.canonicalize().ok()?)
+    {
+        return None;
+    }
+    let f = OpenOptions::new()
+        .read(true)
+        .custom_flags((rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32)
+        .open(path)
+        .ok()?;
+    let m = f.metadata().ok()?;
+    let required = if private { 0o077 } else { 0o022 };
+    (m.is_file()
+        && m.uid() == rustix::process::geteuid().as_raw()
+        && m.mode() & required == 0
+        && m.len() <= max)
+        .then_some(f)
+}
+fn wrapper(home: &Path, file: &str, n: Option<u8>, actual: &[String]) -> Option<Vec<String>> {
+    let mut args = vec![home.join(file).to_str()?.to_owned()];
+    if let Some(n) = n {
+        args.push(n.to_string())
+    }
+    if args != actual {
+        return None;
+    }
+    let f = owner_file(home, file, false, 1_048_576)?;
+    (f.metadata().ok()?.mode() & 0o100 != 0).then_some(args)
+}
+fn station(home: &Path, actual: &[String]) -> Option<Vec<String>> {
+    let [python, script] = actual else {
+        return None;
+    };
+    let path = Path::new(python);
+    let known = matches!(
+        python.as_str(),
+        "/usr/bin/python3"
+            | "/Applications/Xcode.app/Contents/Developer/usr/bin/python3"
+            | "/Library/Developer/CommandLineTools/usr/bin/python3"
+            | "/opt/homebrew/bin/python3"
+            | "/usr/local/bin/python3"
+    );
+    let brew = ["/opt/homebrew/opt/", "/usr/local/opt/"]
+        .iter()
+        .any(|prefix| {
+            python
+                .strip_prefix(prefix)
+                .and_then(|p| p.strip_prefix("python@3."))
+                .and_then(|s| s.split_once('/'))
+                .is_some_and(|(minor, bin)| {
+                    (1..=2).contains(&minor.len())
+                        && minor.bytes().all(|v| v.is_ascii_digit())
+                        && bin == format!("bin/python3.{minor}")
+                })
+        });
+    let meta = path.metadata().ok()?;
+    if !(known || brew)
+        || !meta.is_file()
+        || meta.mode() & 0o022 != 0
+        || !(meta.uid() == 0 || meta.uid() == rustix::process::geteuid().as_raw())
+        || rustix::fs::access(path, rustix::fs::Access::EXEC_OK).is_err()
+    {
+        return None;
+    }
+    const FILE: &str = ".local/share/ai-station-local/launch.py";
+    if Path::new(script) != home.join(FILE) {
+        return None;
+    }
+    owner_file(home, FILE, false, 1_048_576)?;
+    Some(actual.to_vec())
+}
+
+fn hidden(rule: &str, id: &str) -> bool {
+    let Some((head, tail)) = rule.split_once('*') else {
+        return rule == id;
+    };
+    let Some(mut text) = id.strip_prefix(head) else {
+        return false;
+    };
+    let mut rest = tail;
+    while let Some((piece, after)) = rest.split_once('*') {
+        let Some((_, end)) = text.split_once(piece) else {
+            return false;
+        };
+        text = end;
+        rest = after;
+    }
+    text.ends_with(rest)
+}
+impl Config {
+    fn models(&self, provider: &str, entries: &[Model]) -> Vec<String> {
+        let mut models = vec![];
+        let prefix = format!("{provider}/");
+        for s in self.model_order.iter().chain(entries.iter().map(|m| &m.id)) {
+            if !s.starts_with(&prefix)
+                || !valid_model(s)
+                || s.len() == prefix.len()
+                || !s
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"-_.:/+".contains(&b))
+            {
+                continue;
+            }
+            if !entries.is_empty() && !entries.iter().any(|m| &m.id == s) {
+                continue;
+            }
+            if models.contains(s) || self.hidden.iter().any(|rule| hidden(rule, s)) {
+                continue;
+            }
+            models.push(s.clone());
+            if models.len() == 64 {
+                break;
+            }
+        }
+        models
+    }
+}
+fn add(list: &mut Vec<Profile>, id: &str, label: &str, argv: Vec<String>, models: Vec<String>) {
+    let Some(model) = models.first().cloned() else {
+        return;
+    };
+    if list.len() >= 30
+        || list
+            .iter()
+            .any(|p| p.id == id || p.model.as_ref() == Some(&model) && p.argv == argv)
+    {
+        return;
+    }
+    let label = if list.iter().any(|p| p.label == label) {
+        format!("{label} · OMP")
+    } else {
+        label.to_owned()
+    };
+    list.push(Profile {
+        id: id.to_owned(),
+        label,
+        argv,
+        tools: Some("omp".into()),
+        model: Some(model),
+        app_server: None,
+        models,
+        discovery: Default::default(),
+    });
+}
+pub(super) fn discover(home: &Path, list: &mut Vec<Profile>) {
+    let Some(file) = owner_file(home, ".config/orca-omp/variants.json", false, 524_288) else {
+        return;
+    };
+    let Ok(data) = serde_json::from_reader::<_, Config>(std::io::BufReader::new(file)) else {
+        return;
+    };
+    if data.model_order.len() > 1024 || data.hidden.len() > 256 || data.variants.len() > 64 {
+        return;
+    }
+    for (provider, id, name) in [
+        ("kimi-code", "omp-kimi", "Kimi"),
+        ("deepseek-api", "omp-deepseek", "DeepSeek"),
+    ] {
+        if data.main_groups.contains_key(provider) {
+            add(
+                list,
+                id,
+                name,
+                vec!["omp".into()],
+                data.models(provider, &[]),
+            )
+        }
+    }
+    for v in &data.variants {
+        if v.id == "station" && (1..=256).contains(&v.models.len()) {
+            if let Some(argv) = station(home, &v.command) {
+                add(
+                    list,
+                    "omp-station",
+                    "AI Station",
+                    argv,
+                    data.models("station", &v.models),
+                );
+            }
+            continue;
+        }
+        let (provider, path, slot, label) = if v.id == "zai" {
+            ("zai", ".config/zai/paseo-omp", None, "GLM".into())
+        } else if let Some(n) =
+            v.id.strip_prefix("claude-")
+                .and_then(|s| s.parse::<u8>().ok())
+                .filter(|n| (1..=12).contains(n))
+        {
+            (
+                "anthropic",
+                ".local/bin/paseo-omp-claude",
+                Some(n),
+                format!("Claude {n} · OMP"),
+            )
+        } else {
+            continue;
+        };
+        if v.models.is_empty() || v.models.len() > 256 {
+            continue;
+        }
+        if let Some(argv) = wrapper(home, path, slot, &v.command) {
+            add(
+                list,
+                &format!("omp-{}", v.id),
+                &label,
+                argv,
+                data.models(provider, &v.models),
+            )
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use std::{fs, os::unix::fs::PermissionsExt};
+    #[test]
+    fn station_only_accepts_existing_launcher_and_known_python() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path();
+        let script = home.join(".local/share/ai-station-local/launch.py");
+        let mut args = vec![
+            "/usr/bin/python3".to_owned(),
+            script.to_string_lossy().to_string(),
+        ];
+        assert!(station(home, &args).is_none());
+        fs::create_dir_all(script.parent().unwrap()).unwrap();
+        fs::write(&script, "raise RuntimeError('not for discovery')").unwrap();
+        if Path::new("/usr/bin/python3").is_file() {
+            assert!(station(home, &args).is_some());
+        }
+        args[0] = "/bin/sh".into();
+        assert!(station(home, &args).is_none());
+        args[0] = "/usr/bin/python3".into();
+        args.push("-c".into());
+        assert!(station(home, &args).is_none());
+    }
+    #[test]
+    fn only_known_owned_wrappers_and_projected_ids() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path();
+        let conf = home.join(".config/orca-omp/variants.json");
+        let exe = home.join(".config/zai/paseo-omp");
+        for f in [&exe, &conf] {
+            fs::create_dir_all(f.parent().unwrap()).unwrap()
+        }
+        fs::write(&exe, "#!/bin/sh\nexit 1\n").unwrap();
+        fs::set_permissions(&exe, fs::Permissions::from_mode(0o700)).unwrap();
+        let mut meta = json!({"mainGroups":{"kimi-code":"Alias"},"modelOrder":["kimi-code/visible","kimi-code/hidden","-wrong","zai/ok"],"hidden":["*/hid*"],"variants":[{"id":"zai","command":[exe],"models":[{"id":"zai/ok"},{"id":"other/wrong"}]},{"id":"claude-1","command":["/bin/sh","-c","evil"],"models":[{"id":"anthropic/anything"}]}]});
+        let read = |q: &serde_json::Value| {
+            fs::write(&conf, q.to_string()).unwrap();
+            let mut list = vec![];
+            discover(home, &mut list);
+            list
+        };
+        let list = read(&meta);
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0].models, ["kimi-code/visible"]);
+        assert_eq!(list[1].models, ["zai/ok"]);
+        assert!(!json!(list).to_string().contains("paseo-omp"));
+        meta["variants"][0]["command"] = json!([exe, "--extension", "evil"]);
+        assert_eq!(read(&meta).len(), 1);
+        fs::set_permissions(&conf, fs::Permissions::from_mode(0o666)).unwrap();
+        assert!(read(&meta).is_empty())
+    }
+}

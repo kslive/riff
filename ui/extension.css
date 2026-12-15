@@ -72,3 +72,18 @@ svg {
     transition: none !important;
   }
 }
+html[data-inline] body {
+  padding: 3px 0;
+  display: flow-root;
+}
+html[data-inline] main {
+  display: flow-root;
+  overflow-wrap: anywhere;
+}
+html[data-inline] {
+  font-size: 13px;
+}
+html[data-inline] button {
+  border-radius: 8px;
+  padding: 5px 10px;
+}

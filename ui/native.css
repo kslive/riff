@@ -160,74 +160,6 @@
 .device-row > .icon {
   color: var(--muted-foreground);
 }
-.model-art {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 64px;
-  height: 60px;
-  border-radius: 12px;
-  background: linear-gradient(145deg, #766dff16, #706eaa07);
-  overflow: hidden;
-}
-.model-art i {
-  position: relative;
-  width: 24px;
-  height: 47px;
-  border: 2px solid #252735;
-  border-radius: 6px;
-  box-shadow:
-    0 6px 12px #2420573d,
-    0 0 0 1px #918daf;
-  background:
-    radial-gradient(98% 90% at 75% -10%, #a1ebff 3%, #5592ef 50%, transparent 51%),
-    radial-gradient(190% 120% at 10% 110%, #3a266c, #858cf2 55%, #c6daff 56%, #7276cc 69%, #6782ee);
-  transform: rotate(8deg);
-  transition: transform 0.28s;
-}
-.model-art.folded i {
-  width: 44px;
-  height: 39px;
-  transform: rotate(-7deg);
-  background: radial-gradient(
-    140% 110% at 15% 120%,
-    #392255,
-    #c4a4ff 60%,
-    #9e7ae4 62%,
-    #7d65dd 74%,
-    #3d3184
-  );
-}
-.model-art.folded i:after {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 50%;
-  width: 1px;
-  background: #28213a4a;
-  box-shadow: 1px 0 #ffffff26;
-}
-.model-art.wide i {
-  width: 51px;
-  height: 33px;
-  transform: rotate(-6deg);
-  border-radius: 4px;
-  background: radial-gradient(
-    110% 100% at 9% -20%,
-    #2d4d7f,
-    #3fabee 70%,
-    #aaeffa 74%,
-    #7bd3ff 76%,
-    #4369aa
-  );
-}
-.device-row:hover .model-art i {
-  transform: rotate(0) scale(1.05);
-}
-@media (prefers-reduced-motion: reduce) {
-  .model-art i {
-    transition: none;
-  }
-}
 .viewer {
   flex: 1;
   min-height: 0;
@@ -353,6 +285,15 @@
 .pair input:focus {
   box-shadow: 0 0 0 1px var(--ring);
 }
+.pair .invite-command {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  font-weight: 500;
+  margin-top: 7px;
+  padding: 4px 0;
+}
 .pair #join-help {
   font-size: 12px;
   margin: 15px 0 2px;
@@ -394,7 +335,7 @@
   height: 48px;
 }
 .real-thread {
-  gap: 16px;
+  gap: 10px;
   min-height: 100%;
 }
 .real-thread .bubble {
@@ -636,4 +577,526 @@
   .restoring .welcome-art {
     animation: none;
   }
+}
+/* The native traffic lights occupy the leading part of the same row as the
+   chat title. Full screen gives that space back to the app. */
+.mac-mode #app {
+  --bar: 36px;
+  --traffic: 82px;
+}
+.mac-mode.full-screen #app {
+  --traffic: 0px;
+}
+.mac-mode .sidebar-top {
+  padding-left: calc(10px + var(--traffic));
+  border-bottom: 1px solid var(--hair);
+  gap: 3px;
+}
+.mac-mode .sidebar-top .brand {
+  display: none;
+}
+.mac-mode .preferences > header .btn,
+.mac-mode .sidebar-top .btn,
+.mac-mode .topbar .btn,
+.mac-mode .panel-top .btn {
+  width: 28px;
+  height: 28px;
+}
+.mac-mode #app .preferences > header,
+.mac-mode #shell > .main:first-child > .topbar,
+.mac-mode #shell > .toolpane:first-child > .panel-top {
+  padding-left: calc(10px + var(--traffic));
+}
+.mac-mode #shell > .rail + .main > .topbar,
+.mac-mode #shell > .rail + .toolpane > .panel-top {
+  padding-left: calc(max(0px, var(--traffic) - 58px) + 10px);
+}
+.mac-mode:not(.full-screen) #shell > .rail {
+  padding-top: var(--bar);
+}
+.mac-mode .intro > nav {
+  height: var(--bar);
+  padding-top: 0;
+  align-items: center;
+  margin-right: -18px;
+}
+.mac-mode .sidebar-top + .find {
+  margin-top: 9px;
+}
+.mac-mode .topbar .title {
+  font-size: 12px;
+  font-weight: 580;
+}
+.mac-mode .topbar {
+  padding-right: 10px;
+  padding-left: 14px;
+}
+.mac-mode .intro h1 {
+  font-size: 26px;
+  letter-spacing: -0.04em;
+}
+.mac-mode .intro p {
+  font-size: 13.5px;
+}
+.mac-mode .intro .cta {
+  font-size: 13.5px;
+  min-height: 40px;
+  border-radius: 11px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .intro .connect-card {
+    animation: welcome-rise 0.26s cubic-bezier(0.22, 0.7, 0.18, 1) both;
+  }
+  @keyframes welcome-rise {
+    from {
+      transform: translateY(6px);
+      opacity: 0.2;
+    }
+  }
+}
+/* Keep macOS chat density independent from the sidebars and document previews. */
+.mac-mode #app :is(.thread, .composer textarea) {
+  font-size: var(--chat-size);
+  line-height: 1.5;
+}
+.mac-mode .thread .formatted {
+  line-height: 1.5;
+}
+.mac-mode .thread .formatted li {
+  margin: 0.12em 0;
+}
+.mac-mode .thread .formatted :is(ul, ol) {
+  padding-left: 1.32em;
+}
+.mac-mode .thread .formatted h3 {
+  font-size: 1.14em;
+}
+.mac-mode .thread .formatted h4 {
+  font-size: 1.05em;
+}
+.mac-mode .thread .snippet pre {
+  line-height: 1.42;
+  padding: 2px 12px 10px;
+}
+.mac-mode .thread :is(.tool-group, .action-note, .working-note) {
+  font-size: clamp(11px, 0.93em, 13px);
+}
+.mac-mode .thread .snippet header {
+  font-size: 11px;
+}
+.mac-mode .thread .snippet header .btn {
+  width: 26px;
+  height: 26px;
+}
+.mac-mode .composer {
+  padding: 10px 10px 8px;
+}
+.mac-mode .composer textarea {
+  min-height: 25px;
+}
+.mac-mode .compose-tools {
+  margin-top: 5px;
+}
+/* On Mac, keep all connected machines in the same compact list. */
+.mac-mode .sidebar-top .add-mac .icon:last-child {
+  position: absolute;
+  right: 4px;
+  bottom: 5px;
+  background: var(--sidebar);
+  border-radius: 50%;
+  stroke-width: 2.7;
+}
+.mac-mode .sidebar-top .add-mac:hover .icon:last-child {
+  background: var(--muted);
+}
+.mac-mode #tree {
+  padding-inline: 10px;
+}
+.mac-mode .mac-row {
+  height: 27px;
+  gap: 1px;
+}
+.mac-mode .mac-group + .mac-group {
+  margin-top: 11px;
+}
+.mac-mode .mac-avatar {
+  width: 24px;
+  height: 25px;
+  margin-left: 1px;
+}
+.mac-mode .mac-avatar .hardware.tinted:not(.photo, .emoji) {
+  background: none;
+  box-shadow: none;
+}
+.mac-mode .mac-avatar .hardware.notebook i {
+  border: 0;
+  box-shadow: inset 0 0 0 0.6px #0002;
+}
+.mac-mode .mac-avatar .hardware em {
+  height: 4.5px;
+  width: 4.5px;
+  bottom: 0;
+  right: -1px;
+  box-shadow: 0 0 0 1px var(--background);
+}
+.mac-mode .mac-avatar .hardware.mini i:after {
+  width: 12%;
+  box-shadow: 2.5px 0 #525456;
+}
+.mac-mode
+  :is(.mac-row, .group-top):not(:hover, :focus-within)
+  :is(.mac-label, .group-name)
+  .icon:last-child {
+  opacity: 0.46;
+}
+.mac-mode .mac-row .mac-label {
+  padding: 0 6px 0 1px;
+  height: 25px;
+  font-size: 13px;
+  font-weight: 610;
+  letter-spacing: -0.02em;
+}
+.mac-mode .mac-row .mac-label .grow {
+  flex: 1;
+}
+.mac-mode .mac-row .mac-label .icon {
+  width: 12px;
+}
+.mac-mode .mac-row .new-here {
+  opacity: 1;
+  color: var(--soft);
+  width: 23px;
+  height: 24px;
+  margin-right: 1px;
+}
+.mac-mode .mac-row .new-here:hover {
+  color: var(--ink);
+}
+.mac-mode .mac-row .new-here .icon {
+  width: 14px;
+}
+.mac-mode .group-top {
+  height: 24px;
+  padding: 0 6px 0 1px;
+}
+.mac-mode .folder-face {
+  width: 24px;
+  height: 22px;
+}
+.mac-mode .folder-face-ink {
+  font-size: 12px;
+}
+.mac-mode .folder-face .icon {
+  width: 13px;
+  height: 13px;
+}
+.mac-mode .group-name {
+  height: 23px;
+  gap: 6px;
+  color: color-mix(in srgb, var(--ink) 88%, var(--background));
+  font-size: 12px;
+  font-weight: 550;
+  padding: 0 1px 0 2px;
+}
+.mac-mode .group-name .grow {
+  flex: 0 1 auto;
+}
+.mac-mode .group-name .icon {
+  width: 11px;
+  height: 11px;
+}
+.mac-mode .group-name .icon:last-child {
+  margin-left: auto;
+}
+.mac-mode .inside-folder {
+  margin-left: 0;
+}
+.mac-mode .inside-folder .inside-folder {
+  margin-left: 10px;
+}
+.mac-mode .inside-folder .inside-folder .inside-folder {
+  margin-left: 4px;
+}
+.mac-mode .chat-row,
+.mac-mode .inside-folder .chat-row {
+  font-size: 11.5px;
+  height: 24px;
+  letter-spacing: -0.012em;
+  padding: 0 7px;
+  gap: 7px;
+  border-radius: 6px;
+  font-weight: 430;
+}
+.mac-mode .inside-folder .chat-row {
+  padding-left: 14px;
+}
+.mac-mode .chat-row .provider,
+.mac-mode .chat-row > .icon {
+  width: 12px;
+  height: 12px;
+}
+.mac-mode .chat-row:not(.active) {
+  color: color-mix(in srgb, var(--ink) 76%, var(--background));
+}
+.mac-mode .chat-row.active {
+  font-weight: 500;
+}
+.mac-mode .chat-row > .hint {
+  font-size: 10.5px;
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+.mac-mode .chat-link + .chat-link {
+  margin-top: 1px;
+}
+.mac-mode .chat-link .chat-options {
+  width: 23px;
+  height: 22px;
+  right: 3px;
+}
+.mac-mode .list-more,
+.mac-mode .in-folder-add,
+.mac-mode .empty-row {
+  height: 24px;
+  font-size: 11.5px;
+  color: var(--quiet);
+  padding: 3px 6px;
+  gap: 5px;
+  margin-left: 0;
+}
+.mac-mode .folder-break {
+  margin: 5px 8px;
+  opacity: 0.5;
+}
+.mac-mode .mac-group .subject + .subject {
+  margin-top: 4px;
+}
+/* Desktop navigation shares the 12px type scale and 14px glyphs. Keep
+   the hit target larger than the drawing, including in the narrow rail. */
+.mac-mode .sidebar .nav-tools {
+  padding-bottom: 7px;
+  margin-bottom: 6px;
+  gap: 0;
+}
+.mac-mode .sidebar .nav-tool,
+.mac-mode .assistant-shortcut .hub-button {
+  height: 29px;
+  font-size: 12px;
+  font-weight: 485;
+  padding: 0 8px;
+  gap: 8px;
+}
+.mac-mode .assistant-shortcut {
+  min-height: 29px;
+  border-radius: 6px;
+}
+.mac-mode .assistant-shortcut .btn {
+  width: 25px;
+  height: 26px;
+}
+.mac-mode .assistant-shortcut .btn .icon {
+  width: 12px;
+  height: 12px;
+}
+.mac-mode .nav-tools :is(.assistant-mark, .live-glyph, .custom-glyph) {
+  width: 15px;
+  height: 15px;
+}
+.mac-mode .nav-tools .task-status {
+  font-size: 10.5px;
+  gap: 4px;
+}
+.mac-mode .nav-tools .task-status i {
+  width: 7px;
+  height: 7px;
+}
+.mac-mode .sidebar .find {
+  height: 29px;
+  padding-inline: 8px;
+  margin: 8px 11px 6px;
+  gap: 6px;
+}
+.mac-mode .sidebar .find .icon {
+  width: 14px;
+  height: 14px;
+}
+.mac-mode .sidebar .find input {
+  font-size: 11.5px;
+}
+.mac-mode .sidebar .find kbd {
+  font-size: 10px;
+}
+.mac-mode .sidebar footer {
+  gap: 0;
+  padding: 2px 9px;
+  min-height: 33px;
+}
+.mac-mode .sidebar footer .btn:not(.cli-badge) {
+  width: 28px;
+  height: 28px;
+}
+.mac-mode .sidebar footer .btn .icon {
+  width: 14px;
+  height: 14px;
+}
+.mac-mode .sidebar footer .cli-badge {
+  height: 28px;
+  padding-inline: 6px;
+  gap: 3px;
+}
+.mac-mode .sidebar footer .cli-badge small {
+  font-size: 10px;
+}
+.mac-mode .sidebar footer .cli-badge:after {
+  width: 4px;
+  height: 4px;
+  left: 16px;
+  top: 3px;
+}
+.mac-mode .sidebar .usage-entry {
+  padding-block: 3px;
+  margin-block: 0 3px;
+  min-height: 22px;
+}
+.mac-mode .panel-top {
+  padding-inline: 7px;
+  gap: 2px;
+}
+.mac-mode .panel-top .panel-picker {
+  height: 28px;
+  gap: 5px;
+  padding-inline: 5px;
+}
+.mac-mode :is(.panel-top, .panel-picker) b {
+  font-size: 12px;
+  font-weight: 560;
+}
+.mac-mode .panel-top > .live-tasks {
+  margin-right: 3px;
+}
+.mac-mode .panel-top :is(.live-glyph, .custom-glyph),
+.mac-mode .plugin-shelf .btn :is(.live-glyph, .custom-glyph),
+.mac-mode .rail .btn .live-glyph {
+  width: 16px;
+  height: 16px;
+}
+.mac-mode .panel-top .btn .icon {
+  width: 14px;
+  height: 14px;
+}
+.mac-mode .panel-picker .icon:last-child {
+  width: 11px;
+  height: 11px;
+}
+.mac-mode .plugin-shelf.shelf-right {
+  width: 37px;
+  padding-block: 4px;
+}
+.mac-mode .shelf-right .btn {
+  width: 29px;
+  height: 29px;
+  border-radius: 6px;
+}
+.mac-mode .shelf-bottom .btn {
+  font-size: 11.5px;
+}
+.mac-mode .sidebar-top .btn > .icon:first-child,
+.mac-mode .topbar .btn .icon {
+  width: 15px;
+  height: 15px;
+}
+.mac-mode .btn.wake-button {
+  position: relative;
+}
+.mac-mode .btn.wake-button.is-awake {
+  color: var(--ink);
+  background: var(--active);
+  border-radius: 8px;
+}
+.wake-button:is(.is-awake, .is-auto, .failed)::after {
+  content: '';
+  position: absolute;
+  bottom: 5px;
+  right: 4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 0 1px var(--background);
+}
+.wake-button.is-auto::after {
+  background: var(--quiet);
+}
+.wake-button.failed::after {
+  background: var(--amber);
+}
+.menu.menu-wake {
+  border-radius: 13px;
+  padding: 5px;
+}
+.menu.menu-wake header {
+  padding: 7px 10px 10px;
+  font-size: 12px;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--hair);
+  margin: 0 -4px 5px;
+}
+.menu-wake [role='status'] {
+  color: var(--soft);
+  font-size: 11px;
+}
+.menu-wake button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 510;
+  gap: 11px;
+  line-height: 1.35;
+  padding: 7px 9px;
+  border-radius: 8px;
+}
+.menu-wake button:is(:hover, :focus-visible) {
+  background: var(--active);
+}
+.menu-wake button > span {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+}
+.menu-wake button[aria-checked='true'] > span {
+  background: var(--ink);
+}
+.menu-wake small {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--soft);
+  margin-top: 2px;
+}
+[data-nearby] .ssh-peer {
+  min-height: 31px;
+  height: auto;
+  padding: 6px 9px;
+  gap: 7px;
+  font-size: 12px;
+}
+[data-nearby] .ssh-peer .grow {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  min-width: 0;
+}
+[data-nearby] .ssh-peer .hint {
+  font-size: 11px;
+}
+.pair [data-nearby] p,
+.menu-connections [data-nearby] p {
+  font-size: 11.5px;
+  color: var(--soft);
+  border-top: 1px solid var(--hair);
+  margin: 7px 0 3px;
+  padding: 8px 8px 1px;
 }

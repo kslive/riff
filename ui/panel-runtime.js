@@ -1,4 +1,4 @@
-// Runtime for the bundled, unmodified Orca panels. The parent only accepts a
+// Runtime for the bundled panels with Riff translations. The parent only accepts a
 // small set of data operations. Never pass a native request or a pairing code.
 import { dashboard as runDashboard } from './progress-data.js'
 import { summarizeRun } from '../vendor/progress/src/shared/runs.ts'
@@ -8,10 +8,7 @@ import { EMPTY_FILTERS, LANE_ORDER, LANE_STATUS, NO_CAPS } from '../vendor/tasks
 import { parseSettings } from '../vendor/tasks/src/shared/settings.ts'
 const signals = new Map(),
   awaiting = new Map()
-const stash = new Map([
-  ['whatsNew.seen', WHATS_NEW[0].id],
-  ['board.opened', ['done']],
-])
+const stash = new Map([['whatsNew.seen', WHATS_NEW[0].id]])
 const preferences = Object.assign(Object.create(null), { showArchived: false })
 let serial = 0,
   filters = EMPTY_FILTERS,
@@ -65,7 +62,26 @@ window.addEventListener('message', (e) => {
   const old = data
   data = msg.state
   document.documentElement.classList.toggle('dark', data.dark)
+  document.documentElement.toggleAttribute('data-mac', !!data.mac)
+  if (!old || old.dark !== data.dark) {
+    const theme = data.dark ? 'dark' : 'light'
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (document.documentElement.classList.contains('dark') === (theme === 'dark'))
+          post({ op: 'painted', theme })
+      }),
+    )
+  }
   if (!old) {
+    Object.assign(preferences, data.settings)
+    for (const key of ['board.opened', 'board.folded']) {
+      const values = data.board?.[key]
+      if (Array.isArray(values))
+        stash.set(
+          key,
+          values.filter((v) => LANE_ORDER.includes(v)),
+        )
+    }
     if (data.ask && focused()?.question) goto = { ...followed(), questionId: focused().qid || 'Q1' }
     if (data.results) {
       view = { stack: [{ kind: 'home' }], historyTab: 'deliverables', target: null, scroll: 0 }
@@ -210,15 +226,25 @@ async function request(method, arg = {}) {
       return { goto: g }
     }
     case 'dashboard.get': {
-      if (!r || r.hasProgress === false) return { none: true, followed: followed() }
-      const version = JSON.stringify([r.id, r.rev, r.status, r.answer, preferences])
+      if (!r) return { none: true, followed: followed() }
+      const version = JSON.stringify([
+        r.id,
+        r.rev,
+        r.title,
+        r.project,
+        r.hostLabel,
+        r.hasProgress,
+        r.status,
+        r.answer,
+        preferences,
+      ])
       if (version === arg.since) return { unchanged: true, version }
       return {
         sessionId: r.id,
         hostId: remoteId(r),
         chat: chat(r),
         dashboard: dashboard(r),
-        configured: true,
+        configured: r.hasProgress !== false,
         panelOpened: true,
         file: 'progress.jsonl',
         root: null,
@@ -250,7 +276,8 @@ async function request(method, arg = {}) {
       return ask('answer', r, answer)
     }
     case 'attachment.open': {
-      if (!r || arg.href || arg.reveal) throw Error('Доступен просмотр файла на этом устройстве')
+      if (!arg.sessionId || !r || arg.href || arg.reveal)
+        throw Error('Доступен просмотр файла на этом устройстве')
       return ask(arg.source ? 'result-source' : 'full-result', r, arg.ref)
     }
     case 'attachment.preview': {
@@ -315,40 +342,37 @@ async function request(method, arg = {}) {
       lane = arg.lane
       return {}
     default:
-      throw Error('Это действие пока недоступно в Cove')
+      throw Error('Это действие пока недоступно в Riff')
   }
 }
 window.orca = {
   locale: 'ru-RU',
   plugin: { request, on },
-  storage: { get: async (k) => stash.get(k), set: async (k, v) => stash.set(k, v) },
-  settings: {
-    get: async (k) => (k ? preferences[k] : preferences),
+  storage: {
+    get: async (k) => {
+      if (k === 'board.opened' || k === 'board.folded') await start
+      return stash.get(k)
+    },
     set: async (k, v) => {
+      stash.set(k, v)
+      if (k === 'board.opened' || k === 'board.folded') post({ op: 'board-setting', key: k, value: v })
+    },
+  },
+  settings: {
+    get: async (k) => {
+      await start
+      return k ? preferences[k] : { ...preferences }
+    },
+    set: async (k, v) => {
+      await start
       preferences[k] = v
+      post({ op: 'setting', key: k, value: v })
       emit('settings', { key: k, value: v })
     },
     onDidChange: (fn) => on('settings', fn),
   },
 }
-// In Cove a result opens in its chat. Source and copy actions still belong to Progress.
-document.addEventListener(
-  'click',
-  (e) => {
-    const item = e.target.closest('[data-act]')
-    if (!item || !item.dataset.ref) return
-    const source = item.dataset.act === 'open-file' && item.dataset.source !== undefined
-    if (!source && (item.dataset.act !== 'nav' || item.dataset.to !== 'preview')) return
-    const r = data?.runs.find((r) => r.id === (view?.target?.sessionId || data.active))
-    if (!r) return
-    const ref = item.dataset.ref
-    if (![...(r.results || []), ...(r.events || [])].some((a) => a.id === ref && a.path)) return
-    e.preventDefault()
-    e.stopImmediatePropagation()
-    ask(source ? 'result-source' : 'full-result', r, ref).catch(() => {})
-  },
-  true,
-)
+// The bundled panel passes the displayed reply's sessionId and hostId to attachment.open.
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !e.defaultPrevented && document.activeElement?.tagName !== 'TEXTAREA')
     post({ op: 'escape' })

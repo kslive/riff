@@ -23,6 +23,9 @@ fn prefix(id: &str, messages: &VecDeque<Message>, count: usize, bytes: usize) ->
     for (i, m) in messages.iter().take(count).enumerate() {
         m.role.hash(&mut hash);
         m.nonce.hash(&mut hash);
+        m.panel.hash(&mut hash);
+        m.visual.hash(&mut hash);
+        m.profile_offer.hash(&mut hash);
         if i + 1 == count {
             tail.hash(&mut hash)
         } else {
@@ -57,9 +60,26 @@ impl Session {
 }
 impl Chats {
     pub fn read(&self, id: &str, req: &Value) -> Result<Value> {
+        if let Some(token) = req.get("visual") {
+            return self.visual(id, token);
+        }
         let all = self.0.lock().unwrap();
         let task = all.get(id).context("unknown session")?;
         let s = &task.session;
+        if let Some(cmd) = req.get("command") {
+            let number = cmd.as_u64().context("missing command")?;
+            if let Some(details) = task.trace(number) {
+                return Ok(details);
+            }
+            let key = s.trace_key(number);
+            drop(all);
+            return self
+                .2
+                .get()
+                .context("Команда уже недоступна")?
+                .read(&key)?
+                .context("Команда уже недоступна");
+        }
         let first = if self.2.get().is_none() {
             s.pending_pages.front().map_or(s.pages + 1, |(p, _)| *p)
         } else {
@@ -83,6 +103,11 @@ impl Chats {
                 .context("missing history")?;
             return Ok(json!({"page":n,"messages":chunk}));
         }
+        // A foreground stream polls only its own revision. Avoid hashing and
+        // serializing a 192 KiB history when the provider is still thinking.
+        if req.get("since").and_then(Value::as_u64) == Some(s.rev) {
+            return Ok(json!({"same":true}));
+        }
         let mut reply = page(id, &s.history, &req["cursor"]);
         reply["firstPage"] = json!(first);
         reply["session"] = json!(task.session);
@@ -95,6 +120,10 @@ mod tests {
     fn message(text: &str) -> Message {
         Message {
             role: "assistant",
+            command: None,
+            panel: None,
+            visual: None,
+            profile_offer: None,
             text: text.into(),
             nonce: String::new(),
             target: Value::Null,

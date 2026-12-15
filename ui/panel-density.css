@@ -1,0 +1,173 @@
+/* Applied only to Riff's Mac frames. Do not scale the iframe or use zoom:
+   the panel owns scrolling, focus, fixed menus, and the task board layout. */
+:root[data-mac] {
+  --pad: 11px;
+  --gap: 7px;
+  --ico: 20px;
+  --plain: 13px;
+  --dock-size: 32px;
+}
+:root[data-mac] body {
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+[data-mac] .head {
+  min-height: 33px;
+  padding: 3px var(--pad);
+  gap: 6px;
+}
+[data-mac] .head :is(.title, .ctx, .sub) {
+  font-size: 11.5px;
+}
+[data-mac] .head .state {
+  font-size: 10.5px;
+  gap: 4px;
+}
+[data-mac] .head .dot {
+  width: 5px;
+  height: 5px;
+}
+[data-mac] .icon-btn svg {
+  width: 13px;
+  height: 13px;
+}
+[data-mac] .head .tools {
+  gap: 0;
+}
+[data-mac] .subhead {
+  min-height: 34px;
+  padding-block: 3px;
+}
+[data-mac] .hero {
+  padding-top: 7px;
+}
+[data-mac] .hero-title {
+  font-size: 12.5px;
+  line-height: 1.36;
+}
+[data-mac] .hero-progress {
+  padding-top: 7px;
+  column-gap: 9px;
+  row-gap: 2px;
+}
+[data-mac] .hero-pct {
+  gap: 5px;
+}
+[data-mac] .hero-pct b {
+  font-size: 17px;
+}
+[data-mac] .hero-pct :is(.ring, .ring svg) {
+  width: 17px;
+  height: 17px;
+}
+[data-mac] :is(.hero-stats, .hero-pct span, .hero-sub) {
+  font-size: 10.5px;
+}
+[data-mac] .hero-progress + .meter,
+[data-mac] .hero + .meter {
+  height: 4px;
+  margin-block: 7px;
+}
+[data-mac] .section {
+  padding-block: 3px;
+}
+[data-mac] .row {
+  min-height: 29px;
+  gap: 6px;
+  font-size: 11.5px;
+}
+[data-mac] .row.tall {
+  padding-block: 5px;
+}
+[data-mac] .row > .ico.plain {
+  width: 13px;
+  height: 16px;
+}
+[data-mac] .row > .ico.plain svg,
+[data-mac] .row > .chev {
+  width: 12px;
+  height: 12px;
+}
+[data-mac] .row :is(.name, .val),
+[data-mac] .text {
+  font-size: 11.5px;
+}
+[data-mac] .row :is(.line, .meta),
+[data-mac] :is(.foot, .link, .note, .seg button, .btns .btn) {
+  font-size: 10.5px;
+}
+[data-mac] .group-h {
+  min-height: 22px;
+  padding-block: 5px 2px;
+  font-size: 9.5px;
+}
+[data-mac] .pill,
+[data-mac] .qid {
+  font-size: 9.5px;
+  height: 14px;
+}
+[data-mac] .quick {
+  padding-bottom: 6px;
+  margin-top: 0;
+  gap: 4px;
+}
+[data-mac] .qa {
+  height: 23px;
+  border-radius: 6px;
+  font-size: 11px;
+  gap: 5px;
+  padding: 0 7px;
+}
+[data-mac] .qa b {
+  font-size: 10px;
+}
+[data-mac] .foot .link {
+  min-height: 28px;
+}
+[data-mac] .board-screen :is(.fbar, .fbtn, .scope, .lane-h .name, .c-title .t) {
+  font-size: 11.5px;
+}
+[data-mac] .fbar {
+  min-height: 36px;
+  padding: 5px 7px;
+  gap: 6px;
+}
+[data-mac] .fbar .fbtn,
+[data-mac] .fbar .icon-btn {
+  height: 25px;
+}
+[data-mac] .lane-h {
+  min-height: 32px;
+  height: 32px;
+  padding-block: 3px;
+}
+[data-mac] .lane-h .n,
+[data-mac] .win {
+  font-size: 10px;
+}
+[data-mac] .tcard {
+  padding: 8px;
+}
+[data-mac] .tcard .c-meta,
+[data-mac] .tcard .timer {
+  font-size: 10.5px;
+}
+[data-mac] .c-title .t {
+  line-height: 1.4;
+}
+[data-mac] .c-meta {
+  margin-bottom: 3px;
+}
+[data-mac] .c-pills {
+  gap: 4px;
+  margin-top: 6px;
+}
+[data-mac] .pl {
+  font-size: 10px;
+  height: 17px;
+  padding-inline: 6px;
+}
+[data-mac] .c-foot {
+  margin-top: 5px;
+  height: 24px;
+}

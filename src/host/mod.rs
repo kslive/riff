@@ -8,6 +8,9 @@ pub mod network;
 mod plugins;
 mod preferences;
 mod pty;
+pub mod service;
+#[cfg(target_os = "macos")]
+pub(crate) mod service_pair;
 mod updates;
 pub fn update_inventory() -> Result<Value> {
     let list = updates::Cache::system()?;
@@ -58,6 +61,10 @@ pub struct Profile {
     pub model: Option<String>,
     #[serde(default, rename = "appServer", skip_serializing_if = "Option::is_none")]
     pub app_server: Option<bool>,
+    #[serde(default, skip_serializing)]
+    pub models: Vec<String>,
+    #[serde(skip)]
+    pub discovery: catalog::models::Discovery,
 }
 #[derive(Clone)]
 pub struct Options {
@@ -68,6 +75,7 @@ pub struct Options {
     pub devices: bool,
     pub quotas: bool,
     pub profiles: Vec<Profile>,
+    pub scanner: Option<catalog::Scanner>,
 }
 #[derive(Clone, Serialize, Deserialize)]
 struct Grant {
@@ -99,7 +107,52 @@ pub struct Host {
     terminals: Mutex<HashMap<String, Arc<Mutex<Terminal>>>>,
 }
 
+impl Options {
+    // Capture one immutable profile list for the duration of a request or turn.
+    pub(super) fn discovered(&self) -> Self {
+        let mut opt = self.clone();
+        if let Some(scan) = opt.scanner.take() {
+            opt.profiles = scan.current();
+        }
+        catalog::models::include_families(&mut opt.profiles);
+        opt
+    }
+}
 impl Host {
+    fn validate_profiles(profiles: &[Profile]) -> Result<()> {
+        ensure!(profiles.len() <= 32, "too many launch profiles");
+        for (i, p) in profiles.iter().enumerate() {
+            ensure!(
+                journal::id(&p.id)
+                    && p.label.len() <= 96
+                    && !p.argv.is_empty()
+                    && p.models.len() <= 96
+                    && p.models.iter().all(|m| preferences::valid_model(m)),
+                "invalid profile"
+            );
+            ensure!(
+                p.model.as_ref().is_none_or(|s| !s.is_empty()
+                    && s.len() <= 128
+                    && !s.chars().any(|c| c.is_control() || c.is_whitespace())
+                    && !s.starts_with('-')
+                    && p.adapter().is_some()),
+                "invalid model id"
+            );
+            ensure!(
+                !profiles[..i].iter().any(|e| e.id == p.id),
+                "duplicate profile"
+            );
+            ensure!(
+                matches!(
+                    p.tools.as_deref(),
+                    None | Some("codex" | "claude" | "omp" | "kimi")
+                ),
+                "unsupported MCP adapter"
+            );
+        }
+        Ok(())
+    }
+
     fn own_key(&self) -> String {
         URL.encode(&self.keys.public)
     }
@@ -114,6 +167,10 @@ impl Host {
     }
     pub fn enable_desktop(&mut self) -> Result<()> {
         self.desktop = Some(desktop::Desktop::bundled()?);
+        Ok(())
+    }
+    pub fn enable_server_desktop(&mut self) -> Result<()> {
+        self.desktop = Some(desktop::Desktop::service()?);
         Ok(())
     }
     pub fn enable_primary(&mut self) {
@@ -142,32 +199,7 @@ impl Host {
             options.state.is_dir() && options.root.is_dir(),
             "missing project or state"
         );
-        ensure!(options.profiles.len() <= 12, "too many launch profiles");
-        for (i, p) in options.profiles.iter().enumerate() {
-            ensure!(
-                journal::id(&p.id) && p.label.len() <= 96 && !p.argv.is_empty(),
-                "invalid profile"
-            );
-            ensure!(
-                p.model.as_ref().is_none_or(|s| !s.is_empty()
-                    && s.len() <= 128
-                    && !s.chars().any(|c| c.is_control() || c.is_whitespace())
-                    && !s.starts_with('-')
-                    && p.adapter().is_some()),
-                "invalid model id"
-            );
-            ensure!(
-                !options.profiles[..i].iter().any(|e| e.id == p.id),
-                "duplicate profile"
-            );
-            ensure!(
-                matches!(
-                    p.tools.as_deref(),
-                    None | Some("codex" | "claude" | "omp" | "kimi")
-                ),
-                "unsupported MCP adapter"
-            );
-        }
+        Self::validate_profiles(&options.profiles)?;
         let keys = keypair()?;
         let pin = keys.public.as_slice().try_into()?;
         let mut invites = Vec::new();
@@ -205,7 +237,7 @@ impl Host {
             codes,
         ))
     }
-    // Only the owning process can issue another invitation via its private stdin.
+    // Only the owning process can issue invitations via the control pipe or local owner socket.
     pub fn invite(&self) -> Result<Invitation> {
         let mut registry = self.registry.lock().unwrap();
         registry
@@ -280,7 +312,7 @@ impl Host {
             registry.grants[i].device.clone()
         };
         let guard = self.maintenance.read().unwrap();
-        ensure!(!*guard, "Cove is restarting");
+        ensure!(!*guard, "Riff is restarting");
         let req = &v["request"];
         let indirect = req["type"] == "through";
         let (device, req) = if indirect {
@@ -292,7 +324,7 @@ impl Host {
         let out = match req["type"].as_str() {
             Some(
                 "appearance" | "folder_save" | "folder_remove" | "rename_chat" | "file_chat"
-                | "profile_save" | "profile_remove",
+                | "profile_save" | "profile_remove" | "group_save" | "group_remove",
             ) => Preferences::update(&self.options, req),
             Some("route") => self
                 .primary
@@ -331,6 +363,16 @@ impl Host {
                 self.options.panels.as_deref(),
                 req,
             ),
+            Some("profile_scan") => {
+                let scan = self
+                    .options
+                    .scanner
+                    .as_ref()
+                    .context("На этом Маке поиск агентов выключен")?;
+                scan.rescan()?;
+                let prefs = Preferences::load(&self.options)?;
+                Ok(json!(prefs.public(&prefs.options(&self.options)?)))
+            }
             Some("cli_check") => Ok(self
                 .updates
                 .as_ref()
@@ -341,9 +383,14 @@ impl Host {
                 .as_ref()
                 .context("updates disabled")?
                 .update(req),
-            Some("usage") => Ok(self
-                .quotas
-                .read(&self.options.state, self.options.quotas, true)),
+            Some("usage") => Ok(self.quotas.read(
+                &self.options.state,
+                self.options.quotas,
+                true,
+                &Preferences::load(&self.options)?
+                    .options(&self.options)?
+                    .profiles,
+            )),
             Some("artifact") => artifacts::read_part(&self.options.state, req),
             Some("preview") => artifacts::preview(
                 &self.options.state,
@@ -453,7 +500,7 @@ impl Host {
                 || (offer.is_empty()
                     && chat.is_some()
                     && effective.profiles.iter().any(|a| a.id == "shell")
-                    && matches!(p.adapter(), Some("codex" | "claude"))),
+                    && p.can_login()),
             "profile login unavailable"
         );
         let key = format!("{device}:{}:{}:{}:{login}", chat.unwrap_or(""), p.id, offer);
@@ -473,7 +520,10 @@ impl Host {
             if let Some(v) = terms.get(&key) {
                 v.clone()
             } else {
-                ensure!(req["open"] == true, "session closed");
+                ensure!(
+                    req["open"] == true && req["inspect"] != true && req.get("interrupt").is_none(),
+                    "session closed"
+                );
                 ensure!(
                     terms.len() < 64
                         && terms
@@ -499,11 +549,12 @@ impl Host {
                     match p.adapter() {
                         Some("codex") => args.extend(["login".into(), "--device-auth".into()]),
                         Some("claude") => args.extend(["auth".into(), "login".into()]),
+                        Some("kimi" | "omp") => args.push("login".into()),
                         _ => bail!("unsupported login"),
                     }
                     args
                 } else if offer.is_empty() {
-                    catalog::Catalog::load().launch(
+                    catalog::Catalog::for_project(&scoped.root).launch(
                         p,
                         &self.options.state,
                         &run,
@@ -559,13 +610,35 @@ impl Host {
     pub fn run(self, listener: TcpListener) -> Result<()> {
         self.serve(listener, false)
     }
+    fn reserve_update(&self) -> bool {
+        let mut hold = self.maintenance.write().unwrap();
+        let available =
+            !*hold && !self.busy() && !self.updates.as_ref().is_some_and(updates::Cache::busy);
+        if available {
+            *hold = true;
+        }
+        available
+    }
     pub fn serve(self, listener: TcpListener, control: bool) -> Result<()> {
+        self.serve_inner(listener, control, None)
+    }
+    fn serve_inner(
+        self,
+        listener: TcpListener,
+        control: bool,
+        service: Option<service::Owner>,
+    ) -> Result<()> {
         let _discovery = network::announce(
             listener.local_addr()?,
             &self.options.name,
             &self.keys.public,
+            service.is_some(),
         );
+        catalog::models::refresh(&self.options.profiles);
         let shared = Arc::new(self);
+        if let Some(owner) = service {
+            owner.start(&shared)?;
+        }
         if let (Some(dir), Some(peers)) = (shared.releases.clone(), shared.primary.clone()) {
             let active = Arc::downgrade(&shared);
             std::thread::spawn(move || {
@@ -606,14 +679,7 @@ impl Host {
                             .and_then(|d| d.pair(&owner.own_key(), invite))
                             .unwrap_or_else(|_| json!({"error":"link failed"}))
                     } else if line == "prepare_update" {
-                        let mut hold = owner.maintenance.write().unwrap();
-                        let available = !*hold
-                            && !owner.busy()
-                            && !owner.updates.as_ref().is_some_and(updates::Cache::busy);
-                        if available {
-                            *hold = true;
-                        }
-                        json!({"ready":available})
+                        json!({"ready":owner.reserve_update()})
                     } else if line == "cancel_update" {
                         *owner.maintenance.write().unwrap() = false;
                         continue;
@@ -622,6 +688,15 @@ impl Host {
                             .revoke_all()
                             .map(|_| json!({"revoked":true}))
                             .unwrap_or_else(|_| json!({"error":"revocation failed"}))
+                    } else if line == "invite_status" {
+                        // Only the owner control pipe can observe redemption. No
+                        // token, device identity or client record leaves the host.
+                        let registry = owner.registry.lock().unwrap();
+                        let usable = registry
+                            .invites
+                            .iter()
+                            .any(|(at, _)| at.elapsed() < Duration::from_secs(180));
+                        json!({"pending":usable,"redeemed":registry.invites.is_empty()})
                     } else if line == "invite" {
                         owner
                             .invite()
@@ -675,6 +750,7 @@ mod tests {
             panels: Some(dir.into()),
             name: "Sample".into(),
             profiles: vec![],
+            scanner: None,
             devices: false,
             quotas: false,
         };

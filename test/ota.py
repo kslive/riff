@@ -17,7 +17,7 @@ from network import line, link, machine, request, rejected
 def main():
     source = Path(sys.argv[2]).resolve()
     apk = source / "Cove-arm64.apk"
-    app = source / "Cove-macOS.zip"
+    app = source / "Riff-macOS.zip"
     with TemporaryDirectory() as tmp, ExitStack() as stack:
         root = Path(tmp)
         updates = root / "releases"
@@ -29,43 +29,45 @@ def main():
         client, _ = link(stack, env, codes[0])
         mac, _ = link(stack, secondary, other[0])
         key = line(main, "link " + other[1])["host"]
-        x = request(client, type="release_info", target="android-arm64")
-        assert x["info"]["size"] == apk.stat().st_size
-        assert x["info"]["sha256"] == hashlib.sha256(apk.read_bytes()).hexdigest()
-        rejected(client, type="release_info", target="../secrets")
-        rejected(client, type="route", host=key, request={"type": "release_chunk"})
-        rejected(
-            client,
-            type="release_chunk",
-            target="android-arm64",
-            offset=3,
-            sha256=x["info"]["sha256"],
-        )
-        rejected(
-            client,
-            type="release_chunk",
-            target="android-arm64",
-            offset=0,
-            sha256="0" * 64,
-        )
-        digest = hashlib.sha256()
-        n = 0
-        while n < x["info"]["size"]:
-            part = request(
+        # Pass --mac-only for a desktop release without a phone package.
+        if "--mac-only" not in sys.argv[3:]:
+            x = request(client, type="release_info", target="android-arm64")
+            assert x["info"]["size"] == apk.stat().st_size
+            assert x["info"]["sha256"] == hashlib.sha256(apk.read_bytes()).hexdigest()
+            rejected(client, type="release_info", target="../secrets")
+            rejected(client, type="route", host=key, request={"type": "release_chunk"})
+            rejected(
                 client,
                 type="release_chunk",
                 target="android-arm64",
-                offset=n,
+                offset=3,
                 sha256=x["info"]["sha256"],
             )
-            data = base64.urlsafe_b64decode(part["data"] + "===")
-            assert part["offset"] == n and 0 < len(data) <= 384 * 1024
-            digest.update(data)
-            n += len(data)
-        assert digest.hexdigest() == x["info"]["sha256"]
-        print(
-            "PASS signed APK delivery in bounded chunks and rejection of wrong paths, offsets and identities"
-        )
+            rejected(
+                client,
+                type="release_chunk",
+                target="android-arm64",
+                offset=0,
+                sha256="0" * 64,
+            )
+            digest = hashlib.sha256()
+            n = 0
+            while n < x["info"]["size"]:
+                part = request(
+                    client,
+                    type="release_chunk",
+                    target="android-arm64",
+                    offset=n,
+                    sha256=x["info"]["sha256"],
+                )
+                data = base64.urlsafe_b64decode(part["data"] + "===")
+                assert part["offset"] == n and 0 < len(data) <= 384 * 1024
+                digest.update(data)
+                n += len(data)
+            assert digest.hexdigest() == x["info"]["sha256"]
+            print(
+                "PASS signed APK delivery in bounded chunks and rejection of wrong paths, offsets and identities"
+            )
         bad = request(client, type="release_info", target="macos-arm64")
         bad["info"]["build"] += 1
         rejected(mac, type="release_offer", manifest=bad)

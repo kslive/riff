@@ -18,6 +18,20 @@ use std::path::{Path, PathBuf};
 pub struct Preferences {
     pub organization: Organization,
     agents: Vec<Agent>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<Group>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Group {
+    pub id: String,
+    pub label: String,
+    pub profiles: Vec<String>,
+}
+impl Group {
+    pub fn contains(&self, p: &Profile) -> bool {
+        p.adapter() == Some("omp") && self.profiles.contains(&p.id)
+    }
 }
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -237,6 +251,14 @@ struct Agent {
     separate: bool,
     custom: bool,
     base: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    effort: String,
+    #[serde(
+        default,
+        rename = "serviceTier",
+        skip_serializing_if = "String::is_empty"
+    )]
+    service_tier: String,
 }
 pub fn valid_model(s: &str) -> bool {
     short(s, 128) && !s.starts_with('-') && !s.chars().any(char::is_whitespace)
@@ -277,13 +299,99 @@ fn with_account(mut args: Vec<String>, kind: &str, key: &str) -> Result<Vec<Stri
     command.extend(args);
     Ok(command)
 }
-type Models = BTreeMap<String, Option<u64>>;
+#[derive(Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct ModelCapabilities {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    pub window: Option<u64>,
+    pub efforts: Vec<String>,
+    pub default_effort: Option<String>,
+    pub fast: bool,
+}
+type Models = BTreeMap<String, ModelCapabilities>;
+
+fn advertised(item: &Value, app_server: bool) -> ModelCapabilities {
+    let mut efforts = Vec::new();
+    for level in item["supported_reasoning_levels"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .take(24)
+    {
+        if let Some(level) = level["effort"]
+            .as_str()
+            .or_else(|| level.as_str())
+            .filter(|s| {
+                !s.is_empty()
+                    && s.len() <= 32
+                    && s.bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+            })
+        {
+            if !efforts.iter().any(|e| e == level) {
+                efforts.push(level.to_owned());
+            }
+        }
+    }
+    let default_effort = item["default_reasoning_level"]
+        .as_str()
+        .filter(|level| efforts.iter().any(|e| e == level))
+        .map(str::to_owned);
+    let fast = app_server
+        && ["service_tiers", "additional_speed_tiers"]
+            .iter()
+            .any(|key| {
+                item[*key].as_array().is_some_and(|tiers| {
+                    tiers
+                        .iter()
+                        .any(|v| v == "priority" || v["id"] == "priority")
+                })
+            });
+    ModelCapabilities {
+        title: None,
+        window: item["context_window"].as_u64().filter(|n| *n > 0),
+        efforts,
+        default_effort,
+        fast,
+    }
+}
+pub(super) fn capabilities(p: &Profile, model: Option<&str>) -> ModelCapabilities {
+    if let Some(caps) = model.and_then(|m| p.discovery.get(m)) {
+        return caps.clone();
+    }
+    match p.adapter() {
+        Some("codex") => {
+            if let Some(mut found) = model.and_then(|m| codex_models(p).remove(m)) {
+                found.fast &= p.codex_server();
+                return found;
+            }
+            // Legacy exec profiles have no model/list API.
+            if !p.codex_server() {
+                return ModelCapabilities {
+                    efforts: ["low", "medium", "high", "xhigh"]
+                        .map(String::from)
+                        .to_vec(),
+                    ..Default::default()
+                };
+            }
+        }
+        Some("claude") if model.is_none_or(|m| !m.to_ascii_lowercase().contains("haiku")) => {
+            return ModelCapabilities {
+                efforts: ["low", "medium", "high"].map(String::from).to_vec(),
+                ..Default::default()
+            }
+        }
+        _ => (),
+    }
+    ModelCapabilities::default()
+}
 struct KnownModels {
     modified: std::time::SystemTime,
     size: u64,
     models: Models,
 }
-fn codex_models(p: &Profile) -> Models {
+pub(super) fn codex_models(p: &Profile) -> Models {
     use std::sync::{Mutex, OnceLock};
     static CACHE: OnceLock<Mutex<BTreeMap<PathBuf, KnownModels>>> = OnceLock::new();
     let home = p
@@ -321,13 +429,10 @@ fn codex_models(p: &Profile) -> Models {
             .into_iter()
             .flatten()
             .filter(|v| v["visibility"] != "hide" && v["supported_in_api"] != false)
-            .take(16)
+            .take(96)
         {
             if let Some(slug) = item["slug"].as_str().filter(|name| valid_model(name)) {
-                models.insert(
-                    slug.to_owned(),
-                    item["context_window"].as_u64().filter(|n| *n > 0),
-                );
+                models.insert(slug.to_owned(), advertised(item, true));
             }
         }
     }
@@ -345,14 +450,40 @@ fn codex_models(p: &Profile) -> Models {
     models
 }
 pub(super) fn model_window(p: &Profile) -> Option<u64> {
-    if p.adapter() != Some("codex") {
-        return None;
-    }
     let model = p.model.as_ref()?;
-    codex_models(p).get(model).copied().flatten()
+    if p.adapter() != Some("codex") {
+        return p.discovery.get(model)?.window;
+    }
+    codex_models(p).get(model).and_then(|caps| caps.window)
 }
 pub fn choices(p: &Profile, profiles: &[Profile]) -> Vec<String> {
-    let mut models = BTreeSet::new();
+    if p.adapter() == Some("omp") {
+        let mut options = p.models.clone();
+        if let Some(m) = p.model.as_ref() {
+            if !options.contains(m) {
+                options.insert(0, m.clone());
+            }
+        }
+        let family = p
+            .model
+            .as_deref()
+            .filter(|_| p.id != "omp")
+            .and_then(|v| v.split_once('/'))
+            .map(|(f, _)| f);
+        if let Some(ids) = p.discovery.available() {
+            for name in ids.filter(|id| {
+                family.is_none_or(|f| id.split_once('/').is_some_and(|(key, _)| key == f))
+            }) {
+                if options.len() < 96 && !options.contains(name) {
+                    options.push(name.clone())
+                }
+            }
+        }
+        if !options.is_empty() && (!p.models.is_empty() || p.discovery.available().is_some()) {
+            return options;
+        }
+    }
+    let mut models = p.models.iter().cloned().collect::<BTreeSet<_>>();
     if let Some(model) = &p.model {
         models.insert(model.clone());
     }
@@ -385,7 +516,46 @@ pub fn choices(p: &Profile, profiles: &[Profile]) -> Vec<String> {
     }
     models.into_iter().collect()
 }
+#[derive(Clone, Debug, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct ProfileOffer {
+    base: String,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    model: Option<String>,
+}
 impl Preferences {
+    fn templates<'a>(&'a self, opt: &'a Options) -> impl Iterator<Item = &'a Profile> {
+        opt.profiles.iter().filter(|p| {
+            p.adapter().is_some() && !self.agents.iter().any(|a| a.id == p.id && a.custom)
+        })
+    }
+    // Return only launcher identifiers and model names. New logins, environment
+    // variables and the executable itself remain outside the agent's tool API.
+    pub(super) fn agent_catalog(&self, opt: &Options) -> Vec<Value> {
+        opt.profiles.iter().filter(|p|p.adapter().is_some()).map(|p|{
+            let template=self.templates(opt).any(|t|t.id==p.id);
+            json!({"base":template.then_some(&p.id),"id":p.id,"label":p.label,"driver":p.adapter(),"model":p.model,"models":choices(p,&opt.profiles)})
+        }).collect()
+    }
+    pub(super) fn offer(&self, opt: &Options, args: &Value) -> Result<ProfileOffer> {
+        let mut offer: ProfileOffer = serde_json::from_value(args.clone())?;
+        offer.label = offer.label.trim().to_owned();
+        ensure!(short(&offer.label, 96), "invalid profile name");
+        let p = self
+            .templates(opt)
+            .find(|p| p.id == offer.base)
+            .context("unknown local agent")?;
+        if let Some(model) = &offer.model {
+            ensure!(
+                valid_model(model) && choices(p, &opt.profiles).contains(model),
+                "choose a listed model"
+            );
+        } else {
+            offer.model.clone_from(&p.model);
+        }
+        Ok(offer)
+    }
     fn path(opt: &Options) -> PathBuf {
         opt.panels
             .as_ref()
@@ -411,6 +581,7 @@ impl Preferences {
             .unwrap_or(&opt.name)
     }
     pub fn options(&self, base: &Options) -> Result<Options> {
+        let base = &base.discovered();
         let mut options = base.clone();
         for a in &self.agents {
             let Some(template) = base
@@ -427,6 +598,9 @@ impl Preferences {
             let mut profile = template.clone();
             profile.id = a.id.clone();
             profile.model = a.model.clone();
+            if a.separate {
+                profile.discovery = Default::default();
+            }
             profile.label = a.label.clone();
             profile.tools = Some(a.tools.clone());
             if a.separate {
@@ -451,11 +625,47 @@ impl Preferences {
                 let mut v = json!(p);
                 if let Some(info) = self.agents.iter().find(|a| a.id == p.id) {
                     v["custom"] = json!(info.custom);
+                    v["base"] = json!(info.base);
                     v["separate"] = json!(info.separate);
                 }
+                if let Some(info) = self.agents.iter().find(|a| a.id == p.id) {
+                    let allowed = capabilities(p, p.model.as_deref());
+                    if allowed.efforts.contains(&info.effort) {
+                        v["effort"] = json!(info.effort)
+                    }
+                    if allowed.fast && !info.service_tier.is_empty() {
+                        v["serviceTier"] = json!(info.service_tier)
+                    }
+                }
                 if p.adapter().is_some() {
-                    v["models"] = json!(choices(p, &opt.profiles));
+                    let names = choices(p, &opt.profiles);
+                    let mut caps = if p.adapter() == Some("codex") {
+                        codex_models(p)
+                    } else {
+                        Models::new()
+                    };
+                    if p.codex_server() {
+                        if let Some(model) = &p.model {
+                            if let Some(stored) = p.discovery.get(model) {
+                                caps.insert(model.clone(), stored.clone());
+                            }
+                        }
+                    }
+                    if !p.codex_server() {
+                        for name in &names {
+                            let current = caps
+                                .entry(name.clone())
+                                .or_insert_with(|| capabilities(p, Some(name)));
+                            current.fast = false;
+                        }
+                    }
+                    if p.model.is_none() && p.adapter() == Some("claude") {
+                        caps.insert(String::new(), capabilities(p, None));
+                    }
+                    v["models"] = json!(names);
+                    v["capabilities"] = json!(caps);
                     v["permissions"] = json!(p.permissions(opt));
+                    v["login"] = json!(p.can_login());
                 }
                 v
             })
@@ -491,7 +701,11 @@ impl Preferences {
             );
             let previous = self.agents.iter().position(|a| a.id == key);
             let custom = key.is_empty() || previous.is_some_and(|i| self.agents[i].custom);
-            let base = if key.is_empty() {
+            let base = if key.is_empty() && req["base"].is_string() {
+                opt.profiles
+                    .iter()
+                    .find(|p| req["base"] == p.id && p.adapter() == Some(&tools))
+            } else if key.is_empty() {
                 opt.profiles
                     .iter()
                     .find(|p| p.adapter() == Some(&tools) && p.id == tools)
@@ -509,7 +723,45 @@ impl Preferences {
                 !separate || custom && matches!(tools.as_str(), "claude" | "codex"),
                 "Для этого агента нет отдельного входа"
             );
+            if tools == "omp" && !base.models.is_empty() && base.id != "omp" {
+                ensure!(
+                    model
+                        .as_ref()
+                        .is_some_and(|m| choices(base, &opt.profiles).contains(m)),
+                    "Выбери модель из этого профиля OMP"
+                );
+            }
+            let saved = previous
+                .map(|i| &self.agents[i])
+                .filter(|a| a.model == model && a.separate == separate);
+            let effort = req["effort"]
+                .as_str()
+                .or_else(|| saved.map(|v| v.effort.as_str()))
+                .unwrap_or_default();
+            let service_tier = req["serviceTier"]
+                .as_str()
+                .or_else(|| saved.map(|v| v.service_tier.as_str()))
+                .unwrap_or_default();
+            if !effort.is_empty() || !service_tier.is_empty() {
+                let active = current
+                    .profiles
+                    .iter()
+                    .find(|p| p.id == key)
+                    .unwrap_or(base);
+                let caps = capabilities(active, model.as_deref());
+                ensure!(
+                    effort.is_empty() || caps.efforts.iter().any(|item| item == effort),
+                    "Недоступный уровень рассуждения"
+                );
+                ensure!(
+                    service_tier.is_empty()
+                        || caps.fast && matches!(service_tier, "default" | "priority"),
+                    "Данная модель не поддерживает Fast"
+                );
+            }
             let a = Agent {
+                effort: effort.into(),
+                service_tier: service_tier.into(),
                 id: if key.is_empty() {
                     generated("profile")?
                 } else {
@@ -532,6 +784,73 @@ impl Preferences {
         let current = self.options(opt)?;
         Ok(self.public(&current))
     }
+    fn edit_group(&mut self, base: &Options, req: &Value) -> Result<Value> {
+        let fields = req.as_object().context("Требуется группа OMP")?;
+        ensure!(
+            fields
+                .keys()
+                .all(|k| matches!(k.as_str(), "type" | "id" | "profiles" | "label")),
+            "Некорректная группа OMP"
+        );
+        let key = req
+            .get("id")
+            .map(|v| v.as_str().context("Некорректный идентификатор"))
+            .transpose()?
+            .unwrap_or("");
+        let existing = self.groups.iter().position(|g| g.id == key);
+        if req["type"] == "group_remove" {
+            self.groups.remove(existing.context("Группа уже удалена")?);
+            return Ok(json!(true));
+        }
+        let title = slot(req, "label")?.trim().to_owned();
+        ensure!(
+            short(&title, 96) && title.chars().count() <= 48,
+            "Укажи название до 48 знаков"
+        );
+        let profiles: Vec<String> =
+            serde_json::from_value(req["profiles"].clone()).context("Нужны профили OMP")?;
+        let options = self.options(base)?;
+        let mut unique = BTreeSet::new();
+        ensure!(
+            (2..=32).contains(&profiles.len())
+                && profiles.iter().all(|k| id(k)
+                    && unique.insert(k)
+                    && options
+                        .profiles
+                        .iter()
+                        .any(|p| p.id == *k && p.adapter() == Some("omp"))),
+            "Выбери от двух разных профилей OMP на этом Маке"
+        );
+        if let Some(same) = self
+            .groups
+            .iter()
+            .find(|g| g.label.to_lowercase() == title.to_lowercase() && g.id != key)
+        {
+            // A retried creation for the same membership is harmless.
+            ensure!(
+                key.is_empty() && same.profiles == profiles,
+                "Группа с этим названием уже существует"
+            );
+            return Ok(json!(same));
+        }
+        let group = Group {
+            id: if key.is_empty() {
+                generated("group")?
+            } else {
+                key.to_string()
+            },
+            label: title,
+            profiles,
+        };
+        if let Some(index) = existing {
+            self.groups[index] = group.clone();
+        } else {
+            ensure!(key.is_empty(), "Группа уже удалена");
+            ensure!(self.groups.len() < 32, "Слишком много групп");
+            self.groups.push(group.clone());
+        }
+        Ok(json!(group))
+    }
     pub fn update(opt: &Options, req: &Value) -> Result<Value> {
         let path = Self::path(opt);
         let dir = path.parent().context("missing folder")?;
@@ -547,7 +866,9 @@ impl Preferences {
             req["type"].as_str(),
             Some("profile_save" | "profile_remove")
         ) {
-            json!(prefs.edit_profile(opt, req)?)
+            json!(prefs.edit_profile(&opt.discovered(), req)?)
+        } else if matches!(req["type"].as_str(), Some("group_save" | "group_remove")) {
+            prefs.edit_group(opt, req)?
         } else {
             prefs.organization.edit(req)?;
             json!(prefs.organization)

@@ -55,7 +55,7 @@ export async function pilot(name, test) {
       await test({ page, goto, a, click })
       assert.deepEqual(errors, [])
     } catch (e) {
-      await page.screenshot({ path: 'out/failed-' + name + '.png' })
+      await page.screenshot({ path: 'out/failed-' + name + '.png' }).catch(() => {})
       console.error(errors.slice(0, 6))
       throw e
     }

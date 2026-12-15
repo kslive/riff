@@ -109,6 +109,24 @@ def run():
             nonce="n3",
         )
         until(client, "chat-interrupted", "working")
+        view_sid = "chat-fig"
+        request(
+            client,
+            type="turn",
+            profile="codex",
+            text="visual",
+            id=view_sid,
+            nonce="illustration",
+        )
+        history = until(client, view_sid, "done")
+        visual = next(m["visual"] for m in history if m.get("visual"))
+        assert "private-visual-probe" not in str(history)
+        assert (
+            "private-visual-probe"
+            in request(client, type="chat", id=view_sid, visual=visual)["html"]
+        )
+        rejected(client, type="chat", id=sid, visual=visual)
+        rejected(client, type="chat", id=view_sid, visual="../grants")
         request(client, type="pin", key="chats", item=sid, on=True)
         proof = request(client, type="snapshot")
         assert proof["pins"]["chats"] == [sid]
@@ -116,6 +134,7 @@ def run():
         for file in (state / ".cove-vault").iterdir():
             assert file.stat().st_mode & 0o077 == 0
             raw = file.read_bytes()
+            assert b"private-visual-probe" not in raw
             assert b"a private message" not in raw and codes[0].encode() not in raw
         start(os.urandom(32), True)
         server, codes = start()
@@ -131,6 +150,15 @@ def run():
         snap = recover(client)
         assert snap["pins"] == proof["pins"]
         assert "error" in recover(owner)
+        assert (
+            "private-visual-probe"
+            in request(client, type="chat", id=view_sid, visual=visual)["html"]
+        )
+        assert any(
+            m.get("visual") == visual
+            for m in request(client, type="chat", id=view_sid)["messages"]
+        )
+        print("PASS inline visual scoped to conversation, encrypted and restored")
         recent = request(client, type="chat", id="chat-long")
         pages = recent["session"]["pages"]
         assert pages >= 2

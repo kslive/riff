@@ -8,7 +8,13 @@ const read = (f) => readFileSync(f, 'utf8')
 function bridge() {
   let receive
   const sent = []
+  const attributes = new Set()
+  const frames = []
+  const classes = new Set()
   const context = {
+    requestAnimationFrame(fn) {
+      return frames.push(fn)
+    },
     window: {
       addEventListener(key, fn) {
         if (key === 'message') receive = fn
@@ -19,7 +25,24 @@ function bridge() {
         sent.push(m)
       },
     },
-    document: { documentElement: { classList: { toggle() {} } }, addEventListener() {} },
+    document: {
+      documentElement: {
+        classList: {
+          toggle(k, on) {
+            if (on) classes.add(k)
+            else classes.delete(k)
+          },
+          contains(k) {
+            return classes.has(k)
+          },
+        },
+        toggleAttribute(key, on) {
+          if (on) attributes.add(key)
+          else attributes.delete(key)
+        },
+      },
+      addEventListener() {},
+    },
     setTimeout,
     clearTimeout,
   }
@@ -32,6 +55,10 @@ function bridge() {
   runInNewContext(code, context)
   return {
     sent,
+    frame() {
+      for (const f of frames.splice(0)) f()
+    },
+    attributes,
     request: context.window.orca.plugin.request,
     send: (data) => receive({ source: context.parent, data: { coveShell: 1, ...data } }),
   }
@@ -77,6 +104,39 @@ function state(item) {
     dark: false,
   }
 }
+test('panel announces only the currently painted theme after the next frame', () => {
+  const b = bridge()
+  b.send({ state: state(run) })
+  b.frame()
+  b.send({ state: { ...state(run), dark: true, version: 2 } })
+  b.frame()
+  const themes = () => b.sent.filter((v) => v.op === 'painted').map((v) => v.theme)
+  assert.deepEqual(themes(), [])
+  b.frame()
+  assert.deepEqual(themes(), ['dark'])
+})
+test('Mac panel density follows the embedding window', () => {
+  const b = bridge()
+  b.send({ state: { ...state(run), mac: true } })
+  assert(b.attributes.has('data-mac'))
+  b.send({ state: { ...state(run), version: 2, mac: false } })
+  assert(!b.attributes.has('data-mac'))
+})
+test('a session without a plan is still the followed chat', async () => {
+  const b = bridge()
+  const chat = { ...run, hasProgress: false, events: [] }
+  b.send({ state: state(chat) })
+  const result = await b.request('dashboard.get')
+  assert.equal(result.sessionId, chat.id)
+  assert.equal(result.configured, false)
+  assert.equal(result.chat.title, chat.title)
+  assert.equal(result.dashboard.tickets.length, 0)
+  b.send({ state: state({ ...chat, title: 'Renamed' }) })
+  const next = await b.request('dashboard.get', { since: result.version })
+  assert.equal(next.chat.title, 'Renamed')
+  b.send({ state: state(run) })
+  assert.equal((await b.request('dashboard.get', { since: next.version })).configured, true)
+})
 test('a completed turn leaves active Progress tickets intact', async () => {
   const b = bridge()
   b.send({ state: state(run) })
@@ -158,7 +218,7 @@ test('every executable script has an exact content hash', () => {
   for (const kind of ['design', 'demo', 'native']) {
     const html = read('out/' + kind + '.html')
     const scripts = [...html.matchAll(/<script>([\s\S]+?)<\/script>/g)]
-    assert.equal(scripts.length, 3)
+    assert.equal(scripts.length, kind === 'native' ? 4 : 3)
     for (const [, js] of scripts)
       assert(html.includes("'sha256-" + createHash('sha256').update(js).digest('base64') + "'"))
     assert(!html.includes("'unsafe-eval'"))

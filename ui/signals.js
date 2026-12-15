@@ -81,41 +81,67 @@ const signalHint = (k, p = activeMac()) =>
 const signalTitle = (k, p = activeMac()) =>
   [pluginTitle(k, p), signalHint(k, p)].filter(Boolean).join('. ')
 function runGlyph(svg, p) {
-  const { state, pct, stuck } = runSignal(p)
-  const part = pct ?? (state === 'busy' ? 25 : 0)
-  const r = 9.4,
-    angle = (2 * Math.PI * part) / 100 - Math.PI / 2
-  const dx = (12 + Math.cos(angle) * r).toFixed(2),
-    dy = (12 + Math.sin(angle) * r).toFixed(2)
-  const alert = state === 'ask' || state === 'error' || stuck
-  const accent = state === 'ask' ? 'var(--amber)' : alert ? '#dd484e' : 'currentColor'
-  const arc =
-    part > 0
-      ? `<circle cx="12" cy="12" r="${r}" transform="rotate(-90 12 12)" stroke-width="2.5" pathLength="100" stroke-dasharray="${part} 100"/>`
-      : ''
-  const tip =
-    alert || state === 'busy'
-      ? `<circle class="run-tip" cx="${dx}" cy="${dy}" r="${alert ? 3.5 : 2.7}" fill="${accent}" stroke="var(--background)" stroke-width="1.45"/>`
-      : ''
-  const center =
-    state === 'check'
-      ? '<path class="resolved" pathLength="1" d="M7.9 12.5 10.65 15.15 16.4 9" stroke-width="2.25"/>'
-      : ''
+  const { state, pct } = runSignal(p)
+  const alert = state === 'ask' || state === 'error'
+  const color =
+    state === 'ask' ? 'var(--amber)' : alert ? '#f05755' : state === 'check' ? '#22bd84' : '#347dfa'
+  const part = Math.max(0, Math.min(pct ?? (state === 'busy' ? 32 : 0), 100))
+  const center = alert
+    ? '<path d="M12 8.5v4.2m0 3v.1"/>'
+    : state === 'check'
+      ? '<path class="resolved" pathLength="1" d="m8 12.5 2.7 2.6 5.5-6"/>'
+      : '<circle class="run-tip" cx="12" cy="12" r="2.35" fill="currentColor" stroke="none"/>'
+  // Only the inner arc shows measured progress. Keep the outside orbit alive even before a plan exists.
   return svg(
     'live-progress state-' + state,
-    `<circle cx="12" cy="12" r="${r}" stroke-width="2.4" opacity=".19"/><g class="${pct == null && state === 'busy' ? 'indeterminate' : ''}">${arc}${tip}</g>${center}`,
+    `
+    <g class="run-orbit" stroke-width="2.75">
+      <path d="M20.9 14.8a9.35 9.35 0 0 1-17.8.1" stroke="#347dfa"/>
+      <path d="M3.1 9.3A9.35 9.35 0 0 1 17.6 4.5" stroke="#42c6ef"/>
+      <circle cx="20.5" cy="8" r="1.85" stroke="none" fill="#347dfa"/>
+    </g>
+    <g stroke="${color}" stroke-width="2.45">
+      ${part > 0 && state !== 'check' && !alert ? `<g class="${pct == null ? 'indeterminate' : ''}"><circle cx="12" cy="12" r="5.6" transform="rotate(-90 12 12)" pathLength="100" stroke-dasharray="${part} 100"/></g>` : ''}
+      ${center}
+    </g>`,
   )
 }
 function boardGlyph(svg) {
   const {
-    total: [ask, busy, review, err],
+    total: [ask, busy, , err],
   } = taskSignal()
-  const tone = err ? '#e65353' : ask ? 'var(--amber)' : 'currentColor'
-  const live = ask || busy || review || err
+  const tone = err ? '#f05755' : 'var(--amber)'
   return svg(
     'live-tasks' + (busy ? ' working' : ''),
-    `<g stroke-width="1.9"><path class="paper-back" d="M3 9.5V6A3 3 0 0 1 6 3H15"/><rect x="7" y="7" rx="3.1" width="14" height="14"/><path d="M3 13v1.5" opacity=".5"/><path class="paper-sign" d="${live ? 'M10.8 12H17.2M10.8 16H15' : 'm10.5 14 2.4 2.4 4.6-5'}" stroke-width="1.8"/></g>${ask || err ? `<circle cx="20" cy="5.6" r="3.65" fill="${tone}" stroke="var(--sidebar)" stroke-width="1.55"/>` : ''}`,
+    `
+    <g class="paper-back" stroke-width="2.7">
+      <path d="M4.6 16.8 2.7 7.6Q2 4.3 5.5 3.8l8.4-1.6q2.2-.4 3.4 1.7" stroke="#ffae4d"/>
+    </g>
+    <path d="m20.6 14.7-.4 3.8q-.3 3.25-3.7 2.95l-7.9-.83q-3.1-.4-2.75-3.65l.8-7.4q.35-3.05 3.55-2.8l5.5.58" stroke="#ff7251" stroke-width="2.75"/>
+    <path class="paper-sign" d="m10.3 13 3.1 3.15L21.9 6.8" pathLength="1" stroke-width="2.8"/>
+    ${ask || err ? `<circle cx="20.3" cy="18.9" r="3.6" fill="${tone}" stroke="var(--background)" stroke-width="1.55"/>` : ''}`,
   )
+}
+const motionOptions = {
+  signature: 'Фирменная',
+  float: 'Парение',
+  pulse: 'Пульс',
+  spin: 'Орбита',
+  none: 'Без движения',
+}
+function iconMotion() {
+  return Object.hasOwn(motionOptions, s.motion) ? s.motion : 'signature'
+}
+function motionMenu() {
+  return Object.entries(motionOptions)
+    .map(([id, name]) =>
+      act(
+        'motion:' + id,
+        '<span class="grow">' + esc(name) + '</span>' + (iconMotion() === id ? icon('check', 14) : ''),
+        'line',
+      ),
+    )
+    .join('')
 }
 function taskCounters() {
   const {

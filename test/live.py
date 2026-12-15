@@ -1,4 +1,4 @@
-"""Provide a real two-host Cove bridge on stdio to the Playwright test.
+"""Provide a real two-host Riff bridge on stdio to the Playwright test.
 
 Only synthetic profiles in a fresh HOME. No actual user/provider credentials,
 invites, or HTTP server are shared with the browser.
@@ -10,13 +10,26 @@ from tempfile import TemporaryDirectory
 import sys
 import json
 from network import line, link, machine, request
-from roundtrip import until
+from roundtrip import until, config
 
 
 def main():
     with TemporaryDirectory() as tmp, ExitStack() as stack:
         root = Path(tmp)
-        primary, env, codes = machine(stack, root / "Studio", True)
+        studio = root / "Studio"
+        config(studio)
+        profiles = json.loads((studio / "profiles.json").read_text())
+        driver = next(v for v in profiles if v["id"] == "omp")
+        profiles.append(
+            {
+                **driver,
+                "id": "omp-zai",
+                "label": "GLM",
+                "model": "zai/standard",
+                "models": ["zai/standard", "zai/fast"],
+            }
+        )
+        primary, env, codes = machine(stack, studio, True, profiles=profiles)
         secondary, leafenv, others = machine(stack, root / "Mini")
         session, meta = link(stack, env, codes[0])
         monitor, description = link(stack, leafenv, others[0])

@@ -1,10 +1,32 @@
 let toastId, drag, viewportTimer
 function toast(t) {
-  $('#toast').textContent = t
+  const box = $('#toast')
+  const message = String(t || '').trim()
+  if (!message || (box.dataset.text === message && box.dataset.visible === 'yes')) return
   clearTimeout(toastId)
-  toastId = setTimeout(() => {
-    $('#toast').textContent = ''
-  }, 3100)
+  box.dataset.text = message
+  const error = /не удалось|ошибка|недоступ|не найден|нет связи|нет ответа|отклонен|повтори/i.test(
+    message,
+  )
+  const success = /сохранен|скопирован|готово|сохранён|подключен|добавлен|обновлен|доставлен/i.test(
+    message,
+  )
+  box.dataset.type = error ? 'error' : success ? 'success' : 'info'
+  box.innerHTML =
+    icon(error ? 'circle-alert' : success ? 'check' : 'info', 15) + '<span>' + esc(message) + '</span>'
+  box.setAttribute('role', error ? 'alert' : 'status')
+  requestAnimationFrame(() => {
+    box.dataset.visible = 'yes'
+  })
+  toastId = setTimeout(
+    () => {
+      box.dataset.visible = 'no'
+      toastId = setTimeout(() => {
+        box.textContent = ''
+      }, 210)
+    },
+    error ? 4400 : 2400,
+  )
 }
 function back() {
   if (recording && desktop()) {
@@ -43,8 +65,14 @@ function growDraft(el) {
   const c = current()
   if (button) button.disabled = !!c?.submitting || (!el.value.trim() && !c?.files?.length)
   if (el.id === 'assistant-note') updateHubButton(el)
+  const shape = [el.value, el.clientWidth, s.scale].join('|')
+  if (el.__shape === shape && el.style.height) return
+  el.__shape = shape
+  const pos = el.scrollTop
   el.style.height = 'auto'
-  el.style.height = Math.min(el.scrollHeight, 128) + 'px'
+  const height = Math.min(el.scrollHeight, 128)
+  el.style.height = height + 'px'
+  if (pos && height === 128) el.scrollTop = pos
 }
 function action(a, anchor) {
   let [k, v] = a.split(':'),
@@ -52,8 +80,17 @@ function action(a, anchor) {
     c = current(),
     p = s.terminal?.p || hostOf(c)
   let bottom = false
-  if (['menu', 'create', 'pair', 'host-chats', 'quality', 'terminal', 'machine'].includes(k))
+  if (['menu', 'usage', 'create', 'pair', 'host-chats', 'quality', 'terminal', 'machine'].includes(k))
     popupOrigin(a, anchor)
+  if (k === 'wake-mode') return setWakeMode(v)
+  if (k === 'agent-offer') return editProposedProfile(anchor)
+  if (k.startsWith('figure-')) return visualAction(k, anchor)
+  if (k.startsWith('job-')) return jobAction(a)
+  if (k === 'latest') return jumpLatest()
+  if (k === 'panel-link') return followPanel(c, v)
+  if (k === 'copy-trace')
+    return clipboardPut(anchor.closest('.trace-part').querySelector('pre').textContent, 'Скопировано')
+  if (k === 'retry-trace') return loadTrace(anchor.closest('details[data-trace]'))
   if (k === 'ota-check') return checkAppUpdate(true)
   if (k === 'ota-install') return installAppUpdate()
   if (k === 'read-earlier') return readEarlier(c, anchor)
@@ -89,6 +126,21 @@ function action(a, anchor) {
     s.nav = false
     s.profileForNew = true
     return preferenceAction('prefs', 'edit')
+  }
+  if (k === 'copy-invite-command') return clipboardPut(inviteShellCommand, 'Команда скопирована')
+  if (k === 'join-server') return pairHost(v, anchor)
+  if (k === 'group-switch') return switchGroupMember(c, v)
+  if (k === 'catalog-refresh') return rescanAgents(popupMac(), anchor)
+  if (k.startsWith('catalog-')) return pickerAction(k, v, anchor)
+  if (k === 'model-fast') {
+    const target = effortTarget(anchor)
+    if (!target || !modelCaps(target).fast) return
+    target.serviceTier = target.serviceTier === 'priority' ? 'default' : 'priority'
+    target.overrides = { ...target.overrides, serviceTier: target.serviceTier }
+    anchor?.setAttribute('aria-pressed', String(target.serviceTier === 'priority'))
+    changedEffort(target)
+    if (catalogUI?.mode === 'assistant') draw()
+    return
   }
   if (k === 'mode' || k === 'effort') {
     if (!c) return
@@ -142,12 +194,21 @@ function action(a, anchor) {
     overlay()
     return
   }
+  if (k === 'motion' && Object.hasOwn(motionOptions, v)) {
+    s.popup = ''
+    s.motion = v
+    remember('motion', v)
+    draw()
+    return
+  }
   if (k === 'theme' || k === 'font') {
     if (k === 'theme') {
       s.dark = !!n
       remember('dark', s.dark)
     } else {
-      s.scale = Math.min(1.4, Math.max(0.9, Math.round((s.scale + n * 0.1) * 10) / 10))
+      s.scale = macLayout()
+        ? Math.max(10, Math.min(19, Math.round(s.scale * 12) + n)) / 12
+        : Math.min(1.4, Math.max(0.9, Math.round((s.scale + n * 0.1) * 10) / 10))
       remember('scale', s.scale)
     }
     draw()
@@ -319,7 +380,6 @@ function action(a, anchor) {
     s.popup = 'endTerminal'
     return overlay()
   } else if (k === 'end-confirm') return endTerminal()
-  else if (k === 'demo') return toggleDemo()
   else if (k === 'pair') {
     s.popup = 'pair'
     s.nav = false
@@ -334,7 +394,7 @@ function action(a, anchor) {
       overlay()
     }
     s.popup = 'pair'
-    if (!android()) return toast('Сканирование доступно в приложении Cove')
+    if (!android()) return toast('Сканирование доступно в приложении Riff')
     return window.CoveAndroid.scan(nativeTicket)
   } else if (k === 'host') {
     if (!desktop()) return toast('Выбор папки доступен в приложении для Mac')
@@ -357,6 +417,11 @@ function action(a, anchor) {
 }
 function start() {
   libraryEvents()
+  setInterval(tickJobs, 1000)
+  document.addEventListener('pointerdown', (e) => {
+    const box = $('.job-list[open]')
+    if (box && !box.contains(e.target)) box.open = false
+  })
   fieldEvents()
   loadDemoProfiles()
   initNative()
@@ -367,12 +432,21 @@ function start() {
   document.addEventListener('pointerdown', (e) => {
     if ($('#commands') && !e.target.closest('#commands,#draft')) clearSlash(true)
   })
+  document.addEventListener('change', (e) => {
+    if (e.target.id === 'omp-group') return chooseGroup(e.target.value)
+    if (e.target.id === 'effort-range' && catalogUI?.mode === 'assistant') draw()
+  })
+  document.addEventListener('pointerover', hoverCatalog)
+  document.addEventListener('focusin', hoverCatalog)
   document.addEventListener('click', (e) => {
     const target = e.target.closest('[data-a]')
     if (target && !target.disabled) action(target.dataset.a, target)
   })
   document.addEventListener('input', (e) => {
     const el = e.target
+    uiTree.dirty(el)
+    if (el.id === 'omp-group-label') return groupInput(el)
+    if (el.id === 'effort-range') return changeEffort(el)
     if (el.id === 'assistant-note') {
       const r = assistantRoom()
       if (r) r.text = el.value
@@ -411,14 +485,20 @@ function start() {
       return
     }
     if (el.dataset.profileField && s.profileEdit) {
-      s.profileEdit[el.dataset.profileField] = el.value
+      if (el.dataset.profileField === 'base') {
+        const f = profileTemplates(popupMac(), s.profileEdit.tools).find((v) => v.id === el.value)
+        if (!f) return
+        s.profileEdit.base = f.id
+        s.profileEdit.model = f.model || f.models?.[0] || ''
+        overlay()
+      } else s.profileEdit[el.dataset.profileField] = el.value
       return
     }
     if (el.id === 'draft' && current()) {
       current().draft = el.value
       growDraft(el)
       commandMenu(el, true)
-      geometry()
+      updateJump($('.transcript'))
     } else if (el.id === 'find') {
       s.search = el.value
       $('#tree').innerHTML =
@@ -426,7 +506,13 @@ function start() {
     }
   })
   document.addEventListener('keydown', (e) => {
-    if (e.isComposing || commandKeys(e)) return
+    if (e.target.closest?.('.chat-visual dialog.large')) return
+    if (e.isComposing || catalogKeys(e) || commandKeys(e)) return
+    if (e.key === 'Escape' && $('.job-list[open]')) {
+      e.preventDefault()
+      $('.job-list[open]').open = false
+      return
+    }
     if (e.key === 'Escape' && (s.popup || s.nav || !e.target.closest('#tty'))) {
       e.preventDefault()
       return back()
@@ -460,6 +546,14 @@ function start() {
       action('join')
     }
     if (e.metaKey || (e.ctrlKey && !e.target.closest('#tty'))) {
+      if (
+        desktop() &&
+        !e.target.closest('#tty') &&
+        ['Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract'].includes(e.code)
+      ) {
+        e.preventDefault()
+        return action('font:' + (['Minus', 'NumpadSubtract'].includes(e.code) ? -1 : 1))
+      }
       if (e.key === ',' || e.code === 'Comma') {
         e.preventDefault()
         return action('menu:settings')
@@ -577,6 +671,13 @@ function start() {
       draw()
     })
   })
+  document.addEventListener(
+    'toggle',
+    (event) => {
+      if (s.popup === 'usage' && event.target.matches?.('.quota-missing')) positionPopup()
+    },
+    true,
+  )
   new ResizeObserver(geometry).observe(app)
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && ambient) {
@@ -585,6 +686,8 @@ function start() {
     }
     if (!document.hidden) {
       if (ls.peers.length) refreshAll()
+      if (s.live && desktop() && (!ls.peers.length || s.popup === 'pair' || s.popup === 'connections'))
+        discover()
       if (s.terminal) pump(s.terminal)
       if (s.live && s.preview) frame()
       animateArt()

@@ -52,8 +52,15 @@ def progress(text):
         assert not any(name.startswith("workspace_") for name in allowed)
     if text in (
         "delegate",
+        "Попроси кими написать ок как саб агента",
+        "попробуй еще раз",
         "denied",
         "publish",
+        "visual",
+        "new-profile",
+        "make-group",
+        "verify-group",
+        "Покажи плагин Ревью",
         "restricted",
         "interactive",
         "continue-claude",
@@ -75,6 +82,75 @@ def progress(text):
             if ok:
                 return json.loads(r["content"][0]["text"])
 
+        if text == "make-group":
+            assert "agent_group_create" in allowed
+            members = ["omp-a", "omp-b"]
+            assert set(members).issubset(
+                {p["id"] for p in tool("agent_catalog") if p["driver"] == "omp"}
+            )
+            for bad in (
+                ["omp-a"],
+                ["omp-b", "omp-b"],
+                ["omp-b", "codex"],
+                ["omp-a", "missing"],
+            ):
+                tool("agent_group_create", False, label="wrong", profiles=bad)
+            tool(
+                "agent_group_create",
+                False,
+                id="existing",
+                label="wrong",
+                profiles=members,
+            )
+            group = tool("agent_group_create", label="Клоды", profiles=members)
+            assert group == tool("agent_group_create", label="Клоды", profiles=members)
+            assert group["profiles"] == members
+            return "group-ready"
+        if text == "verify-group":
+            members = {"omp-a", "omp-b"}
+            assert {p["id"] for p in tool("agent_catalog")} == members
+            assert {p["id"] for p in tool("worker_list")["profiles"]} == members
+            tool(
+                "agent_group_create", False, label="Escape", profiles=["omp-a", "omp-c"]
+            )
+            tool("worker_start", False, nonce="escaped", profile="omp-c", task="worker")
+            tool("agent_connect", False, base="omp-a", label="Not here")
+            return "group-checked"
+        if text == "new-profile":
+            agents = tool("agent_catalog")
+            assert "argv" not in str(agents) and all(
+                t["base"] != "shell" for t in agents
+            )
+            model = next(t for t in agents if t["base"] == "omp-zai")
+            assert model["models"] == ["zai/standard", "zai/fast"]
+            offer = {"base": "omp-zai", "model": "zai/fast", "label": "Черновики"}
+            tool("agent_connect", False, **(offer | {"base": "shell"}))
+            tool("agent_connect", False, **(offer | {"model": "somewhere/other"}))
+            tool("agent_connect", False, **(offer | {"argv": ["bad"]}))
+            assert tool("agent_connect", **offer)["proposed"]
+            return "Проверь профиль"
+        if text in ("visual", "assistant-visual"):
+            assert "visual_show" in allowed
+            assert not tool("visual_show", False, title="X", html="", path="forbidden")
+            style = "nav{display:flex;gap:8px}article{padding:10px 0;color:var(--text)}button[aria-pressed=true]{border-color:var(--accent)}"
+            script = """
+if (typeof window !== 'undefined' || typeof document !== 'undefined' || typeof webkit !== 'undefined') throw Error('unexpected bridge')
+Riff.onAction((name)=>Riff.save(name))
+Riff.onState((choice,theme)=>{
+ const mode=choice||'A'
+ const buttons=['A','D'].map(k=>'<button data-action="'+k+'" aria-pressed="'+(k===mode)+'">'+k+'</button>').join('')
+ Riff.render('<nav>'+buttons+'</nav><article>'+theme+' · '+mode+'</article><input type="file"><a href="https://invalid.invalid/">fake</a><script>1</'+'script>')
+})
+"""
+            result = tool(
+                "visual_show",
+                title="Меню",
+                html="<p>private-visual-probe</p>",
+                css=style,
+                script=script,
+            )
+            assert result["shown"] and "html" not in result
+            return "Варианты в сообщении"
         if text.startswith("assistant-"):
             assert {
                 "workspace_sessions",
@@ -149,6 +225,11 @@ def progress(text):
             if text == "upgrade":
                 tool("plugin_publish", False, **panel)
             return "Плагин " + new["title"] + " · v" + str(new["version"])
+        if text == "Покажи плагин Ревью":
+            v = next(x for x in tool("plugin_list") if x["title"] == "Ревью")
+            tool("plugin_open", False, id="unknown")
+            assert tool("plugin_open", id=v["id"])["id"] == v["id"]
+            return "Показываю Ревью"
         if text == "publish":
             assert "plugin_publish" in allowed
             published = tool(
@@ -159,6 +240,19 @@ def progress(text):
         assert "worker_start" in allowed
         initial = tool("worker_list")
         assert "argv" not in json.dumps(initial)
+        if text in ("Попроси кими написать ок как саб агента", "попробуй еще раз"):
+            assert initial["canStart"] and "kimi" in [
+                p["id"] for p in initial["profiles"]
+            ]
+            nonce = "kimiAsk" if text.startswith("Попроси") else "kimiRetry"
+            item = tool("worker_start", nonce=nonce, profile="kimi", task="worker")
+            for _ in range(90):
+                reply = tool("worker_read", id=item["id"])
+                if reply["worker"]["status"] == "done":
+                    assert reply["latest"] == "ok-worker"
+                    return "ok-" + nonce
+                time.sleep(0.05)
+            raise AssertionError("worker did not finish")
         if text == "restricted":
             assert initial["canStart"] and [t["id"] for t in initial["profiles"]] == [
                 "kimi"
@@ -341,6 +435,13 @@ if adapter in ("kimi", "omp"):
         elif method == "session/prompt":
             assert selected
             assert item["params"]["sessionId"] == sid
+            prior_prompts = globals().get("prior_prompts", 0)
+            if (
+                item["params"]["prompt"][0]["text"].endswith("try-restore")
+                and adapter == "omp"
+            ):
+                assert not prior_prompts
+            prior_prompts += 1
             text = item["params"]["prompt"][0]["text"].splitlines()[-1]
             if text == "try-restore":
                 assert (
@@ -431,7 +532,7 @@ else:
             next(
                 l.split(": ", 1)[1]
                 for l in full_input.splitlines()
-                if l.startswith("Cove attachments")
+                if l.startswith("Riff attachments")
             )
         )
         assert [open(n, encoding="utf-8").read() for n in input_files] == [
@@ -443,6 +544,23 @@ else:
     if adapter == "codex":
         assert "exec" in args and any("mcp_servers.fixture." in a for a in args)
         emit(type="thread.started", thread_id=sid)
+        if text == "trace":
+            cmd = {
+                "type": "command_execution",
+                "id": "synthetic",
+                "command": "python3 sample.py",
+            }
+            emit(type="item.started", item=cmd)
+            emit(
+                type="item.completed",
+                item={
+                    **cmd,
+                    "status": "failed",
+                    "exit_code": 1,
+                    "aggregated_output": "ошибка <script>alert(1)</script>\nTOKEN=not-visible",
+                    "durationMs": 1730,
+                },
+            )
         if text == "long-history":
             for i in range(90):
                 emit(

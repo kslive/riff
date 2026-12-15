@@ -13,11 +13,11 @@ await pilot(engine, async ({ page, goto }) => {
   const script = `
   if(typeof document!=='undefined'||typeof window!=='undefined'||typeof CoveAndroid!=='undefined') throw Error('not in a worker')
   let n=0
-  Cove.onState((state,theme)=>{
+  Riff.onState((state,theme)=>{
       n=state?.counter||0
-      Cove.render('<h2>'+theme+' '+n+'</h2><button data-action="up">Увеличить</button><input type="file"><a href="https://invalid.invalid/">fake</a><script>1</'+'script>')
+      Riff.render('<h2>'+theme+' '+n+'</h2><button data-action="up">Увеличить</button><input type="file"><a href="https://invalid.invalid/">fake</a><script>1</'+'script>')
   })
-  Cove.onAction(name=>{if(name==='up')Cove.save({counter:n+1})})
+  Riff.onAction(name=>{if(name==='up')Riff.save({counter:n+1})})
   `
   await page.evaluate((script) => {
     const p = activeMac()
@@ -49,6 +49,7 @@ await pilot(engine, async ({ page, goto }) => {
     const v = activeMac().samplePlugins[0]
     v.version = 2
     v.example.version = 2
+    // A saved panel from an earlier release uses the original global.
     v.example.view = { script: 'Cove.onState((s)=>Cove.render("<h2>Версия 2 · "+s.counter+"</h2>"))' }
     draw()
   })

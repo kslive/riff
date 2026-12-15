@@ -385,3 +385,65 @@
   font: inherit;
   border: 0;
 }
+.permission-request.decision {
+  background: var(--background);
+  border: 1px solid var(--hair);
+  border-radius: 14px;
+  padding: 11px 13px;
+  box-shadow: 0 2px 6px #00000005;
+  font-variant-numeric: tabular-nums;
+}
+.permission-request .scope {
+  font-size: 13px;
+  line-height: 1.48;
+  user-select: text;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.permission-request .scope > b {
+  font-weight: 550;
+}
+.permission-request .scope > small {
+  display: block;
+  color: var(--soft);
+  font-size: 12px;
+}
+.scope-line {
+  display: flex;
+  gap: 9px;
+  margin-top: 4px;
+  white-space: pre-wrap;
+}
+.scope-line span {
+  color: var(--soft);
+  flex: none;
+  max-width: 32%;
+}
+.scope-line div {
+  min-width: 0;
+}
+.scope-line pre {
+  margin: 0;
+  line-height: 1.55;
+  font-size: 12px;
+}
+.permission-request.decision footer {
+  justify-content: flex-end;
+  position: sticky;
+  bottom: -11px;
+  background: var(--background);
+  padding: 7px 0;
+  margin-top: 3px;
+  margin-bottom: -5px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .decision {
+    animation: decision-in 0.16s ease-out both;
+  }
+  @keyframes decision-in {
+    from {
+      transform: translateY(4px);
+      opacity: 0.65;
+    }
+  }
+}

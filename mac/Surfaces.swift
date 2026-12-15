@@ -1,8 +1,17 @@
-// ScreenCaptureKit and NSWorkspace stay inside the signed Cove app.
+// ScreenCaptureKit and NSWorkspace stay inside the signed surface process.
 // Only its parent Rust host owns the two anonymous pipe handles.
 import AppKit
 import CryptoKit
 import ScreenCaptureKit
+
+#if RIFF_SERVER
+  @main struct RiffServerSurface {
+    static func main() {
+      guard CommandLine.arguments.dropFirst() == ["--surface-service"] else { exit(64) }
+      Surfaces.serve()
+    }
+  }
+#endif
 
 private typealias Info = [String: Any]
 private enum ShareFailure: Error { case invalid, permission, closed, oversized }

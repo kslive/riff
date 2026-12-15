@@ -72,13 +72,21 @@ function reportsFor(p) {
     ? p?.snapshot?.usage?.reports || []
     : samples.filter((q) => !p || p.profiles.some((x) => x.label === q.provider))
 }
-function uLabel(q) {
-  return q.provider + (q.account ? ' ' + q.account : '')
+function uLabel(q, p = usageHost()) {
+  const count = reportsFor(p).filter((v) => v.provider === q.provider).length
+  return q.provider + (q.account && (count > 1 || q.account !== '1') ? ' ' + q.account : '')
 }
 function limitTitle(w, short = false) {
   if (w.balance != null) return short ? '' : 'Баланс'
   if (w.hours === 168) return short ? '7д' : 'Неделя'
-  if (w.hours >= 672 && w.hours < 769) return short ? 'мес' : 'Месяц'
+  if (w.hours >= 672 && w.hours < 769)
+    return short
+      ? w.kind === 'code'
+        ? 'код'
+        : 'мес'
+      : 'Месяц' + (w.kind === 'code' ? ' · код' : w.kind === 'total' ? ' · всего' : '')
+  if (w.hours === 5 && !short) return '5 часов'
+  if (w.hours === 24) return short ? '1д' : 'Сутки'
   if (!w.hours) return short ? '' : w.label || 'Период'
   return short ? w.hours + 'ч' : w.hours + ' ч'
 }
@@ -96,13 +104,25 @@ function until(reset) {
         : m + ' мин'
   return 'Через ' + delta + ' · ' + time
 }
-function remaining(w) {
+function quotaPeriod(w) {
+  if (w.kind === 'code') return 'Мес. · код'
+  if (w.kind === 'total') return 'Мес. · все'
+  return w.hours === 5 ? '5 часов' : limitTitle(w)
+}
+function remaining(w, detail = false) {
   if (w.balance != null)
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
       currency: ['USD', 'CNY', 'EUR'].includes(w.currency) ? w.currency : 'USD',
+      ...(!detail && Math.abs(w.balance) >= 1000
+        ? { notation: 'compact', maximumFractionDigits: 1, minimumFractionDigits: 0 }
+        : {}),
     }).format(w.balance)
-  return w.remaining == null ? '—' : Math.round(s.used ? 100 - w.remaining : w.remaining) + '%'
+  if (w.remaining == null) return '—'
+  const value = s.used ? 100 - w.remaining : w.remaining
+  return (
+    (detail ? value.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) : Math.round(value)) + '%'
+  )
 }
 function meter(w, quiet = false) {
   if (w.remaining == null) return ''
@@ -112,32 +132,65 @@ function meter(w, quiet = false) {
 function allWindows(host) {
   return reportsFor(host).flatMap((q) =>
     [...q.windows, ...(q.balance != null ? [{ balance: q.balance, currency: q.currency }] : [])].map(
-      (w, j) => ({ ...w, key: q.id + '.' + j, q }),
+      (w, j) => {
+        const old = q.id + '.' + j
+        const base =
+          (w.balance != null ? 'balance' : String(w.hours ?? 0) + 'h') + (w.kind ? '.' + w.kind : '')
+        const duplicate = q.windows
+          .slice(0, j)
+          .filter((t) => t.hours === w.hours && t.kind === w.kind).length
+        const key = q.id + '.' + base + (duplicate ? '.' + duplicate : '')
+        return { ...w, key: macPins(host, 'limits', [])?.includes(old) ? old : key, q }
+      },
     ),
   )
 }
 function usagePins(p) {
   const rows = allWindows(p)
   const saved = macPins(p, 'limits', null)
-  return Array.isArray(saved)
-    ? rows.filter((r) => saved.includes(r.key))
-    : rows.filter((r, i) => rows.findIndex((x) => x.q.id === r.q.id) === i).slice(0, 4)
+  if (Array.isArray(saved)) return rows.filter((r) => saved.includes(r.key))
+  const first = rows.filter((r, i) => rows.findIndex((x) => x.q.id === r.q.id) === i).slice(0, 4)
+  const balance = rows.find((r) => r.q.provider === 'DeepSeek' && r.balance != null)
+  if (balance && s.live && !first.includes(balance)) {
+    const ix = first.findIndex((r) => r.q === balance.q)
+    first[ix >= 0 ? ix : 3] = balance
+  }
+  return first
 }
 function usageSidebar() {
   const p = s.terminal?.p || hostOf(current())
   if (!p) return ''
   const pinned = usagePins(p)
-  const label = pinned.map((x) => uLabel(x.q) + ' ' + limitTitle(x) + ' · ' + remaining(x)).join(', ')
-  const pieces = pinned
-    .map(
-      (w) =>
-        `<span class="pin-mini" title="${esc(uLabel(w.q) + ' · ' + limitTitle(w))}">${agentIcon(w.q.provider, 14)}${w.q.account ? `<small class="number">${esc(w.q.account)}</small>` : ''}${meter(w, true)}<strong>${remaining(w)}</strong><small class="period">${limitTitle(w, true)}</small></span>`,
-    )
-    .join('')
+  const label = pinned
+    .map((x) => uLabel(x.q, p) + ' ' + limitTitle(x) + ' · ' + remaining(x))
+    .join(', ')
+  // One mark per account. Keep periods visible when a second quota from
+  // the same account is pinned, including when the sidebar is narrow.
+  const groups = new Map()
+  for (const w of pinned) {
+    if (!groups.has(w.q)) groups.set(w.q, [])
+    groups.get(w.q).push(w)
+  }
+  const pieces = Array.from(groups, ([q, windows]) => {
+    const provider = uLabel(q, p)
+    const account = provider !== q.provider ? `<small class="number">${esc(q.account)}</small>` : ''
+    const values = windows
+      .map((w) => {
+        const hint = [provider, limitTitle(w), remaining(w, true), w.reset ? until(w.reset) : '']
+          .filter(Boolean)
+          .join(' · ')
+        const tone =
+          w.remaining == null ? '' : w.remaining <= 10 ? 'low' : w.remaining <= 22 ? 'warn' : ''
+        const period = limitTitle(w, true)
+        return `<span class="pin-value ${tone}${remaining(w) === '100%' || w.balance != null ? ' whole' : ''}" title="${esc(hint)}">${meter(w, true)}<strong>${remaining(w)}</strong>${period ? `<small class="period">${esc(period)}</small>` : ''}</span>`
+      })
+      .join('')
+    return `<span class="pin-mini${windows.length > 1 ? ' multi' : ''}">${agentIcon(q.provider, 12)}${account}${values}</span>`
+  }).join('')
   return act(
     'usage',
-    `<span class="usage-title">Лимиты <span>${s.used ? 'Использовано' : 'Осталось'}</span>${icon('chevron-right', 13)}</span>${pieces ? `<div class="pinned ${pinned.length === 1 ? 'only' : ''}">${pieces}</div>` : ''}`,
-    'usage-entry',
+    `<span class="usage-title">Лимиты <span>${s.used ? 'Использовано' : 'Осталось'}</span>${icon('chevron-right', 13)}</span>${pieces ? `<div class="pinned count-${Math.min(pinned.length, 4)}">${pieces}</div>` : ''}`,
+    'usage-entry' + (pieces ? ' has-pins' : ''),
     'Лимиты · ' + p.name + (label ? ' · ' + label : ''),
   )
 }
@@ -163,46 +216,110 @@ function mainWindow(report) {
 function tinyReset(w) {
   if (!w?.reset) return ''
   const m = Math.ceil((w.reset - Date.now()) / 60000)
-  if (m <= 0) return 'обновление'
+  if (m <= 0) return 'скоро'
   if (m < 60) return m + ' мин'
   if (m < 1440) return Math.floor(m / 60) + ' ч ' + (m % 60 ? (m % 60) + ' м' : '')
-  return Math.floor(m / 1440) + ' д'
+  return (
+    Math.floor(m / 1440) + 'д' + (Math.floor(m / 60) % 24 ? ' ' + (Math.floor(m / 60) % 24) + 'ч' : '')
+  )
 }
 function quotaTag(q, explain = false) {
   const w = mainWindow(q)
   if (!w) return ''
   return `<span class="quota-tag" title="${esc([uLabel(q), limitTitle(w), remaining(w), w.reset ? until(w.reset) : ''].filter(Boolean).join(' · '))}">${explain && w.reset ? hint('через ' + tinyReset(w)) : ''}${meter(w, true)}<strong>${remaining(w)}</strong></span>`
 }
+function usageRefreshText(p) {
+  const state = p.snapshot?.usage
+  if (p.offline) return 'Мак не в сети'
+  if (p.refreshError) return 'Не удалось обновить'
+  if (p.refreshing || state?.busy) return 'Обновляю…'
+  if (!state?.at) return ''
+  return (
+    (state.partial ? 'Не все данные · ' : 'Обновлено ') +
+    new Date(state.at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+  )
+}
+function usageReset(w) {
+  if (w.balance != null) return ''
+  if (!w.reset) return '<span class="usage-reset">—</span>'
+  const t = new Date(w.reset)
+  return `<span class="usage-reset" title="${esc(until(w.reset) + ' · ' + t.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }))}">${esc(tinyReset(w).replace(/ (ч|м$)/g, '$1'))}</span>`
+}
 function usageModal() {
   const p = usageHost()
   if (!p) return noMac()
-  const rows = allWindows(p)
-  const pins = usagePins(p)
+  const rows = allWindows(p),
+    pins = usagePins(p),
+    state = p.snapshot?.usage
   const cards = reportsFor(p)
     .map((q) => {
-      const parts = rows.filter((w) => w.q.id === q.id)
-      return `<article class="usage-card"><header>${agentIcon(q.provider, 18)}<b>${esc(uLabel(q))}</b>${q.plan ? hint(q.plan) : ''}<div class="spacer"></div>${hint(!s.live ? '' : p.offline ? 'Нет связи' : q.at ? since(q.at) : '')}</header>
-   ${
-     parts
+      const provider = uLabel(q, p)
+      const stamp = q.at
+        ? new Date(q.at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+        : ''
+      const old = s.live && q.at && Date.now() - q.at > 600000
+      return `<article class="usage-card" data-keep="quota-${esc(p.host)}-${esc(q.id)}">
+     <header title="${esc(stamp ? 'Данные на ' + stamp : provider)}">${agentIcon(q.provider, 16)}<div><b>${esc(provider)}</b>${old ? hint('обн. ' + since(q.at)) : ''}</div></header>
+     <div class="usage-lines">${rows
+       .filter((w) => w.q.id === q.id)
        .map((w) => {
-         const pinned = pins.some((a) => a.key === w.key)
-         return `<button data-a="pin-limit:${rows.indexOf(w)}" class="window-row" title="${pinned ? 'Открепить' : 'Закрепить в боковой панели'}" aria-pressed="${pinned}">
-      <span class="window-title">${esc(limitTitle(w))}<span class="spacer"></span><b>${remaining(w)}</b>${icon('pin', 13)}</span>
-      ${meter(w)}${w.balance == null ? hint(until(w.reset)) : ''}
-     </button>`
+         const pressed = pins.some((a) => a.key === w.key),
+           label = limitTitle(w)
+         const name = (pressed ? 'Открепить' : 'Закрепить') + ' · ' + provider + ' · ' + label
+         return `<button data-a="pin-limit:${rows.indexOf(w)}" class="window-row${w.balance != null ? ' has-balance' : ''}" title="${esc(name)}" aria-label="${esc(name + ' · ' + remaining(w, true) + (w.reset ? ' · ' + until(w.reset) : ''))}" aria-pressed="${pressed}">
+        <span class="window-title">${esc(quotaPeriod(w))}</span>${meter(w)}
+        <b>${remaining(w, true)}</b>${usageReset(w)}${icon('pin', 13)}
+        </button>`
        })
-       .join('') || '<p>Источник не сообщил лимиты</p>'
-   }</article>`
+       .join('')}</div>
+    </article>`
     })
     .join('')
-  return `<header class="usage-header"><b>Лимиты</b>${act('usage-units', s.used ? 'Использовано' : 'Осталось', 'use-units')}<div class="spacer"></div>${s.live ? btn('usage-reload', 'refresh-cw', 'Обновить', '', 16) : ''}${btn('dismiss', 'x', 'Закрыть', '', 17)}</header>
- <div class="usage-macs ${macs().length > 4 ? 'many' : ''}" role="group" aria-label="Лимиты Мака">${macs()
-   .map(
-     (m, i) =>
-       `<button data-a="usage-mac:${i}" class="host-option${p === m ? ' selected' : ''}" aria-pressed="${p === m}" title="${esc(m.name)}">${macGlyph(m, 20)}<span class="grow">${esc(m.name)}</span></button>`,
-   )
-   .join('')}</div>
- <div class="usage-cards" data-limits="${esc(p.host)}">${cards || '<p>На этом Маке пока нет данных о лимитах.</p>'}</div>`
+  const macPicker =
+    macs().length < 2
+      ? ''
+      : `<div class="usage-macs ${macs().length > 4 ? 'many' : ''}" role="group" aria-label="Лимиты Мака">${macs()
+          .map(
+            (m, i) =>
+              `<button data-a="usage-mac:${i}" class="host-option${p === m ? ' selected' : ''}" aria-pressed="${p === m}" title="${esc(m.name)}">${macGlyph(m, 15)}<span class="grow">${esc(m.name)}</span></button>`,
+          )
+          .join('')}</div>`
+  const toggle = `<button data-a="usage-units" class="use-units" aria-pressed="${s.used}" aria-label="${s.used ? 'Показать остаток' : 'Показать расход'}"><span class="${s.used ? '' : 'selected'}">Осталось</span><span class="${s.used ? 'selected' : ''}">Использовано</span></button>`
+  return `<header class="usage-header"><b>Лимиты</b>${toggle}<div class="spacer"></div>${s.live ? btn('usage-reload', 'refresh-cw', 'Обновить', p.refreshing || state?.busy ? 'refreshing' : '', 15) : ''}${btn('dismiss', 'x', 'Закрыть', '', 17)}</header>
+  ${macPicker}
+  <div class="usage-cards" data-limits="${esc(p.host)}">${cards || `<p>${state?.busy ? 'Проверяю лимиты…' : 'На этом Маке пока нет данных о лимитах.'}</p>`}
+  </div>
+  <footer class="quota-footer">${usageUnavailable(p)}<span class="quota-clock" role="status">${esc(usageRefreshText(p))}</span></footer>`
+}
+function usageUnavailable(p) {
+  if (!s.live || !p.snapshot?.usage?.at) return ''
+  const all = reportsFor(p)
+  const missing = []
+  for (const f of p.profiles || []) {
+    const family = (f.model || '').split('/')[0]
+    const driver =
+      {
+        anthropic: 'Claude',
+        zai: 'GLM',
+        deepseek: 'DeepSeek',
+        'deepseek-api': 'DeepSeek',
+        'kimi-code': 'Kimi',
+      }[family] || { codex: 'Codex', claude: 'Claude', kimi: 'Kimi' }[f.tools]
+    if (!driver || (f.custom && !f.separate)) continue
+    const slot = f.id.match(/^omp-claude-(\d+)$/)?.[1]
+    if (
+      all.some(
+        (q) =>
+          q.id === f.id ||
+          (!f.separate && q.provider === driver && (!slot || q.id === 'omp-anthropic-' + slot)),
+      )
+    )
+      continue
+    const name = slot ? 'Claude ' + slot + ' · OMP' : f.separate ? f.label : driver
+    if (!missing.includes(name)) missing.push(name)
+  }
+  if (!missing.length) return ''
+  return `<details class="quota-missing"><summary>Без данных · ${missing.length}${icon('chevron-down', 13)}</summary><div>${missing.map(esc).join(', ')}<br>Профили доступны. Их источники пока не передали лимиты.</div></details>`
 }
 function doUsage(k, v) {
   const p = usageHost()
@@ -237,14 +354,19 @@ function doUsage(k, v) {
   draw()
 }
 async function reloadUsage(p) {
-  if (!p || p.offline) return toast('Мак не в сети')
+  if (!p || p.offline || p.refreshing || p.snapshot?.usage?.busy) return
+  p.refreshError = false
+  p.refreshing = true
+  overlay()
   try {
     const result = await rpc(p, { type: 'usage' })
     if (!p.snapshot) p.snapshot = { runs: [], panels: [] }
-    p.snapshot.usage = result
-    draw()
-    toast(result.busy ? 'Проверяю лимиты на Маке' : 'Показаны последние доступные данные')
+    if (!p.snapshot.usage?.at || result.busy || result.at >= p.snapshot.usage.at)
+      p.snapshot.usage = result
   } catch {
-    toast('Не удалось получить данные о лимитах')
+    p.refreshError = true
+  } finally {
+    p.refreshing = false
+    if (s.popup === 'usage' && p === usageHost()) overlay()
   }
 }

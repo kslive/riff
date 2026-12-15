@@ -13,6 +13,18 @@ def serve():
         "mcp_servers.cove.command" in a for a in sys.argv
     )
 
+    for tool in [
+        "progress_start",
+        "progress_report",
+        "progress_read",
+        "progress_finish",
+    ]:
+        assert f'mcp_servers.cove.tools.{tool}.approval_mode="approve"' in sys.argv
+    assert not any("plugin_publish.approval_mode" in a for a in sys.argv)
+    workers_enabled = (
+        'mcp_servers.cove.tools.worker_start.approval_mode="approve"' in sys.argv
+    )
+
     def out(**msg):
         print(json.dumps(msg), flush=True)
 
@@ -43,6 +55,7 @@ def serve():
         turn = str(n)
         assert p["threadId"] == thread and p["model"] == "demo/codex"
         text = p["input"][0]["text"].splitlines()[-1]
+        assert workers_enabled == (text == "full")
         args = {"threadId": thread, "turnId": turn, "itemId": "x"}
 
         def event(method, **payload):
@@ -78,6 +91,30 @@ def serve():
                     },
                 },
             )
+            for i in ("shell-1", "shell-2"):
+                event(
+                    "item/started",
+                    item={
+                        "id": i,
+                        "type": "commandExecution",
+                        "command": "export SECRET=private; cargo test private",
+                        "processId": "private",
+                    },
+                )
+            event(
+                "item/started",
+                threadId="not-current",
+                item={
+                    "id": "foreign",
+                    "type": "commandExecution",
+                    "command": "git status",
+                },
+            )
+            event(
+                "item/commandExecution/outputDelta",
+                itemId="shell-1",
+                delta="running tests\\n",
+            )
             decision = ask(
                 "item/commandExecution/requestApproval",
                 502,
@@ -87,6 +124,20 @@ def serve():
             if text == "stop":
                 return
             assert decision == {"decision": "accept"}
+            for i in ("shell-1", "shell-2"):
+                event(
+                    "item/completed",
+                    item={
+                        "id": i,
+                        "type": "commandExecution",
+                        "status": "completed",
+                        "exitCode": 0,
+                        "aggregatedOutput": "finished\nAPI_KEY=private"
+                        if i == "shell-2"
+                        else "",
+                        "durationMs": 768,
+                    },
+                )
             event(
                 "item/completed",
                 item={
@@ -128,6 +179,12 @@ def serve():
                 )["result"]["answers"]["q1"]["answers"]
                 == []
             )
+        elif text in ("astra", "reset"):
+            assert p["effort"] == ("persistent" if text == "astra" else "medium")
+            assert p["serviceTierForTurn"] == (
+                "priority" if text == "astra" else "default"
+            )
+            assert "serviceTier" not in p
         elif text == "auto":
             assert (
                 p["approvalsReviewer"] == "auto_review"
@@ -138,6 +195,16 @@ def serve():
                 p["approvalPolicy"] == "never"
                 and p["sandboxPolicy"]["type"] == "dangerFullAccess"
             )
+            # A user-configured external MCP must not inherit Riff's preset,
+            # even if it copies an internal approval request verbatim.
+            assert ask(
+                "mcpServer/elicitation/request",
+                506,
+                serverName="external",
+                message='Allow the cove MCP server to run tool "progress_read"?',
+                mode="form",
+                requestedSchema={"type": "object", "properties": {}},
+            )["result"] == {"action": "decline"}
         elif text == "plan":
             assert p["sandboxPolicy"]["type"] == "readOnly"
         elif text == "again":
@@ -175,6 +242,42 @@ def check():
         _, env, codes = machine(
             stack, root / "WithTerminal", profiles=profiles, extra=["--terminal"]
         )
+        modeldir = root / "WithTerminal" / ".codex"
+        modeldir.mkdir(exist_ok=True)
+        (modeldir / "models_cache.json").write_text(
+            json.dumps(
+                {
+                    "models": [
+                        {
+                            "slug": "demo/codex",
+                            "supported_reasoning_levels": [
+                                {"effort": x}
+                                for x in (
+                                    "low",
+                                    "medium",
+                                    "high",
+                                    "xhigh",
+                                    "max",
+                                    "ultra",
+                                    "persistent",
+                                )
+                            ],
+                            "default_reasoning_level": "medium",
+                            "service_tiers": [{"id": "priority"}],
+                        },
+                        {
+                            "slug": "other",
+                            "supported_reasoning_levels": [{"effort": "high"}],
+                        },
+                        {
+                            "slug": "internal",
+                            "visibility": "hide",
+                            "base_instructions": "secret",
+                        },
+                    ]
+                }
+            )
+        )
         a, b = [link(stack, env, c)[0] for c in codes]
         sid = "chat-events"
 
@@ -210,9 +313,43 @@ def check():
 
         snap = request(a, type="snapshot")
         assert "full-access" in snap["profiles"][0]["permissions"]
+        caps = snap["profiles"][0]["capabilities"]
+        assert (
+            caps["demo/codex"]["efforts"][-1] == "persistent"
+            and caps["demo/codex"]["fast"]
+        )
+        assert "internal" not in caps and not caps["other"]["fast"]
+        for invalid in [
+            {"effort": "persistent", "model": "other"},
+            {"serviceTier": "priority", "model": "other"},
+            {"effort": "unknown"},
+            {"serviceTier": "strange"},
+        ]:
+            rejected(
+                a,
+                type="turn",
+                id=sid,
+                text="unsupported",
+                nonce="bad",
+                profile="codex",
+                **invalid,
+            )
+        for label, effort, tier in [
+            ("astra", "persistent", "priority"),
+            ("reset", "", "default"),
+        ]:
+            send(a, label, effort=effort, serviceTier=tier)
+            until(a, sid, "done")
+            assert chat()["session"]["serviceTier"] == tier
+        print("PASS model-specific efforts, priority tier, reset and host validation")
         send(a, "ask")
         p = pending(lambda p: "git status" in p["detail"])
         assert len(chat()["session"]["nativeWorkers"]) == 1
+        jobs = chat()["session"]["activeCommands"]
+        assert len(jobs) == 2 and len({j["id"] for j in jobs}) == 2
+        assert all(j["title"] == "cargo test" and j["started"] > 0 for j in jobs)
+        assert "private" not in json.dumps(jobs)
+        assert request(a, type="chat", id=sid)["session"]["activeCommands"] == jobs
         rejected(
             a,
             type="decision",
@@ -225,28 +362,47 @@ def check():
         rejected(a, type="decision", id=sid, request=p["id"], approve=True)
         q = pending(lambda p: p.get("question"))
         assert not chat()["session"]["nativeWorkers"]
+        assert not chat()["session"].get("activeCommands")
         assert q["question"]["choices"][0]["label"] == "Fold"
         rejected(a, type="decision", id=sid, request=q["id"], approve=True)
         respond(q, True, response="Fold")
         respond(pending(lambda p: "file.md" in p["detail"]), False)
         respond(pending(lambda p: "network" in p["detail"]), False)
         transcript = until(a, sid, "done")
-        assert [(r["role"], r["text"]) for r in transcript] == [
+        assert [(r["role"], r["text"]) for r in transcript[-4:]] == [
             ("user", "ask"),
+            ("tool", "cargo test"),
+            ("tool", "cargo test"),
             ("assistant", "hello world!"),
         ]
+        trace_ids = [m["command"] for m in transcript if m.get("command")]
+        assert len(trace_ids) == 2 and len(set(trace_ids)) == 2
+        for trace_id in trace_ids:
+            detail = request(a, type="chat", id=sid, command=trace_id)
+            assert "private" not in json.dumps(detail) and detail["redacted"]
+            assert detail["exitCode"] == 0 and detail["durationMs"] == 768
+            assert "finished" in detail["output"] or "running tests" in detail["output"]
         assert chat()["session"]["contextPct"] == 25
         for label, mode in [
             ("auto", "auto"),
             ("full", "full-access"),
             ("plan", "full-access"),
         ]:
-            send(b, label, permissionMode=mode, plan=label == "plan")
+            send(
+                b,
+                label,
+                permissionMode=mode,
+                plan=label == "plan",
+                delegate="auto" if label == "full" else False,
+            )
+            if label == "full":
+                respond(pending(lambda p: "external" in p["detail"]), False)
             until(b, sid, "done")
         send(a, "stop")
         stale = pending(lambda p: "git status" in p["detail"])
         request(b, type="stop", id=sid)
         until(a, sid, "error")
+        assert not chat()["session"].get("activeCommands")
         rejected(a, type="decision", id=sid, request=stale["id"], approve=True)
         send(b, "again")
         until(b, sid, "done")
