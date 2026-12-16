@@ -1,4 +1,5 @@
 import { pilot } from './pilot.mjs'
+import { verifyQueue } from './queue-ui.mjs'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { once } from 'node:events'
@@ -56,6 +57,7 @@ try {
     assert.equal(await page.locator('#tree').count(), 0)
     await click('pair')
     const invite = page.locator('#join-code')
+    assert.doesNotMatch(await invite.getAttribute('placeholder'), /cove/i)
     await invite.fill('cove1/demo-expired')
     await click('join')
     await page.locator('#join-help').filter({ hasText: 'Проверь сеть' }).waitFor()
@@ -244,6 +246,7 @@ try {
       }),
     )
     console.log(engine, '· OMP agent proposal, cancellation, template switch and validated save')
+    await verifyQueue({ page, draft, click, wait, send, reply, engine })
   })
 } finally {
   child.stdin.end()

@@ -90,6 +90,7 @@ Myness входит в хост. Android Emulator отдаёт кадры чер
 cargo build --locked --release
 python3 test/performance.py target/release/cove
 python3 test/app_server.py target/release/cove
+python3 test/chat_queue.py target/release/cove
 python3 test/restart.py target/release/cove
 python3 test/http_mcp.py target/release/cove
 ```

@@ -162,9 +162,11 @@ function permissionModes(c) {
   return [
     'ask',
     ...(d === 'claude' ? ['accept-edits'] : []),
-    ...(['claude', 'codex'].includes(d) ? ['auto'] : []),
-    'full-access',
+    ...(['claude', 'codex'].includes(d) ? ['auto', 'full-access'] : []),
   ]
+}
+function newChatMode(profile) {
+  return permissionModes({ pickerProfile: profile }).includes('full-access') ? 'full-access' : 'ask'
 }
 function activeMode(c) {
   return permissionModes(c).includes(c.permissionMode) ? c.permissionMode : 'ask'

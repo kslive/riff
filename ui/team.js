@@ -308,10 +308,14 @@ function permissionDetails(r) {
   ) {
     const m = /^Allow the ([\w.-]+) MCP server to run tool "([\w.-]+)"\?$/.exec(payload.message)
     const name = m?.[1] === payload.server ? m?.[2] : null
+    // The host reserves this MCP id. Keep provider messages and permission tokens intact.
+    const builtIn = payload.server === 'cove'
+    const server = builtIn ? 'Riff' : payload.server
     const action =
-      payload.server === 'cove' &&
+      builtIn &&
       new Map(
         Object.entries({
+          macs_list: 'Найти Маки в локальной сети',
           progress_read: 'Прочитать прогресс этого чата',
           progress_report: 'Обновить шаги задачи',
           progress_start: 'Создать план в этом чате',
@@ -325,7 +329,7 @@ function permissionDetails(r) {
           terminal_request: 'Предложить команду для терминала',
         }),
       ).get(name)
-    return `<b>${esc(action || (name ? 'Вызвать инструмент «' + name + '»' : 'Запрос сервера'))}</b><small>${esc(payload.server)}${name ? ' · ' + esc(name) : ''}</small>${name ? '' : `<div>${esc(payload.message)}</div>`}`
+    return `<b>${esc(action || (name ? 'Вызвать инструмент «' + name + '»' : 'Запрос сервера'))}</b><small>${esc(server)}${name ? ' · ' + esc(name) : ''}</small>${name ? '' : `<div>${esc(payload.message)}</div>`}`
   }
   return `<b>${esc(r.tool)}</b>${scopeFields(payload)}`
 }

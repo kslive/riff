@@ -65,6 +65,7 @@ function growDraft(el) {
   const c = current()
   if (button) button.disabled = !!c?.submitting || (!el.value.trim() && !c?.files?.length)
   if (el.id === 'assistant-note') updateHubButton(el)
+  if (el.id === 'draft' && c?.agentChat) syncQueue(c)
   const shape = [el.value, el.clientWidth, s.scale].join('|')
   if (el.__shape === shape && el.style.height) return
   el.__shape = shape
@@ -82,6 +83,7 @@ function action(a, anchor) {
   let bottom = false
   if (['menu', 'usage', 'create', 'pair', 'host-chats', 'quality', 'terminal', 'machine'].includes(k))
     popupOrigin(a, anchor)
+  if (k.startsWith('queue-')) return changeQueue(c, k.slice(6), v)
   if (k === 'wake-mode') return setWakeMode(v)
   if (k === 'agent-offer') return editProposedProfile(anchor)
   if (k.startsWith('figure-')) return visualAction(k, anchor)
@@ -440,7 +442,11 @@ function start() {
   document.addEventListener('focusin', hoverCatalog)
   document.addEventListener('click', (e) => {
     const target = e.target.closest('[data-a]')
-    if (target && !target.disabled) action(target.dataset.a, target)
+    if (target && !target.disabled) {
+      if (target.dataset.a === 'send' && (e.metaKey || e.ctrlKey) && current()?.agentChat)
+        return sendImmediate(current())
+      action(target.dataset.a, target)
+    }
   })
   document.addEventListener('input', (e) => {
     const el = e.target
@@ -460,6 +466,11 @@ function start() {
     if (el.id === 'app-filter') return myInput(el.value)
     if (el.id === 'hub-search') {
       $('.hub-results').innerHTML = targetOptions(s.routeList || [], el.value)
+      return
+    }
+    if (el.id === 'queue-text') {
+      const edit = current()?.queueEdit
+      if (edit) edit.text = el.value
       return
     }
     if (el.id === 'provider-reply') {
@@ -507,7 +518,32 @@ function start() {
   })
   document.addEventListener('keydown', (e) => {
     if (e.target.closest?.('.chat-visual dialog.large')) return
-    if (e.isComposing || catalogKeys(e) || commandKeys(e)) return
+    if (e.isComposing || e.keyCode === 229) return
+    if (e.target.id === 'queue-text') {
+      if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) {
+        e.preventDefault()
+        if (!e.repeat) action(e.key === 'Escape' ? 'queue-cancel' : 'queue-save')
+      }
+      return
+    }
+    if (
+      e.key === 'Enter' &&
+      !e.shiftKey &&
+      !e.altKey &&
+      (e.metaKey || e.ctrlKey) &&
+      current()?.agentChat
+    ) {
+      const inQueue = e.target === document.body || e.target.closest?.('#chat-queue')
+      if (
+        e.target.id === 'draft' ||
+        (inQueue && !s.popup && !s.terminal && $('#chat-queue .queue-now')?.offsetWidth)
+      ) {
+        e.preventDefault()
+        if (!e.repeat) sendImmediate(current())
+        return
+      }
+    }
+    if (catalogKeys(e) || commandKeys(e)) return
     if (e.key === 'Escape' && $('.job-list[open]')) {
       e.preventDefault()
       $('.job-list[open]').open = false
@@ -539,7 +575,7 @@ function start() {
     }
     if (e.key === 'Enter' && e.target.id === 'draft' && !e.shiftKey) {
       e.preventDefault()
-      action('send')
+      if (!e.repeat) action('send')
     }
     if (e.key === 'Enter' && e.target.id === 'join-code') {
       e.preventDefault()

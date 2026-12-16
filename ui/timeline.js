@@ -7,7 +7,7 @@ function savePosition(view = $('.transcript')) {
   if (!view) return null
   const editing = document.activeElement
   const typing =
-    ['draft', 'assistant-note', 'provider-reply', 'worker-answer'].includes(editing?.id) &&
+    ['draft', 'assistant-note', 'provider-reply', 'worker-answer', 'queue-text'].includes(editing?.id) &&
     !!editing.value
   const sel = window.getSelection()
   const selecting = sel && !sel.isCollapsed && view.contains(sel.anchorNode)

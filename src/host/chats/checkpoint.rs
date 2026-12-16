@@ -64,6 +64,7 @@ impl Chats {
                 traces: Default::default(),
                 visuals: Default::default(),
                 queue: Default::default(),
+                dispatch: Default::default(),
                 receipts: item.receipts,
                 workers: vec![],
                 pending: None,

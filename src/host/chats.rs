@@ -9,6 +9,7 @@ pub(crate) mod control;
 mod directory;
 mod handoff;
 mod native_workers;
+mod queue;
 mod transcript;
 mod turn;
 mod visual;
@@ -153,6 +154,7 @@ struct Task {
     traces: VecDeque<(u64, activity::Details)>,
     visuals: visual::Gallery,
     queue: VecDeque<Turn>,
+    dispatch: queue::Dispatch,
     rebase: bool,
     receipts: VecDeque<Receipt>,
     workers: Vec<String>,
@@ -328,6 +330,7 @@ impl Chats {
                 "В этом чате доступны только участники выбранной группы OMP"
             );
         }
+        let mut priority = queue::Priority::Normal;
         if let Some(t) = all.get(id) {
             ensure!(t.session.parent == parent, "profile mismatch");
             let switching = t.session.profile != profile.id;
@@ -369,7 +372,11 @@ impl Chats {
                 "Claude сейчас работает во вкладке терминала"
             );
             ensure!(t.session.cwd == cwd, "Папка чата изменилась. Обнови чат");
-            ensure!(t.queue.len() < 6, "message queue is full");
+            priority = t.priority(v, &turn)?;
+            ensure!(
+                t.queue.len() < 6 || (t.queue.len() == 6 && priority != queue::Priority::Normal),
+                "Очередь заполнена"
+            );
             ensure!(
                 !t.running || !t.stop.load(Ordering::Relaxed),
                 "Агент останавливается"
@@ -436,7 +443,7 @@ impl Chats {
                     Some(source.into())
                 },
                 branch_type: get("branchType").into(),
-                permission_mode: "ask".into(),
+                permission_mode: turn.permission_mode.clone(),
                 permission: None,
                 terminal: None,
                 native_workers: vec![],
@@ -449,6 +456,7 @@ impl Chats {
                 last_public: String::new(),
             },
             queue: VecDeque::new(),
+            dispatch: Default::default(),
             rebase: false,
             receipts: VecDeque::new(),
             delegating: false,
@@ -508,9 +516,7 @@ impl Chats {
         if task.receipts.len() > 32 {
             task.receipts.pop_front();
         }
-        task.queue.push_back(turn);
-        task.session.queued = task.queue.len();
-        task.session.rev += 1;
+        task.enqueue(turn, priority);
         if !task.running {
             task.running = true;
             task.stop = Arc::default();
@@ -554,7 +560,13 @@ impl Chats {
                 item.workers = turn.workers.clone();
                 item.delegated = 0;
                 item.visuals.issued = 0;
-                item.session.queued = item.queue.len();
+                item.dispatch = queue::Dispatch {
+                    active: turn.nonce.clone(),
+                    steer: launch.profile.codex_server(),
+                    automatic: turn.automatic,
+                    ..Default::default()
+                };
+                item.queue_changed();
                 item.session.status = "working";
                 item.session.plan = turn.plan;
                 item.session.effort = turn.effort.clone();
@@ -615,6 +627,21 @@ impl Chats {
             t.external = external;
             t.pending = None;
             t.session.permission = None;
+            let interrupted = t.dispatch.priority == queue::Priority::Interrupt;
+            t.dispatch = Default::default();
+            if interrupted {
+                t.set_receipt(&turn.nonce, "error", "Прервано новым сообщением");
+                t.session
+                    .push("notice", "Ответ прерван новым сообщением", false);
+                t.stop = Arc::default();
+                if t.external.is_none() {
+                    let context = t.session.changed_context();
+                    if let Some(next) = t.queue.front_mut() {
+                        next.context.push_str(&context);
+                    }
+                }
+                continue;
+            }
             if result.is_err() || stop.load(Ordering::Relaxed) {
                 let note = if stop.load(Ordering::Relaxed) {
                     "Остановлено"
@@ -656,8 +683,11 @@ impl Task {
             receipt.status = "error";
             receipt.result = "Отменено".into();
         }
-        self.queue.clear();
-        self.session.queued = 0;
+        self.dispatch = Default::default();
+        if !self.queue.is_empty() || self.running {
+            self.queue.clear();
+            self.queue_changed();
+        }
     }
 }
 fn remember_id(external: &mut Option<String>, id: &Value) {

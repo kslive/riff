@@ -1,6 +1,6 @@
 //! Codex app-server v2. Each process, thread and pending choice belongs to
 //! exactly one Riff conversation. Never fall back to exec after sending a turn.
-use super::{journal, Acp, Catalog, Launch, StdioClient, Turn};
+use super::{journal, queue::Priority, Acp, Catalog, Launch, StdioClient, Turn};
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
@@ -36,7 +36,76 @@ fn policy(turn: &Turn) -> (&'static str, &'static str, &'static str, Value) {
         json!({"type":"workspaceWrite","networkAccess":false}),
     )
 }
+fn user_input(turn: &Turn, steering: bool) -> Vec<Value> {
+    let text = if steering {
+        turn.files.prompt(&turn.text)
+    } else {
+        turn.prompt()
+    };
+    let mut items = vec![json!({"type":"text","text":text})];
+    items.extend(
+        turn.files
+            .images()
+            .map(|p| json!({"type":"localImage","path":p})),
+    );
+    items
+}
+
+enum Delivery {
+    Accepted,
+    Rejected,
+    Unknown,
+}
+
 impl Launch {
+    fn steer_input(&self) -> Option<(String, Vec<Value>)> {
+        let all = self.chats.0.lock().unwrap();
+        let task = all.get(&self.id)?;
+        if task.dispatch.priority != Priority::Steer {
+            return None;
+        }
+        let message = task.queue.front()?;
+        Some((message.nonce.clone(), user_input(message, true)))
+    }
+
+    fn finish_steer(&self, nonce: &str, outcome: Delivery) -> Option<Turn> {
+        let mut all = self.chats.0.lock().unwrap();
+        let task = all.get_mut(&self.id)?;
+        if task.dispatch.priority != Priority::Steer || task.queue.front()?.nonce != nonce {
+            return None;
+        }
+        task.dispatch.priority = Priority::Normal;
+        if matches!(outcome, Delivery::Rejected) {
+            task.dispatch.steer = false;
+            task.session.push(
+                "notice",
+                "Codex не принял уточнение. Сообщение осталось первым в очереди.",
+                false,
+            );
+            task.queue_changed();
+            return None;
+        }
+        let message = task.queue.pop_front()?;
+        if matches!(outcome, Delivery::Accepted) {
+            task.session.push("user", &message.label(), false);
+            task.set_receipt(nonce, "done", "");
+        } else {
+            // An unconfirmed write may have reached the agent. Never retry it automatically.
+            task.session.push(
+                "notice",
+                &format!(
+                    "Codex не подтвердил отправку. Проверь ответ перед повтором.\n{}",
+                    message.label()
+                ),
+                false,
+            );
+            task.set_receipt(nonce, "error", "Отправка не подтверждена");
+        }
+        task.queue_changed();
+        self.chats.checkpoint(task);
+        Some(message)
+    }
+
     fn connect_codex(
         &self,
         catalog: &Catalog,
@@ -183,12 +252,7 @@ impl Launch {
         let client = &mut link.client;
         ensure!(!stop.load(Ordering::Relaxed), "stopped before submission");
         let (approval, reviewer, _, sandbox) = policy(turn);
-        let mut items = vec![json!({"type":"text","text":turn.prompt()})];
-        items.extend(
-            turn.files
-                .images()
-                .map(|p| json!({"type":"localImage","path":p})),
-        );
+        let items = user_input(turn, false);
         let mut params = json!({"threadId":thread,"input":items,"approvalPolicy":approval,"approvalsReviewer":reviewer,"sandboxPolicy":sandbox});
         let caps = super::super::preferences::capabilities(&self.profile, turn.model.as_deref());
         // The server carries effort into later turns. Restore the advertised
@@ -209,7 +273,15 @@ impl Launch {
         let deadline = Instant::now() + Duration::from_secs(75);
         let mut messages = HashMap::<String, String>::new();
         let mut details = HashMap::<String, Value>::new();
+        let mut steering: Option<(u64, String, Instant)> = None;
+        let mut next_check = Instant::now();
+        let mut completed = false;
+        // A provider can still read temporary attachments after acknowledging a steer.
+        let mut attachments = Vec::new();
         loop {
+            if completed && steering.is_none() {
+                return Ok(());
+            }
             if stop.load(Ordering::Relaxed) {
                 if let Some(id) = turn_id {
                     let _ = client
@@ -221,7 +293,45 @@ impl Launch {
                 turn_id.is_some() || Instant::now() < deadline,
                 "no turn response"
             );
-            let Some(frame) = client.receive(Duration::from_millis(100))? else {
+            if steering.is_none() && Instant::now() >= next_check {
+                next_check = Instant::now() + Duration::from_millis(45);
+                if let Some(id) = &turn_id {
+                    if let Some((nonce, input)) = self.steer_input() {
+                        let request = client.start_request(
+                            "turn/steer",
+                            json!({
+                                "threadId":thread, "expectedTurnId":id, "input":input
+                            }),
+                        )?;
+                        steering = Some((request, nonce, Instant::now()));
+                    }
+                }
+            }
+            let frame = client.receive(Duration::from_millis(90))?;
+            if let Some((request, nonce, sent)) = &steering {
+                let response = frame
+                    .as_ref()
+                    .filter(|v| v.get("method").is_none() && v["id"] == *request);
+                if response.is_some() || sent.elapsed() >= Duration::from_secs(15) {
+                    let outcome = match response {
+                        Some(v) if v.get("error").is_some() => Delivery::Rejected,
+                        Some(v) if v["result"]["turnId"].as_str() == turn_id.as_deref() => {
+                            Delivery::Accepted
+                        }
+                        _ => Delivery::Unknown,
+                    };
+                    if let Some(message) = self.finish_steer(nonce, outcome) {
+                        if !message.files.paths.is_empty() {
+                            attachments.push(message.files);
+                        }
+                    }
+                    steering = None;
+                    if response.is_some() {
+                        continue;
+                    }
+                }
+            }
+            let Some(frame) = frame else {
                 continue;
             };
             let Some(method) = frame["method"].as_str() else {
@@ -347,7 +457,7 @@ impl Launch {
                 }
                 "turn/completed" if incoming.is_some() => {
                     ensure!(p["turn"]["status"] == "completed", "turn did not complete");
-                    return Ok(());
+                    completed = true;
                 }
                 _ => {}
             }

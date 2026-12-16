@@ -111,6 +111,7 @@ impl Chats {
         let mut reply = page(id, &s.history, &req["cursor"]);
         reply["firstPage"] = json!(first);
         reply["session"] = json!(task.session);
+        task.describe_queue(&mut reply, req);
         Ok(reply)
     }
 }

@@ -21,7 +21,7 @@ const commands = [
   ['plugins', '', 'Выбрать плагин'],
   ['orchestration', '[задача]', 'Поручить части работы субагентам'],
   ['files', '', 'Открыть результаты в Прогрессе'],
-  ['cove', '[поручение]', 'Открыть ассистента Riff'],
+  ['riff', '[поручение]', 'Открыть ассистента Riff'],
   ['settings', '', 'Открыть настройки'],
 ]
 const commandUI = { items: [], slot: 0, hidden: '', id: '' }
@@ -44,7 +44,7 @@ function availableCommands(c) {
       return !s.live || ['codex', 'claude'].includes(driver) || c.modes?.includes('plan')
     if (k === 'orchestration') return !c.parent && !c.plan && teamCandidates(caps, c).length > 0
     if (k === 'files') return !!resultList(c).length
-    if (k === 'cove') return typeof assistantMac === 'function' && assistantMac()
+    if (k === 'riff') return typeof assistantMac === 'function' && assistantMac()
     if (k === 'terminal') return caps?.profiles?.some((v) => v.id === 'shell')
     if (k === 'fork' || k === 'btw' || k === 'side' || k === 'copy')
       return !c.local && (!c.sample || c.messages?.length || c.inherited)
@@ -212,6 +212,7 @@ function branchChat(c, k, body) {
     title: (side ? 'Вопрос · ' : 'Ветка · ') + c.title,
     account: c.account,
     plan: c.plan,
+    permissionMode: activeMode(c),
     ...turnSettings(c),
     inherited: src,
     draft: body || '',
@@ -225,7 +226,8 @@ function submitCommand(c) {
   if (s.assistant || (c.live && !c.agentChat)) return false
   const match = /^\/([a-z][a-z0-9_-]*)(?:\s+([\s\S]*))?$/i.exec(c.draft.trim())
   if (!match) return false
-  const name = match[1].toLowerCase()
+  const key = match[1].toLowerCase()
+  const name = key === 'cove' ? 'riff' : key
   if (!commands.some(([k]) => k === name)) return false
   if (!availableCommands(c).some(([k]) => k === name)) {
     toast('Эта команда сейчас недоступна')
@@ -246,7 +248,7 @@ function executeCommand(name, body = '') {
     c.delegate = true
     return action('send')
   }
-  if (body && !['plan', 'default', 'cove'].includes(name))
+  if (body && !['plan', 'default', 'riff'].includes(name))
     return toast('Эта команда вызывается без текста')
   if (name === 'copy') {
     const txt = lastAnswer(c)
@@ -271,7 +273,7 @@ function executeCommand(name, body = '') {
     if (body) action('send')
     return
   }
-  if (name === 'cove') return openAssistant(body)
+  if (name === 'riff') return openAssistant(body)
   if (name === 'files') return showResults()
   if (['progress', 'tasks', 'myness'].includes(name)) {
     if (s.panel === name && !s.full) return

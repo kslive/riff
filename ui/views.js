@@ -81,11 +81,12 @@ function composer(c) {
     : `<textarea id="draft" rows="1" autocapitalize="off" autocomplete="off" placeholder="${c.live && !c.agentChat ? 'Ответить на вопрос…' : 'Написать сообщение…'}" aria-label="Сообщение">${esc(c.draft)}</textarea>
  <div class="compose-tools">${!c.live || c.agentChat ? btn('file-choose', 'plus', 'Прикрепить файл', '', 19) : ''}
  ${!c.live || c.agentChat ? permissionButton(c) : ''}
+ ${c.agentChat ? '<span id="queue-shortcut" data-independent></span>' : ''}
  <span class="spacer"></span>
  ${!c.live || c.agentChat ? act('menu:models', agentIcon(profileOf(c) ? profileLogo(profileOf(c)) : c.provider, 16) + `<span>${esc(displayModel(c.model || c.provider, profileOf(c)))}${c.account ? ' · ' + (c.account + 1) : ''}</span>` + icon('chevron-down', 13), 'model-choice') : ''}
  ${contextMeter(c)}${btn('voice', 'mic', voiceMode() ? 'Команда или диктовка' : 'Диктовка', '', 18)}
  ${btn('send', 'arrow-up', 'Отправить', 'send', 18)}</div>`
-  return `<div class="compose-wrap">${c.live ? jumpButton() : ''}<div id="jobs" data-independent></div><div id="worker-area">${workerDock(c)}</div><div class="composer">${attachments(c)}${c.plan ? act('mode:default', icon('list-checks', 14) + 'Планирование' + icon('x', 13), 'delegate-chip plan-active', 'Выйти из планирования') : ''}${transcript}</div>
+  return `<div class="compose-wrap">${c.live ? jumpButton() : ''}<div id="jobs" data-independent></div><div id="worker-area">${workerDock(c)}</div>${c.agentChat ? '<div id="chat-queue" data-independent></div>' : ''}<div class="composer">${attachments(c)}${c.plan ? act('mode:default', icon('list-checks', 14) + 'Планирование' + icon('x', 13), 'delegate-chip plan-active', 'Выйти из планирования') : ''}${transcript}</div>
  <div class="context-bar">${!c.live || c.agentChat ? checkoutControls(c) : ''}<span class="spacer"></span><span id="worker-active">${teamControl(c)}</span></div></div>`
 }
 function workItem(ic, t, meta, a) {

@@ -449,6 +449,7 @@ impl Host {
             Some("chat") => self
                 .chats
                 .read(req["id"].as_str().context("missing session")?, req),
+            Some("queue") => self.chats.queue_action(req),
             Some("stop") => self
                 .chats
                 .stop(req["id"].as_str().context("missing session")?),

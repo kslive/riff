@@ -126,6 +126,7 @@ function sampleChat(p, f, account = 0, selection = {}) {
     effort: selection.effort ?? f.effort ?? '',
     serviceTier: selection.serviceTier ?? f.serviceTier ?? '',
     profile: f.id,
+    permissionMode: newChatMode(f),
     title: 'Новый чат',
     note: '',
     prompt: '',

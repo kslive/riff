@@ -191,9 +191,9 @@ window.coveVoice = (t) => {
     .trim()
     .replace(/[.!?]+$/, '')
   if (s.assistant) return receiveAssignment(t)
-  if (voiceMode() && /^(?:ков|cove|ассистент)[\s,]/iu.test(key) && assistantMac())
-    return receiveAssignment(t.replace(/^(ков|cove|ассистент)[ ,]+/iu, ''))
   if (!voiceMode()) return dictate(t)
+  const call = /^\s*(?:рифф?|riff|ков|cove|ассистент)[\s,]+/iu.exec(t)
+  if (call && assistantMac()) return receiveAssignment(t.slice(call[0].length))
   // Voice actions require a complete command. A Mac name inside a sentence is just text.
   const target = macs().filter((m) => key.endsWith(' на ' + m.name.toLowerCase()))
   const match = target.length === 1 ? key.slice(0, -(4 + target[0].name.length)) : key
@@ -349,7 +349,7 @@ function pairing() {
  <p data-pair-hint>${pairHint()}</p>
  ${android() ? act('scan', icon('qr-code', 20) + 'Сканировать QR', 'cta primary') : ''}
  ${desktop() ? act('host', icon('monitor', 19) + 'Показать QR этого Мака', 'cta primary') : ''}
- <label for="join-code">Код приглашения</label><input id="join-code" type="password" placeholder="cove1/…" aria-label="Код приглашения" autocomplete="off" spellcheck="false">
+ <label for="join-code">Код приглашения</label><input id="join-code" type="password" placeholder="Вставь код приглашения" aria-label="Код приглашения" autocomplete="off" spellcheck="false">
  ${act('join', 'Подключиться' + icon('arrow-right', 16), 'cta flat')}
  <p id="join-help" role="status">Код действует 3 минуты. Одно подключение для чатов, плагинов и Myness.</p>
  <div data-nearby>${nearbyList()}</div></section>`
@@ -752,6 +752,7 @@ function startAgent(p, profile, selection = {}) {
     hostId: p.host,
     hostLabel: p.name,
     profile: profile.id,
+    permissionMode: newChatMode(profile),
     title: 'Новый чат',
     provider: profile.label,
     group: selection.group,
@@ -837,6 +838,11 @@ function liveChats(p, previous) {
       submitting: old?.submitting,
       retry: old?.retry,
       queued: t.queued || 0,
+      delivery: old?.delivery,
+      queueItems: old?.queueItems,
+      queueEdit: old?.queueEdit,
+      queueExpanded: old?.queueExpanded,
+      queuePending: old?.queuePending,
       turnRev: hasProfile ? t.rev : 0,
       loaded: old?.loaded,
       lastSession: old?.lastSession,
@@ -895,7 +901,7 @@ function typedMessages(c) {
             'question-link',
           )
         : c.status === 1
-          ? `<div class="working-note">${mark(1)} В работе ${c.queued ? hint('В очереди ' + c.queued) : ''}<div class="spacer"></div>${btn('agent-stop', 'circle-stop', 'Остановить', '', 18)}</div>`
+          ? `<div class="working-note">${mark(1)} В работе<div class="spacer"></div>${btn('agent-stop', 'circle-stop', 'Остановить', '', 18)}</div>`
           : '')
   )
 }
@@ -949,7 +955,13 @@ async function loadBody(c, watch = false) {
   try {
     const before = c.messages,
       cursor = c.cursor
-    let r = await rpc(p, { type: 'chat', id: c.remote, cursor, since: c.loaded })
+    let r = await rpc(p, {
+      type: 'chat',
+      id: c.remote,
+      cursor,
+      since: c.loaded,
+      queueRev: c.delivery?.revision,
+    })
     if (r.same) return
     if (r.skip > 0 && (!before || r.skip !== before.length || r.skip !== cursor?.count))
       r = await rpc(p, { type: 'chat', id: c.remote })
@@ -980,6 +992,8 @@ async function loadBody(c, watch = false) {
       active.status = r.session.status === 'done' ? 3 : r.session.status === 'error' ? 2 : 1
     active.failed = r.session.status === 'error' && active.progressStatus !== 0
     active.queued = r.session.queued || 0
+    active.delivery = r.delivery
+    active.queueItems = r.queue ?? (active.queued ? active.queueItems : [])
     if (current() === active && $('#shell').dataset.current === active.id && $('.real-thread')) {
       if (wasWaiting !== active.permission?.id || active.nativeWorkers.length) refreshWorkers(active)
       updateJobs(active)
@@ -991,6 +1005,7 @@ async function loadBody(c, watch = false) {
         r.skip > 0 &&
         !!r.append &&
         !r.messages.length
+      if (!appendOnly || r.queue) syncQueue(active)
       liveMessages(active, appendOnly, r.append)
       acceptPanel(active)
     }
@@ -1000,18 +1015,27 @@ async function loadBody(c, watch = false) {
     pending.delete(c.id)
   }
 }
-async function sendTurn(c) {
+async function sendTurn(c, immediate = {}) {
   const p = ls.peers.find((p) => p.host === c.hostId)
   if (!p || p.offline) return toast('Мак не в сети')
   if (c.submitting) return
   const text = c.draft.trim()
-  const nonce = c.retry?.text === text ? c.retry.nonce : randomId()
+  const files = [...(c.files || [])]
+  const retry = c.retry
+  const same =
+    retry?.text === text &&
+    retry.files.length === files.length &&
+    files.every((file, i) => file === retry.files[i])
+  const nonce = same ? retry.nonce : randomId()
+  const { working, overrides, modelChoice, nextProfile } = c
   c.submitting = true
-  c.retry = { text, nonce }
+  if (s.id === c.id && $('#draft')) growDraft($('#draft'))
+  c.retry = { text, files, nonce }
   rememberPanelIntent(c, nonce, text)
   try {
     await rpc(p, {
       type: 'turn',
+      ...immediate,
       id: c.remote,
       cwd: cwdOf(c),
       profile: c.nextProfile || c.profile,
@@ -1019,7 +1043,7 @@ async function sendTurn(c) {
       fromProfile: c.group && !c.local ? c.profile : undefined,
       nonce,
       text,
-      files: (c.files || []).map(({ name, body, path }) => ({ name, body, path })),
+      files: files.map(({ name, body, path }) => ({ name, body, path })),
       model: c.modelChoice ?? (c.model || undefined),
       permissionMode: activeMode(c),
       ...workerOptions(c),
@@ -1037,13 +1061,17 @@ async function sendTurn(c) {
     if (active) {
       active.delegate = false
       active.retry = null
-      active.overrides = null
-      active.modelChoice = undefined
-      if (active.nextProfile === c.nextProfile) active.nextProfile = null
+      if (!working && active.overrides === overrides && active.modelChoice === modelChoice) {
+        active.overrides = null
+        active.modelChoice = undefined
+      }
+      if (active.nextProfile === nextProfile) active.nextProfile = null
+      // Files and draft may change independently while waiting for the remote Mac.
+      if (files.length && active.files)
+        active.files = active.files.filter((file) => !files.includes(file))
     }
     if (active?.draft.trim() === text) {
       active.draft = ''
-      active.files = []
       if (s.id === c.id && $('#draft')) $('#draft').value = ''
     }
     if (p.loading) await p.loading

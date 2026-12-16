@@ -403,7 +403,7 @@ pub fn respond(dir: &Path, key: &str, req: Value) -> Option<Value> {
     let id = req.get("id")?;
     let result = match req["method"].as_str()? {
         "initialize" => {
-            json!({"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"cove","version":env!("CARGO_PKG_VERSION")},"instructions":include_str!("../../agents/guide.md")})
+            json!({"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"cove","title":"Riff","version":env!("CARGO_PKG_VERSION")},"instructions":include_str!("../../agents/guide.md")})
         }
         "ping" => json!({}),
         "tools/list" => json!({"tools":tools_for(key)}),

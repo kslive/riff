@@ -29,6 +29,19 @@ def main():
                 "models": ["zai/standard", "zai/fast"],
             }
         )
+        profiles.append(
+            {
+                "id": "queue-test",
+                "tools": "codex",
+                "label": "Codex",
+                "model": "gpt-6.3-astra",
+                "argv": [
+                    sys.executable,
+                    str(Path(__file__).with_name("chat_queue.py").resolve()),
+                    "serve",
+                ],
+            }
+        )
         primary, env, codes = machine(stack, studio, True, profiles=profiles)
         secondary, leafenv, others = machine(stack, root / "Mini")
         session, meta = link(stack, env, codes[0])

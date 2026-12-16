@@ -1,0 +1,284 @@
+"""Two encrypted clients and a routed Mac. Deterministic providers, no live chats."""
+
+import base64
+import json
+import sys
+import time
+from contextlib import ExitStack
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+
+def serve():
+    def reply(frame, **data):
+        print(json.dumps({"id": frame["id"], "result": data}), flush=True)
+
+    def event(method, **data):
+        print(
+            json.dumps(
+                {
+                    "method": method,
+                    "params": {"threadId": thread, "turnId": tid, **data},
+                }
+            ),
+            flush=True,
+        )
+
+    thread = "example-queue"
+    for line in sys.stdin:
+        req = json.loads(line)
+        method = req["method"]
+        if method == "initialize":
+            reply(req, userAgent="local")
+        elif method in ("thread/start", "thread/resume"):
+            reply(req, thread={"id": thread})
+        elif method == "turn/start":
+            text = req["params"]["input"][0]["text"].splitlines()[-1]
+            tid = "turn-" + text
+            reply(req, turn={"id": tid})
+            event("turn/started", turn={"id": tid})
+            if text in ("block", "reject", "race", "wait", "unknown"):
+                event("item/agentMessage/delta", itemId="first", delta="working")
+                steer = json.loads(input())
+                if steer["method"] == "turn/interrupt":
+                    return
+                assert steer["method"] == "turn/steer"
+                p = steer["params"]
+                assert p["threadId"] == thread and p["expectedTurnId"] == tid
+                body = p["input"][0]["text"].splitlines()[-1]
+                if text == "unknown":
+                    reply(steer, turnId="unrelated")
+                elif text == "reject":
+                    print(
+                        json.dumps(
+                            {
+                                "id": steer["id"],
+                                "error": {"code": -32601, "message": "not supported"},
+                            }
+                        ),
+                        flush=True,
+                    )
+                else:
+                    if text == "race":
+                        event("turn/completed", turn={"id": tid, "status": "completed"})
+                    reply(steer, turnId=tid)
+                    if text == "race":
+                        continue
+                    if len(p["input"]) > 1:
+                        time.sleep(0.1)
+                        assert Path(p["input"][1]["path"]).read_bytes() == b"picture"
+                    event(
+                        "item/agentMessage/delta",
+                        itemId="follow",
+                        delta="steered-" + body,
+                    )
+            else:
+                event("item/agentMessage/delta", itemId="plain", delta="normal-" + text)
+            event("turn/completed", turn={"id": tid, "status": "completed"})
+
+
+def check():
+    from network import machine, link, line, route, request, rejected
+    from roundtrip import until, fixture
+
+    with TemporaryDirectory() as tmp, ExitStack() as stack:
+        root = Path(tmp).resolve()
+        primary, env, codes = machine(stack, root / "Primary", True)
+        remote = link(stack, env, codes[0])[0]
+        profiles = [
+            {
+                "id": agent,
+                "tools": agent,
+                "label": agent,
+                "model": "demo/" + agent,
+                "argv": [sys.executable, str(Path(__file__).resolve()), "serve"]
+                if agent == "codex"
+                else [sys.executable, str(fixture), agent],
+            }
+            for agent in ("codex", "kimi", "omp", "claude")
+        ]
+        _, leaf, invites = machine(
+            stack, root / "Leaf", profiles=profiles, extra=["--terminal"]
+        )
+        host = line(primary, "link " + invites[0])["host"]
+        local = link(stack, leaf, invites[1])[0]
+
+        def send(nonce, text=None, **kw):
+            return route(
+                remote,
+                host,
+                type="turn",
+                id=sid,
+                profile=profile,
+                nonce=nonce,
+                text=text or nonce,
+                **kw,
+            )
+
+        def chat(**kw):
+            return request(local, type="chat", id=sid, **kw)
+
+        def ready():
+            until(local, sid, "working")
+            stop = time.monotonic() + 6
+            while time.monotonic() < stop:
+                r = chat()
+                if r["delivery"]["active"] and (
+                    profile != "codex" or r["messages"][-1]["text"] == "working"
+                ):
+                    return r
+                time.sleep(0.02)
+            raise AssertionError("no active turn")
+
+        def queued(action, nonce, expected, **kw):
+            return route(
+                remote,
+                host,
+                type="queue",
+                id=sid,
+                action=action,
+                nonce=nonce,
+                expectedText=expected,
+                **kw,
+            )
+
+        def users():
+            messages = until(local, sid, "done")
+            return [m["text"] for m in messages if m["role"] == "user"]
+
+        sid, profile = "chat-queue", "codex"
+        send("base", "block")
+        assert ready()["delivery"]["steer"]
+        send("tail", "kept")
+        send(
+            "second",
+            "old",
+            files=[{"name": "x.png", "body": base64.b64encode(b"picture").decode()}],
+        )
+        send("third", "remove me")
+        assert send("tail", "kept")["duplicate"]
+        r = chat()
+        assert [x["text"] for x in r["queue"]] == ["kept", "old", "remove me"]
+        assert r["queue"][1]["files"] == ["x.png"] and str(root) not in json.dumps(
+            r["queue"]
+        )
+        assert "queue" not in chat(queueRev=r["delivery"]["revision"])
+        assert "remove me" not in json.dumps(request(local, type="snapshot"))
+        queued("remove", "third", "remove me")
+        queued("edit", "second", "old", text="updated")
+        rejected(
+            local,
+            type="queue",
+            id=sid,
+            action="remove",
+            nonce="second",
+            expectedText="old",
+        )
+        rejected(
+            local,
+            type="queue",
+            id=sid,
+            action="send",
+            nonce="second",
+            expectedText="updated",
+            now="stale",
+        )
+        queued("send", "second", "updated", now="base")
+        assert users() == ["block", "updated\nx.png", "kept"]
+        assert [m["text"] for m in chat()["messages"] if m["role"] == "assistant"] == [
+            "working",
+            "steered-updated",
+            "normal-kept",
+        ]
+        assert chat()["queue"] == []
+        print(
+            "PASS cross-Mac edit, remove, stale requests, files, steer, FIFO and deduplication"
+        )
+        for kind in ("race", "reject"):
+            send(kind)
+            ready()
+            send("now-" + kind, "correction", now=kind)
+            assert users().count("correction") == (1 if kind == "race" else 2)
+            replies = [
+                m["text"] for m in chat()["messages"] if m["role"] == "assistant"
+            ]
+            assert replies.count("normal-correction") == (0 if kind == "race" else 1)
+        print(
+            "PASS completion races and explicit provider refusal do not duplicate messages"
+        )
+        send("unknown")
+        ready()
+        send("after-unknown", "keep tail")
+        send("ambiguous", "uncertain", now="unknown")
+        assert users()[-2:] == ["unknown", "keep tail"]
+        assert any(
+            m["role"] == "notice" and "uncertain" in m["text"]
+            for m in chat()["messages"]
+        )
+        assert send("ambiguous", "uncertain")["duplicate"]
+        print(
+            "PASS ambiguous acknowledgement is visible and never automatically retried"
+        )
+        send("wait")
+        ready()
+        rejected(
+            local,
+            type="turn",
+            id=sid,
+            profile=profile,
+            nonce="denied",
+            text="bad",
+            now="wait",
+            plan=True,
+        )
+        send("changed", "changed", now="wait", plan=True, interrupt=True)
+        assert users()[-2:] == ["wait", "changed"]
+        for profile in ("kimi", "omp", "claude"):
+            sid = "chat-" + profile
+            send("first", "slow")
+            assert not ready()["delivery"]["steer"]
+            send("normal")
+            send("fast")
+            rejected(
+                local,
+                type="queue",
+                id=sid,
+                action="send",
+                nonce="fast",
+                expectedText="fast",
+                now="first",
+            )
+            queued("send", "fast", "fast", now="first", interrupt=True)
+            assert users() == ["slow", "fast", "normal"]
+        print(
+            "PASS explicit interrupt and send for Kimi, OMP, Claude and changed Codex policy"
+        )
+        sid, profile = "chat-approval", "kimi"
+        send("ask", "pending")
+        start = time.monotonic()
+        while not chat()["session"]["permission"]:
+            assert time.monotonic() - start < 6
+            time.sleep(0.02)
+        send("held")
+        rejected(
+            local,
+            type="queue",
+            id=sid,
+            action="send",
+            nonce="held",
+            expectedText="held",
+            now="ask",
+            interrupt=True,
+        )
+        assert chat()["session"]["permission"]
+        request(local, type="stop", id=sid)
+        until(local, sid, "error")
+        assert not chat()["queue"]
+        print("PASS no implicit decisions while waiting for permission")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["serve"]:
+        serve()
+    else:
+        check()

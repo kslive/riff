@@ -50,6 +50,8 @@ await pilot(process.argv[2] || 'webkit', async ({ page, goto, a, click }) => {
         f('omp-zai', 'GLM', glm[0], glm),
         ...[1, 2, 3].map((n) => f('omp-claude-' + n, 'Claude ' + n + ' · OMP', claude[0], claude)),
       ]
+      p.profiles[0].permissions = ['ask', 'auto', 'full-access']
+      p.profiles[1].permissions = ['ask', 'accept-edits', 'full-access']
       p.profiles[3].capabilities.rapid = { title: 'Kimi Fast', efforts: [] }
       p.profiles[5].capabilities[ds[1]].title = 'DeepSeek V4.1 Flash'
       p.snapshot = { assistant: { sessions: [], rooms: [] }, chats: [], runs: [], agentScan: true }
@@ -75,6 +77,51 @@ await pilot(process.argv[2] || 'webkit', async ({ page, goto, a, click }) => {
       startAgent(p, p.profiles[0])
     })
   }
+  await setup()
+  assert.equal(await page.evaluate(() => activeMode(current())), 'full-access')
+  assert.deepEqual(
+    await page.evaluate(() => [
+      newChatMode(ls.peers[0].profiles[1]),
+      newChatMode(ls.peers[0].profiles[3]),
+      newChatMode({ permissions: ['ask', 'auto'] }),
+      activeMode({ ...current(), permissionMode: 'ask' }),
+      activeMode({ ...current(), permissionMode: undefined }),
+    ]),
+    ['full-access', 'ask', 'ask', 'ask', 'ask'],
+  )
+  await page.locator('#draft').fill('Первый ход')
+  await click('send')
+  assert.equal(
+    await page.evaluate(() => calls.find((v) => v.type === 'turn').permissionMode),
+    'full-access',
+  )
+  await click('menu:access')
+  await click('set-access:ask')
+  await page.locator('#draft').fill('С подтверждением')
+  await click('send')
+  assert.equal(
+    await page.evaluate(() => calls.filter((v) => v.type === 'turn').at(-1).permissionMode),
+    'ask',
+  )
+  assert.deepEqual(
+    await page.evaluate(async () => {
+      const c = current()
+      const oldRpc = rpc
+      let release
+      rpc = (p, req) =>
+        req.type === 'turn' ? new Promise((resolve) => (release = resolve)) : oldRpc(p, req)
+      c.draft = 'Файл'
+      c.files = [{ name: 'first.txt', path: 'first.txt' }]
+      const task = sendTurn(c)
+      c.draft = 'Ещё один'
+      c.files.push({ name: 'next.txt', path: 'next.txt' })
+      release({ id: c.remote })
+      await task
+      rpc = oldRpc
+      return [c.draft, c.files.map((file) => file.name)]
+    }),
+    ['Ещё один', ['next.txt']],
+  )
   await setup()
   const main = ['Codex', 'Claude', 'Kimi', 'DeepSeek', 'OMP']
   const choices = () => page.locator('.catalog-family').allTextContents()

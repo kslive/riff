@@ -21,6 +21,23 @@ await pilot(engine, async ({ page, goto }) => {
   const text = await card.innerText()
   assert.match(text, /Прочитать прогресс/)
   assert(!/[{}]|Allow the/.test(text))
+  assert.match(text, /Riff · progress_read/)
+  const showRequest = async (server) => {
+    await page.evaluate((server) => {
+      current().permission.detail = JSON.stringify({
+        server,
+        message: 'Allow the ' + server + ' MCP server to run tool "macs_list"?',
+      })
+      draw()
+    }, server)
+    return card.innerText()
+  }
+  assert.match(await showRequest('my-cove'), /Вызвать инструмент «macs_list»[\s\S]*my-cove · macs_list/)
+  const builtIn = await showRequest('cove')
+  assert.match(builtIn, /Найти Маки в локальной сети[\s\S]*Riff · macs_list/)
+  assert.doesNotMatch(builtIn, /cove/i)
+  assert.equal(await card.getAttribute('data-request'), 'mock')
+  assert.equal(await page.evaluate(() => JSON.parse(current().permission.detail).server), 'cove')
   await el.getByText('План пока не создан', { exact: true }).waitFor()
   assert.equal(await el.getByText('Нет чата', { exact: true }).count(), 0)
   await el.locator('[data-to="settings"]').first().click()
@@ -36,5 +53,17 @@ await pilot(engine, async ({ page, goto }) => {
     .filter({ hasText: 'Match Riff' })
     .waitFor({ state: 'attached' })
   assert.equal(await select.locator('option[value="auto"]').textContent(), 'Match Riff')
-  console.log(engine, '· readable requests, empty plan, Riff language')
+  await goto('dark')
+  await page.locator('#draft').fill('/')
+  assert.equal(await page.locator('[data-a="command:riff"]').count(), 1)
+  assert.equal(await page.locator('[data-a="command:cove"]').count(), 0)
+  for (const command of ['/riff', '/cove']) {
+    await page.locator('#draft').fill(command + ' Проверь задачи')
+    await page.locator('#draft').press('Enter')
+    assert.equal(await page.locator('#assistant-note').inputValue(), 'Проверь задачи')
+    await goto('dark')
+  }
+  await page.evaluate(() => window.coveVoice('Рифф, проверь задачи'))
+  assert.equal(await page.locator('#assistant-note').inputValue(), 'проверь задачи')
+  console.log(engine, '· readable requests, empty plan, Riff language and commands')
 })

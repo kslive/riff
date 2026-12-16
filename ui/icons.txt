@@ -62,6 +62,7 @@ command
 compass
 copy
 corner-down-left
+corner-down-right
 corner-up-left
 cpu
 delete
@@ -122,6 +123,7 @@ link-2
 link-2-off
 list
 list-checks
+list-end
 list-filter
 list-todo
 loader
