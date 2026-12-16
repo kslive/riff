@@ -561,6 +561,29 @@ else:
                     "durationMs": 1730,
                 },
             )
+        if text == "archived-steps":
+            for group, count in enumerate([19, 30, 38, 10, 25, 26, 39]):
+                emit(
+                    type="item.completed",
+                    item={"type": "agent_message", "text": f"Шаг проверки {group}"},
+                )
+                for idx in range(count):
+                    emit(
+                        type="item.completed",
+                        item={
+                            "type": "command_execution",
+                            "id": f"command-{group}-{idx}",
+                            "status": "completed",
+                            "exit_code": 0,
+                            "command": "git status",
+                        },
+                    )
+        if text == "deep-history":
+            for i in range(3200):
+                emit(
+                    type="item.completed",
+                    item={"type": "agent_message", "text": f"{i} " + "Проверка " * 16},
+                )
         if text == "long-history":
             for i in range(90):
                 emit(

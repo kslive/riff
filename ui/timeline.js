@@ -171,21 +171,45 @@ document.addEventListener(
   'toggle',
   (e) => {
     if (e.target.matches?.('details[data-trace]')) loadTrace(e.target)
-    if (e.target.matches?.('.job-list,.tool-group') && !e.target.open)
+    if (e.target.matches?.('.tool-group')) paintSteps(e.target)
+    if (e.target.matches?.('.job-list') && !e.target.open)
       for (const child of e.target.querySelectorAll('details[data-trace][open]')) child.open = false
   },
   true,
 )
-function stepLine(list, key) {
+// Long sessions can have thousands of commands behind a few summaries.
+// Only build the expandable command rows while their group is open.
+function paintSteps(el) {
+  const box = el.querySelector('.step-list')
+  if (!box) return
+  const key = esc(el.dataset.msg)
+  const lines = el.open && el.closest('.real-thread')?.__steps?.get(key)
+  const html = lines
+    ? lines
+        .map((v) =>
+          v.command
+            ? commandRow(v.title, v.command, key + '-cmd-' + v.command, v.error)
+            : `<div class="action-note ${v.error ? 'step-failed' : ''}">${icon(v.error ? 'circle-alert' : 'check', 13)}<span>${esc(v.title)}</span>${v.count > 1 ? hint('× ' + v.count) : ''}</div>`,
+        )
+        .join('')
+    : ''
+  uiTree.patch(box, html)
+}
+function stepLine(list, key, groups) {
   const lines = []
+  const notes = new Map()
   let failed = 0
   for (const step of list) {
     const title = step.text === 'Выполнена команда на Маке' ? 'Команда в терминале' : step.text
     const error = /не выполнена|не внесены|отклонен|^ошибка|^сбой|^failed/i.test(title)
     if (error) failed++
-    const last = !step.command && lines.find((row) => !row.command && row.title === title)
+    const last = !step.command && notes.get(title)
     if (last) last.count++
-    else lines.push({ title, error, count: 1, command: step.command })
+    else {
+      const row = { title, error, count: 1, command: step.command }
+      if (!step.command) notes.set(title, row)
+      lines.push(row)
+    }
   }
   const n = list.length
   const summary = n === 1 ? lines[0].title : 'Действия агента'
@@ -196,9 +220,10 @@ function stepLine(list, key) {
     return lines[0].command
       ? commandRow(summary, lines[0].command, key, !!failed)
       : `<div data-msg="${key}" class="action-note ${failed ? 'step-failed' : ''}">${lead}</div>`
+  groups.set(key, lines)
   return `<details data-msg="${key}" class="tool-group">
   <summary>${lead}<span class="step-count">${n}</span>${badge}${icon('chevron-right', 13)}</summary>
-  <div class="step-list">${lines.map((v) => (v.command ? commandRow(v.title, v.command, key + '-cmd-' + v.command, v.error) : `<div class="action-note ${v.error ? 'step-failed' : ''}">${icon(v.error ? 'circle-alert' : 'check', 13)}<span>${esc(v.title)}</span>${v.count > 1 ? hint('× ' + v.count) : ''}</div>`)).join('')}</div>
+  <div class="step-list" data-independent></div>
   </details>`
 }
 function assistantMessage(text, key) {
@@ -233,7 +258,7 @@ function transcriptRows(messages) {
   }
   return rows
 }
-function messageHistory(c) {
+function messageHistory(c, groups) {
   const past = c.older || []
   const all = transcriptRows(past.length ? past.concat(c.messages) : c.messages)
   const start = Math.max(0, (c.archived || 0) - past.length)
@@ -251,7 +276,7 @@ function messageHistory(c) {
     } else if (m.role === 'tool') {
       let end = i + 1
       while (end < all.length && (!all[end] || all[end].role === 'tool')) end++
-      html += stepLine(all.slice(i, end).filter(Boolean), key)
+      html += stepLine(all.slice(i, end).filter(Boolean), key, groups)
       i = end - 1
     } else if (m.role === 'assistant') {
       html += assistantMessage(m.text, c.id + '-' + (start + i))
@@ -267,7 +292,9 @@ function paintMessages(el, c) {
     uiTree.dirty(el)
     el.__chat = c.id
   }
-  uiTree.patch(el, typedMessages(c))
+  el.__steps = new Map()
+  uiTree.patch(el, typedMessages(c, el.__steps))
+  for (const group of el.querySelectorAll('.tool-group[open]')) paintSteps(group)
   el.__tail = c.messages?.at(-1)?.text
 }
 // The host has verified the cursor and says that the only text change

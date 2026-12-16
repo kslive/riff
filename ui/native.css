@@ -405,19 +405,19 @@
 .related-chat .grow {
   color: var(--ink);
 }
-.history-previous {
+.history-status {
   display: inline-flex;
   align-self: center;
   gap: 6px;
   align-items: center;
   color: var(--soft);
-  font-size: 13px;
-  font-weight: 500;
-  min-height: 36px;
+  font-size: 12px;
+  font-weight: 450;
+  min-height: 28px;
   padding: 0 10px;
   border-radius: 10px;
 }
-.history-previous:hover {
+button.history-status:hover {
   background: var(--active);
   color: var(--ink);
 }

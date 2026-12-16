@@ -100,7 +100,7 @@ function action(a, anchor) {
   if (k === 'retry-trace') return loadTrace(anchor.closest('details[data-trace]'))
   if (k === 'ota-check') return checkAppUpdate(true)
   if (k === 'ota-install') return installAppUpdate()
-  if (k === 'read-earlier') return readEarlier(c, anchor)
+  if (k === 'retry-history') return loadHistory(c, true)
   if (k === 'read-url') return readURL(anchor)
   if (k === 'copy-snippet')
     return clipboardPut(

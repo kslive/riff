@@ -43,7 +43,7 @@ def main():
             }
         )
         primary, env, codes = machine(stack, studio, True, profiles=profiles)
-        secondary, leafenv, others = machine(stack, root / "Mini")
+        secondary, leafenv, others = machine(stack, root / "Mini", remember=True)
         session, meta = link(stack, env, codes[0])
         monitor, description = link(stack, leafenv, others[0])
         assert line(primary, "link " + others[1])["host"] == description["host"]

@@ -155,6 +155,7 @@ const source = [
   'host-form',
   'wake',
   'timeline',
+  'history',
   'stream',
   'activity',
   'signals',

@@ -1,6 +1,7 @@
 // Android bridge boundary on Chromium. live.py supplies the paired hosts and
 // offline agents. No emulator, camera, credentials or user workspaces required.
 import assert from 'node:assert/strict'
+import { verifyArchive } from './verify-archive.mjs'
 
 export async function verifyAndroid({ page, a, click, goto }) {
   await page.setViewportSize({ width: 390, height: 844 })
@@ -65,6 +66,8 @@ export async function verifyAndroid({ page, a, click, goto }) {
   await wait(() => peer()?.via && current()?.remote === 'chat-shared')
   await page.getByText('ok-attach', { exact: true }).waitFor()
   console.log('Android · discovery, QR, remote result, phone tabs, resize, reconnect')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await verifyArchive(page, send)
 
   await page.evaluate(() => {
     closePanel()

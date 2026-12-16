@@ -104,6 +104,15 @@ def run():
             client,
             type="turn",
             profile="codex",
+            text="deep-history",
+            id="chat-deep",
+            nonce="deep",
+        )
+        until(client, "chat-deep", "done")
+        request(
+            client,
+            type="turn",
+            profile="codex",
             text="slow",
             id="chat-interrupted",
             nonce="n3",
@@ -165,6 +174,52 @@ def run():
         old = []
         for i in range(1, pages + 1):
             old += request(client, type="chat", id="chat-long", page=i)["messages"]
+        # A new client gets the whole ordinary chat in the opening response.
+        # Old clients can still request exactly one page. Cursor polling must
+        # not resend the archived portion of an unchanged conversation.
+        opened = request(client, type="chat", id="chat-long", history=True)
+        assert opened["messages"] == recent["messages"]
+        assert opened["history"] == {
+            "page": pages, "fromPage": 1, "messages": old,
+        }
+        assert request(
+            client, type="chat", id="chat-long", page=pages, history=True
+        ) == opened["history"]
+        tail = request(client, type="chat", id="chat-long", page=pages)
+        delta = request(
+            client, type="chat", id="chat-long", history=True,
+            cursor=opened["cursor"], afterPage=pages - 1,
+        )
+        assert delta["history"] == {**tail, "fromPage": pages}
+        assert not delta["messages"]
+        for after in (pages, 2**64 - 1):
+            assert "history" not in request(
+                client, type="chat", id="chat-long", history=True,
+                cursor=opened["cursor"], afterPage=after,
+            )
+        assert "history" not in recent
+        assert request(
+            client, type="chat", id="chat-long", since=opened["session"]["rev"], history=True
+        ) == {"same": True}
+        rejected(client, type="chat", id="chat-long", page=pages + 1, history=True)
+        rejected(client, type="chat", id=sid, page=1, history=True)
+        print("PASS archived pages in one opening response, compatible with single-page readers")
+        deep = request(client, type="chat", id="chat-deep", history=True)
+        assert deep["session"]["pages"] > 128
+        block = deep["history"]
+        assert block["page"] == deep["session"]["pages"]
+        rows = block["messages"] + deep["messages"]
+        batches = 1
+        while block["fromPage"] > deep["firstPage"]:
+            page = block["fromPage"] - 1
+            block = request(client, type="chat", id="chat-deep", page=page, history=True)
+            assert block["page"] == page and 1 <= block["fromPage"] <= page
+            rows = block["messages"] + rows
+            batches += 1
+        assert 1 < batches < 8
+        assert rows[0]["text"] == "deep-history" and rows[-1]["text"] == "ok-deep-history"
+        assert [int(r["text"].split()[0]) for r in rows[1:-1]] == list(range(3200))
+        print("PASS 3,202 rows after restart, ordered without gaps or duplicates")
         seq = [v["text"] for v in old + recent["messages"]]
         assert seq[0] == "long-history" and seq[1:91] == [
             f"item-{i}" for i in range(90)

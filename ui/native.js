@@ -872,22 +872,19 @@ function liveChats(p, previous) {
       messages: old?.messages || [],
       cursor: old?.cursor,
       older: old?.older || [],
+      historyError: !p.offline && old?.historyError,
       firstPage: old?.firstPage,
       page: old?.page,
       archived: old?.archived || 0,
     }
   })
 }
-function typedMessages(c) {
+function typedMessages(c, groups) {
   if (c.local)
     return c.fromChat
       ? branchNote(c) + '<div class="agent-text">' + esc(c.inherited) + '</div>'
       : `<div class="new-agent">${agentIcon(c.provider, 36)}<h2>${esc(c.provider)}</h2><p>${esc(c.hostLabel)}${c.project ? ' · ' + esc(c.project) : ''}</p></div>`
-  const older =
-    (c.page || 0) >= (c.firstPage || 1)
-      ? act('read-earlier', icon('chevron-up', 14) + 'Предыдущие сообщения', 'history-previous')
-      : ''
-  const content = older + messageHistory(c)
+  const content = historyNotice(c) + messageHistory(c, groups)
   return (
     content +
     branchNote(c) +
@@ -910,45 +907,9 @@ function typedMessages(c) {
 function realConversation(c) {
   return `<div class="transcript"><div class="thread real-thread" data-independent></div></div>${composer(c)}`
 }
-async function readEarlier(c, button) {
-  const host = ls.peers.find((p) => p.host === c?.hostId)
-  if (!c || !c.live || !host || host.offline || !c.page || button?.disabled) return
-  const page = c.page
-  if (button) button.disabled = true
-  try {
-    const previous = await rpc(host, { type: 'chat', id: c.remote, page })
-    const active = ls.runs.find((a) => a.id === c.id)
-    if (!active || active.page !== page || previous.page !== page) return
-    active.older = previous.messages.concat(active.older || [])
-    active.page--
-    if (current() !== active || !$('.real-thread') || $('#shell').dataset.current !== active.id) return
-    const view = $('.transcript'),
-      height = view.scrollHeight,
-      top = view.scrollTop
-    paintMessages($('.real-thread'), active)
-    view.scrollTop = Math.max(0, top + view.scrollHeight - height)
-  } catch {
-    toast('Не удалось получить предыдущие сообщения')
-  } finally {
-    if (button) button.disabled = false
-  }
-}
-function advanceArchive(c, session, first) {
-  const archived = session.archived || 0,
-    moved = archived - (c.archived || 0)
-  c.firstPage = first || 1
-  if (moved > 0 && moved < c.messages.length && c.page !== undefined && c.older?.length) {
-    // Reading the beginning of a long chat must not jump to the bottom
-    // because some newer lines have been moved to disk.
-    c.older = c.older.concat(c.messages.slice(0, moved))
-  } else if (c.page === undefined || moved !== 0) {
-    c.page = session.pages || 0
-    c.older = []
-  }
-  c.archived = archived
-}
 async function loadBody(c, watch = false) {
-  if (!s.live || !c?.agentChat || c.local || (!watch && c.loaded === c.turnRev)) return
+  if (!s.live || !c?.agentChat || c.local) return
+  if (!watch && c.loaded === c.turnRev) return loadHistory(c)
   const p = ls.peers.find((p) => p.host === c.hostId)
   if (!p || p.offline) return
   const pending = (p.pendingBodies ??= new Set())
@@ -962,17 +923,19 @@ async function loadBody(c, watch = false) {
       id: c.remote,
       cursor,
       since: c.loaded,
+      history: true,
+      afterPage: c.lastSession?.pages,
       queueRev: c.delivery?.revision,
     })
     if (r.same) return
     if (r.skip > 0 && (!before || r.skip !== before.length || r.skip !== cursor?.count))
       r = await rpc(p, { type: 'chat', id: c.remote })
     const active = ls.runs.find((a) => a.id === c.id)
-    if (!active) return
+    if (!active || !ls.peers.includes(p)) return
     if (r.session.id !== c.remote || r.session.rev <= (active.loaded ?? -1)) return
-    advanceArchive(active, r.session, r.firstPage)
     const messages = messageDelta(before, cursor, r)
     if (!messages) return
+    advanceArchive(active, r.session, r.firstPage, r.history)
     active.messages = messages
     active.cursor = r.cursor
     const wasWaiting = active.permission?.id
@@ -1015,6 +978,7 @@ async function loadBody(c, watch = false) {
     if (!watch && current()?.id === c.id) toast('Не удалось получить историю с Мака')
   } finally {
     pending.delete(c.id)
+    if (current()?.id === c.id) loadHistory(current())
   }
 }
 async function sendTurn(c, immediate = {}) {

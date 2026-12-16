@@ -60,7 +60,50 @@ impl Session {
         format!("page-{}-{}-{page}", self.id.len(), self.id)
     }
 }
+// Fetch newest pages first, returning one chronological block. Bound disk
+// reads and encoded bytes per request so a very long chat never monopolizes
+// the encrypted channel or the foreground update loop.
+fn history_block(
+    first: u64,
+    last: u64,
+    mut read: impl FnMut(u64) -> Result<Vec<Message>>,
+) -> Result<Value> {
+    let mut pages = Vec::new();
+    let mut bytes = 0;
+    for n in (first..=last).rev().take(128) {
+        let chunk = match read(n) {
+            Ok(messages) => messages,
+            Err(e) if pages.is_empty() => return Err(e),
+            Err(_) => break, // Keep accessible pages. The next request can retry this one.
+        };
+        bytes += serde_json::to_vec(&chunk)?.len();
+        if bytes > 384 * 1024 && !pages.is_empty() {
+            break;
+        }
+        pages.push(chunk);
+    }
+    let from = last + 1 - pages.len() as u64;
+    let messages: Vec<_> = pages.into_iter().rev().flatten().collect();
+    Ok(json!({"page":last, "fromPage":from, "messages":messages}))
+}
+
 impl Chats {
+    fn archived_page(&self, id: &str, number: u64) -> Result<Vec<Message>> {
+        let key = {
+            let all = self.0.lock().unwrap();
+            let s = &all.get(id).context("unknown session")?.session;
+            if let Some((_, chunk)) = s.pending_pages.iter().find(|(i, _)| *i == number) {
+                return Ok(chunk.clone());
+            }
+            s.page_key(number)
+        };
+        self.2
+            .get()
+            .context("history not available")?
+            .read(&key)?
+            .context("missing history")
+    }
+
     pub fn read(&self, id: &str, req: &Value) -> Result<Value> {
         if let Some(token) = req.get("visual") {
             return self.visual(id, token);
@@ -87,23 +130,17 @@ impl Chats {
         } else {
             1
         };
+        let history = req["history"] == true;
         if let Some(request) = req.get("page") {
             let n = request
                 .as_u64()
                 .filter(|p| *p >= first && *p <= s.pages)
                 .context("unknown message page")?;
-            if let Some((_, chunk)) = s.pending_pages.iter().find(|(i, _)| *i == n) {
-                return Ok(json!({"page":n,"messages":chunk}));
-            }
-            let key = s.page_key(n);
             drop(all);
-            let chunk = self
-                .2
-                .get()
-                .context("history not available")?
-                .read::<Vec<Message>>(&key)?
-                .context("missing history")?;
-            return Ok(json!({"page":n,"messages":chunk}));
+            if history {
+                return history_block(first, n, |page| self.archived_page(id, page));
+            }
+            return Ok(json!({"page":n,"messages":self.archived_page(id, n)?}));
         }
         // A foreground stream polls only its own revision. Avoid hashing and
         // serializing a 192 KiB history when the provider is still thinking.
@@ -114,6 +151,22 @@ impl Chats {
         reply["firstPage"] = json!(first);
         reply["session"] = json!(task.session);
         task.describe_queue(&mut reply, req);
+        let last = s.pages;
+        drop(all);
+        // Keep the live cursor scoped to the recent window. A damaged archive
+        // must never hide the latest messages or disable the composer.
+        // A row could still have changed just before it left the recent
+        // window. Send its final contents once, without resending the archive.
+        let after = req["afterPage"]
+            .as_u64()
+            .unwrap_or(if req["cursor"].is_null() { 0 } else { last });
+        if history && first <= last && after < last {
+            if let Ok(block) =
+                history_block(first.max(after + 1), last, |n| self.archived_page(id, n))
+            {
+                reply["history"] = block;
+            }
+        }
         Ok(reply)
     }
 }
@@ -132,6 +185,26 @@ mod tests {
             nonce: String::new(),
             target: Value::Null,
         }
+    }
+    #[test]
+    fn archived_ranges_are_bounded_ordered_and_contiguous() {
+        let batch = history_block(1, 200, |n| Ok(vec![message(&n.to_string())])).unwrap();
+        assert_eq!(batch["page"], 200);
+        assert_eq!(batch["fromPage"], 73);
+        assert_eq!(batch["messages"][0]["text"], "73");
+        assert_eq!(batch["messages"][127]["text"], "200");
+        let prior = history_block(64, 72, |n| Ok(vec![message(&n.to_string())])).unwrap();
+        assert_eq!(prior["fromPage"], 64);
+        assert_eq!(prior["messages"].as_array().unwrap().len(), 9);
+        let large = history_block(1, 9, |_| Ok(vec![message(&"\n".repeat(64 * 1024))])).unwrap();
+        assert_eq!(large["fromPage"], 8);
+        let missing = history_block(1, 5, |n| {
+            anyhow::ensure!(n != 3, "missing");
+            Ok(vec![message(&n.to_string())])
+        })
+        .unwrap();
+        assert_eq!(missing["fromPage"], 4);
+        assert!(history_block(1, 3, |_| anyhow::bail!("missing")).is_err());
     }
     #[test]
     fn delta_handles_multibyte_appends_rotation_and_bad_cursors() {

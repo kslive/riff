@@ -1,6 +1,7 @@
 import { pilot } from './pilot.mjs'
 import { verifyQueue } from './queue-ui.mjs'
 import { verifyAndroid } from './android.mjs'
+import { verifyArchive } from './verify-archive.mjs'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { once } from 'node:events'
@@ -249,6 +250,7 @@ try {
     )
     console.log(engine, '· OMP agent proposal, cancellation, template switch and validated save')
     await verifyQueue({ page, draft, click, wait, send, reply, engine })
+    await verifyArchive(page, send)
   })
 } finally {
   child.stdin.end()

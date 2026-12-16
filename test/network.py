@@ -2,6 +2,7 @@
 
 import base64
 import json
+import secrets
 import statistics
 import subprocess
 import time
@@ -35,7 +36,7 @@ def app(stack, args, env):
     return p
 
 
-def machine(stack, base, primary=False, extra=None, profiles=None):
+def machine(stack, base, primary=False, extra=None, profiles=None, *, remember=False):
     config(base)
     if profiles is not None:
         (base / "profiles.json").write_text(json.dumps(profiles))
@@ -68,7 +69,12 @@ def machine(stack, base, primary=False, extra=None, profiles=None):
     ]
     if primary:
         args.append("--primary")
+    if remember:
+        args.append("--remember")
     p = app(stack, args + (extra or []), env)
+    if remember:
+        p.stdin.buffer.write(secrets.token_bytes(32))
+        p.stdin.buffer.flush()
     return p, env, [json.loads(p.stdout.readline())["code"] for _ in range(2)]
 
 
