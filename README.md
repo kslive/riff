@@ -1,95 +1,57 @@
+<div align="center">
+
+**English** · [Русский](README.ru.md)
+
+<img src="docs/release/mark.png" width="82" alt="Riff">
+
 # Riff
 
-Чаты, терминалы и задачи с нескольких Маков в одном окне. На основном Маке работает Riff, на остальных достаточно фонового Riff Server. Хост и сетевой протокол написаны на Rust. Приложение macOS использует Swift, AppKit и системный WebKit. Модели запускаются через CLI на выбранном Маке.
+**A lightweight Orca clone with a Rust core.**
 
-**Техническое превью.** Примеры на скриншотах вымышлены. Код ещё не проходил независимый аудит. Терминал и запуск агентов дают подключённому устройству права пользователя Mac. Для первой пробы стоит использовать отдельный тестовый проект и свои устройства.
+[![Preview 0.1.8](docs/release/en.svg)](https://github.com/kslive/riff/releases/tag/v0.1.8-preview)
+[![macOS 14+ · Apple Silicon](docs/release/mac.svg)](https://github.com/kslive/riff/releases/download/v0.1.8-preview/Riff-macOS.zip)
+[![Android 9+ · ARM64](docs/release/android.svg)](https://github.com/kslive/riff/releases/download/v0.1.8-preview/Riff-arm64.apk)
 
-![Чат, четыре Мака, закреплённые лимиты и встроенный Progress](docs/screens/studio.png)
+[**Download for Mac**](https://github.com/kslive/riff/releases/download/v0.1.8-preview/Riff-macOS.zip) · [**Android APK**](https://github.com/kslive/riff/releases/download/v0.1.8-preview/Riff-arm64.apk) · [All releases](docs/releases.md) · [User guide](docs/guide.md)
 
-| [Тёмная тема](docs/screens/dark.png) | [Фокус](docs/screens/solo.png) | [Tasks](docs/screens/board.png) |
-| --- | --- | --- |
-| [![Тёмная тема](docs/screens/dark.png)](docs/screens/dark.png) | [![Фокус](docs/screens/solo.png)](docs/screens/solo.png) | [![Доска](docs/screens/board.png)](docs/screens/board.png) |
+<img width="1040" src="docs/release/hero.en.png" alt="Riff showing a coding agent’s chat, a radio player preview, terminal test results and a progress panel.">
 
-| [Маки](docs/screens/phone-macs.png) | [Чат](docs/screens/phone.png) | [Лимиты](docs/screens/limits-phone.png) | [Терминал](docs/screens/terminal.png) |
-| --- | --- | --- | --- |
-| ![Mac](docs/screens/phone-macs.png) | ![Чат](docs/screens/phone.png) | ![Лимиты](docs/screens/limits-phone.png) | ![Терминал](docs/screens/terminal.png) |
+</div>
 
-## Попробовать
+Ask an agent to build a feature. Watch the tests run in a terminal and open the result in a tab beside the conversation. Riff uses the coding tools and accounts already on your Mac.
 
-В [релизах](../../releases) комплект для Mac включает `Riff-macOS.zip`, его подпись `.json`, отдельный `Riff-Server.zip`, контрольные суммы и интерактивный макет `Riff.html` на вымышленных данных. Нужен **Mac с Apple Silicon и macOS 14 или новее**. Для телефона или планшета с **Android 9 и новее, ARM64** используй `Riff-arm64.apk`. Начиная со сборки 16 основной Mac также раздаёт подписанное обновление уже подключённым устройствам.
+Rust runs the agent sessions and terminals. The interface uses the system WebKit on macOS and WebView on Android. The **Mac download is 46.9 MB**, including 36.1 MB for offline dictation. The **Android APK is 2.2 MB**.
 
-### Первый запуск
+## Start a chat
 
-1. Распакуй `Riff-macOS.zip`, положи `Riff.app` в «Программы» и открой. Нажми **Настроить этот Mac** или **⌘I**, выбери рабочую папку и адрес. Если приложение уже настроено, оставь сохранённый профиль.
-2. При первой настройке включены **Основной Mac**, **Агенты и терминал** и **Myness**. Отключи лишнее перед созданием приглашения. Терминал и агенты работают с правами текущего пользователя. Рабочая папка задаёт начальный каталог и границы навигации по файлам в интерфейсе. Оболочка по-прежнему может обращаться к другим доступным ей файлам.
-3. Для остальных компьютеров установи [фоновый сервер](docs/host.ru.md#фоновый-сервер-на-другом-маке). На основном Маке нажми **⌘N** и выбери сервер в разделе **Рядом в сети**. Если доверенного SSH-подключения нет, подойдёт одноразовое приглашение. Обнаружение само по себе не даёт прав.
-4. Нажми **+** у Мака. Наведи указатель на семейство агента, выбери модель и доступную глубину рассуждения, затем начни чат. Начиная со сборки 15, если профиль поддерживает **Полный доступ**, он включён в новом чате. Агент получает доступ к файлам и сети без дополнительных запросов. Чтобы подтверждать действия, выбери **Спрашивать** под значком щита до первого сообщения.
-5. Установи `Riff-arm64.apk` поверх предыдущего клиента. Для нового телефона создай приглашение через **⌘I** на основном Маке. В Riff на телефоне выбери Mac в разделе **Рядом в сети** и отсканируй QR-код или введи код вручную. Код действует три минуты. Основной Mac передаёт запросы связанным Макам, пока доступен в сети.
+1. Unzip the [Mac app](https://github.com/kslive/riff/releases/download/v0.1.8-preview/Riff-macOS.zip), move `Riff.app` to Applications and open it. Press **⌘I** and pick a project folder.
+2. Click **+** beside the Mac. Riff discovers your local Codex, Claude Code, Kimi and OMP profiles and MCP tools. Choose a model and reasoning effort where supported.
+3. Send your first task. While an agent is working, **Enter** queues a message. **⌘Enter** sends the first queued message immediately, or the current draft if the queue is empty.
 
-При переходе с Cove сохрани каталог данных, запись Связки ключей и имя профиля. У Riff прежний идентификатор приложения, поэтому обе версии используют общее хранилище. Старую версию перед запуском новой закрой. Если macOS запросит доступ к прежней записи Связки ключей, решение принимает владелец Мака.
+> New chats give supported agents full file and network access by default. To review actions first, choose **Спрашивать** (Ask) in the shield menu before sending the first message.
 
-### Где что искать
+## See which tasks need you
 
-| Действие | Где |
-| --- | --- |
-| Передать задачу в другой чат | **Ассистент Riff** над списком Маков. У него свой выбор профиля. Укажи адресата через `@` или назови чат голосом |
-| Уточнить задачу во время ответа | **Enter** ставит сообщение [в очередь](docs/ux.ru.md#очередь-сообщений). **⌘Enter** отправляет первое из очереди, сохраняя черновик. Если очередь пуста, **⌘Enter** сразу отправляет набранный текст |
-| Ответить на вопрос, открыть HTML или видео | Кнопка панелей в шапке → **Прогресс** → **Результаты**. У результата и терминала свои вкладки рядом с чатом |
-| Посмотреть, что происходит на всех Маках | **Задачи** слева. На телефоне открой список свайпом от левого края |
-| Открыть симулятор | Кнопка панелей → **Myness**. На этом Маке видны запущенные симуляторы. При удалённом подключении также доступны окна и экран, если владелец их разрешил |
-| Собрать группу Claude | **Настройки → Агенты → OMP**. Или попроси в чате создать группу из доступных профилей. Для нового разговора выбирай эту группу |
-| Проверить доступные инструменты | Введи `/mcp` в чате нужного Мака |
-| Не давать Маку спать | Кнопка с чашкой под чатами. Выбери «Включено», «Агент» или «Выключено» |
-| Уменьшить шрифт | **Настройки → Оформление**. Размер сообщений на Mac можно менять клавишами ⌘− и ⌘+ |
-| Проверить команду и её вывод | Раскрой «Действия агента» или отдельную строку команды. Доступные данные зависят от провайдера |
-| Сравнить варианты прямо в чате | Попроси агента показать интерактивный пример. Для этого есть [навык визуализации](agents/skills/cove-visuals/SKILL.md) |
-| Добавить собственную панель | Попроси агента в чате. Он публикует плагин на своём Маке. Выбери место и способ открытия в шторке |
-| Проверить квоты и обновить CLI | **Лимиты** и кнопка обновлений внизу списка Маков |
-| Обновить Riff | **Настройки → Управление → Riff**. [Каналы, установка и подписи](docs/updates.ru.md) |
+The board separates questions from jobs in progress and results awaiting review. Open a card to return to the conversation. In Progress, you can inspect a command, answer a question or open a file, video or HTML preview in its own tab.
 
-Приложение для Mac имеет локальную подпись без нотариального заверения Apple. Превью Android устанавливается напрямую. Профили провайдеров и их вход настраиваются на соответствующем Маке. Общего аккаунта Riff нет. Запросы к платным моделям тарифицируются у провайдера.
+![A task board with columns for questions, work in progress, review and completed tasks](docs/release/board.en.png)
 
-**Границы превью.** Это рабочая версия для проверки основных сценариев. Таблица [возможностей и проверок](docs/ux.ru.md) отдельно отмечает тестовые адаптеры и сценарии, которым нужно физическое оборудование. В частности, открытый терминал заканчивает работу при остановке хоста. В Myness ввод доступен на эмуляторах Android. Окна Мака, весь экран и iOS Simulator пока работают в режиме просмотра.
+## Pick up on Android
 
-### Диктовка на Mac
+Install the [APK](https://github.com/kslive/riff/releases/download/v0.1.8-preview/Riff-arm64.apk) and scan an invitation from **⌘I** on your Mac. Open a chat, check a build or answer a question on your phone. The agent keeps working on the Mac when you close the app on Android.
 
-Нажми микрофон рядом с полем ввода или открой **Ассистент**. На экране сразу появляются распознанные слова. Встроенный [TinyASR](https://github.com/dkaraush/tinyasr) обрабатывает речь на Маке. Поддерживаются русский, английский и украинский. Перед отправкой можно отредактировать текст. При первом обращении к микрофону macOS попросит доступ.
+![Android showing a chat list, a radio player preview and the progress of a layout test](docs/release/mobile.en.png)
 
-## Собрать из исходников
+## Updates
 
-Для макета нужны Node.js и npm. Для хоста нужен актуальный стабильный Rust. Проверки с моделями используют временные профили и локальные тестовые CLI.
+[Download the offline release page](https://github.com/kslive/riff/releases/download/v0.1.8-preview/Riff-Releases.html) to browse the gallery, version history and checksums without an internet connection.
 
-```sh
-npm ci --ignore-scripts
-npm test
-open out/design.html
-cargo test --locked
-cargo build --locked
-python3 test/roundtrip.py
-python3 test/chat_queue.py
-python3 test/network.py
-```
+Open **Настройки → Управление → Riff** (Settings → Management → Riff). The Mac checks for signed updates with GitHub CLI. Your active account needs access to this private repository. Android gets updates directly from the paired Mac.
 
-На Apple Silicon нужны инструменты разработчика Apple. Для сборки только под macOS запусти `COVE_MAC_ONLY=1 bash scripts/mac.sh`. Скрипт проверяет контрольные суммы модели, VAD и отдельной утилиты распознавания. Для автономной сборки укажи `COVE_TINYASR_DIR` с файлами из [списка](scripts/tinyasr.py). Готовые файлы появятся в `out/Riff.app`, `out/Riff-macOS.zip` и `out/Riff-Server.zip`.
+The preview uses a Russian interface. The illustrations show fictional projects with localized captions and controls. The Mac app is locally signed and has not been notarized by Apple.
 
-Для проверки интерфейса Mac запусти `npx playwright install webkit chromium`, затем `npm run test:mac`. Команда `python3 test/mac_live.py target/debug/cove` открывает изолированное окно WebKit, проверяет нативный мост и два локальных хоста. Скрипт `bash test/dictation.sh out/Riff.app` проверяет установленный в пакет распознаватель на синтезированной речи. Для этого нужны голоса Milena, Samantha и Lesya.
+[Releases and checksums](docs/releases.md) · [Installation and OTA](docs/updates.md) · [Build from source](docs/guide.md) · [Optional server](docs/guide.md#another-mac)
 
-Для Android нужны JDK 17, Android SDK Platform 36, Build Tools 36.0.0, NDK 27.1.12297006 и переменная `ANDROID_HOME`. Для проверки мобильного интерфейса с тестовым сервером выполни `npm run test:android`. Скрипт сборки APK проверяет SHA-256 скачанной библиотеки ZXing. При сборке без ключей издателя используется отдельный локальный ключ.
+## License
 
-```sh
-rustup target add aarch64-linux-android
-bash scripts/android.sh
-adb install -r out/Riff-arm64.apk
-```
-
-Для повторения сценариев интерфейса установи движки Playwright. Команды запускают локальные тестовые процессы на случайных портах.
-
-```sh
-npx playwright install chromium webkit
-npm run test:ui
-npm run test:live
-```
-
-[Дизайн и сценарии](docs/product.ru.md) · [Референсы](docs/references.ru.md) · [Профили, MCP и плагины](docs/host.ru.md) · [Архитектура и измерения](docs/engineering.ru.md) · [Обновления](docs/updates.ru.md)
-
-Сторонние компоненты сохраняют лицензии в `vendor` и в `NOTICE.txt` внутри приложений. Перед открытой публикацией нужно выбрать лицензию для собственного кода.
+© 2026 Riff. [All rights reserved](LICENSE). [Third-party components](docs/notices.md) retain their own licenses.

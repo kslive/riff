@@ -3,6 +3,9 @@
   "private": true,
   "scripts": {
     "build": "node scripts/assemble.mjs",
+    "release:art": "npm run build && node scripts/release-art.mjs",
+    "release:page": "node scripts/releases.mjs",
+    "test:release": "node test/release-page.mjs",
     "test": "npm run build && node --test test/*.test.mjs",
     "test:mac": "npm test && cargo build --locked && node test/mac_suite.mjs",
     "test:android": "npm run build && cargo build --locked && RIFF_ANDROID=1 node test/live.mjs chromium",

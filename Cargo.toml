@@ -3,6 +3,7 @@ name = "cove-workspace"
 version = "0.1.0"
 edition = "2021"
 publish = false
+license-file = "LICENSE"
 description = "Riff direct workspace client and Mac host"
 
 [lib]

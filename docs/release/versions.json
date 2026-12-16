@@ -1,0 +1,58 @@
+[
+  {
+    "version": "0.1.8",
+    "build": 18,
+    "date": "2026-12-16",
+    "packages": {
+      "mac": {
+        "file": "Riff-macOS.zip",
+        "bytes": 46942337,
+        "sha256": "2c7c9af8ade8133b934e721cc83e987a4fc03053a63db37d210f673447ee879c"
+      },
+      "android": {
+        "file": "Riff-arm64.apk",
+        "bytes": 2155516,
+        "sha256": "9a6e0af1c37dcfb9f83f375b2a3177d53048b928fcc7a17aad03d61bba48f895"
+      },
+      "server": {
+        "file": "Riff-Server.zip",
+        "bytes": 2668576,
+        "sha256": "b061f7faf382e03d6c4214288653bceb8811cbfbe4e77e39910ca323d26e62f5"
+      }
+    }
+  },
+  {
+    "version": "0.1.4",
+    "build": 14,
+    "date": "2026-12-15",
+    "packages": {
+      "mac": {
+        "file": "Riff-macOS.zip",
+        "bytes": 45472615,
+        "sha256": "bb0d3fca20d829ef4fee58844ed3507fa7103ee2d0c4cbda04615db01b3c0ef2"
+      },
+      "server": {
+        "file": "Riff-Server.zip",
+        "bytes": 2649262,
+        "sha256": "56ef3e80ee894ad7e8687df96e9c0d5ecfed293d0614dfbeceded98559f8d579"
+      }
+    }
+  },
+  {
+    "version": "0.1.3",
+    "build": 5,
+    "date": "2026-12-15",
+    "packages": {
+      "android": {
+        "file": "Cove-arm64.apk",
+        "bytes": 2368276,
+        "sha256": "09928bf2322ca783d199c0cd4ad10e05aaf21df7ba04af6477db0ff23a12deb2"
+      },
+      "mac": {
+        "file": "Cove-macOS.zip",
+        "bytes": 9262568,
+        "sha256": "4f66091849f98201b8dcfec8e540be090d56f82a8b3ca508c51131c3160f88da"
+      }
+    }
+  }
+]

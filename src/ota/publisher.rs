@@ -153,6 +153,16 @@ pub(super) fn fetch(root: &Path, key: &VerifyingKey) -> Result<bool> {
     let Some(repo) = option_env!("COVE_RELEASE_REPO").filter(|s| !s.is_empty()) else {
         return Ok(false);
     };
+    fetch_with(root, key, repo, current(), github)
+}
+
+fn fetch_with(
+    root: &Path,
+    key: &VerifyingKey,
+    repo: &str,
+    current_build: u32,
+    mut run: impl FnMut(&[&str], Option<&File>, u64) -> Result<()>,
+) -> Result<bool> {
     ensure!(
         repo.split('/').count() == 2
             && repo
@@ -163,7 +173,7 @@ pub(super) fn fetch(root: &Path, key: &VerifyingKey) -> Result<bool> {
         "invalid release source"
     );
     let mut tags = tempfile::tempfile()?;
-    github(
+    run(
         &[
             "release",
             "list",
@@ -180,7 +190,10 @@ pub(super) fn fetch(root: &Path, key: &VerifyingKey) -> Result<bool> {
     )?;
     tags.rewind()?;
     let list: Vec<Value> = serde_json::from_reader(tags.take(16384))?;
-    let mut valid = false;
+    // Releases can ship either platform separately. Resolve each independently
+    // before fetching binaries, including when a hotfix for an older build is
+    // published last. The signed build number is authoritative.
+    let mut candidates = std::collections::BTreeMap::<_, (&str, Signed)>::new();
     for tag in list
         .iter()
         .filter_map(|v| v["tagName"].as_str())
@@ -190,11 +203,11 @@ pub(super) fn fetch(root: &Path, key: &VerifyingKey) -> Result<bool> {
                 && s.bytes()
                     .all(|c| c.is_ascii_alphanumeric() || b".-+".contains(&c))
         })
-        .take(3)
+        .take(6)
     {
         let dir = tempfile::tempdir()?;
         let path = dir.path().to_str().context("release temp path")?;
-        if github(
+        if run(
             &[
                 "release",
                 "download",
@@ -219,18 +232,42 @@ pub(super) fn fetch(root: &Path, key: &VerifyingKey) -> Result<bool> {
             let Ok(m) = manifest(dir.path(), target, key) else {
                 continue;
             };
-            valid = true;
-            if target == MAC && m.info.build <= current() {
-                continue;
-            }
-            if let Some(old) = installed(root, target, key) {
-                if old.info.build > m.info.build
-                    || (old == m && old.info.matches(&root.join(asset(target)?)).is_ok())
-                {
+            if let Some((_, previous)) = candidates.get(&target) {
+                if previous.info.build >= m.info.build {
+                    ensure!(
+                        previous.info.build != m.info.build || previous == &m,
+                        "conflicting release manifests"
+                    );
                     continue;
                 }
             }
-            github(
+            candidates.insert(target, (tag, m));
+        }
+    }
+    ensure!(
+        !candidates.is_empty() || list.is_empty(),
+        "no verified release"
+    );
+    // A broken Android asset must not prevent a verified Mac update, or vice versa.
+    let mut result = Ok(true);
+    for (target, (tag, m)) in candidates {
+        let filename = asset(target)?;
+        if (target == MAC && m.info.build <= current_build)
+            || installed(root, target, key).is_some_and(|old| {
+                old.info.build > m.info.build
+                    || (old == m && old.info.matches(&root.join(filename)).is_ok())
+            })
+        {
+            continue;
+        }
+        let mut download = || -> Result<()> {
+            let dir = tempfile::tempdir()?;
+            let path = dir.path().to_str().context("release temp path")?;
+            std::fs::write(
+                dir.path().join(format!("{filename}.json")),
+                serde_json::to_vec(&m)?,
+            )?;
+            run(
                 &[
                     "release",
                     "download",
@@ -238,7 +275,7 @@ pub(super) fn fetch(root: &Path, key: &VerifyingKey) -> Result<bool> {
                     "-R",
                     repo,
                     "--pattern",
-                    asset(target)?,
+                    filename,
                     "--dir",
                     path,
                 ],
@@ -246,13 +283,13 @@ pub(super) fn fetch(root: &Path, key: &VerifyingKey) -> Result<bool> {
                 120,
             )?;
             adopt(dir.path(), root, target, key)?;
-        }
-        if valid {
-            break;
+            Ok(())
+        };
+        if let Err(e) = download() {
+            result = Err(e);
         }
     }
-    ensure!(valid || list.is_empty(), "no verified release");
-    Ok(true)
+    result
 }
 pub fn command(args: &[String]) -> Result<()> {
     let a: Vec<_> = args.iter().map(|s| s.as_str()).collect();
@@ -280,6 +317,55 @@ pub fn command(args: &[String]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn resolves_split_releases_and_skips_redundant_downloads() -> Result<()> {
+        let t = tempfile::tempdir()?;
+        let key = SigningKey::from_bytes(&[7; 32]);
+        let pk = key.verifying_key();
+        let feed = t.path().join("feed");
+        let releases = [("v5", MAC, 5), ("v4", ANDROID, 4), ("v6", MAC, 6)];
+        for (tag, target, build) in releases {
+            let folder = t.path().join(tag);
+            std::fs::create_dir(&folder)?;
+            std::fs::write(folder.join(asset(target)?), tag)?;
+            sign(&key, target, &folder, build, &format!("0.1.{build}"))?;
+        }
+        let mut downloads = Vec::new();
+        let mut check = |corrupt_android: bool| -> Result<bool> {
+            fetch_with(&feed, &pk, "owner/riff", 3, |args, stdout, _| {
+                if let Some(mut out) = stdout {
+                    out.write_all(br#"[{"tagName":"v5"},{"tagName":"v4"},{"tagName":"v6"}]"#)?;
+                    return Ok(());
+                }
+                let tag = args[2];
+                let src = t.path().join(tag);
+                let dest = Path::new(args.last().unwrap());
+                for pattern in args.windows(2).filter(|pair| pair[0] == "--pattern") {
+                    let name = pattern[1];
+                    if !src.join(name).exists() {
+                        continue;
+                    }
+                    std::fs::copy(src.join(name), dest.join(name))?;
+                    if !name.ends_with(".json") {
+                        downloads.push(tag.to_owned());
+                        if corrupt_android && name == asset(ANDROID)? {
+                            std::fs::write(dest.join(name), "XX")?;
+                        }
+                    }
+                }
+                Ok(())
+            })
+        };
+        assert!(check(true).is_err());
+        assert_eq!(manifest(&feed, MAC, &pk)?.info.build, 6);
+        assert!(!feed.join(asset(ANDROID)?).exists());
+        assert!(check(false)?);
+        assert_eq!(manifest(&feed, ANDROID, &pk)?.info.build, 4);
+        assert!(check(false)?);
+        assert_eq!(downloads, ["v4", "v6", "v4"]);
+        Ok(())
+    }
+
     #[test]
     fn authenticate_entire_release() -> Result<()> {
         let t = tempfile::tempdir()?;

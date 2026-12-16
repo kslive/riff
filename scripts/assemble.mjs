@@ -206,7 +206,7 @@ for (const d of ['progress', 'tasks', 'oled']) {
     for (const f of fs.readdirSync(dir + '/licenses'))
       licenses.push(f + '\n' + read(dir + '/licenses/' + f))
 }
-const license = licenses.join('\n\n')
+const license = [read('LICENSE').trim(), ...licenses].join('\n\n')
 function render(kind) {
   const js = `'use strict';\nconst sampleClip=${json(kind === 'native' ? '' : fs.readFileSync('ui/demo-transition.mp4').toString('base64'))}; const edition='${kind}', originalPanels=${json(panels)}, extensionFrame=${json(extensionFrame)}, extensionApi=${json(extensionApi)}, termThemes=${json(termThemes)};\n${reconcile}\n${panelMetrics}\n${markdown}\n${source}\nstart();`
   new Script(js)

@@ -8,7 +8,7 @@ const appUpdate = {
   stamp: 0,
   source: '',
   preview: false,
-  onlineCheck: 0,
+  nextOnlineCheck: 0,
 }
 function appUpdateRow() {
   const u = appUpdate,
@@ -45,8 +45,10 @@ function appUpdateRow() {
     note = 'Сборка без канала обновлений'
     label = ''
   } else if (info?.source === 'unavailable') {
-    note = `Версия ${info.version} · GitHub недоступен`
+    note = `${info.version} · Не удалось проверить GitHub. Проверь доступ в gh или загрузи обновление из папки через меню Riff.`
     label = 'Повторить'
+  } else if (info?.source === 'local') {
+    note = `${info.version} · Обновления из локальной папки`
   } else if (info?.source === 'empty') {
     note = 'На основном Маке ещё нет пакета'
   } else if (u.stamp && !mock) {
@@ -100,9 +102,12 @@ async function checkAppUpdate(explicit = false, localOnly = false) {
   u.error = ''
   showUpdates()
   try {
-    const refresh = desktop() && !localOnly && (explicit || Date.now() - u.onlineCheck > 21600000)
+    const refresh = desktop() && !localOnly && (explicit || Date.now() >= u.nextOnlineCheck)
     const result = await bridge({ op: 'ota_check', host, refresh })
-    if (refresh) u.onlineCheck = Date.now()
+    // Retry an unavailable source in five minutes instead of hiding a transient
+    // failure for the entire six-hour polling interval.
+    if (refresh)
+      u.nextOnlineCheck = Date.now() + (result.source === 'unavailable' ? 5 * 60 : 6 * 3600) * 1000
     else if (desktop() && !result.source) result.source = u.info?.source
     u.info = result
   } catch {
