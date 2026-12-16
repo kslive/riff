@@ -32,7 +32,7 @@ public final class ScanActivity extends Activity implements TextureView.SurfaceT
         preview.setSurfaceTextureListener(this);
         root.addView(preview);
         Button close=new Button(this);
-        close.setText("Наведи на QR Cove   ·   Отмена");
+        close.setText("Наведи на QR Riff   ·   Отмена");
         close.setOnClickListener(v->finish());
         FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER_HORIZONTAL|Gravity.BOTTOM);
         lp.bottomMargin=(int)(54*getResources().getDisplayMetrics().density);

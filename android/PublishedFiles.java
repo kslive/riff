@@ -36,7 +36,10 @@ public final class PublishedFiles extends ContentProvider {
     }
     @Override public boolean onCreate(){return true;}
     @Override public String getType(Uri uri){
-        File f=locate(uri); if(f==null)return null;
+        File f=locate(uri);
+        return f==null ? null : fileType(f);
+    }
+    static String fileType(File f){
         String ext=f.getName().substring(f.getName().lastIndexOf('.')+1).toLowerCase(java.util.Locale.ROOT);
         String mime=MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
         return mime==null?"application/octet-stream":mime;

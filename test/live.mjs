@@ -1,5 +1,6 @@
 import { pilot } from './pilot.mjs'
 import { verifyQueue } from './queue-ui.mjs'
+import { verifyAndroid } from './android.mjs'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { once } from 'node:events'
@@ -23,6 +24,7 @@ try {
       stream = stream.then(read)
       return stream
     })
+    if (process.env.RIFF_ANDROID === '1') return verifyAndroid({ page, a, click, goto })
     await page.addInitScript(() => {
       if (window === window.top)
         Object.defineProperty(window, 'webkit', {

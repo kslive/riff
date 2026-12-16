@@ -131,6 +131,75 @@ await pilot(process.argv[2] || 'webkit', async ({ page, goto }) => {
   )
   await page.waitForTimeout(210)
   assert.equal(await page.evaluate(() => counts.starts.length), 13)
+  // Build 15 recorded a completed command in the middle of a word. Loading
+  // an older page, appending and copying must all present the same answer.
+  const interrupted = await page.evaluate(() => {
+    const c = current()
+    const answer = (text, item) => ({ role: 'assistant', text, item })
+    const git = { role: 'tool', text: 'Git', command: 42 }
+    const lead = 'Добавил проверку, что обновление обложки не меня'
+    const tail = 'ет порядок друзей, а при смене игры старая картинка исчезает.'
+    c.older = [answer(lead)]
+    c.archived = 1
+    c.messages = [git]
+    c.status = 1
+    liveMessages(c)
+    const trace = $('.real-thread details[data-trace]')
+    c.messages.push(answer('ет'))
+    liveMessages(c)
+    const cursor = { count: 2 }
+    c.messages = messageDelta(c.messages, cursor, {
+      skip: 2,
+      append: tail.slice(2),
+      messages: [],
+    })
+    liveMessages(c, true, tail.slice(2))
+    const thread = $('.real-thread')
+    const visible = () =>
+      [...thread.querySelectorAll('.agent-text')].map((e) => e.textContent.trim())
+    const live = visible()
+    const stable = trace === thread.querySelector('[data-trace="42"]')
+    const copied = lastAnswer(c)
+    const unchanged = c.older[0].text === lead && c.messages[1].text === tail
+    c.status = 3
+    c.messages = c.older.concat(c.messages)
+    c.archived = 0
+    c.older = []
+    liveMessages(c)
+    const history = visible()
+    const list = (ms) =>
+      transcriptRows(ms)
+        .filter(Boolean)
+        .map((m) => m.text)
+    const separate = [
+      [answer('лог', 0), git, answer('ещё', 2)],
+      [answer('Готово.'), git, answer('Теперь проверю.')],
+      [answer('лог'), { role: 'user', text: 'да' }, git, answer('ещё')],
+      [answer('игра'), git, { role: 'notice', text: 'прервано' }, answer('ет')],
+      [answer('игра'), answer('ет')],
+      [answer('текст '), git, answer('ответ')],
+    ].every((ms) => list(ms).length === ms.length)
+    const chain = list([answer('обло'), git, answer('ж'), git, answer('ка'), answer('новая')])
+    const parts = list([answer('**готово', 0), git, answer('**.', 0)])
+    return { live, history, copied, stable, unchanged, separate, chain, parts }
+  })
+  const phrase =
+    'Добавил проверку, что обновление обложки не меняет порядок друзей, а при смене игры старая картинка исчезает.'
+  assert.deepEqual(interrupted, {
+    live: [phrase],
+    history: [phrase],
+    copied: phrase,
+    stable: true,
+    unchanged: true,
+    separate: true,
+    chain: ['обложка', 'Git', 'Git', 'новая'],
+    parts: ['**готово**.', 'Git'],
+  })
+  const { x, y, width } = await page.locator('.real-thread').boundingBox()
+  await page.screenshot({
+    clip: { x, y, width, height: 128 },
+    path: 'out/interleaved-' + process.argv[2] + '.png',
+  })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const result = await page.evaluate(async () => {
     const p = assistantMac(),

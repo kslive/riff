@@ -1,0 +1,8 @@
+<resources>
+  <color name="startup_surface">#FFFFFF</color>
+  <style name="RiffTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:windowBackground">@color/startup_surface</item>
+    <item name="android:windowLightStatusBar">true</item>
+    <item name="android:windowLightNavigationBar">true</item>
+  </style>
+</resources>

@@ -198,12 +198,12 @@ function positionPopup() {
     contextUsage: 264,
     branch: 322,
     cwd: 316,
-    updates: 406,
-    library: 264,
-    folderForm: 306,
-    chatName: 304,
-    chatMenu: 250,
-    destination: 272,
+    updates: macLayout() ? 310 : 338,
+    library: macLayout() ? 225 : 260,
+    folderForm: macLayout() ? 270 : 308,
+    chatName: macLayout() ? 270 : 304,
+    chatMenu: macLayout() ? 220 : 246,
+    destination: macLayout() ? 240 : 272,
     connections: 278,
     host: 264,
     hostChats: 302,
@@ -220,6 +220,12 @@ function positionPopup() {
     add: 296,
   }
   const ww = Math.min(w - 2 * gap, widths[s.popup] || 300)
+  const limit =
+    s.popup === 'usage'
+      ? 426
+      : s.popup === 'updates'
+        ? Math.min(macLayout() ? 362 : 424, Math.max(220, h * 0.6))
+        : h
   Object.assign(el.style, {
     top: 'auto',
     bottom: 'auto',
@@ -228,7 +234,7 @@ function positionPopup() {
     width: ww + 'px',
     maxWidth: 'none',
     minWidth: 0,
-    maxHeight: (s.popup === 'usage' ? Math.min(426, h - 2 * gap) : h - 2 * gap) + 'px',
+    maxHeight: Math.min(limit, h - 2 * gap) + 'px',
   })
   const element = origin && $$(origin.query)[origin.index]
   const fallback = {
@@ -295,7 +301,7 @@ function positionPopup() {
   Object.assign(el.style, {
     left: Math.round(x) + 'px',
     top: Math.round(Math.max(gap, y)) + 'px',
-    maxHeight: Math.floor(s.popup === 'usage' ? Math.min(max, 426) : max) + 'px',
+    maxHeight: Math.floor(Math.min(max, limit)) + 'px',
     transformOrigin: corner,
   })
 }

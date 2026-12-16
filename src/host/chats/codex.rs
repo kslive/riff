@@ -1,6 +1,6 @@
 //! Codex app-server v2. Each process, thread and pending choice belongs to
 //! exactly one Riff conversation. Never fall back to exec after sending a turn.
-use super::{journal, queue::Priority, Acp, Catalog, Launch, StdioClient, Turn};
+use super::{journal, queue::Priority, Acp, Catalog, Launch, Piece, StdioClient, Turn};
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
@@ -235,7 +235,7 @@ impl Launch {
         stop: &AtomicBool,
         slot: &mut Option<Acp>,
         external: &mut Option<String>,
-        mut push: impl FnMut(&'static str, &str, bool),
+        mut push: impl FnMut(&'static str, &str, Piece<'_>),
     ) -> Result<()> {
         if slot.as_mut().is_some_and(|s| {
             s.model != turn.model
@@ -271,7 +271,12 @@ impl Launch {
         let seq = client.start_request("turn/start", params)?;
         let mut turn_id = None::<String>;
         let deadline = Instant::now() + Duration::from_secs(75);
-        let mut messages = HashMap::<String, String>::new();
+        #[derive(Default)]
+        struct Answer {
+            text: String,
+            origin: Option<u64>,
+        }
+        let mut messages = HashMap::<String, Answer>::new();
         let mut details = HashMap::<String, Value>::new();
         let mut steering: Option<(u64, String, Instant)> = None;
         let mut next_check = Instant::now();
@@ -393,11 +398,11 @@ impl Launch {
                         continue;
                     };
                     let delta = p["delta"].as_str().unwrap_or_default();
-                    if !delta.is_empty() && messages.len() < 64 {
+                    if !delta.is_empty() && (messages.len() < 64 || messages.contains_key(key)) {
                         let current = messages.entry(key.into()).or_default();
-                        if current.len() + delta.len() <= 64 * 1024 {
-                            push("assistant", delta, !current.is_empty());
-                            current.push_str(delta);
+                        if current.text.len() + delta.len() <= 64 * 1024 {
+                            push("assistant", delta, Piece::Item(&mut current.origin));
+                            current.text.push_str(delta);
                         }
                     }
                 }
@@ -426,13 +431,13 @@ impl Launch {
                     match kind {
                         "agentMessage" | "plan" => {
                             let body = item["text"].as_str().unwrap_or_default();
-                            let prior = messages.remove(id).unwrap_or_default();
-                            if let Some(rest) = body.strip_prefix(&prior) {
+                            let mut prior = messages.remove(id).unwrap_or_default();
+                            if let Some(rest) = body.strip_prefix(&prior.text) {
                                 if !rest.is_empty() {
-                                    push("assistant", rest, !prior.is_empty())
+                                    push("assistant", rest, Piece::Item(&mut prior.origin))
                                 }
                             } else if !body.is_empty() {
-                                push("assistant", body, false)
+                                push("assistant", body, Piece::Item(&mut None))
                             }
                         }
                         "commandExecution" => self.finish_command(
@@ -449,9 +454,9 @@ impl Launch {
                             } else {
                                 "Изменения не внесены"
                             },
-                            false,
+                            Piece::New,
                         ),
-                        "contextCompaction" => push("notice", "Контекст сокращён", false),
+                        "contextCompaction" => push("notice", "Контекст сокращён", Piece::New),
                         _ => {}
                     }
                 }

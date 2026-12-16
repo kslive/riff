@@ -75,7 +75,9 @@ async function readAssistantStream(p, room) {
     return
   }
   pending.stream = { id: room.id, messages: all, cursor: res.cursor }
-  const messages = all.filter((m) => ['assistant', 'user', 'notice'].includes(m.role)).slice(-24)
+  const messages = transcriptRows(all)
+    .filter((m) => m && ['assistant', 'user', 'notice'].includes(m.role))
+    .slice(-24)
   const last = latest.messages?.at(-1)
   const tail = messages.at(-1),
     feed = $('.assistant-feed')

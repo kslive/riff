@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="180" android:viewportHeight="180">
+  <!-- The sheared rounded bars from ui/menu-mark.svg, centered inside the launcher mask. -->
+  <group android:translateX="25.5" android:translateY="28.5">
+    <path android:fillColor="#18191F" android:pathData="M30.82,57.5C31.98,53.358 36.278,50 40.42,50S46.98,53.358 45.82,57.5L39.66,79.5C38.5,83.642 34.202,87 30.06,87S23.5,83.642 24.66,79.5Z"/>
+    <path android:fillColor="#14151A" android:pathData="M53.3,41.5C54.46,37.358 58.758,34 62.9,34S69.46,37.358 68.3,41.5L54.3,91.5C53.14,95.642 48.842,99 44.7,99S38.14,95.642 39.3,91.5Z"/>
+    <path android:fillColor="#13141A" android:pathData="M74.1,31.5C75.26,27.358 79.558,24 83.7,24S90.26,27.358 89.1,31.5L74.82,82.5C73.66,86.642 69.362,90 65.22,90S58.66,86.642 59.82,82.5Z"/>
+    <path android:fillColor="#1B1C22" android:pathData="M87.06,49.5C88.22,45.358 92.518,42 96.66,42S103.22,45.358 102.06,49.5L95.9,71.5C94.74,75.642 90.442,79 86.3,79S79.74,75.642 80.9,71.5Z"/>
+  </group>
+</vector>

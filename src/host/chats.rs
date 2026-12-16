@@ -27,11 +27,22 @@ use std::time::Duration;
 use turn::{Receipt, Turn};
 type StaticLabel = &'static str;
 
+/// Text without item IDs can only extend an adjacent chunk. Codex also
+/// identifies a message across interleaved command and delta events.
+enum Piece<'a> {
+    New,
+    Chunk,
+    Item(&'a mut Option<u64>),
+}
+
 #[derive(Clone, Serialize, serde::Deserialize)]
 struct Message {
     #[serde(deserialize_with = "checkpoint::constant")]
     role: StaticLabel,
     text: String,
+    // Absolute position of the first chunk. Provider IDs stay inside the adapter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    item: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     command: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -96,13 +107,30 @@ pub struct Session {
 }
 impl Session {
     fn push(&mut self, role: &'static str, text: &str, delta: bool) {
+        self.record(role, text, if delta { Piece::Chunk } else { Piece::New });
+    }
+
+    fn record(&mut self, role: &'static str, text: &str, part: Piece<'_>) -> Option<u64> {
+        let (item, mut extend) = match part {
+            Piece::New => (None, false),
+            Piece::Chunk => (None, true),
+            Piece::Item(origin) => {
+                let continuation = origin.is_some();
+                let index = *origin.get_or_insert(self.archived + self.history.len() as u64);
+                (Some(index), continuation)
+            }
+        };
         // Keep only the recent window hot. Preserve every visible line,
         // including long UTF-8 output split between provider events.
         let mut rest = text;
-        let mut extend = delta;
         while !rest.is_empty() {
             if extend {
-                if let Some(last) = self.history.back_mut().filter(|m| m.role == role) {
+                let row = if item.is_some() {
+                    self.history.iter_mut().rfind(|m| m.item == item)
+                } else {
+                    self.history.back_mut().filter(|m| m.role == role)
+                };
+                if let Some(last) = row {
                     let end =
                         rest.floor_char_boundary((64 * 1024usize).saturating_sub(last.text.len()));
                     last.text.push_str(&rest[..end]);
@@ -116,6 +144,7 @@ impl Session {
             let end = rest.floor_char_boundary(64 * 1024);
             self.history.push_back(Message {
                 role,
+                item,
                 command: None,
                 panel: None,
                 visual: None,
@@ -147,6 +176,7 @@ impl Session {
         }
         self.rev += 1;
         self.updated = now();
+        item
     }
 }
 struct Task {
@@ -590,29 +620,34 @@ impl Chats {
                 )
             };
             let mut reply = String::new();
+            let mut latest = None;
             launch.profile.model = turn.model.clone();
-            let result = launch.turn(
-                &turn,
-                &stop,
-                &mut acp,
-                &mut external,
-                |role, body, delta| {
-                    if body.is_empty() {
+            let result = launch.turn(&turn, &stop, &mut acp, &mut external, |role, body, part| {
+                if body.is_empty() {
+                    return;
+                }
+                let first = matches!(part, Piece::New | Piece::Item(None));
+                let origin = {
+                    let mut all = self.0.lock().unwrap();
+                    let Some(task) = all.get_mut(&launch.id) else {
                         return;
+                    };
+                    let origin = task.session.record(role, body, part);
+                    self.save_pages(&mut task.session);
+                    origin
+                };
+                if role == "assistant" {
+                    // A late fragment of an earlier answer isn't part of the task receipt.
+                    if first {
+                        latest = origin;
+                        reply.clear()
                     }
-                    if role == "assistant" {
-                        if !delta {
-                            reply.clear()
-                        }
+                    if origin == latest {
                         let remaining = 4000usize.saturating_sub(reply.chars().count());
                         reply.extend(body.chars().take(remaining));
                     }
-                    if let Some(task) = self.0.lock().unwrap().get_mut(&launch.id) {
-                        task.session.push(role, body, delta);
-                        self.save_pages(&mut task.session);
-                    }
-                },
-            );
+                }
+            });
             if result.is_err() || stop.load(Ordering::Relaxed) {
                 // Reap the cancelled service before exposing an idle chat. Never
                 // wait for its process while holding the whole chat map.
@@ -840,7 +875,7 @@ impl Launch {
         stop: &AtomicBool,
         acp: &mut Option<Acp>,
         external: &mut Option<String>,
-        mut push: impl FnMut(&'static str, &str, bool),
+        mut push: impl FnMut(&'static str, &str, Piece<'_>),
     ) -> Result<()> {
         let mut catalog = Catalog::for_project(&self.root);
         catalog.control = self.control.clone();
@@ -907,12 +942,12 @@ impl Launch {
                         Some("agent_message_chunk") if chunk["content"]["type"] == "text" => push(
                             "assistant",
                             chunk["content"]["text"].as_str().unwrap_or_default(),
-                            true,
+                            Piece::Chunk,
                         ),
                         Some("permission_unavailable") => push(
                             "notice",
                             "Агент не предложил разовое разрешение. Запрос отклонён.",
-                            false,
+                            Piece::New,
                         ),
                         Some("tool_call") if chunk["kind"] == "execute" => self.begin_command(
                             chunk["toolCallId"].as_str().unwrap_or_default(),
@@ -934,7 +969,7 @@ impl Launch {
                         Some("tool_call") => push(
                             "tool",
                             chunk["title"].as_str().unwrap_or("Вызов инструмента"),
-                            false,
+                            Piece::New,
                         ),
                         Some("usage_update") => {
                             self.usage(chunk["used"].as_u64(), chunk["size"].as_u64())
@@ -1054,7 +1089,11 @@ impl Launch {
                     match e["type"].as_str() {
                         Some("thread.started") => remember_id(external, &e["thread_id"]),
                         Some("item.completed") if e["item"]["type"] == "agent_message" => {
-                            push("assistant", e["item"]["text"].as_str().unwrap_or(""), false);
+                            push(
+                                "assistant",
+                                e["item"]["text"].as_str().unwrap_or(""),
+                                Piece::New,
+                            );
                             output = true;
                         }
                         Some("item.started" | "item.completed")
@@ -1103,7 +1142,11 @@ impl Launch {
                         if let Some(parts) = e["message"]["content"].as_array() {
                             for part in parts {
                                 if part["type"] == "text" {
-                                    push("assistant", part["text"].as_str().unwrap_or(""), false);
+                                    push(
+                                        "assistant",
+                                        part["text"].as_str().unwrap_or(""),
+                                        Piece::New,
+                                    );
                                     output = true
                                 }
                                 if part["type"] == "tool_use"
@@ -1112,7 +1155,7 @@ impl Launch {
                                         Some("Agent" | "Task" | "Bash")
                                     )
                                 {
-                                    push("tool", "Вызов инструмента", false)
+                                    push("tool", "Вызов инструмента", Piece::New)
                                 }
                             }
                         }
@@ -1124,7 +1167,7 @@ impl Launch {
                             .and_then(|r| r["contextWindow"].as_u64());
                         self.usage(used, window);
                         if !output {
-                            push("assistant", e["result"].as_str().unwrap_or(""), false)
+                            push("assistant", e["result"].as_str().unwrap_or(""), Piece::New)
                         }
                         complete = true
                     }

@@ -156,12 +156,12 @@ function editDraft(c, txt, focus = true) {
   }
 }
 function lastAnswer(c) {
-  if (c.live)
-    return (
-      c.messages?.findLast?.((m) => m.role === 'assistant')?.text ||
-      [...(c.messages || [])].reverse().find((m) => m.role === 'assistant')?.text ||
-      ''
-    )
+  if (c.live) {
+    const rows = transcriptRows((c.older || []).concat(c.messages || []))
+    for (let i = rows.length - 1; i >= 0; i--)
+      if (rows[i]?.role === 'assistant') return rows[i].text
+    return ''
+  }
   return c === demos[0]
     ? 'Собрал плеер. Обложка движется в ритм эфира, а при сгибе звук продолжает играть.'
     : c.inherited || c.note

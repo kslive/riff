@@ -187,3 +187,41 @@
     display: none;
   }
 }
+/* Phones use the same send-now action without advertising a physical keyboard. */
+.android-mode #queue-shortcut:not(:empty) {
+  display: inline-flex;
+  flex: none;
+}
+.android-mode .queue-now {
+  min-height: 34px;
+  padding-inline: 8px;
+  font-size: 12px;
+}
+.android-mode .queue-row {
+  min-height: 44px;
+  padding-block: 3px;
+  gap: 2px;
+}
+.android-mode .queue-tools .btn {
+  width: 35px;
+  height: 36px;
+}
+.android-mode .queue-row .queue-now span {
+  display: inline;
+}
+.android-mode .queue-preview {
+  min-height: 36px;
+}
+.android-mode .queue-editor button {
+  min-height: 34px;
+}
+@container (max-width: 364px) {
+  .android-mode .queue-state span {
+    display: none;
+  }
+}
+@container (max-width: 318px) {
+  .android-mode .queue-now > .icon {
+    display: none;
+  }
+}

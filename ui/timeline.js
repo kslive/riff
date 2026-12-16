@@ -59,6 +59,26 @@ function updateJump(view) {
 function onThreadScroll(e) {
   updateJump(e.currentTarget)
 }
+// Android resizes the WebView for the IME. By the time the resize event
+// fires the old bottom looks like a manual scroll into history.
+let phoneThread, phoneSizer
+function followKeyboard(view) {
+  if (!android() || phoneThread === view) return
+  phoneSizer?.disconnect()
+  phoneThread = view
+  if (!view) return
+  let height = view.clientHeight
+  phoneSizer = new ResizeObserver(() => {
+    const before = height
+    height = view.clientHeight
+    if (!height || !view.isConnected) return
+    const wasAtBottom = view.scrollHeight - before - view.scrollTop <= 3
+    if (before > height && wasAtBottom && window.getSelection()?.isCollapsed)
+      view.scrollTop = view.scrollHeight
+    updateJump(view)
+  })
+  phoneSizer.observe(view)
+}
 function jumpLatest() {
   const view = $('.transcript')
   if (!view) return
@@ -184,13 +204,43 @@ function stepLine(list, key) {
 function assistantMessage(text, key) {
   return agentText(text).replace('<div class=', () => `<div data-msg="${esc(key)}" class=`)
 }
+// Leave the wire messages and their positions intact for the next cursor,
+// older pages, panel links and open command details. Before build 16, an
+// interrupted answer has no item ID. Only repair an apparent split word
+// across tool rows in that case, never across user or notice boundaries.
+function transcriptRows(messages) {
+  let rows = messages,
+    previous = -1
+  for (let i = 0; i < messages.length; i++) {
+    const m = messages[i]
+    if (m.role === 'tool') continue
+    if (m.role !== 'assistant') {
+      previous = -1
+      continue
+    }
+    const a = rows[previous]
+    const joined =
+      a &&
+      (a.item != null || m.item != null
+        ? a.item === m.item
+        : messages[i - 1].role === 'tool' &&
+          /^(?:[а-яё]{2}|[a-z]{2})$/.test(a.text.slice(-1) + m.text[0]))
+    if (joined) {
+      if (rows === messages) rows = messages.slice()
+      rows[previous] = { ...a, text: a.text + m.text }
+      rows[i] = null
+    } else previous = i
+  }
+  return rows
+}
 function messageHistory(c) {
   const past = c.older || []
-  const all = past.length ? past.concat(c.messages) : c.messages
+  const all = transcriptRows(past.length ? past.concat(c.messages) : c.messages)
   const start = Math.max(0, (c.archived || 0) - past.length)
   let html = ''
   for (let i = 0; i < all.length; i++) {
     const m = all[i]
+    if (!m) continue
     const key = esc(c.id) + '-' + (start + i)
     if (m.role === 'notice' && m.profile_offer) {
       html += showProfileOffer(hostOf(c), m, key)
@@ -200,8 +250,8 @@ function messageHistory(c) {
       html += panelLink(c, m, key, start + i)
     } else if (m.role === 'tool') {
       let end = i + 1
-      while (all[end]?.role === 'tool') end++
-      html += stepLine(all.slice(i, end), key)
+      while (end < all.length && (!all[end] || all[end].role === 'tool')) end++
+      html += stepLine(all.slice(i, end).filter(Boolean), key)
       i = end - 1
     } else if (m.role === 'assistant') {
       html += assistantMessage(m.text, c.id + '-' + (start + i))

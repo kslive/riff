@@ -130,16 +130,29 @@ function folderGlyph(f, n = 17) {
   const tone = swatches.includes(f.color) && f.color !== swatches[0] ? f.color : 'var(--soft)'
   return `<span class="folder-face-ink" style="color:${tone}">${f.emoji ? esc(f.emoji) : icon(glyph, n)}</span>`
 }
-function folderEditor(group) {
+function folderEditor() {
   const form = s.folderConfig
+  const picker = s.folderStyle
+    ? `<div class="folder-style">
+    <div class="folder-grid">${folderIcons.map((key) => act('lib-glyph:' + key, icon(key, 16), 'btn' + (key === form.icon && !form.emoji ? ' current-choice' : ''), key)).join('')}</div>
+    <div class="folder-tints">${swatches.map((color) => act('lib-tint:' + color, `<i style="background:${color}">${form.color === color ? icon('check', 11) : ''}</i>`, 'color-choice', color)).join('')}</div>
+    <label class="emoji-field">Свой эмодзи<input id="folder-emoji" maxlength="16" value="${esc(form.emoji || '')}" autocomplete="off" placeholder="＋"></label>
+  </div>`
+    : ''
   return `<div class="group-form">
- <div class="folder-edit-title">${folderGlyph(form, 19)}<input id="folder-name" value="${esc(s.folderDraft)}" maxlength="48" autocomplete="off" placeholder="Название" aria-label="Название"></div>
- <div class="folder-grid">${folderIcons.map((key) => act('lib-glyph:' + key, icon(key, 17), 'btn' + (key === form.icon && !form.emoji ? ' current-choice' : ''), key)).join('')}</div>
- <div class="folder-tints">${swatches.map((color) => act('lib-tint:' + color, `<i style="background:${color}">${form.color === color ? icon('check', 12) : ''}</i>`, 'color-choice', color)).join('')}</div>
- <label class="emoji-field">Свой эмодзи<input id="folder-emoji" maxlength="16" value="${esc(form.emoji || '')}" autocomplete="off" placeholder="＋"></label>
- ${act('lib-pin-form', icon('pin', 15) + 'Закрепить' + (form.pinned ? icon('check', 15) : ''), 'line')}
- <button class="save-agent" data-a="lib-save">${s.renaming ? 'Сохранить' : 'Создать'}</button>
- </div>`
+    <div class="folder-edit-title">
+      <button class="folder-style-button" data-a="lib-style" aria-label="Значок и цвет" title="Значок и цвет" aria-expanded="${!!s.folderStyle}">
+        ${folderGlyph(form, 16)}${icon(s.folderStyle ? 'chevron-up' : 'chevron-down', 10)}
+      </button>
+      <input id="folder-name" value="${esc(s.folderDraft)}" maxlength="48" autocomplete="off" placeholder="Название" aria-label="Название">
+    </div>
+    ${picker}
+    <div class="pref-commit">
+      <button class="folder-pin" data-a="lib-pin-form" aria-pressed="${!!form.pinned}">${icon('pin', 13)}Закрепить</button>
+      <div class="spacer"></div>
+      ${act('lib-save', s.renaming ? 'Сохранить' : 'Создать', 'save-agent')}
+    </div>
+  </div>`
 }
 function libraryMenu(which) {
   const p = macs().find((m) => m.host === s.organizing)
@@ -161,7 +174,7 @@ function libraryMenu(which) {
     return (
       header('Переименовать чат') +
       '<div class="group-form"><label class="folder-edit-title">' +
-      agentIcon(c.provider, 19) +
+      agentIcon(c.provider, 16) +
       '<input id="chat-name" maxlength="80" aria-label="Имя чата" autocomplete="off" placeholder="Имя агента или тема" value="' +
       esc(s.chatName) +
       '"></label><div class="pref-commit">' +
@@ -198,7 +211,7 @@ function libraryMenu(which) {
       : s.folderKind === 'project'
         ? 'Новый проект'
         : 'Новая папка'
-    return header(title) + folderEditor(group)
+    return header(title) + folderEditor()
   }
   const edit = group
     ? line('lib-rename', 'pencil', 'Название и значок') +
@@ -354,6 +367,7 @@ async function libraryAction(a, node) {
     } else if (k === 'lib-move') s.popup = 'destination'
     else if (k === 'lib-new' || k === 'lib-rename') {
       const group = seenFolder(p, s.folderId)
+      s.folderStyle = false
       s.renaming = k === 'lib-rename'
       s.folderKind = s.renaming ? group.kind : v
       s.folderDraft = s.renaming ? group.name : ''
@@ -372,6 +386,9 @@ async function libraryAction(a, node) {
       s.popup = ''
       draw()
       return
+    } else if (k === 'lib-style') {
+      s.folderStyle = !s.folderStyle
+      return overlay()
     } else if (k === 'lib-glyph' || k === 'lib-tint' || k === 'lib-pin-form') {
       if (!s.folderConfig) return
       if (k === 'lib-glyph') Object.assign(s.folderConfig, { icon: v, emoji: '' })
@@ -450,7 +467,10 @@ async function libraryAction(a, node) {
       return
     }
     overlay()
-    if (s.popup === 'folderForm') $('#folder-name')?.focus()
+    if (s.popup === 'folderForm') {
+      $('#folder-name')?.focus()
+      if (s.renaming) $('#folder-name')?.select()
+    }
     if (s.popup === 'chatName') {
       $('#chat-name')?.focus()
       $('#chat-name')?.select()
@@ -587,7 +607,7 @@ function libraryEvents() {
     if (el.id === 'folder-emoji' && !e.isComposing) {
       const symbol = oneEmoji(el.value)
       el.value = s.folderConfig.emoji = symbol
-      $('.folder-edit-title .folder-face-ink').outerHTML = folderGlyph(s.folderConfig, 19)
+      $('.folder-edit-title .folder-face-ink').outerHTML = folderGlyph(s.folderConfig, 16)
     }
     if (el.id === 'emoji-text' && !e.isComposing) {
       const value = el.value.trim()

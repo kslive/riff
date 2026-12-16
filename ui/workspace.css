@@ -1100,20 +1100,81 @@
 .image-select:hover {
   background: var(--tint);
 }
+/* Smaller menus for the Mac sidebar. Touch layouts keep their full row targets. */
+.mac-mode .menu.utility-menu {
+  padding: 5px;
+  border-radius: 12px;
+  font-size: 12px;
+}
+.mac-mode .menu.utility-menu > header {
+  padding: 1px 2px 3px 8px;
+  gap: 5px;
+  font-size: 12px;
+}
+.mac-mode .utility-menu > header > .btn {
+  width: 25px;
+  height: 25px;
+}
+.mac-mode .menu.utility-menu .line {
+  height: auto;
+  min-height: 29px;
+  padding: 5px 8px;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 450;
+  border-radius: 7px;
+}
+.mac-mode .utility-menu .line > .icon {
+  width: 15px;
+  height: 15px;
+}
 .group-form {
+  grid-template-columns: minmax(0, 1fr);
+  --form-size: 13px;
+  --form-height: 40px;
   display: grid;
   gap: 10px;
-  padding: 4px 8px 9px;
+  padding: 3px 7px 7px;
+}
+.mac-mode .group-form {
+  --form-size: 12px;
+  --form-height: 29px;
+  gap: 8px;
+  padding: 2px 6px 6px;
 }
 .group-form input {
   border: 1px solid var(--hair);
-  padding: 10px;
-  border-radius: 10px;
-  font-size: 15px;
+  background: var(--tint);
+  padding: 0 9px;
+  height: var(--form-height);
+  border-radius: 8px;
+  font-size: calc(var(--form-size) + 1px);
 }
-.group-form button {
-  height: 39px;
-  border-radius: 10px;
+.group-form input:focus {
+  border-color: var(--quiet);
+}
+.group-form .pref-commit {
+  gap: 5px;
+}
+.group-form .pref-commit button {
+  min-height: calc(var(--form-height) - 2px);
+  padding: 0 10px;
+  font-size: var(--form-size);
+  border-radius: 7px;
+  font-weight: 500;
+}
+.group-form .pref-commit .folder-pin {
+  padding-inline: 5px 7px;
+  gap: 5px;
+  font-weight: 450;
+  color: var(--soft);
+}
+.group-form .folder-pin[aria-pressed='true'] {
+  background: var(--active);
+  color: var(--ink);
+}
+.folder-pin[aria-pressed='true'] .icon {
+  fill: currentColor;
 }
 .mac-form-preview {
   flex-direction: column;
@@ -1234,105 +1295,119 @@
 .rail .cli-badge.btn {
   padding-inline: 1px;
 }
-.menu-updates {
+/* Keep the action and inventory toggle in place while the list scrolls. */
+.menu.menu-updates {
   display: flex;
   flex-direction: column;
-  container-type: inline-size;
+  overflow: hidden;
+  padding: 5px;
+  --cli-target: 38px;
+  --cli-size: 13px;
 }
-.menu-updates header {
+.mac-mode .menu.menu-updates {
+  --cli-target: 26px;
+  --cli-size: 12px;
+  border-radius: 12px;
+}
+.menu.menu-updates header {
   flex: none;
-  padding: 3px 4px 6px 10px;
+  padding: 0 2px 4px 8px;
   gap: 4px;
+  font-size: calc(var(--cli-size) + 0.5px);
+  white-space: nowrap;
+}
+.menu-updates header .btn,
+.cli-action.btn {
+  width: var(--cli-target);
+  height: var(--cli-target);
+  border-radius: 7px;
+}
+.cli-text {
+  min-height: calc(var(--cli-target) - 2px);
+  padding: 0 8px;
+  font-size: calc(var(--cli-size) - 0.5px);
+  font-weight: 500;
+  border-radius: 7px;
+}
+.cli-text:not(.save-agent) {
+  background: var(--active);
+}
+.cli-text:hover,
+.cli-action.btn:hover {
+  background: var(--ink);
+  color: var(--background);
 }
 .cli-list {
   overflow-y: auto;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
+  min-height: 0;
 }
 .cli-list section {
-  padding: 9px 10px;
+  padding: 4px 2px 4px 8px;
   border-top: 1px solid var(--hair);
 }
 .cli-machine,
 .cli-line,
-.cli-state {
+.cli-state,
+.cli-more {
   display: flex;
   align-items: center;
-  gap: 8px;
-}
-.cli-machine {
-  height: 27px;
-  font-size: 12px;
-  color: var(--soft);
-  font-weight: 500;
   gap: 6px;
 }
+.cli-machine {
+  min-height: 23px;
+  color: var(--soft);
+  font-weight: 500;
+  padding-right: 6px;
+}
 .cli-line {
-  height: 40px;
-  font-size: 13px;
-  font-weight: 475;
+  min-height: calc(var(--cli-target) + 2px);
+  font-size: var(--cli-size);
+  font-weight: 460;
+}
+.cli-state,
+.cli-machine,
+.menu-updates .hint {
+  font-size: calc(var(--cli-size) - 1px);
 }
 .cli-state {
   color: var(--soft);
-  font-size: 12px;
-  gap: 4px;
+  gap: 3px;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  max-width: 46%;
+}
+.cli-state:empty {
+  display: none;
 }
 .cli-state.fail {
-  color: #d24432;
+  color: var(--amber);
+}
+.cli-action.btn {
+  color: var(--ink);
+  background: var(--tint);
 }
 .cli-state + .icon {
-  margin: 0 6px;
+  width: var(--cli-target);
   color: var(--green);
 }
-.update-cta {
-  font-size: 12px;
-  line-height: 1;
-  font-weight: 505;
+.cli-state + .hint {
+  margin-right: 6px;
+}
+.cli-more {
   flex: none;
-  white-space: nowrap;
-  border: 1px solid var(--hair);
-  box-shadow: 0 1px 2px #0001;
-  padding: 8px 10px;
-  border-radius: 9px;
+  width: 100%;
+  color: var(--soft);
+  font-size: calc(var(--cli-size) - 0.5px);
+  padding: 0 8px;
+  min-height: calc(var(--cli-target) + 3px);
+  margin-top: 2px;
+  border-radius: 7px;
 }
-.update-cta:hover {
-  background: var(--active);
-}
-.menu-updates header {
-  height: 42px;
-}
-.menu-updates header .cancel-agent {
-  padding: 7px;
-  font-size: 12px;
-}
-@container (max-width:342px) {
-  .cli-line {
-    display: grid;
-    grid-template-columns: 20px minmax(0, 1fr) max-content;
-    grid-template-rows: auto auto;
-    gap: 0 9px;
-    height: 54px;
-  }
-  .cli-line > .provider {
-    grid-row: span 2;
-  }
-  .cli-line > .grow {
-    grid-area: 1/2;
-    align-self: end;
-  }
-  .cli-line .cli-state {
-    grid-area: 2/2;
-    align-self: start;
-  }
-  .cli-line > .update-cta,
-  .cli-line > .icon,
-  .cli-line > .hint {
-    grid-area: 1/3/3;
-  }
-  .cli-line .update-cta {
-    min-height: 37px;
-  }
+.cli-more .hint {
+  font-variant-numeric: tabular-nums;
 }
 @media (prefers-reduced-motion: no-preference) {
   .cli-badge.installing .icon,
@@ -1491,27 +1566,41 @@
   border-top: 1px solid var(--hair);
   margin: 5px 8px;
 }
-.menu-folderForm {
-  scrollbar-width: thin;
-}
 .folder-edit-title,
 .emoji-field {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 7px;
 }
 .folder-edit-title input {
   min-width: 0;
   flex: 1;
 }
+.folder-style-button {
+  background: var(--tint);
+  border: 1px solid var(--hair);
+  gap: 3px;
+  height: var(--form-height);
+  min-width: calc(var(--form-height) + 13px);
+  border-radius: 8px;
+  color: var(--soft);
+}
+.folder-style-button[aria-expanded='true'] {
+  background: var(--active);
+}
+.folder-style {
+  display: grid;
+  gap: 6px;
+}
 .folder-grid {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 4px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 2px;
 }
 .folder-grid .btn {
   width: auto;
-  height: 34px;
+  height: var(--form-height);
+  border-radius: 7px;
   color: var(--soft);
 }
 .folder-grid .btn.current-choice {
@@ -1523,29 +1612,26 @@
   justify-content: space-between;
 }
 .folder-tints .color-choice {
-  width: 28px;
-  height: 28px;
+  flex: 1;
+  aspect-ratio: auto;
+  min-width: 0;
+  width: auto;
+  height: var(--form-height);
   padding: 4px;
 }
+.folder-tints .color-choice i {
+  max-width: 18px;
+}
 .emoji-field {
-  font-size: 13px;
-  font-weight: 450;
+  font-size: var(--form-size);
+  color: var(--soft);
   justify-content: space-between;
-  margin-inline: 8px;
+  margin-inline: 5px;
 }
 .emoji-field input {
-  width: 43px;
-  height: 34px;
+  width: 40px;
   padding: 0 3px;
   text-align: center;
-}
-.group-form .line {
-  height: 35px;
-  font-size: 13.4px;
-  justify-content: flex-start;
-}
-.group-form .line > .icon:last-child {
-  margin-left: auto;
 }
 .phone .group-name {
   font-size: 14.8px;

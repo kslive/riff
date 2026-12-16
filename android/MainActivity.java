@@ -39,6 +39,9 @@ public final class MainActivity extends Activity {
         nearby=new Nearby(this);
         exports=new Transfers(this);
         web=new WebView(this);
+        boolean night=(getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                ==android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        boolean initialDark=getPreferences(MODE_PRIVATE).getBoolean("dark",night);
         web.setVerticalScrollBarEnabled(false);
         web.setHorizontalScrollBarEnabled(false);
         root.addView(web);
@@ -51,9 +54,8 @@ public final class MainActivity extends Activity {
                 return insets;
             });
             root.requestApplyInsets();
-            WindowInsetsController controls=getWindow().getInsetsController();
-            if(controls!=null)controls.setSystemBarsAppearance(WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS,WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS);
         }
+        applyColors(initialDark);
         WebSettings settings=web.getSettings();
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
@@ -89,6 +91,24 @@ public final class MainActivity extends Activity {
             String html = data.toString("UTF-8").replaceFirst("<head>", "<head><meta name=\"cove-native\" content=\""+ticket+"\">");
             web.loadDataWithBaseURL(ORIGIN,html,"text/html",null,ORIGIN);
         } catch(IOException e) { throw new IllegalStateException("Missing local assets"); }
+    }
+    private void applyColors(boolean dark) {
+        int color=dark?0xff000000:0xffffffff;
+        Window window=getWindow();
+        web.setBackgroundColor(color);
+        window.getDecorView().setBackgroundColor(color);
+        window.setStatusBarColor(color);
+        window.setNavigationBarColor(color);
+        if(Build.VERSION.SDK_INT>=30) {
+            WindowInsetsController controls=window.getInsetsController();
+            int mask=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                    |WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            if(controls!=null)controls.setSystemBarsAppearance(dark?0:mask,mask);
+        } else {
+            View decor=window.getDecorView();
+            int mask=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            decor.setSystemUiVisibility((decor.getSystemUiVisibility() & ~mask)|(dark?0:mask));
+        }
     }
     private void evaluate(String script) {
         runOnUiThread(()->{ if(!isDestroyed()&&web!=null)web.evaluateJavascript(script,null); });
@@ -156,15 +176,16 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void appearance(String auth,boolean dark) {
             if(!ticket.equals(auth)) return;
             runOnUiThread(()->{
-                int color=dark?0xff000000:0xffffffff;
-                web.setBackgroundColor(color);
-                getWindow().getDecorView().setBackgroundColor(color);
-                getWindow().setStatusBarColor(color);
-                getWindow().setNavigationBarColor(color);
-                if(Build.VERSION.SDK_INT>=30) {
-                    WindowInsetsController c=getWindow().getInsetsController();
-                    int mask=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-                    if(c!=null)c.setSystemBarsAppearance(dark?0:mask,mask);
+                if(isDestroyed() || web==null)return;
+                applyColors(dark);
+                android.content.SharedPreferences prefs=getPreferences(MODE_PRIVATE);
+                if(prefs.contains("dark")&&prefs.getBoolean("dark",dark)==dark)return;
+                prefs.edit().putBoolean("dark",dark).apply();
+                // Use the same theme for the system splash before WebView starts, including upgrades.
+                if(Build.VERSION.SDK_INT>=31){
+                    android.app.UiModeManager modes=getSystemService(android.app.UiModeManager.class);
+                    if(modes!=null)modes.setApplicationNightMode(dark
+                            ?android.app.UiModeManager.MODE_NIGHT_YES:android.app.UiModeManager.MODE_NIGHT_NO);
                 }
             });
         }
@@ -175,7 +196,7 @@ public final class MainActivity extends Activity {
                 i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
                 if("ru-RU".equals(language)||"en-US".equals(language))i.putExtra(RecognizerIntent.EXTRA_LANGUAGE,language);
                 i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true);
-                i.putExtra(RecognizerIntent.EXTRA_PROMPT,"Cove · Диктовка в черновик");
+                i.putExtra(RecognizerIntent.EXTRA_PROMPT,"Riff · Диктовка в черновик");
                 try { startActivityForResult(i,DICTATE); }
                 catch(ActivityNotFoundException e) { evaluate("window.coveVoice('')"); notice("Установи системный сервис распознавания речи"); }
             });
@@ -186,13 +207,13 @@ public final class MainActivity extends Activity {
         evaluate("window.coveReply("+id+","+JSONObject.quote(error)+")");
     }
     private void installPackage(int id,JSONObject info){
-        if(isFinishing()||isDestroyed()||pendingPackage!=null){updateError(id,"Открой Cove, чтобы продолжить установку");return;}
+        if(isFinishing()||isDestroyed()||pendingPackage!=null){updateError(id,"Открой Riff, чтобы продолжить установку");return;}
         if(!getPackageManager().canRequestPackageInstalls()){
             Intent settings=new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,android.net.Uri.parse("package:"+getPackageName()));
             pendingPackage=info;
             installReply=id;
             try{startActivityForResult(settings,INSTALL_ACCESS);}
-            catch(RuntimeException e){pendingPackage=null;updateError(id,"Разреши установку приложений из Cove в настройках Android");}
+            catch(RuntimeException e){pendingPackage=null;updateError(id,"Разреши установку приложений из Riff в настройках Android");}
             return;
         }
         background.submit(()->{
@@ -208,7 +229,7 @@ public final class MainActivity extends Activity {
             JSONObject meta=pendingPackage;
             pendingPackage=null;
             if(meta!=null && getPackageManager().canRequestPackageInstalls())installPackage(installReply,meta);
-            else updateError(installReply,"Android не разрешил установку из Cove");
+            else updateError(installReply,"Android не разрешил установку из Riff");
             return;
         }
         if(request==SAVE_FILE){exports.complete(result==RESULT_OK&&data!=null?data.getData():null);return;}

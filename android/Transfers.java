@@ -73,7 +73,10 @@ final class Transfers {
                 if(pending!=null){entry.remove();owner.notice("Выбери папку для предыдущего файла");return;}
                 pending=entry;
                 Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE);
-                i.setType(entry.mime);i.putExtra(Intent.EXTRA_TITLE,entry.file.getName());
+                // The host previews Markdown, tables and code as text/plain. DocumentsUI
+                // would append .txt, so let its own MIME map match the original filename.
+                i.setType(PublishedFiles.fileType(entry.file));
+                i.putExtra(Intent.EXTRA_TITLE,entry.file.getName());
                 owner.startActivityForResult(i,MainActivity.SAVE_FILE);
             }else{
                 if(!entry.mime.matches("(?:text/(?:plain|html)|video/[a-z0-9-]+|image/(?:jpeg|png|gif|webp)|audio/[a-z0-9-]+|application/pdf)"))throw new IOException();
@@ -101,6 +104,6 @@ final class Transfers {
                 out.flush();
             } catch(Exception e){owner.notice("Не удалось сохранить файл");}
             finally{item.remove();}
-        },"Cove export").start();
+        },"Riff export").start();
     }
 }

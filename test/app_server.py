@@ -207,6 +207,22 @@ def serve():
             )["result"] == {"action": "decline"}
         elif text == "plan":
             assert p["sandboxPolicy"]["type"] == "readOnly"
+        elif text == "interleave":
+            # A background command finishes in the middle of a streamed word.
+            git = {"id": "bg", "type": "commandExecution", "command": "git rev-parse HEAD"}
+            event("item/started", item=git)
+            event("item/agentMessage/delta", delta="Обложка не меня")
+            event("item/completed", item=dict(git, status="completed", exitCode=0))
+            assert ask("item/tool/requestUserInput", "after-git", questions=[
+                {"id": "q2", "question": "Next?", "options": [{"label": "Next"}]}
+            ])["result"]["answers"]["q2"]["answers"] == ["Next"]
+            event("item/agentMessage/delta", delta="ет порядок")
+            event("item/agentMessage/delta", itemId="second", delta="Следующий")
+            event("item/agentMessage/delta", delta=" друзей")
+            for key, body in [("x", "Обложка не меняет порядок друзей."), ("second", "Следующий ответ.")]:
+                event("item/completed", item={"type": "agentMessage", "id": key, "text": body})
+            event("turn/completed", turn={"id": turn, "status": "completed"})
+            continue
         elif text == "again":
             assert n == 1
         else:
@@ -398,6 +414,21 @@ def check():
             if label == "full":
                 respond(pending(lambda p: "external" in p["detail"]), False)
             until(b, sid, "done")
+        send(a, "interleave")
+        checkpoint = pending(lambda p: p.get("question"))
+        partial = chat()
+        assert [m["text"] for m in partial["messages"][-2:]] == ["Обложка не меня", "Git"]
+        respond(checkpoint, True, response="Next")
+        final = until(a, sid, "done")
+        assert [m["text"] for m in final[-3:]] == [
+            "Обложка не меняет порядок друзей.", "Git", "Следующий ответ."
+        ], [m["text"] for m in final[-5:]]
+        assert chat()["session"]["lastPublic"] == "Следующий ответ."
+        assert final[-3]["item"] != final[-1]["item"]
+        assert final[-2]["command"] == partial["messages"][-1]["command"]
+        refreshed = request(b, type="chat", id=sid, cursor=partial["cursor"])
+        assert refreshed["skip"] == 0 and refreshed["messages"] == final
+        print("PASS interleaved command, continuing item, independent answer and second-client replay")
         send(a, "stop")
         stale = pending(lambda p: "git status" in p["detail"])
         request(b, type="stop", id=sid)

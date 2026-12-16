@@ -83,6 +83,11 @@ function action(a, anchor) {
   let bottom = false
   if (['menu', 'usage', 'create', 'pair', 'host-chats', 'quality', 'terminal', 'machine'].includes(k))
     popupOrigin(a, anchor)
+  if (k === 'send-now') {
+    // The touch button is only for the draft, even if a queue arrived during the tap.
+    if (!c?.queued && !c?.queueItems?.length) return sendImmediate(c)
+    return
+  }
   if (k.startsWith('queue-')) return changeQueue(c, k.slice(6), v)
   if (k === 'wake-mode') return setWakeMode(v)
   if (k === 'agent-offer') return editProposedProfile(anchor)
@@ -168,7 +173,10 @@ function action(a, anchor) {
     return preferenceAction(k, v, a.split(':')[2])
   if (k === 'menu') {
     s.askBranch = null
-    if (v === 'updates') s.cliConfirm = null
+    if (v === 'updates') {
+      s.cliConfirm = null
+      s.cliAll = false
+    }
     if (v === 'settings') {
       checkAppUpdate()
       s.profileForNew = false
@@ -569,7 +577,7 @@ function start() {
       e.preventDefault()
       return action('lib-name-save')
     }
-    if (e.key === 'Enter' && e.target.id === 'folder-name') {
+    if (e.key === 'Enter' && !e.repeat && ['folder-name', 'folder-emoji'].includes(e.target.id)) {
       e.preventDefault()
       return action('lib-save')
     }
@@ -722,7 +730,7 @@ function start() {
     }
     if (!document.hidden) {
       if (ls.peers.length) refreshAll()
-      if (s.live && desktop() && (!ls.peers.length || s.popup === 'pair' || s.popup === 'connections'))
+      if (s.live && (desktop() || android()) && (!ls.peers.length || s.popup === 'pair' || s.popup === 'connections'))
         discover()
       if (s.terminal) pump(s.terminal)
       if (s.live && s.preview) frame()

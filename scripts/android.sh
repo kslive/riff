@@ -13,6 +13,9 @@ export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$ndk/toolchains/llvm/prebuilt/
 host_flags="$RUSTFLAGS"
 export RUSTFLAGS="$RUSTFLAGS -Clink-arg=-Wl,-z,max-page-size=16384 -Clink-arg=-Wl,-z,common-page-size=16384"
 build="$PWD/out/android"
+# Keep the development signing identity between builds, never stale dex or resources.
+rm -rf "$build/assets" "$build/lib" "$build/classes"
+rm -f "$build"/classes*.dex "$build"/{preview.apk,aligned.apk,resources.zip}
 mkdir -p "$build/assets" "$build/lib/arm64-v8a" "$build/classes"
 npm run build
 cargo build --locked --lib --release --target aarch64-linux-android
@@ -34,12 +37,13 @@ javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$bt/core-lambda-stubs.
 "$bt/d8" --min-api 28 --lib "$jar" --output "$build" "$build"/classes/app/cove/workspace/*.class "$zxing"
 (cd "$build" && zip -q -0 preview.apk classes.dex lib/arm64-v8a/libcove_core.so)
 "$bt/zipalign" -f -P 16 4 "$build/preview.apk" "$build/aligned.apk"
+rm -f out/Cove-arm64.apk.json
 if [ -n "${COVE_PUBLISHER:-}" ]; then
   "$bt/apksigner" sign --ks "$COVE_PUBLISHER/$COVE_CHANNEL.jks" --ks-pass "file:$COVE_PUBLISHER/apk.pass" --out out/Cove-arm64.apk "$build/aligned.apk"
 else
 # Never use this preview identity for public releases.
 if [ ! -f "$build/preview.jks" ]; then
-  (umask 077; keytool -genkeypair -dname "CN=Cove Local Preview" -alias local -keystore "$build/preview.jks" -storepass android -keypass android -keyalg RSA -keysize 3072 -validity 3650 -noprompt)
+  (umask 077; keytool -genkeypair -dname "CN=Riff Local Preview" -alias local -keystore "$build/preview.jks" -storepass android -keypass android -keyalg RSA -keysize 3072 -validity 3650 -noprompt)
 fi
 "$bt/apksigner" sign --ks "$build/preview.jks" --ks-pass pass:android --out out/Cove-arm64.apk "$build/aligned.apk"
 fi
@@ -47,3 +51,5 @@ fi
 "$bt/apksigner" verify --verbose out/Cove-arm64.apk
 python3 scripts/check-package.py out/Cove-arm64.apk
 sign_feed_asset android-arm64
+# Installed Mac and phone versions still use the original internal feed filename.
+cp out/Cove-arm64.apk out/Riff-arm64.apk

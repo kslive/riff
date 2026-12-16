@@ -55,7 +55,7 @@ function sidebar() {
   const tree = macs().map(macList).join('')
   return `<aside class="sidebar">
  <div class="sidebar-top"><div class="brand">${logo()}</div><span class="spacer"></span>${macLayout() && !mobilePrimary() ? act('pair', icon('monitor', 16) + icon('plus', 10), 'btn add-mac', 'Подключить Mac') : ''}${btn('left', 'panel-left', 'Скрыть список Маков', '', 17)}${btn('create', 'square-pen', 'Новый чат', '', 17)}</div>
- <div class="find">${icon('search', 15)}<input id="find" type="search" autocomplete="off" placeholder="Поиск" value="${esc(s.search)}" aria-label="Поиск по Макам и чатам">${s.search ? btn('clear', 'x', 'Очистить', '', 14) : '<kbd>⌘ K</kbd>'}</div>
+ <div class="find">${icon('search', 15)}<input id="find" type="search" autocomplete="off" placeholder="Поиск" value="${esc(s.search)}" aria-label="Поиск по Макам и чатам">${s.search ? btn('clear', 'x', 'Очистить', '', 14) : android() ? '' : '<kbd>⌘ K</kbd>'}</div>
  <div class="nav-tools">${leftShortcuts()}</div>
  ${macLayout() ? '' : `<div class="macs-title"><span>Маки</span>${mobilePrimary() ? '' : btn('pair', 'plus', 'Добавить Mac', '', 16)}</div>`}
  <div id="tree" role="navigation" aria-label="Маки и чаты">${tree || (s.search ? `<div class="empty-row">Совпадений нет</div>` : line('pair', 'qr-code', 'Подключить Mac'))}</div>
@@ -162,6 +162,10 @@ function pluginBox(l) {
  <div class="panel-body">${Object.hasOwn(originalPanels, s.panel) ? '<div id="plugin-rect"></div>' : s.panel === 'myness' ? myness() : extensions()}</div>
  </section>`
 }
+const utilityMenus = new Set([
+  'library', 'chatMenu', 'chatName', 'folderForm', 'destination', 'host', 'hostChats',
+  'connections', 'add', 'context', 'accounts',
+])
 function overlay() {
   if (
     !['profiles', 'hubProfiles'].includes(s.popup) &&
@@ -177,7 +181,7 @@ function overlay() {
     limitLeft = $('.usage-macs')?.scrollLeft
   uiTree.patch(
     $('#overlay'),
-    `${s.nav ? '<div class="veil" data-a="back"></div><div class="drawer">' + sidebar() + '</div>' : ''}${s.popup === 'settings' || (s.prefs && s.popup) ? settingsScreen() : ''}${s.popup && s.popup !== 'settings' ? '<div class="veil popveil" data-a="dismiss"></div><section role="dialog" class="menu menu-' + s.popup + '">' + menu(s.popup) + '</section>' : ''}`,
+    `${s.nav ? '<div class="veil" data-a="back"></div><div class="drawer">' + sidebar() + '</div>' : ''}${s.popup === 'settings' || (s.prefs && s.popup) ? settingsScreen() : ''}${s.popup && s.popup !== 'settings' ? '<div class="veil popveil" data-a="dismiss"></div><section role="dialog" class="menu menu-' + s.popup + (utilityMenus.has(s.popup) ? ' utility-menu' : '') + '">' + menu(s.popup) + '</section>' : ''}`,
   )
   if ($('.preferences-body')) $('.preferences-body').scrollTop = pos
   if ($('.menu-plugins .plugin-rows')) $('.menu-plugins .plugin-rows').scrollTop = panelScroll
@@ -319,6 +323,7 @@ function draw() {
     }
   }
   const view = $('.transcript')
+  followKeyboard(view)
   if (view) {
     restorePosition(view, before, s.assistant ? null : c)
     if (c && !s.assistant) delete c.restoreScroll

@@ -1,0 +1,137 @@
+// Android bridge boundary on Chromium. live.py supplies the paired hosts and
+// offline agents. No emulator, camera, credentials or user workspaces required.
+import assert from 'node:assert/strict'
+
+export async function verifyAndroid({ page, a, click, goto }) {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.route('**/native?*', async (route) => {
+    const response = await route.fetch()
+    const html = (await response.text()).replace(
+      '<head>',
+      '<head><meta name="cove-native" content="phone">',
+    )
+    await route.fulfill({ response, body: html })
+  })
+  await page.addInitScript(() => {
+    if (window !== window.top) return
+    window.CoveAndroid = {
+      appearance() {},
+      send(ticket, id, message) {
+        if (ticket !== 'phone') return
+        if (JSON.parse(message).op === 'peers') {
+          const data = [{ name: 'Основной Mac' }]
+          return queueMicrotask(() => window.coveReply(id, JSON.stringify({ data })))
+        }
+        window.bridgeCall(message).then((result) => window.coveReply(id, result))
+      },
+      scan(ticket) {
+        if (ticket === 'phone') queueMicrotask(() => window.coveScan('cove1/demo-valid'))
+      },
+    }
+  })
+  const wait = (fn) => page.waitForFunction(fn)
+  const draft = page.locator('#draft')
+  const ready = () =>
+    wait(() => current()?.delivery?.active && current()?.working && !current()?.submitting)
+  const idle = () => wait(() => current() && !current().working && !current().submitting)
+  const send = async (text) => {
+    await draft.fill(text)
+    await click('send')
+  }
+  await goto('', 'native')
+  await click('nearby:0')
+  await wait(() => mobilePrimary() && ls.peers.length === 2)
+  await click('left')
+  await page.locator('[data-a^="chat:"][data-a$=".chat-shared"]:visible').click()
+  await wait(() => peer().via && current()?.remote === 'chat-shared')
+  await send('attach')
+  await page.locator('.real-thread').getByText('ok-attach').waitFor()
+  await draft.fill('Черновик телефона')
+  await click('menu:plugins')
+  await click('toggle:progress')
+  const panel = page.frameLocator('#plugslot iframe')
+  await panel.getByText('Результаты').first().click()
+  await panel.locator('[data-k="d:D1"]').click()
+  await page.locator('#docslot .doc-article').filter({ hasText: 'Два клиента' }).waitFor()
+  await click('menu:tabSwitcher')
+  assert.equal(await a('doc-save:D1').count(), 1)
+  await page.locator('.menu [data-a="doc-focus:chat"]').click()
+  assert.equal(await draft.inputValue(), 'Черновик телефона')
+  await page.setViewportSize({ width: 1200, height: 810 })
+  await page.locator('.work-tabs [data-a="doc-focus:D1"]').waitFor()
+  assert.equal(await page.locator('.find kbd').count(), 0)
+  assert.equal(await draft.inputValue(), 'Черновик телефона')
+  await page.reload()
+  await wait(() => peer()?.via && current()?.remote === 'chat-shared')
+  await page.getByText('ok-attach', { exact: true }).waitFor()
+  console.log('Android · discovery, QR, remote result, phone tabs, resize, reconnect')
+
+  await page.evaluate(() => {
+    closePanel()
+    const mac = mobilePrimary()
+    startAgent(
+      mac,
+      mac.profiles.find((p) => p.id === 'queue-test'),
+    )
+  })
+  await page.setViewportSize({ width: 320, height: 692 })
+  await wait(() => current()?.profile === 'queue-test')
+  await send('block')
+  await ready()
+  await draft.fill('Прямое сообщение')
+  const immediate = a('send-now')
+  await immediate.waitFor()
+  assert.equal(await immediate.innerText(), 'Сразу')
+  assert.doesNotMatch(await immediate.getAttribute('aria-label'), /Enter/)
+  await click('send-now')
+  await idle()
+  await page.getByText('steered-Прямое сообщение', { exact: true }).waitFor()
+
+  await send('block')
+  await ready()
+  await send('В очереди на телефоне')
+  const row = page.locator('.queue-row')
+  await row.waitFor()
+  await wait(() => !current().submitting)
+  await draft.fill('Оставь меня здесь')
+  await page.setViewportSize({ width: 320, height: 418 })
+  await page.waitForFunction(() => window.innerHeight === 418)
+  assert.equal(await row.locator('.queue-now').innerText(), 'Сразу')
+  const fit = await row.evaluate((el) =>
+    [...el.querySelectorAll('button')].every((b) => {
+      const r = b.getBoundingClientRect()
+      return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && r.height >= 33
+    }),
+  )
+  assert.ok(fit)
+  await row.locator('.queue-now').click()
+  await idle()
+  assert.equal(await draft.inputValue(), 'Оставь меня здесь')
+  await page.getByText('steered-В очереди на телефоне', { exact: true }).waitFor()
+
+  // Simulate IME opening while at the end and while reading earlier messages.
+  await draft.fill('')
+  await page.setViewportSize({ width: 320, height: 692 })
+  const settle = () =>
+    page.evaluate(
+      () =>
+        new Promise((ok) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(ok))),
+        ),
+    )
+  await settle()
+  await page.evaluate(() => {
+    const el = $('.transcript')
+    el.scrollTop = el.scrollHeight
+  })
+  await page.setViewportSize({ width: 320, height: 398 })
+  await settle()
+  assert.ok(await page.evaluate(() => endDistance($('.transcript')) < 4))
+  await page.evaluate(() => {
+    $('.transcript').scrollTop = 18
+  })
+  await page.setViewportSize({ width: 320, height: 316 })
+  await settle()
+  assert.ok(await page.evaluate(() => Math.abs($('.transcript').scrollTop - 18) < 3))
+  console.log('Android · immediate send, queued steer, independent draft and keyboard at 320 dp')
+}

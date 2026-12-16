@@ -88,7 +88,7 @@ function initNative() {
       if (s.live && (!ls.peers.length || s.popup === 'pair' || s.popup === 'connections')) discover()
     }
     // Bonjour replies arrive after the initial, non-blocking bridge call.
-    if (desktop()) {
+    if (desktop() || android()) {
       setTimeout(checkNearby, 240)
       setTimeout(checkNearby, 960)
     }
@@ -297,6 +297,8 @@ async function discover() {
 }
 function describeMac(n) {
   const name = ls.nearby[n]?.name
+  if (!name) return discover()
+  if (android()) return action('scan')
   action('pair')
   toast('Покажи QR-код на ' + name + ' и подтверди привязку')
 }

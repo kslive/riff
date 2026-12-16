@@ -23,6 +23,8 @@ fn prefix(id: &str, messages: &VecDeque<Message>, count: usize, bytes: usize) ->
     for (i, m) in messages.iter().take(count).enumerate() {
         m.role.hash(&mut hash);
         m.nonce.hash(&mut hash);
+        m.item.hash(&mut hash);
+        m.command.hash(&mut hash);
         m.panel.hash(&mut hash);
         m.visual.hash(&mut hash);
         m.profile_offer.hash(&mut hash);
@@ -121,6 +123,7 @@ mod tests {
     fn message(text: &str) -> Message {
         Message {
             role: "assistant",
+            item: None,
             command: None,
             panel: None,
             visual: None,

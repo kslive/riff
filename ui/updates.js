@@ -30,38 +30,73 @@ function cliBadge() {
     'Обновления CLI' + (n ? ' · ' + n : ''),
   )
 }
+function cliRow(p, i, r) {
+  const name = cliLabels[r.id] || r.id
+  const checking = r.status === 'checking',
+    installing = r.status === 'installing',
+    failed = r.status === 'failed'
+  const version =
+    r.current && r.latest && r.latest !== r.current
+      ? esc(r.current) + icon('arrow-right', 11) + esc(r.latest)
+      : esc(r.current || (r.status === 'disabled' ? '' : 'Неизвестно'))
+  const status = failed ? 'Ошибка' : installing ? 'Установка…' : checking ? 'Проверка…' : version
+  let control = ''
+  if (!p.offline) {
+    if (checking || installing) control = icon('loader-circle', 13)
+    else if (needsUpdate(r)) {
+      const title = (failed ? 'Повторить обновление ' : 'Обновить ') + name + ' · ' + p.name
+      control = btn(
+        'cli-run:' + i + ':' + r.id,
+        failed ? 'refresh-cw' : 'arrow-down-to-line',
+        title,
+        'cli-action',
+        14,
+      )
+    } else if (r.status === 'current') control = icon('check', 13)
+    else if (r.status === 'disabled') control = hint('Вручную')
+    else
+      control = btn(
+        'cli-check:' + i,
+        'refresh-cw',
+        'Проверить версии · ' + p.name,
+        'cli-action',
+        13,
+      )
+  }
+  return `<div class="cli-line" data-keep="cli-${i}-${esc(r.id)}">
+    ${agentIcon(r.id, 15)}<span class="grow">${esc(name)}</span>
+    <span class="cli-state${failed ? ' fail' : ''}">${status}</span>${control}</div>`
+}
 function versions() {
-  const devices = macs()
-  const all = devices.flatMap(toolsOn)
-  const ready = devices
-    .filter((p) => !p.offline)
-    .flatMap(toolsOn)
+  const hosts = macs().map((p, index) => ({ p, index, tools: toolsOn(p) }))
+  const all = hosts.flatMap(({ tools }) => tools)
+  const ready = hosts
+    .filter(({ p }) => !p.offline)
+    .flatMap(({ tools }) => tools)
     .filter(needsUpdate)
-  const rows = devices
-    .map((p, i) => {
-      const items = toolsOn(p)
-      if (!items.length) return ''
-      return `<section><div class="cli-machine">${macGlyph(p, 21)}<span class="grow">${esc(p.name)}</span>${p.offline ? hint('Нет связи') : ''}</div>${items
-        .map((r) => {
-          const checking = r.status === 'checking',
-            pending = r.status === 'installing',
-            retry = ['failed', 'unknown'].includes(r.status),
-            available = needsUpdate(r)
-          let label = r.status === 'failed' ? 'Ошибка' : r.current || 'Неизвестно'
-          if (r.status === 'disabled') label = r.current || ''
-          const version =
-            r.current && r.latest && r.latest !== r.current
-              ? esc(r.current) + icon('arrow-right', 12) + esc(r.latest)
-              : esc(label)
-          return `<div class="cli-line">${agentIcon(r.id, 18)}<span class="grow">${cliLabels[r.id] || esc(r.id)}</span><span class="cli-state ${retry ? 'fail' : ''}">${r.status === 'failed' ? 'Ошибка' : pending ? 'Установка…' : checking ? 'Проверка…' : version}</span>${p.offline ? '' : checking || pending ? icon('loader-circle', 16) : available ? act('cli-run:' + i + ':' + r.id, retry ? 'Повторить' : 'Обновить', 'update-cta') : r.status === 'current' ? icon('check', 16) : r.status === 'disabled' ? hint('Вручную') : act('cli-check:' + i, 'Проверить', 'update-cta')}</div>`
-        })
-        .join('')}</section>`
+  // Keep the host index used for dispatch stable when hiding up-to-date tools.
+  let visible = 0
+  const rows = hosts
+    .map(({ p, index, tools }) => {
+      const focus = tools.filter(
+        (r) => needsUpdate(r) || ['checking', 'installing', 'failed', 'unknown'].includes(r.status),
+      )
+      visible += focus.length
+      const list = s.cliAll ? tools : focus
+      if (!list.length) return ''
+      return `<section><div class="cli-machine">${macGlyph(p, 16)}<span class="grow">${esc(p.name)}</span>${p.offline ? hint('Нет связи') : ''}</div>
+      ${list.map((r) => cliRow(p, index, r)).join('')}</section>`
     })
     .join('')
   const head = s.cliConfirm?.length
-    ? `<b>Обновить все · ${s.cliConfirm.length}</b><span class="spacer"></span>${act('cli-cancel', 'Отмена', 'cancel-agent')}${act('cli-install', 'Обновить', 'update-cta save-agent')}`
-    : `<b>Обновления CLI</b>${btn('cli-check', 'refresh-cw', 'Проверить версии', '', 15)}<span class="spacer"></span>${ready.length ? act('cli-run:all', 'Обновить все', 'update-cta') : ''}`
-  return `<header>${head}</header><div class="cli-list">${rows || '<p>На подключённых Маках нет доступных для обновления CLI.</p>'}</div>`
+    ? `<b>Обновить все · ${s.cliConfirm.length}</b><span class="spacer"></span>${act('cli-cancel', 'Отмена', 'cli-text')}${act('cli-install', 'Обновить', 'cli-text save-agent')}`
+    : `<b>Обновления CLI</b>${btn('cli-check', 'refresh-cw', 'Проверить версии', '', 13)}<span class="spacer"></span>${ready.length ? act('cli-run:all', 'Обновить все', 'cli-text') : ''}`
+  const toggle =
+    visible < all.length
+      ? `<button class="cli-more" data-a="cli-all" aria-expanded="${!!s.cliAll}">${s.cliAll ? 'Свернуть' : 'Все версии'}${s.cliAll ? '' : hint(all.length)}<span class="spacer"></span>${icon(s.cliAll ? 'chevron-up' : 'chevron-down', 13)}</button>`
+      : ''
+  const empty = all.length ? 'Нет доступных обновлений' : 'Инструменты не найдены'
+  return `<header>${head}</header><div class="cli-list">${rows || '<p>' + empty + '</p>'}</div>${toggle}`
 }
 function refreshCliMenu() {
   const top = $('.cli-list')?.scrollTop || 0
@@ -72,6 +107,12 @@ function refreshCliMenu() {
   for (const el of $$('.cli-badge')) uiTree.replace(el, cliBadge())
 }
 async function cliAction(k, v, id) {
+  if (k === 'cli-all') {
+    s.cliAll = !s.cliAll
+    refreshCliMenu()
+    $('.cli-list').scrollTop = 0
+    return
+  }
   if (k === 'cli-run') {
     s.cliConfirm = macs().flatMap((mac, i) =>
       toolsOn(mac)

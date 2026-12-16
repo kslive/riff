@@ -14,7 +14,7 @@ import java.util.Arrays;
 import java.security.MessageDigest;
 import org.json.JSONObject;
 
-/** Takes only an already verified local Cove package. Never accepts a URI. */
+/** Takes only an already verified local Riff package. Never accepts a URI. */
 public final class AppUpdate extends BroadcastReceiver {
     static File folder(Context ctx) { return new File(ctx.getCacheDir(),"cove-release"); }
     static void submit(Context ctx, JSONObject info) throws Exception {
@@ -75,7 +75,7 @@ public final class AppUpdate extends BroadcastReceiver {
             }
         }
         if(status==PackageInstaller.STATUS_FAILURE_ABORTED)return;
-        String text=status==PackageInstaller.STATUS_SUCCESS?"Cove обновлён":"Android не установил обновление Cove";
+        String text=status==PackageInstaller.STATUS_SUCCESS?"Riff обновлён":"Android не установил обновление Riff";
         Toast.makeText(ctx,text,Toast.LENGTH_LONG).show();
     }
 }

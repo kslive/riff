@@ -22,9 +22,15 @@ function queueShortcut() {
 }
 function immediateButton(action, steer, key, disabled = false) {
   const text = steer ? 'Отправить сейчас' : 'Прервать и отправить'
-  const title = text + (key ? ' · ' + key : '')
+  const touch = android()
+  const title = text + (key && !touch ? ' · ' + key : '')
+  const label = touch
+    ? `<span>${steer ? 'Сразу' : 'Прервать'}</span>`
+    : key
+      ? `<span>${text}</span><kbd>${key}</kbd>`
+      : ''
   return `<button data-a="${esc(action)}" class="queue-now${steer ? '' : ' interrupt'}" aria-label="${title}" title="${title}" ${disabled ? 'disabled' : ''}>
-    ${icon(steer ? 'corner-down-right' : 'circle-stop', 13)}${key ? `<span>${text}</span><kbd>${key}</kbd>` : ''}</button>`
+    ${icon(steer ? 'corner-down-right' : 'circle-stop', 13)}${label}</button>`
 }
 function queueEditor(edit, stale, busy) {
   const label = stale ? 'В черновик' : 'Сохранить'
@@ -37,8 +43,9 @@ function queueEditor(edit, stale, busy) {
 function queueList(c) {
   const rows = c.queueItems || [],
     edit = c.queueEdit
-  const busy = c.queuePending || c.delivery?.busy || c.submitting
-  const orphan = edit && !rows.some((item) => item.nonce === edit.nonce && item.text === edit.original)
+  const busy = busySending(c)
+  const orphan =
+    edit && !rows.some((item) => item.nonce === edit.nonce && item.text === edit.original)
   const items = rows
     .map((item, i) => {
       const id = item.nonce
@@ -87,7 +94,7 @@ function syncQueue(c) {
   const steer = now && draftCanSteer(c)
   const hint = steer ? 'Без очереди' : 'С прерыванием'
   const help = now ? ` · ${queueShortcut()} — ${steer ? 'сразу' : 'прервать и отправить'}` : ''
-  const label = working ? 'В очередь · Enter' + help : 'Отправить'
+  const label = working ? (android() ? 'В очередь' : 'В очередь · Enter' + help) : 'Отправить'
   if (send && send.title !== label) {
     send.title = label
     send.setAttribute('aria-label', label)
@@ -113,13 +120,15 @@ function syncQueue(c) {
     uiTree.patch(box, queueList(c))
   }
   const shortcut = $('#queue-shortcut')
-  if (shortcut)
-    uiTree.patch(
-      shortcut,
-      now
-        ? `<span class="queue-hint${steer ? '' : ' interrupt'}" title="${esc(label)}"><kbd>${queueShortcut()}</kbd><span>${hint}</span></span>`
-        : '',
-    )
+  if (!shortcut) return
+  if (!now) return uiTree.patch(shortcut, '')
+  const immediate = android()
+    ? immediateButton('send-now', steer, '', busySending(c))
+    : `<span class="queue-hint${steer ? '' : ' interrupt'}" title="${esc(label)}"><kbd>${queueShortcut()}</kbd><span>${hint}</span></span>`
+  uiTree.patch(shortcut, immediate)
+}
+function busySending(c) {
+  return !!(c.queuePending || c.delivery?.busy || c.submitting)
 }
 function sendImmediate(c) {
   if (!c?.agentChat || c.submitting || c.queuePending) return
