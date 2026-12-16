@@ -325,8 +325,15 @@
         position: relative;
       }
       .tabs {
-        gap: 20px;
+        gap: clamp(12px, 1.3vw, 20px);
         flex-wrap: wrap;
+      }
+      .caption {
+        color: #bfc4d0;
+        font-size: 14px;
+        min-height: 3em;
+        margin-top: 12px;
+        text-wrap: pretty;
       }
       .tabs button {
         color: var(--mute);
@@ -538,6 +545,47 @@
         padding-top: 20px;
         border-top: 1px solid var(--line);
       }
+      #assistant {
+        display: grid;
+        grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+        align-items: center;
+        gap: clamp(30px, 5vw, 74px);
+      }
+      #assistant h2 {
+        margin-top: 16px;
+      }
+      #assistant p,
+      #assistant .link {
+        margin-top: 17px;
+        font-size: 15px;
+        line-height: 1.55;
+      }
+      #assistant p {
+        color: #c1c6d1;
+        text-wrap: pretty;
+      }
+      #assistant blockquote {
+        margin: 20px 0;
+        padding-left: 18px;
+        border-left: 2px solid var(--blue);
+        text-wrap: pretty;
+        font-weight: 500;
+        font-size: 17px;
+      }
+      #assistant .assistant-preview,
+      #assistant img {
+        border-radius: var(--round);
+        width: 100%;
+        height: auto;
+        display: block;
+      }
+      #assistant img {
+        border: 1px solid #ffffff27;
+        cursor: zoom-in;
+      }
+      #assistant .assistant-preview:hover img {
+        border-color: #ffffff55;
+      }
       #license {
         display: grid;
         grid-template-columns: 1fr 1fr;
@@ -599,8 +647,39 @@
           gap: 22px;
         }
       }
+      @media (min-width: 821px) and (max-width: 1100px), (max-width: 614px) {
+        .gallery-foot .tabs {
+          display: grid;
+          grid-template-columns: repeat(3, max-content);
+          gap: 2px 15px;
+        }
+        .tabs button {
+          font-size: 13px;
+          text-align: left;
+          justify-self: start;
+        }
+        .caption {
+          min-height: 4.5em;
+        }
+      }
+      @media (max-width: 365px) {
+        .gallery-foot .tabs {
+          gap: 1px 9px;
+        }
+        .gallery-foot .tabs button {
+          font-size: 12px;
+        }
+        .gallery-foot .arrows button {
+          width: 27px;
+          height: 27px;
+        }
+        .caption {
+          min-height: 6em;
+        }
+      }
       @media (max-width: 820px) {
         .hero,
+        #assistant,
         .changes,
         .info,
         #license {
@@ -810,7 +889,10 @@
               <img id="shot" width="1320" height="760" alt="" />
               <span class="zoom"></span>
             </button>
-            <figcaption class="gallery-foot"></figcaption>
+            <figcaption>
+              <div class="gallery-foot"></div>
+              <p class="caption" aria-live="polite"></p>
+            </figcaption>
           </figure>
         </section>
         <section id="releases" class="chapter">
@@ -820,6 +902,19 @@
           </div>
           <div id="versions"></div>
           <p data-key="footprint" class="fine subtle"></p>
+        </section>
+        <section id="assistant" class="chapter">
+          <button class="assistant-preview" aria-haspopup="dialog">
+            <img width="1320" height="760" alt="" />
+          </button>
+          <div>
+            <span class="pill" id="assistant-label"></span>
+            <h2 data-key="assistantTitle"></h2>
+            <p data-key="assistantIntro"></p>
+            <blockquote data-key="assistantPrompt"></blockquote>
+            <p data-key="assistantResult"></p>
+            <a class="link" data-key="tour" data-doc="README"></a>
+          </div>
         </section>
         <section id="install" class="chapter">
           <div class="split">
@@ -862,7 +957,7 @@
       const all = (selector) => document.querySelectorAll(selector)
       const { url, text, artwork, releases, packageNames } = JSON.parse($('#data').textContent)
       const latest = releases[0]
-      const tag = (r) => 'v' + r.version + '-preview'
+      const tag = (r) => r.tag || 'v' + r.version
       const asset = (r, file) => url + '/releases/download/' + tag(r) + '/' + file
       const code = url + '/blob/' + tag(latest) + '/'
       const preferred = new URLSearchParams(location.search).get('lang')
@@ -933,6 +1028,7 @@
         for (const el of all('[data-index]'))
           el.setAttribute('aria-pressed', el.dataset.index === String(index))
         $('.cover').setAttribute('aria-label', t.open + ' · ' + t.alt[index])
+        $('.caption').textContent = t.captions[index]
         $('dialog').setAttribute('aria-label', t.tabs[index])
       }
       function gallery(t) {
@@ -1074,15 +1170,19 @@
               ? lang === 'ru'
                 ? 'LICENSE.ru.md'
                 : 'LICENSE'
-              : 'docs/' + doc + (lang === 'ru' ? '.ru' : '') + '.md')
+              : (doc === 'README' ? '' : 'docs/') + doc + (lang === 'ru' ? '.ru' : '') + '.md')
           el.insertAdjacentHTML('beforeend', icon('arrow'))
         }
-        $('#build').textContent = t.prerelease + ' ' + latest.version
+        $('#build').textContent = t.release + ' ' + latest.version
         $('time').dateTime = latest.date
         $('time').textContent = date(latest)
         $('h1').innerHTML = t.headline.replace(/(Rust(?: core)?\.)/, '<span>$1</span>')
         $('.cta').innerHTML = buildLink('mac', true) + buildLink('android', false)
         gallery(t)
+        $('#assistant-label').textContent = t.tabs[1]
+        $('#assistant img').src = artwork[lang][1]
+        $('#assistant img').alt = t.alt[1]
+        $('.assistant-preview').setAttribute('aria-label', t.open + ' · ' + t.alt[1])
         $('.filters').setAttribute('aria-label', t.package)
         $('.filters').innerHTML = platforms
           .map(
@@ -1107,13 +1207,16 @@
               '</div>',
           )
           .join('')
-        $('#edition').textContent =
-          'Riff ' + latest.version + ' · ' + t.prerelease + ' · ' + t.build + ' ' + latest.build
+        $('#edition').textContent = 'Riff ' + latest.version + ' · ' + t.build + ' ' + latest.build
         $('#github').href = url + '/releases'
         $('#github').innerHTML = 'GitHub Releases' + icon('arrow')
       }
       const modal = $('dialog')
       $('.cover').onclick = () => modal.showModal()
+      $('.assistant-preview').onclick = () => {
+        showSlide(1)
+        modal.showModal()
+      }
       $('.close').onclick = () => modal.close()
       modal.addEventListener('click', (e) => {
         if (e.target === modal) modal.close()

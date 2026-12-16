@@ -45,7 +45,7 @@ function appUpdateRow() {
     note = 'Сборка без канала обновлений'
     label = ''
   } else if (info?.source === 'unavailable') {
-    note = `${info.version} · Не удалось проверить GitHub. Проверь доступ в gh или загрузи обновление из папки через меню Riff.`
+    note = `${info.version} · Не удалось проверить GitHub. Повтори позже или загрузи обновление из папки через меню Riff.`
     label = 'Повторить'
   } else if (info?.source === 'local') {
     note = `${info.version} · Обновления из локальной папки`

@@ -2,7 +2,7 @@
 
 **English** · [Русский](guide.ru.md) · [Get Riff](../README.md) · [Releases](releases.md)
 
-The preview uses a Russian interface. The labels below include the Russian text where it helps you find a control. All project and device examples in the gallery are fictional.
+The app uses a Russian interface. The labels below include the Russian text where it helps you find a control. All project and device examples in the gallery are fictional.
 
 ## Main Mac
 

@@ -26,3 +26,12 @@ private/
 .cove-vault/
 .cove-view-*
 .cove-state-*
+# Private signing and workspace state
+apk.pass
+*.pfx
+*.keychain-db
+workspace.sealed
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+.git-credentials

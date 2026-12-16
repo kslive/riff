@@ -9,6 +9,43 @@ mkdirSync('out/release-art', { recursive: true })
 const data = (file, type) => 'data:' + type + ';base64,' + readFileSync(file).toString('base64')
 const icon = data('ui/mark.svg', 'image/svg+xml')
 const en = {
+  'Ждут ответа · 2': '2 waiting',
+  'В работе · 3': '3 running',
+  'Что поручить?': 'What should I do?',
+  'Нажми и говори': 'Tap to speak',
+  'Ждёт ответа': 'Waiting',
+  'В работе': 'Running',
+  'Спроси или дай поручение…': 'Ask a question or assign a task…',
+  'Где нужен мой ответ?': 'Which chats need my input?',
+  'В каком формате сохранить дорожки?': 'Which format should I use for the tracks?',
+  'Оставь мини-плеер и проверь звук при сгибе экрана.':
+    'Keep the mini player and check audio when the screen folds.',
+  'Проверка воспроизведения завершена.': 'Playback check complete.',
+  'Все 18 тестов прошли. При сгибе экрана музыка продолжает играть.':
+    'All 18 tests passed. Music keeps playing when you fold the screen.',
+  'Studio · Экспорт дорожек': 'Studio · Track export',
+  'Поручение для чата…': 'Task for this chat…',
+  'Сохрани дорожки в WAV и приложи отчёт.': 'Export the tracks as WAV and attach the report.',
+  '● \u00a0 В ЭФИРЕ': '● \u00a0 ON AIR',
+  'Дальше в эфире': 'Up next',
+  МОСКВА: 'MOSCOW',
+  Добавить: 'Add',
+  'Начать чат': 'Start chat',
+  'Запусти субагентов. Проверь фоновый звук, поворот и внешний экран Fold.':
+    'Have subagents check background audio, rotation and the Fold cover screen.',
+  'Звук в фоне проверен. Идёт проверка поворота и внешнего экрана.':
+    'Background audio passed. Rotation and cover screen tests are running.',
+  'GLM · Внешний экран': 'GLM · Cover screen',
+  'Нужно ли сохранять кнопки плеера на внешнем экране?':
+    'Should the cover screen keep the player controls?',
+  'Оставить кнопки': 'Keep controls',
+  'Только обложка': 'Artwork only',
+  'Свой ответ': 'Other',
+  Субагенты: 'Subagents',
+  'Kimi · Проверяю поворот и смену окна на Fold.':
+    'Kimi · Testing rotation and window changes on the Fold.',
+  'Внешний экран': 'Cover screen',
+  'GLM · Ждёт ответа': 'GLM · Waiting for input',
   Больше: 'More',
   'Результаты тестов плеера': 'Player test results',
   'Страница эфира': 'Player page',
@@ -79,10 +116,46 @@ const context = await browser.newContext({
   deviceScaleFactor: 2,
   reducedMotion: 'reduce',
   locale: 'ru-RU',
+  timezoneId: 'UTC',
 })
 await context.route(/^https?:/, (r) => r.abort())
+await context.clock.setFixedTime(new Date('2026-12-16T09:41:00Z'))
 const png = (buf) => 'data:image/png;base64,' + buf.toString('base64')
-async function screen(page, lang, hash, width, height, mac = false) {
+async function scenario(page, shot) {
+  await page.evaluate((variant) => {
+    if (variant === 'conversation') {
+      closePanel()
+      const a = assistantHistory(),
+        list = assistantTargets(),
+        r = assistantRoom()
+      const [player] = list,
+        tracks = list.find((t) => t.title === 'Экспорт дорожек')
+      a.messages = [
+        { role: 'user', text: 'Где нужен мой ответ?', nonce: 'overview' },
+        { role: 'user', text: 'Оставь мини-плеер и проверь звук при сгибе экрана.', nonce: 'testing' },
+        { role: 'assistant', text: 'Все 18 тестов прошли. При сгибе экрана музыка продолжает играть.' },
+      ]
+      a.jobs = [
+        {
+          ...player,
+          nonce: 'overview',
+          status: 'waiting',
+          note: 'Как продолжать эфир на внешнем экране?',
+        },
+        { ...tracks, nonce: 'overview', status: 'waiting', note: 'В каком формате сохранить дорожки?' },
+        { ...player, nonce: 'testing', status: 'done', result: 'Проверка воспроизведения завершена.' },
+      ]
+      r.target = tracks
+      r.text = 'Сохрани дорожки в WAV и приложи отчёт.'
+      draw()
+    }
+    if (variant === 'tabs') {
+      presentDoc(demos[0], 'D3')
+      presentDoc(demos[0], 'D1')
+    }
+  }, shot)
+}
+async function screen(page, lang, hash, width, height, mac = false, feature = '', selector = '') {
   await page.setViewportSize({ width, height })
   await page.goto(pathToFileURL('out/demo.html').href + '?capture=' + lang + width + height + '#' + hash)
   await page.locator('#shell').waitFor()
@@ -99,9 +172,11 @@ async function screen(page, lang, hash, width, height, mac = false) {
     }
     draw()
   }, mac)
+  if (feature) await scenario(page, feature)
   await page.evaluate(() => document.fonts.ready)
   await page.waitForTimeout(650)
   for (const frame of page.frames()) {
+    if (frame.parentFrame() && !(await (await frame.frameElement()).isVisible())) continue
     await frame.evaluate(
       async ({ lang, dict }) => {
         const translate = (s) => {
@@ -127,6 +202,7 @@ async function screen(page, lang, hash, width, height, mac = false) {
           }
           for (const el of document.querySelectorAll('[placeholder]'))
             el.placeholder = translate(el.placeholder)
+          for (const el of document.querySelectorAll('textarea,input')) el.value = translate(el.value)
         }
         await document.fonts.ready
       },
@@ -135,11 +211,14 @@ async function screen(page, lang, hash, width, height, mac = false) {
   }
   await page.waitForTimeout(80)
   for (const frame of page.frames()) {
+    if (frame.parentFrame() && !(await (await frame.frameElement()).isVisible())) continue
     const words = await frame.evaluate(
       () =>
         document.body.innerText +
         '\n' +
-        [...document.querySelectorAll('[placeholder]')].map((e) => e.placeholder).join('\n'),
+        [...document.querySelectorAll('[placeholder]')]
+          .map((e) => e.placeholder + '\n' + (e.value || ''))
+          .join('\n'),
     )
     if (lang === 'en')
       assert.doesNotMatch(
@@ -152,7 +231,7 @@ async function screen(page, lang, hash, width, height, mac = false) {
       )
     assert.doesNotMatch(words, /\/Users\/|cove1\/|https?:\/\/|[\w.-]+@[\w.-]+\.\w+/i)
   }
-  return png(await page.screenshot({ animations: 'disabled' }))
+  return png(await (selector ? page.locator(selector) : page).screenshot({ animations: 'disabled' }))
 }
 // The four rising strokes repeat the app mark in the contour lines.
 function waves(light = false) {
@@ -206,6 +285,7 @@ const css = `${fonts} *{box-sizing:border-box}body{margin:0;font:500 18px Geist;
 .systems{position:absolute;left:62px;bottom:94px;display:flex;align-items:center;gap:14px;color:#e8e9f4;font-size:18px;letter-spacing:-.025em}
 .systems span{padding:7px 14px;border:1px solid #ffffff3d;border-radius:24px;background:#0b0c1a55}
 .signature{position:absolute;display:flex;align-items:center;gap:8px;font-size:45px;letter-spacing:-.055em;font-weight:655}
+.art-label{position:absolute;font-size:26px;letter-spacing:-.03em;font-weight:580;color:#ecf0ff}
 .signature img{width:72px;height:72px}
 
 `
@@ -238,6 +318,44 @@ try {
   )
   for (const lang of ['en', 'ru']) {
     const ru = lang === 'ru'
+    const chat = await screen(c, lang, 'assistant&dark', 1000, 790, true, 'conversation')
+    const home = await screen(c, lang, 'assistant&dark', 372, 790)
+    const tabs = await screen(c, lang, 'tabs&files', 1320, 890, true, 'tabs')
+    const picker = await screen(c, lang, 'accounts&dark', 1150, 898, true, '', '.agent-picker')
+    const workers = await screen(c, lang, 'team&dark', 1120, 790, true, '', '.menu-workers')
+    const question = await screen(c, lang, 'team&folded&dark', 1120, 790, true, '', '.worker-question')
+    await art(
+      layout,
+      'assistant.' + lang,
+      `<main class="stage hero" style="background:radial-gradient(ellipse at 98% 20%,#2d536f,transparent 58%),radial-gradient(ellipse at 14% 94%,#493e85,transparent 63%),#10121f">${waves()}
+      <figure class="mac" style="top:52px;left:77px;width:832px"><img src="${chat}"><i class="lights"></i></figure>
+      ${phone(home, 'top:63px;right:82px;width:285px', true)}
+    </main>`,
+      1320,
+      760,
+    )
+    await art(
+      layout,
+      'tabs.' + lang,
+      `<main class="stage light" style="background:radial-gradient(ellipse at 17% 14%,#f1f3fc,transparent 60%),linear-gradient(112deg,#cdd6f0,#ebe0fb 63%,#f2dce9)">${waves(true)}
+      <figure class="mac" style="top:47px;left:166px;width:988px"><img src="${tabs}"><i class="lights"></i></figure>
+    </main>`,
+      1320,
+      760,
+    )
+    await art(
+      layout,
+      'agents.' + lang,
+      `<main class="stage hero">${waves()}
+      <div class="art-label" style="left:95px;top:83px">${ru ? 'Модель и глубина рассуждения' : 'Model and reasoning effort'}</div>
+      <figure class="mac" style="left:95px;top:138px;width:549px"><img src="${picker}"></figure>
+      <div class="art-label" style="left:737px;top:83px">${ru ? 'Параллельные проверки' : 'Parallel checks'}</div>
+      <figure class="mac" style="left:737px;top:138px;width:483px"><img src="${workers}"></figure>
+      <figure class="mac" style="left:284px;top:544px;width:904px"><img src="${question}"></figure>
+    </main>`,
+      1320,
+      760,
+    )
     const desk = await screen(c, lang, 'dark&files', 1160, 884, true)
     const terminal = await screen(c, lang, 'term&dark', 370, 794)
     const app = await screen(c, lang, '', 372, 790)

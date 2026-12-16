@@ -12,18 +12,26 @@ const github = 'https://github.com/kslive/riff'
 const filename = process.env.RIFF_RELEASE_PAGE || 'out/releases/Riff-Releases.html'
 const url = pathToFileURL(filename).href
 const fileLinks = new Set()
+const downloads = (r) => github + '/releases/download/' + (r.tag || 'v' + r.version) + '/'
 for (const r of releases) {
-  const base = github + '/releases/download/v' + r.version + '-preview/'
+  const base = downloads(r)
   for (const name of ['SHA256SUMS', ...Object.values(r.packages).map((p) => p.file)])
     fileLinks.add(base + name)
 }
-const current = github + '/releases/download/v' + releases[0].version + '-preview/'
+const current = downloads(releases[0])
 fileLinks.add(current + 'Riff-Releases.html')
 fileLinks.add(current + 'tinyasr-cli-source.tar.gz')
 
 for (const l of ['en', 'ru']) {
   const ext = l === 'ru' ? '.ru' : ''
-  for (const stem of ['README', 'docs/releases', 'docs/guide', 'docs/notices', 'docs/updates']) {
+  for (const stem of [
+    'README',
+    'CONTRIBUTING',
+    'docs/releases',
+    'docs/guide',
+    'docs/notices',
+    'docs/updates',
+  ]) {
     const file = stem + ext + '.md'
     const md = read(file)
     const html = marked.parse(md)
@@ -36,7 +44,8 @@ for (const l of ['en', 'ru']) {
     if (stem === 'README') {
       assert.match(md, /Orca.*Rust/)
       assert.doesNotMatch(md, /\/Users\/|(?:^|\s)\w+@\w+[.]|across your Macs|все маки/i)
-      for (const img of ['hero', 'board', 'mobile']) assert.ok(md.includes(img + '.' + l + '.png'))
+      for (const img of ['hero', 'assistant', 'agents', 'tabs', 'board', 'mobile'])
+        assert.ok(md.includes(img + '.' + l + '.png'))
     }
     if (stem === 'docs/releases')
       for (const href of fileLinks)
@@ -46,6 +55,13 @@ for (const l of ['en', 'ru']) {
 const notes = read('out/releases/notes.md')
 assert.match(notes, /hero[.]en[.]png/)
 assert.match(notes, /hero[.]ru[.]png/)
+assert.match(notes, /assistant[.]en[.]png/)
+assert.match(notes, /assistant[.]ru[.]png/)
+assert.match(notes, /MIT/)
+assert.doesNotMatch(
+  notes,
+  /private repository|приватному репозиторию|All rights reserved|Все права защищены/i,
+)
 for (const href of fileLinks) if (href.startsWith(current)) assert.ok(notes.includes(href), href)
 console.log('PASS bilingual documentation, package links and release notes')
 
@@ -115,9 +131,14 @@ for (const engine of [chromium, webkit]) {
         const text = await el('body').innerText()
         if (l === 'en') assert.doesNotMatch(text, /[а-яё]/i)
         else assert.match(text, /Лёгкий клон Orca/)
-        for (let i = 0; i < 3; i++) {
+        assert.equal(await el('figure [data-index]').count(), 6)
+        assert.match(text, /MIT/)
+        const captions = new Set()
+        for (let i = 0; i < 6; i++) {
           await el('figure [data-index="' + i + '"]').click()
           await p.evaluate(() => document.querySelector('#shot').decode())
+          captions.add(await el('.caption').innerText())
+          await checkWidth()
           assert.equal(
             await p.evaluate(
               ({ l, i }) => {
@@ -132,10 +153,15 @@ for (const engine of [chromium, webkit]) {
             true,
           )
         }
+        assert.equal(captions.size, 6)
         await el('.cover').click()
         assert.ok(await el('dialog').isVisible())
         await p.keyboard.press('ArrowRight')
         assert.equal(await el('dialog [data-index="0"]').getAttribute('aria-pressed'), 'true')
+        await p.keyboard.press('Escape')
+        await el('dialog').waitFor({ state: 'hidden' })
+        await el('.assistant-preview').click()
+        assert.equal(await el('dialog [data-index="1"]').getAttribute('aria-pressed'), 'true')
         await p.keyboard.press('Escape')
         await el('dialog').waitFor({ state: 'hidden' })
       }

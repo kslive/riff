@@ -2,15 +2,56 @@
 
 **English** · [Русский](releases.ru.md) · [Riff](../README.md) · [GitHub Releases](https://github.com/kslive/riff/releases)
 
-Downloads require access to the private repository.
+Open source · MIT · Apple Silicon and ARM64
 
-## [0.1.8 · Chat history, message queue and Android](https://github.com/kslive/riff/releases/tag/v0.1.8-preview)
+## [0.1.9 · Open source and automatic updates](https://github.com/kslive/riff/releases/tag/v0.1.9)
 
-**16 December 2026** · Build 18 · Preview
+**16 December 2026** · Build 19 · Release
 
 **A lightweight Orca clone with a Rust core.** Chat with coding agents, run commands and review the result in one window.
 
 ![A chat, a radio player preview, terminal test results and a Progress panel.](release/hero.en.png)
+
+- Riff is now available under MIT. Build the Mac and Android apps from source and try the demo without connecting an account.
+- The Mac can check public releases without GitHub CLI or a login. Riff verifies signed Mac and Android packages separately.
+- Explore Assistant, reasoning levels, parallel agents and result tabs in six illustrated walkthroughs in English and Russian.
+
+| Package | Download | Size |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.9/Riff-macOS.zip) | 47.0 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.9/Riff-arm64.apk) | 2.2 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.9/Riff-Server.zip) | 2.7 MB |
+
+### Assistant · What needs my input?
+
+Ask Assistant by voice or text. It can look up a task by title, project or agent. A status question leaves running jobs alone.
+
+> “Ask @Track export to save the tracks as WAV and attach the report.”
+
+![Assistant showing two questions and a completed assignment on Mac and Android.](release/assistant.en.png)
+
+The original chat keeps its agent and history. Open the assignment card to review the result or a permission request. Dictation runs on your Mac in English, Russian and Ukrainian.
+
+### Features
+
+- **Agents** · Pick a model and reasoning effort. Ask Kimi and GLM to check different screens in parallel.
+- **Tabs** · Keep a test report, a recording, an HTML preview and a terminal in separate tabs inside the chat.
+- **Tasks** · Find the question blocking a build, answer it and return to the board to see what’s ready for review.
+- **Android** · Scan an invitation from your Mac. Open a report or answer a question from your phone or tablet.
+
+Riff uses the system WebKit and Android WebView. Offline dictation accounts for 36.1 MB of the Mac download.
+
+Check for updates in Settings → Management → Riff. The Mac can fetch public releases without a login or import signed packages from a folder. Android downloads from that Mac and asks before installing. The server updates separately.
+
+> Pair only devices you trust. New chats use full access where supported. Choose Ask in the shield menu before sending a message if you want to review actions.
+
+Localized illustrations use fictional projects. The app interface is in Russian.
+
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.9/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.9/Riff-Releases.html) · [Explore Riff](../README.md)
+
+## [0.1.8 · Chat history, message queue and Android](https://github.com/kslive/riff/releases/tag/v0.1.8-preview)
+
+**16 December 2026** · Build 18 · Preview
 
 - Pick up a chat on Android. Open a file from Progress or answer a question from the agent while a build runs.
 - Open the full conversation at once. Command details load as you expand them. Tool activity no longer splits words in a reply.
@@ -23,15 +64,7 @@ Downloads require access to the private repository.
 | Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.8-preview/Riff-arm64.apk) | 2.2 MB |
 | Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.8-preview/Riff-Server.zip) | 2.7 MB |
 
-Riff uses the system WebKit and Android WebView. Offline dictation accounts for 36.1 MB of the Mac download.
-
-Check for updates in Settings → Management → Riff. The Mac uses GitHub CLI with access to this repository or imports signed packages from a folder. Android downloads from that Mac and asks before installing. The server updates separately.
-
-> Pair only devices you trust. New chats use full access where supported. Choose Ask in the shield menu before sending a message if you want to review actions.
-
-Localized illustrations use fictional projects. The app interface is in Russian.
-
-[Checksums](https://github.com/kslive/riff/releases/download/v0.1.8-preview/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.8-preview/Riff-Releases.html)
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.8-preview/SHA256SUMS)
 
 ## [0.1.4 · Background server for Mac](https://github.com/kslive/riff/releases/tag/v0.1.4-preview)
 
@@ -52,7 +85,7 @@ Localized illustrations use fictional projects. The app interface is in Russian.
 **15 December 2026** · Build 5 · Preview
 
 - Connect a Mac to Android, review tasks, open terminals and inspect shared results.
-- This archive uses the original package names. For a new installation, use the current preview.
+- This archive uses the original package names. For a new installation, use the latest release.
 
 | Package | Download | Size |
 | --- | --- | ---: |
@@ -61,4 +94,4 @@ Localized illustrations use fictional projects. The app interface is in Russian.
 
 [Checksums](https://github.com/kslive/riff/releases/download/v0.1.3-preview/SHA256SUMS)
 
-[© 2026 Riff. All rights reserved.](../LICENSE) · [Third-party notices](notices.md)
+[© 2026 Riff. MIT License.](../LICENSE) · [Third-party notices](notices.md)

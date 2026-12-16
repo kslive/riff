@@ -6,13 +6,13 @@
 
 Open **Settings → Management → Riff** (Настройки → Управление → Riff). Choose **Check** (Проверить). The download button in the Mac sidebar updates agent CLIs separately.
 
-- **Main Mac** · Retrieves signed packages from GitHub Releases with the active GitHub CLI profile. For private repositories the profile needs read access. Riff does not switch accounts. It checks the local folder every 90 seconds and normally checks GitHub every six hours. An unavailable source is retried after about five minutes. Check manually to retry immediately.
+- **Main Mac** · From 0.1.9, Riff reads the public GitHub release list over HTTPS without a login. If the public list is unavailable, the Mac can try an existing GitHub CLI session. This also supports private forks. Riff never switches accounts. It checks the local folder every 90 seconds and normally checks GitHub every six hours. An unavailable source is retried after about five minutes. Check manually to retry immediately.
 - **Android** · Checks the main Mac over its existing paired connection about every five minutes while the app is active. The phone needs no GitHub credentials. When you tap Update, Riff downloads the APK. Android may ask you to allow installations from Riff. Confirm the system dialog. If Android closes the app, reopen it. Do not uninstall first, since that deletes the pairing keys.
 - **Additional Macs** · A paired Mac with the graphical app can receive a signed archive. Installation still requires local confirmation. A Mac running only **Riff Server** uses the separate server package.
 
 ### If the release is unavailable
 
-Use `gh repo view kslive/riff` to check the current CLI account. Git push access can use another account. Alternatively, download the app package and matching JSON from the **same release**. On the Mac choose **Riff → Загрузить обновление из папки…** and select that folder.
+Check your connection and try again. Older builds use an authorized GitHub CLI session. You can also download the app package and matching JSON from the **same release**. On the Mac choose **Riff → Загрузить обновление из папки…** and select that folder.
 
 | Platform | Signed pair |
 | --- | --- |
@@ -36,7 +36,7 @@ A busy host refuses replacement. Existing pairing keys stay in place.
 
 The client checks the Ed25519 signature, channel, build, platform, file size and SHA-256. Transfers between paired devices use 384 KiB chunks with a 160 MiB limit. Android checks the package ID, version and signing certificate. macOS checks the bundle, code signature, team identifier and a WebKit preflight before swapping directories.
 
-Finish any active local agents, terminals or CLI updates before restarting. A failed preflight leaves the old app in place. If the relaunch helper fails to start, Riff reverses the swap. There is no automatic rollback after the new app has launched. The Mac preview has a local signature and is not notarized by Apple.
+Finish any active local agents, terminals or CLI updates before restarting. A failed preflight leaves the old app in place. If the relaunch helper fails to start, Riff reverses the swap. There is no automatic rollback after the new app has launched. The Mac app has a local signature and is not notarized by Apple.
 
 ## Build a separate channel
 
@@ -75,4 +75,4 @@ npm run release:page -- out
 npm run test:release
 ```
 
-The optional directory after `--` contains the final Mac, Android and server packages. The generator verifies their sizes and SHA-256 digests before writing the Markdown archives in `docs/`. It also writes `out/releases/notes.md` and the self-contained `out/releases/Riff-Releases.html` for the private GitHub release. The page itself has no network dependencies. The download links require repository access.
+The optional directory after `--` contains the final Mac, Android and server packages. The generator verifies their sizes and SHA-256 digests before writing the Markdown archives in `docs/`. It also writes `out/releases/notes.md` and the self-contained `out/releases/Riff-Releases.html` for GitHub Releases. The gallery and checksums work offline. Downloading a package requires a network connection.

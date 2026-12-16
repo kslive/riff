@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.1.9",
+    "build": 19,
+    "date": "2026-12-16",
+    "packages": {
+      "mac": {
+        "file": "Riff-macOS.zip",
+        "bytes": 46973638,
+        "sha256": "e89be637a5e481bc13759c570c403de84f7a3b6aea6906fc43cd17bdf6b559f6"
+      },
+      "android": {
+        "file": "Riff-arm64.apk",
+        "bytes": 2155516,
+        "sha256": "a2d37fb5af48c0a94b2c54559bed43d66091ad95744451fb15d33086e556af4d"
+      },
+      "server": {
+        "file": "Riff-Server.zip",
+        "bytes": 2680044,
+        "sha256": "065333ae126b4ec3664861393de2bffdfe1ba0fb31d532a843c92f37c18b233e"
+      }
+    }
+  },
+  {
     "version": "0.1.8",
     "build": 18,
     "date": "2026-12-16",
@@ -19,7 +41,8 @@
         "bytes": 2668576,
         "sha256": "b061f7faf382e03d6c4214288653bceb8811cbfbe4e77e39910ca323d26e62f5"
       }
-    }
+    },
+    "tag": "v0.1.8-preview"
   },
   {
     "version": "0.1.4",
@@ -36,7 +59,8 @@
         "bytes": 2649262,
         "sha256": "56ef3e80ee894ad7e8687df96e9c0d5ecfed293d0614dfbeceded98559f8d579"
       }
-    }
+    },
+    "tag": "v0.1.4-preview"
   },
   {
     "version": "0.1.3",
@@ -53,6 +77,7 @@
         "bytes": 9262568,
         "sha256": "4f66091849f98201b8dcfec8e540be090d56f82a8b3ca508c51131c3160f88da"
       }
-    }
+    },
+    "tag": "v0.1.3-preview"
   }
 ]

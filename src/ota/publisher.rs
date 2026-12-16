@@ -4,9 +4,7 @@ use super::*;
 use ed25519_dalek::{Signer, SigningKey};
 use std::io::{Seek, SeekFrom};
 use std::os::unix::fs::PermissionsExt;
-use std::process::{Command, Stdio};
-use std::time::Duration;
-use wait_timeout::ChildExt;
+mod github;
 use zeroize::Zeroizing;
 
 fn signing_key(path: &Path, create: bool) -> Result<SigningKey> {
@@ -123,112 +121,38 @@ fn adopt(source: &Path, root: &Path, target: &str, key: &VerifyingKey) -> Result
     })?;
     Ok(true)
 }
-fn github(args: &[&str], stdout: Option<&File>, timeout: u64) -> Result<()> {
-    let path = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/usr/bin/gh"]
-        .into_iter()
-        .find(|p| Path::new(p).is_file())
-        .context("GitHub CLI required")?;
-    let mut child = Command::new(path)
-        .args(args)
-        .env("GH_PROMPT_DISABLED", "1")
-        .env("GH_NO_UPDATE_NOTIFIER", "1")
-        .env("GH_HOST", "github.com")
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .stdout(if let Some(dest) = stdout {
-            Stdio::from(dest.try_clone()?)
-        } else {
-            Stdio::null()
-        })
-        .spawn()?;
-    let Some(status) = child.wait_timeout(Duration::from_secs(timeout))? else {
-        let _ = child.kill();
-        let _ = child.wait();
-        bail!("release lookup timeout")
-    };
-    ensure!(status.success(), "release not accessible");
-    Ok(())
-}
 pub(super) fn fetch(root: &Path, key: &VerifyingKey) -> Result<bool> {
     let Some(repo) = option_env!("COVE_RELEASE_REPO").filter(|s| !s.is_empty()) else {
         return Ok(false);
     };
-    fetch_with(root, key, repo, current(), github)
+    let (source, releases) = github::Source::discover(repo)?;
+    fetch_with(root, key, current(), &releases, |tag, file, dir, max| {
+        source.download(tag, file, dir, max)
+    })
 }
 
 fn fetch_with(
     root: &Path,
     key: &VerifyingKey,
-    repo: &str,
     current_build: u32,
-    mut run: impl FnMut(&[&str], Option<&File>, u64) -> Result<()>,
+    releases: &[github::Release],
+    mut download: impl FnMut(&str, &str, &Path, u64) -> Result<()>,
 ) -> Result<bool> {
-    ensure!(
-        repo.split('/').count() == 2
-            && repo
-                .split('/')
-                .all(|s| s.starts_with(|c: char| c.is_ascii_alphanumeric())
-                    && s.bytes()
-                        .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c))),
-        "invalid release source"
-    );
-    let mut tags = tempfile::tempfile()?;
-    run(
-        &[
-            "release",
-            "list",
-            "--repo",
-            repo,
-            "--exclude-drafts",
-            "--limit",
-            "6",
-            "--json",
-            "tagName",
-        ],
-        Some(&tags),
-        16,
-    )?;
-    tags.rewind()?;
-    let list: Vec<Value> = serde_json::from_reader(tags.take(16384))?;
     // Releases can ship either platform separately. Resolve each independently
     // before fetching binaries, including when a hotfix for an older build is
     // published last. The signed build number is authoritative.
     let mut candidates = std::collections::BTreeMap::<_, (&str, Signed)>::new();
-    for tag in list
-        .iter()
-        .filter_map(|v| v["tagName"].as_str())
-        .filter(|s| {
-            s.starts_with("v")
-                && s.len() <= 96
-                && s.bytes()
-                    .all(|c| c.is_ascii_alphanumeric() || b".-+".contains(&c))
-        })
-        .take(6)
-    {
+    for release in releases {
+        let tag = release.tag_name.as_str();
         let dir = tempfile::tempdir()?;
-        let path = dir.path().to_str().context("release temp path")?;
-        if run(
-            &[
-                "release",
-                "download",
-                tag,
-                "-R",
-                repo,
-                "--pattern",
-                "Cove-arm64.apk.json",
-                "--pattern",
-                "Riff-macOS.zip.json",
-                "--dir",
-                path,
-            ],
-            None,
-            22,
-        )
-        .is_err()
-        {
-            continue;
-        }
         for target in [ANDROID, MAC] {
+            let filename = asset(target)?;
+            let sidecar = format!("{filename}.json");
+            if !release.contains(&sidecar, 4096)
+                || download(tag, &sidecar, dir.path(), 4096).is_err()
+            {
+                continue;
+            }
             let Ok(m) = manifest(dir.path(), target, key) else {
                 continue;
             };
@@ -245,7 +169,7 @@ fn fetch_with(
         }
     }
     ensure!(
-        !candidates.is_empty() || list.is_empty(),
+        !candidates.is_empty() || releases.is_empty(),
         "no verified release"
     );
     // A broken Android asset must not prevent a verified Mac update, or vice versa.
@@ -260,32 +184,17 @@ fn fetch_with(
         {
             continue;
         }
-        let mut download = || -> Result<()> {
+        let mut store = || -> Result<()> {
             let dir = tempfile::tempdir()?;
-            let path = dir.path().to_str().context("release temp path")?;
             std::fs::write(
                 dir.path().join(format!("{filename}.json")),
                 serde_json::to_vec(&m)?,
             )?;
-            run(
-                &[
-                    "release",
-                    "download",
-                    tag,
-                    "-R",
-                    repo,
-                    "--pattern",
-                    filename,
-                    "--dir",
-                    path,
-                ],
-                None,
-                120,
-            )?;
+            download(tag, filename, dir.path(), m.info.size)?;
             adopt(dir.path(), root, target, key)?;
             Ok(())
         };
-        if let Err(e) = download() {
+        if let Err(e) = store() {
             result = Err(e);
         }
     }
@@ -330,27 +239,24 @@ mod tests {
             std::fs::write(folder.join(asset(target)?), tag)?;
             sign(&key, target, &folder, build, &format!("0.1.{build}"))?;
         }
+        let entries = releases.map(|(tag, target, _)| {
+            let file = asset(target).unwrap();
+            json!({"tag_name":tag,"assets":[
+                {"name": format!("{file}.json"),"size":325},
+                {"name": file,"size":tag.len()}
+            ]})
+        });
+        let index: Vec<github::Release> = serde_json::from_value(json!(entries))?;
         let mut downloads = Vec::new();
         let mut check = |corrupt_android: bool| -> Result<bool> {
-            fetch_with(&feed, &pk, "owner/riff", 3, |args, stdout, _| {
-                if let Some(mut out) = stdout {
-                    out.write_all(br#"[{"tagName":"v5"},{"tagName":"v4"},{"tagName":"v6"}]"#)?;
-                    return Ok(());
-                }
-                let tag = args[2];
-                let src = t.path().join(tag);
-                let dest = Path::new(args.last().unwrap());
-                for pattern in args.windows(2).filter(|pair| pair[0] == "--pattern") {
-                    let name = pattern[1];
-                    if !src.join(name).exists() {
-                        continue;
-                    }
-                    std::fs::copy(src.join(name), dest.join(name))?;
-                    if !name.ends_with(".json") {
-                        downloads.push(tag.to_owned());
-                        if corrupt_android && name == asset(ANDROID)? {
-                            std::fs::write(dest.join(name), "XX")?;
-                        }
+            fetch_with(&feed, &pk, 3, &index, |tag, name, dest, max| {
+                let src = t.path().join(tag).join(name);
+                assert!(src.metadata()?.len() <= max);
+                std::fs::copy(src, dest.join(name))?;
+                if !name.ends_with(".json") {
+                    downloads.push(tag.to_owned());
+                    if corrupt_android && name == asset(ANDROID)? {
+                        std::fs::write(dest.join(name), "XX")?;
                     }
                 }
                 Ok(())

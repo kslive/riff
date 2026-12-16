@@ -1,4 +1,4 @@
-// Render a private GitHub archive, bilingual release notes and a portable page.
+// Render a GitHub archive, bilingual release notes and a portable page.
 // Only the demo artwork and the explicit package metadata go into the page.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
@@ -7,7 +7,7 @@ const read = (f) => readFileSync(f, 'utf8')
 const url = 'https://github.com/kslive/riff'
 const releases = JSON.parse(read('docs/release/versions.json'))
 const latest = releases[0]
-const tag = (r) => 'v' + r.version + '-preview'
+const tag = (r) => r.tag || 'v' + r.version
 const link = (r) => url + '/releases/tag/' + tag(r)
 const asset = (r, name) => url + '/releases/download/' + tag(r) + '/' + name
 const code = url + '/blob/' + tag(latest) + '/'
@@ -34,6 +34,7 @@ const text = {
     archive: 'Releases',
     install: 'Install',
     license: 'License',
+    release: 'Release',
     prerelease: 'Preview',
     build: 'Build',
     headline: 'A lightweight Orca clone with a Rust core.',
@@ -52,7 +53,7 @@ const text = {
     checks: 'Checksums',
     offline: 'Offline release page',
     download: 'Download',
-    access: 'Downloads require access to the private repository.',
+    access: 'Open source · MIT · Apple Silicon and ARM64',
     action: 'Copy SHA-256',
     copied: 'Copied',
     manualCopy: 'Select and copy this checksum',
@@ -61,17 +62,44 @@ const text = {
       android: 'Phone or tablet · ARM64 · Android 9+',
       server: 'Background host · Apple Silicon · macOS 14+',
     },
-    tabs: ['Workspace', 'Android', 'Tasks'],
+    tabs: ['Workspace', 'Assistant', 'Agents', 'Tabs', 'Tasks', 'Android'],
+    captions: [
+      'Run a command alongside your chat. Inspect the output and open a preview while the agent keeps working.',
+      'Ask which tasks need your input. Use @ to send an instruction to an existing chat and follow its reply.',
+      'Pick a model and reasoning effort. Ask Kimi and GLM to check different screens in parallel.',
+      'Keep a test report, a recording, an HTML preview and a terminal in separate tabs inside the chat.',
+      'Find the question blocking a build, answer it and return to the board to see what’s ready for review.',
+      'Scan an invitation from your Mac. Open a report or answer a question from your phone or tablet.',
+    ],
+    assistantTitle: 'What needs my input?',
+    assistantIntro:
+      'Ask Assistant by voice or text. It can look up a task by title, project or agent. A status question leaves running jobs alone.',
+    assistantPrompt: '“Ask @Track export to save the tracks as WAV and attach the report.”',
+    assistantResult:
+      'The original chat keeps its agent and history. Open the assignment card to review the result or a permission request. Dictation runs on your Mac in English, Russian and Ukrainian.',
+    features: 'Features',
+    tour: 'Explore Riff',
     open: 'Enlarge screenshot',
     close: 'Close',
     gallery: 'Screenshots',
     alt: [
       'A chat, a radio player preview, terminal test results and a Progress panel.',
-      'A chat list, a player and a pending question on Android.',
+      'Assistant showing two questions and a completed assignment on Mac and Android.',
+      'Model and reasoning controls, two parallel agent checks and a question.',
+      'Separate tabs for an HTML player preview, a report, a video and a terminal.',
       'The task board grouped by status.',
+      'A chat list, a player and a pending question on Android.',
     ],
     slides: 'Localized illustrations use fictional projects. The app interface is in Russian.',
     notes: {
+      19: [
+        'Open source and automatic updates',
+        [
+          'Riff is now available under MIT. Build the Mac and Android apps from source and try the demo without connecting an account.',
+          'The Mac can check public releases without GitHub CLI or a login. Riff verifies signed Mac and Android packages separately.',
+          'Explore Assistant, reasoning levels, parallel agents and result tabs in six illustrated walkthroughs in English and Russian.',
+        ],
+      ],
       18: [
         'Chat history, message queue and Android',
         [
@@ -92,14 +120,14 @@ const text = {
         'First paired preview',
         [
           'Connect a Mac to Android, review tasks, open terminals and inspect shared results.',
-          'This archive uses the original package names. For a new installation, use the current preview.',
+          'This archive uses the original package names. For a new installation, use the latest release.',
         ],
       ],
     },
     setup: [
       [
         'macOS',
-        'Unzip Riff, move it to Applications and open it. Press ⌘I to choose a project. Click + to start a chat. The preview has a local signature and is not notarized by Apple.',
+        'Unzip Riff, move it to Applications and open it. Press ⌘I to choose a project. Click + to start a chat. The app is locally signed and has no Apple notarization.',
       ],
       [
         'Android',
@@ -111,10 +139,10 @@ const text = {
       ],
     ],
     update:
-      'Check for updates in Settings → Management → Riff. The Mac uses GitHub CLI with access to this repository or imports signed packages from a folder. Android downloads from that Mac and asks before installing. The server updates separately.',
+      'Check for updates in Settings → Management → Riff. The Mac can fetch public releases without a login or import signed packages from a folder. Android downloads from that Mac and asks before installing. The server updates separately.',
     trust:
       'Pair only devices you trust. New chats use full access where supported. Choose Ask in the shield menu before sending a message if you want to review actions.',
-    rights: 'All rights reserved.',
+    rights: 'MIT License.',
     third: 'Third-party notices',
     terms: 'Riff license',
     learn: 'Update guide',
@@ -126,6 +154,7 @@ const text = {
     archive: 'Релизы',
     install: 'Установка',
     license: 'Лицензия',
+    release: 'Релиз',
     prerelease: 'Превью',
     build: 'Сборка',
     headline: 'Лёгкий клон Orca с ядром на Rust.',
@@ -144,7 +173,7 @@ const text = {
     checks: 'Контрольные суммы',
     offline: 'Страница релизов для скачивания',
     download: 'Скачать',
-    access: 'Для загрузки нужен доступ к приватному репозиторию.',
+    access: 'Открытый код · MIT · Apple Silicon и ARM64',
     action: 'Скопировать SHA-256',
     copied: 'Скопировано',
     manualCopy: 'Выдели и скопируй контрольную сумму',
@@ -153,17 +182,44 @@ const text = {
       android: 'Телефон или планшет · ARM64 · Android 9+',
       server: 'Фоновый сервер · Apple Silicon · macOS 14+',
     },
-    tabs: ['Обзор', 'Android', 'Задачи'],
+    tabs: ['Обзор', 'Ассистент', 'Агенты', 'Вкладки', 'Задачи', 'Android'],
+    captions: [
+      'Запусти команду рядом с чатом. Пока агент работает, можно изучить вывод и открыть макет.',
+      'Спроси, где нужен твой ответ. Укажи через @, в какой чат передать задание, и следи за результатом.',
+      'Выбери модель и глубину рассуждения. Поручи Kimi и GLM параллельно проверить разные экраны.',
+      'Переключайся между отчётом, записью экрана, HTML-макетом и терминалом во вкладках чата.',
+      'Найди вопрос, который задерживает сборку, ответь и вернись на доску за готовыми результатами.',
+      'Отсканируй приглашение с Мака. Открой отчёт или ответь агенту с телефона или планшета.',
+    ],
+    assistantTitle: 'Где нужен мой ответ?',
+    assistantIntro:
+      'Спроси Ассистента голосом или текстом. Он найдёт задачу по названию, проекту или агенту. Запрос о статусе не запускает работу заново.',
+    assistantPrompt: '«Попроси @Экспорт дорожек сохранить звук в WAV и приложить отчёт».',
+    assistantResult:
+      'В исходном чате сохраняются агент и история. Открой карточку поручения, чтобы проверить результат или запрос прав. Диктовка работает на Маке на русском, английском и украинском языках.',
+    features: 'Возможности',
+    tour: 'Знакомство с Riff',
     open: 'Увеличить изображение',
     close: 'Закрыть',
     gallery: 'Иллюстрации',
     alt: [
       'Чат, макет плеера, результаты тестов в терминале и панель прогресса.',
-      'Список чатов, плеер и вопрос агента на Android.',
+      'Ассистент показывает два вопроса и результат поручения на Маке и Android.',
+      'Выбор модели и глубины рассуждения, две параллельные проверки и вопрос агента.',
+      'Отдельные вкладки для HTML-макета, отчёта, видео и терминала.',
       'Доска задач с группировкой по статусу.',
+      'Список чатов, плеер и вопрос агента на Android.',
     ],
     slides: 'На иллюстрациях показаны вымышленные проекты. Интерфейс приложения на русском языке.',
     notes: {
+      19: [
+        'Открытый код и обновления',
+        [
+          'Riff выходит под лицензией MIT. Приложения для Mac и Android можно собрать из исходников, а демоверсию запустить без учётной записи.',
+          'Mac проверяет открытые релизы без GitHub CLI и входа в аккаунт. Riff проверяет подписи пакетов для Mac и Android отдельно.',
+          'Шесть иллюстраций на русском и английском показывают Ассистента, глубину рассуждения, параллельную работу агентов и вкладки с результатами.',
+        ],
+      ],
       18: [
         'История чата, очередь сообщений и Android',
         [
@@ -184,14 +240,14 @@ const text = {
         'Первое превью с привязкой устройств',
         [
           'Появилось подключение Android к Маку, просмотр задач, терминалов и результатов работы.',
-          'В архиве сохранены исходные имена пакетов. Для первой установки используй текущее превью.',
+          'В архиве сохранены исходные имена пакетов. Для первой установки используй последний релиз.',
         ],
       ],
     },
     setup: [
       [
         'macOS',
-        'Распакуй Riff, перенеси в «Программы» и открой. Нажми ⌘I, выбери папку проекта и нажми + для нового чата. У превью локальная подпись без нотариального заверения Apple.',
+        'Распакуй Riff, перенеси в «Программы» и открой. Нажми ⌘I, выбери папку проекта и нажми + для нового чата. У приложения локальная подпись без нотариального заверения Apple.',
       ],
       [
         'Android',
@@ -203,10 +259,10 @@ const text = {
       ],
     ],
     update:
-      'Открой Настройки → Управление → Riff и нажми «Проверить». Для обновления через GitHub CLI нужен доступ к репозиторию. Ещё можно выбрать папку с подписанными пакетами. Android скачивает их с этого Мака и запрашивает подтверждение. Сервер обновляется отдельно.',
+      'Открой Настройки → Управление → Riff и нажми «Проверить». Mac скачивает открытые релизы без входа в GitHub. Можно также выбрать папку с подписанными пакетами. Android скачивает их с этого Мака и запрашивает подтверждение. Сервер обновляется отдельно.',
     trust:
       'Подключай только доверенные устройства. В новых чатах у совместимых агентов полный доступ. Чтобы подтверждать действия, выбери «Спрашивать» в меню щита перед отправкой сообщения.',
-    rights: 'Все права защищены.',
+    rights: 'Лицензия MIT.',
     third: 'Сторонние компоненты',
     terms: 'Лицензия Riff',
     learn: 'Обновление и OTA',
@@ -215,33 +271,38 @@ const text = {
   },
 }
 const filename = (lang, s) => s + ext(lang) + '.md'
-const art = ['workspace', 'mobile', 'board']
+const art = ['workspace', 'assistant', 'agents', 'tabs', 'board', 'mobile']
 const header = (lang) =>
   lang === 'ru' ? '[English](releases.md) · **Русский**' : '**English** · [Русский](releases.ru.md)'
 const license = (l) => (l === 'ru' ? 'LICENSE.ru.md' : 'LICENSE')
 function markdown(r, l, tagPage = false) {
   const t = text[l],
     [title, items] = t.notes[r.build]
+  const image = (name, i) =>
+    '![' +
+    t.alt[i] +
+    '](' +
+    (tagPage ? url + '/raw/' + tag(r) + '/docs/' : '') +
+    'release/' +
+    name +
+    '.' +
+    l +
+    '.png)'
   const heading = tagPage
     ? '## ' + (l === 'ru' ? 'Русский' : 'English') + ' · ' + title
     : '## [' + r.version + ' · ' + title + '](' + link(r) + ')'
   const overview = [
     heading,
-    '**' + date(r, l) + '** · ' + t.build + ' ' + r.build + ' · ' + t.prerelease,
+    '**' +
+      date(r, l) +
+      '** · ' +
+      t.build +
+      ' ' +
+      r.build +
+      ' · ' +
+      (tag(r).endsWith('-preview') ? t.prerelease : t.release),
   ]
-  if (r === latest)
-    overview.push(
-      '**' + t.headline + '** ' + t.summary,
-      '![' +
-        t.alt[0] +
-        '](' +
-        (tagPage ? code + 'docs/' : '') +
-        'release/hero.' +
-        l +
-        '.png' +
-        (tagPage ? '?raw=1' : '') +
-        ')',
-    )
+  if (r === latest) overview.push('**' + t.headline + '** ' + t.summary, image('hero', 0))
   overview.push(items.map((v) => '- ' + v).join('\n'))
   const table = ['| ' + t.package + ' | ' + t.download + ' | ' + t.size + ' |', '| --- | --- | ---: |']
   for (const [k, p] of Object.entries(r.packages)) {
@@ -267,7 +328,21 @@ function markdown(r, l, tagPage = false) {
       '[' + t.learn + '](' + (tagPage ? code + 'docs/' : '') + filename(l, 'updates') + ')',
       '[' + t.offline + '](' + asset(r, 'Riff-Releases.html') + ')',
     )
-    overview.push(t.footprint, t.update, '> ' + t.trust, t.slides)
+    const root = tagPage ? code : '../'
+    links.push('[' + t.tour + '](' + root + filename(l, 'README') + ')')
+    overview.push(
+      '### ' + t.tabs[1] + ' · ' + t.assistantTitle,
+      t.assistantIntro,
+      '> ' + t.assistantPrompt,
+      image('assistant', 1),
+      t.assistantResult,
+      '### ' + t.features,
+      [2, 3, 4, 5].map((i) => '- **' + t.tabs[i] + '** · ' + t.captions[i]).join('\n'),
+      t.footprint,
+      t.update,
+      '> ' + t.trust,
+      t.slides,
+    )
   }
   overview.push(links.join(' · '))
   return overview.join('\n\n')
@@ -275,6 +350,7 @@ function markdown(r, l, tagPage = false) {
 for (const [i, r] of releases.entries()) {
   assert.match(r.version, /^\d+[.]\d+[.]\d+$/)
   assert(Number.isSafeInteger(r.build) && r.build > 0 && (!i || r.build < releases[i - 1].build))
+  assert(['v' + r.version, 'v' + r.version + '-preview'].includes(tag(r)))
   assert.match(r.date, /^\d{4}-\d{2}-\d{2}$/)
   assert(Object.keys(r.packages).every((key) => Object.hasOwn(packageNames, key)))
   for (const p of Object.values(r.packages)) {
@@ -290,6 +366,7 @@ for (const [i, r] of releases.entries()) {
 }
 for (const l of ['en', 'ru']) {
   const t = text[l]
+  for (const copy of [t.tabs, t.captions, t.alt]) assert.equal(copy.length, art.length)
   const archive = [
     '# ' + t.title,
     header(l) + ' · [Riff](../' + filename(l, 'README') + ') · [GitHub Releases](' + url + '/releases)',
@@ -308,7 +385,17 @@ for (const l of ['en', 'ru']) {
   writeFileSync('docs/' + filename(l, 'releases'), archive.join('\n\n') + '\n')
 }
 const notes = [
-  '**[English](' + archiveURL('en') + ') · [Русский](' + archiveURL('ru') + ')**',
+  '**[macOS](' +
+    asset(latest, latest.packages.mac.file) +
+    ') · [Android](' +
+    asset(latest, latest.packages.android.file) +
+    ') · [English](' +
+    archiveURL('en') +
+    ') · [Русский](' +
+    archiveURL('ru') +
+    ') · [MIT](' +
+    code +
+    'LICENSE)**',
   ...['en', 'ru'].map((l) => markdown(latest, l, true)),
   '[License](' +
     code +
