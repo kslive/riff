@@ -280,6 +280,10 @@ impl Client {
     pub fn call(&self, request: Value) -> Result<Value> {
         let read = repeatable_read(&request);
         let routed = request["type"] == "route";
+        let watching = matches!(
+            request["type"].as_str(),
+            Some("notification_watch" | "notification_state")
+        );
         let packet = json!({"access":self.session,"request":request,"keep":true});
         let started = Instant::now();
         // An idle socket can outlive a network change or a server update. Check
@@ -296,7 +300,9 @@ impl Client {
         let exchange = |channel: &mut Channel| -> Result<Value> {
             // A routed reply has to cover both hops. Keep the server-side idle
             // timeout short, independent of the client's response deadline.
-            let seconds = if routed {
+            let seconds = if watching {
+                36
+            } else if routed {
                 18
             } else if read {
                 12

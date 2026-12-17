@@ -1,7 +1,6 @@
 <resources>
     <string name="camera_error">Camera unavailable. Paste the code instead.</string>
     <string name="choose_folder">Choose a folder for the previous file</string>
-    <string name="dictate">Riff · Dictate a draft</string>
     <string name="file_receive_error">Couldn’t receive the file</string>
     <string name="install_denied">Android didn’t allow installation from Riff</string>
     <string name="install_error">Android rejected the update. Check the signature and available space.</string>
@@ -13,10 +12,35 @@
     <string name="picker_missing">No app can select files</string>
     <string name="save_failed">Couldn’t save the file</string>
     <string name="scan">Scan a Riff QR code · Cancel</string>
-    <string name="speech_missing">Install a speech recognition service</string>
     <string name="transfer_incomplete">Couldn’t write the entire file</string>
     <string name="update_failed">Android couldn’t install the Riff update</string>
     <string name="update_foreground">Open Riff to continue the installation</string>
     <string name="update_verify_error">Couldn’t verify the package</string>
     <string name="updated">Riff updated</string>
+    <string name="alerts_link">Mac connection</string>
+    <string name="alerts_results">Agent results</string>
+    <string name="alerts_questions">Questions and requests</string>
+    <string name="alerts_idle">Listening for agent updates</string>
+    <string name="alerts_connect">Connecting to your Mac…</string>
+    <string name="alerts_retry">Reconnecting to your Mac…</string>
+    <string name="alerts_upgrade">Update Riff on your primary Mac</string>
+    <string name="alerts_reconnect">Pair your Mac again in Riff</string>
+    <string name="alerts_stop">Turn off</string>
+    <string name="alerts_private">Agent update</string>
+    <string name="alerts_question">Agent needs an answer</string>
+    <string name="alerts_approval">Approval requested</string>
+    <string name="alerts_terminal">Terminal requested</string>
+    <string name="alerts_completed">Agent finished</string>
+    <string name="alerts_error">Agent ran into an error</string>
+    <string name="alerts_stopped">Agent stopped</string>
+    <string name="alerts_assistant">Assistant</string>
+    <string name="alerts_start_error">Couldn’t start notifications. Check Android settings.</string>
+    <string name="alerts_title">Agent notifications</string>
+    <string name="alerts_about">Receive results and questions from all chats while Riff is in the background. Your primary Mac must stay connected. Android will show a silent connection notification.</string>
+    <string name="alerts_allow">Enable</string>
+    <string name="alerts_later">Not now</string>
+    <string name="mic_busy">Microphone unavailable. Try again.</string>
+    <string name="mic_permission">Allow Riff to use the microphone in Android settings.</string>
+    <string name="speech_empty">No speech detected.</string>
+    <string name="speech_error">Couldn’t run TinyASR on this device.</string>
 </resources>

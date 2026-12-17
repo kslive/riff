@@ -379,7 +379,7 @@ async function resolvePermission(c, request, approve, response) {
 const providerDrafts = new Map()
 function providerQuestion(item, r, origin) {
   const q = r.question
-  const speaking = recording?.request === r.id && desktop()
+  const speaking = recording?.request === r.id && localSpeech()
   const voice =
     edition === 'native'
       ? btn(

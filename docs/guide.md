@@ -24,6 +24,16 @@ Open **⌘N → Nearby** on the main Mac. Choose the server and use a trusted SS
 
 Install `Riff-arm64.apk` on an ARM64 phone or tablet running Android 9 or later. On the main Mac, press **⌘I** or open **Connect a Mac → Show this Mac’s QR code**. Scan the invitation QR code or enter it manually within three minutes. The primary Mac routes traffic to the other linked Macs while it is online. Keep the existing app installed when [updating](updates.md).
 
+### Agent notifications
+
+1. Update the main Mac, then the Android app. Keep Riff running on the main Mac and make sure your phone can reach it. If you also use the standalone server, update it when its agents are idle.
+2. Allow notifications when Riff offers them after pairing, or open **Settings → Agent notifications** on Android. You can turn them off there. The quiet connection notification has a stop button too.
+3. Tap a notification to open the matching chat or Assistant. A tap never approves a request. Android has separate channels for questions and results, so you can keep questions audible and silence routine updates.
+
+Riff reports completed, stopped and failed turns, questions, permission requests and terminal offers. Your main Mac collects these states from linked hosts over the paired connection. The phone needs no additional pairing or cloud messaging account. The alert can identify the Mac and a custom chat name or agent. It omits prompts, answers, commands and question text.
+
+When first enabled, only pending requests appear. After a connection loss Riff checks the latest state of each chat. Several changes while offline may produce a single alert. Deep sleep and battery restrictions can delay delivery. After a force stop, reopen Riff. When enabled, Riff tries to resume after a restart or app update.
+
 ## Everyday controls
 
 | To do this | Use |
@@ -43,7 +53,7 @@ Provider accounts and prices belong to each provider. Riff has no shared sign-in
 
 ### Dictation
 
-Choose the microphone beside the composer or open Assistant. The bundled TinyASR helper transcribes English and Russian on the Mac. Review the draft before sending it. macOS requests microphone access on first use.
+Choose the microphone beside the composer or open Assistant. TinyASR transcribes English and Russian on the device on both Mac and Android. The models are included. Grant microphone access at first use. Check the transcript before sending it. Cancel to keep your previous draft. In **Settings → Voice control**, choose the language or use dictation only to avoid triggering voice commands.
 
 ## Build from source
 
@@ -62,12 +72,14 @@ python3 test/network.py
 
 **Mac** · Use the Apple developer tools on Apple Silicon. Run `COVE_MAC_ONLY=1 bash scripts/mac.sh` for the desktop and server packages. Offline builds can set `COVE_TINYASR_DIR` to a directory with the [pinned helper and models](../scripts/tinyasr.py). The build checks their hashes and writes the app and archives to `out/`.
 
-**Android** · Set `ANDROID_HOME` and install JDK 17, Android SDK Platform 36, Build Tools 36.0.0 and NDK 27.1.12297006. The script verifies ZXing. A local development signature cannot replace the publisher’s APK.
+**Android** · Set `ANDROID_HOME` and install JDK 17, Android SDK Platform 36, Build Tools 36.0.0 and NDK 27.1.12297006. The script checks the hashes of ZXing, the TinyASR source archive and the models. It builds the standalone speech helper with the NDK. You can reuse the pinned source and models via `COVE_TINYASR_DIR`. A local development signature cannot replace the publisher’s APK.
 
 ```sh
 rustup target add aarch64-linux-android
 bash scripts/android.sh
 adb install -r out/Riff-arm64.apk
 ```
+
+For offline speech and notification tests on a test emulator, set `ANDROID_SERIAL` to its emulator ID and run `bash test/android-offline.sh` after installing the build. The test uses the Milena and Samantha voices on macOS. Run `python3 test/notifications.py target/debug/cove` after `cargo build` to test the encrypted notification feed with isolated hosts.
 
 Install the browser engines with `npx playwright install chromium webkit`. Use `npm run test:ui`, `npm run test:live` and the platform suites `npm run test:mac` or `npm run test:android`. See [updates](updates.md) for signing and verification.

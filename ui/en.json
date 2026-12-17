@@ -909,5 +909,14 @@
   "Быстро": "Fast",
   "Слишком много строк. Прокрути терминал, чтобы прочитать вывод.": "Too much output. Scroll the terminal to read it.",
   "Создаю QR-код…": "Creating QR code…",
-  "Проверяю пакет и готовлю перезапуск…": "Verifying the package and preparing to restart…"
+  "Проверяю пакет и готовлю перезапуск…": "Verifying the package and preparing to restart…",
+  "Не удалось открыть чат. Проверь подключение к Mac.": "Couldn’t open this chat. Check your Mac connection.",
+  "Уведомления агентов": "Agent notifications",
+  "Все чаты": "All chats",
+  "Основной Mac передаёт вопросы, запросы разрешения и результаты со всех подключённых Маков. В фоне Android показывает тихое уведомление о связи.": "Your primary Mac relays questions, approval requests and results from all linked Macs. Android shows a silent notification while connected in the background.",
+  "Звук и показ": "Sound and display",
+  "Настройки уведомлений Android": "Android notification settings",
+  "Для вопросов и результатов можно выбрать разные звуки. Текст переписки не показывается.": "Choose separate sounds for questions and results. Notifications never include message text.",
+  "TinyASR · На устройстве": "TinyASR · On device",
+  "TinyASR распознаёт речь на этом устройстве без сети. Аудио не сохраняется.": "TinyASR recognizes speech offline on this device. Audio is never saved."
 }

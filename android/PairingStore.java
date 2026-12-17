@@ -21,10 +21,11 @@ final class PairingStore {
     private static AtomicFile file(Context context) {
         return new AtomicFile(new File(context.getNoBackupFilesDir(), "direct.v1"));
     }
-    private static SecretKey key() throws Exception {
+    private static SecretKey key(boolean create) throws Exception {
         KeyStore keys = KeyStore.getInstance("AndroidKeyStore");
         keys.load(null);
-        if (keys.containsAlias(ALIAS)) return (SecretKey) keys.getKey(ALIAS, null);
+        SecretKey existing = (SecretKey) keys.getKey(ALIAS, null);
+        if (existing != null || !create) return existing;
         KeyGenerator kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
         kg.init(new KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -34,17 +35,22 @@ final class PairingStore {
     }
     static synchronized boolean restore(Context context) {
         if (loaded) return true;
-        loaded = true;
+        // A service can be first to read the grant after boot. Retry transient
+        // Keystore failures instead of remembering an empty set of hosts.
         AtomicFile storage = file(context);
-        if (!storage.getBaseFile().exists()) return true;
+        if (!storage.getBaseFile().exists()) {
+            loaded = true;
+            return true;
+        }
         try {
             byte[] data = storage.readFully();
             if (data.length < 28 || data.length > 1048700) return false;
             Cipher gcm = Cipher.getInstance("AES/GCM/NoPadding");
-            gcm.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(128, data, 0, 12));
+            gcm.init(Cipher.DECRYPT_MODE, key(false), new GCMParameterSpec(128, data, 0, 12));
             gcm.updateAAD(AAD);
             String raw = new String(gcm.doFinal(data, 12, data.length - 12), StandardCharsets.UTF_8);
-            return MainActivity.loadNative(raw);
+            loaded = MainActivity.loadNative(raw);
+            return loaded;
         } catch (Exception error) { return false; }
     }
     static synchronized boolean save(Context context) {
@@ -53,7 +59,7 @@ final class PairingStore {
         try {
             byte[] data = MainActivity.saveNative().getBytes(StandardCharsets.UTF_8);
             Cipher gcm = Cipher.getInstance("AES/GCM/NoPadding");
-            gcm.init(Cipher.ENCRYPT_MODE, key());
+            gcm.init(Cipher.ENCRYPT_MODE, key(true));
             gcm.updateAAD(AAD);
             byte[] nonce = gcm.getIV();
             if (nonce.length != 12) return false;
@@ -62,6 +68,7 @@ final class PairingStore {
             stream.write(nonce);
             stream.write(encrypted);
             storage.finishWrite(stream);
+            loaded = true;
             return true;
         } catch (Exception error) {
             if (stream != null) storage.failWrite(stream);

@@ -13,7 +13,8 @@ function voiceStage(hub = false, target = '') {
   const cancel = btn(hub ? 'hub-cancel' : 'voicecancel', 'x', tr("Отменить диктовку"), 'voice-discard', 20)
   const done = btn(hub ? 'hub-transcript' : 'voiceok', 'check', label, 'send voice-done', 20)
   const timer = `<time data-voice-time>${voiceClock(recording?.seconds || 0)}</time>`
-  const caption = `<div data-voice-words dir="auto">${esc(words)}</div>`
+  const source = android() ? tr("TinyASR · На устройстве") : desktop() ? tr("TinyASR · На этом Маке") : tr("Диктовка")
+  const caption = `<div data-voice-words data-source="${esc(source)}" dir="auto">${esc(words)}</div>`
   const status = `<span data-voice-phase role="status">${title}</span>`
   const bars = `<canvas width="248" height="44" data-voice-level aria-hidden="true"></canvas>`
   if (!hub)
@@ -27,7 +28,7 @@ function voiceStage(hub = false, target = '') {
     <div class="voice-tray">
       ${target ? `<span class="voice-route">${icon('at-sign', 14)}${esc(target)}</span>` : ''}
       <div class="voice-transport">${cancel}${bars}${done}</div>
-      <span class="voice-source">${desktop() ? tr("TinyASR · На этом Маке") : tr("Диктовка")}</span>
+      <span class="voice-source">${esc(source)}</span>
     </div></section>`
 }
 function voicePhase(phase) {

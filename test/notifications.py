@@ -1,0 +1,113 @@
+"""An encrypted watch across Macs. No online provider or real credentials."""
+import json
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from network import line, link, machine
+from roundtrip import request, rejected, until
+
+
+def check():
+    with TemporaryDirectory() as tmp, ExitStack() as stack:
+        root = Path(tmp).resolve()
+        primary, env, codes = machine(stack, root / "Studio", True)
+        leaf, other, inv = machine(stack, root / "Laptop")
+        phone, owner = link(stack, env, codes[0])
+        tablet, _ = link(stack, env, codes[1])
+        direct, peer = link(stack, other, inv[0])
+        laptop = peer["host"]
+        studio = owner["host"]
+        assert line(primary, "link " + inv[1])["host"] == laptop
+        seen = {}
+        rows = {}
+        sid = "chat-shared"
+
+        def watch(wait=3):
+            data = request(phone, type="notification_watch", since=seen, wait=wait)
+            raw = json.dumps(data, ensure_ascii=False)
+            for private in [tmp, "Где проверить", "Проверка сессии", "secret_marker",
+                            "unpublished", "git status", "private", "permission", "access", "nonce"]:
+                assert private not in raw
+            for node in data["nodes"]:
+                host, state = node["host"], node["state"]
+                assert host in data["hosts"] and seen.get(host) != state["rev"]
+                seen[host] = state["rev"]
+                rows[host] = {r["chat"]: r for r in state["rows"]}
+                for row in rows[host].values():
+                    assert not set(row) - {"chat", "agent", "profile", "alias", "status", "event"}
+            return data
+
+        def expect(condition):
+            end = time.monotonic() + 8
+            while not condition():
+                assert time.monotonic() < end, rows
+                watch(2)
+
+        def turn(client, text, nonce, key=sid):
+            request(client, type="turn", id=key, profile="codex", text=text, nonce=nonce)
+
+        def status(key, chat=sid):
+            return rows.get(key, {}).get(chat, {}).get("status")
+
+        expect(lambda: set(seen) == {laptop, studio})
+        assert not watch(0)["nodes"]
+        rejected(phone, type="route", host=laptop, request={"type":"notification_watch"})
+        rejected(phone, type="route", host=laptop, request={"type":"notification_state"})
+        turn(tablet, "unpublished", "unpublished-1")
+        turn(direct, "question", "unpublished-2")
+        until(tablet, sid, "done")
+        until(direct, sid, "done")
+        expect(lambda: status(studio) == "done" and status(laptop) == "question")
+        token = rows[studio][sid]["event"]
+        run = next(r for r in request(direct, type="snapshot")["runs"] if r["id"] == sid)
+        request(direct, type="answer", id=sid, rev=run["rev"], answer="Fold")
+        expect(lambda: status(laptop) == "done")
+        turn(tablet, "unpublished", "unpublished-3")
+        until(tablet, sid, "done")
+        expect(lambda: status(studio) == "done" and rows[studio][sid]["event"] != token)
+        request(tablet, type="assistant_turn", profile="codex", text="assistant-list", nonce="assistant1")
+        expect(lambda: any(r.get("profile") == "codex" and r["status"] == "done"
+                           for r in rows[studio].values()))
+        request(tablet, type="assistant_turn", profile="codex", text="assistant-question", nonce="assistant2")
+        expect(lambda: any(r.get("profile") == "codex" and r["status"] == "approval"
+                           for r in rows[studio].values()))
+        print("PASS identical chat IDs, remote question and answer, instant second turn, Assistant, private fields")
+
+        profiles = [{"id": "codex", "tools": "codex", "label": "Codex", "model": "demo/codex",
+                     "argv": [sys.executable, str(Path(__file__).with_name("app_server.py").resolve()), "serve"]}]
+        _, _, more = machine(stack, root / "Mini", profiles=profiles)
+        mini = line(primary, "link " + more[0])["host"]
+        expect(lambda: mini in rows)
+        request(tablet, type="route", host=mini, request={
+            "type":"turn", "id":sid, "profile":"codex", "text":"stop","nonce":"request1"})
+        expect(lambda: status(mini) == "approval")
+        request(tablet, type="route", host=mini, request={"type":"stop", "id":sid})
+        expect(lambda: status(mini) == "stopped")
+        print("PASS notification for permission, cancellation, no shell command in feed")
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            leaf.terminate()
+            leaf.wait(3)
+            waiting = pool.submit(watch, 5)
+            time.sleep(0.25)
+            turn(tablet, "unpublished", "four", "chat-next")
+            assert waiting.result(3)["nodes"]
+            expect(lambda: status(studio, "chat-next") == "done")
+            primary.stdin.write('links {"v":1,"clients":[]}\n')
+            primary.stdin.flush()
+            assert watch()["hosts"] == [studio]
+            seen.clear()
+            watch()
+            waiting = pool.submit(rejected, phone, type="notification_watch", since=seen, wait=6)
+            time.sleep(0.25)
+            assert line(primary, "revoke")["revoked"]
+            waiting.result(3)
+        print("PASS offline isolation, wait interrupt, host removal and grant revocation during watch")
+
+
+if __name__ == "__main__":
+    check()

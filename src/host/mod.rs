@@ -1,3 +1,4 @@
+mod alerts;
 mod artifacts;
 pub mod catalog;
 mod chats;
@@ -94,6 +95,7 @@ pub struct Host {
     vault: Option<Arc<vault::Vault>>,
     owner_invite: Option<Secret>,
     snapshots: snapshot::Cache,
+    alerts: alerts::Broker,
     quotas: usage::Cache,
     maintenance: std::sync::RwLock<bool>,
     release_inbox: crate::ota::Inbox,
@@ -222,6 +224,7 @@ impl Host {
                 vault: None,
                 owner_invite: None,
                 snapshots: Default::default(),
+                alerts: Default::default(),
                 quotas: Default::default(),
                 maintenance: std::sync::RwLock::new(false),
                 release_inbox: crate::ota::Inbox::default(),
@@ -314,6 +317,16 @@ impl Host {
         let guard = self.maintenance.read().unwrap();
         ensure!(!*guard, "Riff is restarting");
         let req = &v["request"];
+        // Long polls never hold the maintenance lock or follow a second hop.
+        if matches!(
+            req["type"].as_str(),
+            Some("notification_watch" | "notification_state")
+        ) {
+            drop(guard);
+            let grant = URL.decode(v["access"].as_str().context("missing access")?)?;
+            let data = self.notifications(req, &grant)?;
+            return Ok(json!({"data":data}));
+        }
         let indirect = req["type"] == "through";
         let (device, req) = if indirect {
             routes::allow(&req["operation"])?;

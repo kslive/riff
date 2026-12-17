@@ -40,7 +40,7 @@ const text = {
     headline: 'A lightweight Orca clone with a Rust core.',
     summary: 'Chat with coding agents, run commands and review the result in one window.',
     footprint:
-      'Riff uses the system WebKit and Android WebView. Offline dictation accounts for 36.1 MB of the Mac download.',
+      'Riff uses the system WebKit and Android WebView. Both downloads include offline speech recognition.',
     language: 'Language',
     size: 'Size',
     updates: 'Updates',
@@ -69,14 +69,14 @@ const text = {
       'Pick a model and reasoning effort. Ask Kimi and GLM to check different screens in parallel.',
       'Keep a test report, a recording, an HTML preview and a terminal in separate tabs inside the chat.',
       'Find the question blocking a build, answer it and return to the board to see what’s ready for review.',
-      'Scan an invitation from your Mac. Open a report or answer a question from your phone or tablet.',
+      'Get an alert when an agent needs your input. Tap it to open the chat, inspect a report or reply from Android.',
     ],
     assistantTitle: 'What needs my input?',
     assistantIntro:
       'Ask Assistant by voice or text. It can look up a task by title, project or agent. A status question leaves running jobs alone.',
     assistantPrompt: '“Ask @Track export to save the tracks as WAV and attach the report.”',
     assistantResult:
-      'The original chat keeps its agent and history. Open the assignment card to review the result or a permission request. Dictation runs on your Mac in English and Russian.',
+      'The original chat keeps its agent and history. Open the assignment card to review the result or a permission request. Dictate offline in English or Russian on Mac or Android.',
     features: 'Features',
     tour: 'Explore Riff',
     open: 'Enlarge screenshot',
@@ -92,6 +92,15 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      22: [
+        'Agent notifications and offline dictation on Android',
+        [
+          'Update the main Mac first, then Android. Open Settings → Agent notifications on the phone and allow notifications. Keep Riff running on the main Mac.',
+          'Get a notification when an agent finishes, stops, needs permission or asks a question. Tap it to open the right chat on the right Mac. Open the Android channel settings to silence results while keeping questions audible.',
+          'Dictate in English or Russian on your phone. The APK includes TinyASR and its models. Audio stays on the device.',
+          'Update standalone Riff Server installations after active jobs finish for full status support.',
+        ],
+      ],
       21: [
         'Reliable reconnection and reasoning levels',
         [
@@ -177,7 +186,7 @@ const text = {
     headline: 'Лёгкий клон Orca с ядром на Rust.',
     summary: 'Общайся с агентами, запускай команды и проверяй результат в одном окне.',
     footprint:
-      'Riff использует системные WebKit и Android WebView. В архиве для Mac 36,1 МБ занимает офлайн-диктовка.',
+      'Riff использует системные WebKit и Android WebView. В обеих сборках есть офлайн-диктовка.',
     language: 'Язык',
     size: 'Размер',
     updates: 'Обновления',
@@ -206,14 +215,14 @@ const text = {
       'Выбери модель и глубину рассуждения. Поручи Kimi и GLM параллельно проверить разные экраны.',
       'Переключайся между отчётом, записью экрана, HTML-макетом и терминалом во вкладках чата.',
       'Найди вопрос, который задерживает сборку, ответь и вернись на доску за готовыми результатами.',
-      'Отсканируй приглашение с Мака. Открой отчёт или ответь агенту с телефона или планшета.',
+      'Если агенту нужен ответ, на Android придёт уведомление. Нажми на него, чтобы открыть чат, проверить отчёт и ответить.',
     ],
     assistantTitle: 'Где нужен мой ответ?',
     assistantIntro:
       'Спроси Ассистента голосом или текстом. Он найдёт задачу по названию, проекту или агенту. Запрос о статусе не запускает работу заново.',
     assistantPrompt: '«Попроси @Экспорт дорожек сохранить звук в WAV и приложить отчёт».',
     assistantResult:
-      'В исходном чате сохраняются агент и история. Открой карточку поручения, чтобы проверить результат или запрос прав. Диктовка работает на Маке на русском и английском языках.',
+      'В исходном чате сохраняются агент и история. Открой карточку поручения, чтобы проверить результат или запрос прав. На Mac и Android можно диктовать по-русски и по-английски без интернета.',
     features: 'Возможности',
     tour: 'Знакомство с Riff',
     open: 'Увеличить изображение',
@@ -229,6 +238,15 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      22: [
+        'Уведомления агентов и офлайн-диктовка на Android',
+        [
+          'Сначала обнови основной Mac, затем Android. На телефоне открой Настройки → Уведомления агентов и разреши уведомления. Оставь Riff запущенным на основном Маке.',
+          'Если агент закончил работу, остановился, просит разрешение или ждёт ответа, нажми на уведомление, чтобы открыть его чат. В Android можно отключить звук для результатов и оставить его для вопросов.',
+          'Диктуй на русском или английском прямо на телефоне. TinyASR и модели уже в APK. Звук остаётся на устройстве.',
+          'Если Riff Server установлен отдельно, обнови его после завершения активных задач, чтобы получать все статусы.',
+        ],
+      ],
       21: [
         'Восстановление связи и уровни рассуждения',
         [

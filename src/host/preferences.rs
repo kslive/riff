@@ -457,7 +457,7 @@ impl Preferences {
         }
         Ok(offer)
     }
-    fn path(opt: &Options) -> PathBuf {
+    pub(super) fn path(opt: &Options) -> PathBuf {
         opt.panels
             .as_ref()
             .unwrap_or(&opt.state)

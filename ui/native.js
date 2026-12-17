@@ -117,14 +117,15 @@ function enterNative() {
 function nativeGo(page) {
   if (page === 'pair') action('pair')
 }
+const localSpeech = () => desktop() || android()
 let recording = null
 function endDictation(cancel) {
   if (!recording) return
   if (cancel) recording.discard = true
-  if (desktop()) bridge({ op: cancel ? 'voice_cancel' : 'voice_finish' }).catch(() => {})
+  if (localSpeech()) bridge({ op: cancel ? 'voice_cancel' : 'voice_finish' }).catch(() => {})
 }
 async function nativeVoice(request = null) {
-  if (desktop() && recording) return
+  if (localSpeech() && recording) return
   const source = {
     request,
     chat: current()?.id,
@@ -132,8 +133,7 @@ async function nativeVoice(request = null) {
     assistant: s.assistant,
   }
   recording = source
-  if (android()) return window.CoveAndroid.voice(nativeTicket, voiceLanguage())
-  if (!desktop()) {
+  if (!localSpeech()) {
     recording = null
     return
   }
@@ -158,7 +158,7 @@ window.coveVoice = (t) => {
   if (recording) {
     const from = recording
     recording = null
-    if (desktop()) {
+    if (localSpeech()) {
       s.voice = false
       assistantState.listening = false
       draw()
@@ -400,6 +400,7 @@ async function pairHost(server = null, button = null) {
     s.popup = ''
     s.prefs = false
     ls.peers.push(entry)
+    if (android() && entry.primary) window.CoveAndroid.alerts?.(nativeTicket, "ready")
     s.live = true
     s.terminal = null
     s.id = ''
@@ -453,6 +454,7 @@ async function disconnect(p) {
       revoked = true
     } catch {}
     await bridge({ op: 'forget', host: p.host })
+    if (android() && p.primary) window.CoveAndroid.alerts?.(nativeTicket, "forget")
     forgetEveryone(p)
     rebuildRuns()
     if (!current() || s.hostId === p.host || s.terminal?.p === p) enterNative()
@@ -1190,5 +1192,60 @@ async function restoreMacs() {
       ls.restoring = false
       if (s.live && !s.popup && !s.assistant) draw()
     }
+    if (android() && mobilePrimary()) {
+      window.CoveAndroid.alerts?.(nativeTicket, 'ready')
+      window.riffOpenAlert()
+    }
+  }
+}
+
+function alertsEnabled() {
+  return android() && window.CoveAndroid.alertsEnabled?.(nativeTicket)
+}
+window.riffAlertsChanged = () => {
+  if (s.popup === 'settings' && s.prefPage === 'alerts') overlay()
+}
+// Notifications can launch the Activity before either the primary snapshot
+// or the destination Mac has loaded. Only navigate, never answer or approve.
+window.riffOpenAlert = async () => {
+  if (!android() || ls.starting || ls.restoring || !mobilePrimary()) return
+  const raw = window.CoveAndroid.takeAlert?.(nativeTicket)
+  if (!raw) return
+  const intent = (ls.alertIntent = {})
+  try {
+    const { host, chat, profile } = JSON.parse(raw)
+    const primary = mobilePrimary()
+    let p = ls.peers.find((m) => m.host === host)
+    if (!p) {
+      await refreshOne(primary)
+      p = ls.peers.find((m) => m.host === host)
+    }
+    if (!p || (p !== primary && p.via !== primary.host)) throw Error()
+    await refreshOne(p)
+    if (ls.alertIntent !== intent || !ls.peers.includes(p)) return
+    if (profile) {
+      const f = assistantProfiles(p).find((f) => f.id === profile)
+      if (p !== primary || assistantMac() !== p || !f) throw Error()
+      const { model, effort, serviceTier } = savedAssistantChoice(p, f)
+      remember(hubProfileKey(p), { profile, model, effort, serviceTier })
+      return openAssistant()
+    }
+    const c = ls.runs.find((r) => r.hostId === host && r.remote === chat)
+    if (!c) throw Error()
+    s.prefs = false
+    document.activeElement?.blur?.()
+    getSelection()?.removeAllRanges()
+    switchChat(c.id)
+    returnToThread()
+    closePanel()
+    if (c.status === 0 && !c.parent && !c.permission) {
+      openPanel('progress')
+      s.ask = true
+      frameKind = ''
+    }
+    draw()
+    loadBody(current())
+  } catch {
+    if (ls.alertIntent === intent) toast(tr("Не удалось открыть чат. Проверь подключение к Mac."))
   }
 }

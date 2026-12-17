@@ -176,6 +176,17 @@ impl Hub {
             }
         }
     }
+    pub(super) fn proposal(&self, room: &str) -> Option<String> {
+        self.ledger
+            .lock()
+            .unwrap()
+            .jobs
+            .iter()
+            .rev()
+            .find(|j| j["room"] == room && j["status"] == "proposal")?["id"]
+            .as_str()
+            .map(str::to_owned)
+    }
     pub(super) fn jobs(&self, id: &str) -> Vec<Value> {
         self.ledger
             .lock()

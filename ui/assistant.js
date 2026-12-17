@@ -113,7 +113,7 @@ function openAssistant(text = '') {
   if (s.live) Promise.resolve(p.loading).then(() => s.assistant && refreshOne(p))
 }
 function leaveAssistant() {
-  if (recording?.assistant && desktop()) endDictation(false)
+  if (recording?.assistant && localSpeech()) endDictation(false)
   s.assistant = false
   assistantState.listening = false
   const to = chats().find((c) => c.id === assistantState.previous) || chats().find((c) => !c.parent)

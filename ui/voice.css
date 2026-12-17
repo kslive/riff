@@ -35,11 +35,8 @@
   font-size: var(--chat-size, 13px);
 }
 .dictation-strip [data-voice-words]:empty::before {
-  content: 'TinyASR · На этом Маке';
+  content: attr(data-source);
   color: var(--quiet);
-}
-:lang(en) .dictation-strip [data-voice-words]:empty::before {
-  content: "TinyASR · On this Mac";
 }
 [data-voice-time] {
   color: var(--soft);

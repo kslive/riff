@@ -4,13 +4,55 @@
 
 Open source · MIT · Apple Silicon and ARM64
 
-## [0.1.11 · Reliable reconnection and reasoning levels](https://github.com/kslive/riff/releases/tag/v0.1.11)
+## [0.1.12 · Agent notifications and offline dictation on Android](https://github.com/kslive/riff/releases/tag/v0.1.12)
 
-**17 December 2026** · Build 21 · Release
+**17 December 2026** · Build 22 · Release
 
 **A lightweight Orca clone with a Rust core.** Chat with coding agents, run commands and review the result in one window.
 
 ![A chat, a radio player preview, terminal test results and a Progress panel.](release/hero.en.png)
+
+- Update the main Mac first, then Android. Open Settings → Agent notifications on the phone and allow notifications. Keep Riff running on the main Mac.
+- Get a notification when an agent finishes, stops, needs permission or asks a question. Tap it to open the right chat on the right Mac. Open the Android channel settings to silence results while keeping questions audible.
+- Dictate in English or Russian on your phone. The APK includes TinyASR and its models. Audio stays on the device.
+- Update standalone Riff Server installations after active jobs finish for full status support.
+
+| Package | Download | Size |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.12/Riff-macOS.zip) | 47.8 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.12/Riff-arm64.apk) | 38.6 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.12/Riff-Server.zip) | 2.7 MB |
+
+### Assistant · What needs my input?
+
+Ask Assistant by voice or text. It can look up a task by title, project or agent. A status question leaves running jobs alone.
+
+> “Ask @Track export to save the tracks as WAV and attach the report.”
+
+![Assistant showing two questions and a completed assignment on Mac and Android.](release/assistant.en.png)
+
+The original chat keeps its agent and history. Open the assignment card to review the result or a permission request. Dictate offline in English or Russian on Mac or Android.
+
+### Features
+
+- **Agents** · Pick a model and reasoning effort. Ask Kimi and GLM to check different screens in parallel.
+- **Tabs** · Keep a test report, a recording, an HTML preview and a terminal in separate tabs inside the chat.
+- **Tasks** · Find the question blocking a build, answer it and return to the board to see what’s ready for review.
+- **Android** · Get an alert when an agent needs your input. Tap it to open the chat, inspect a report or reply from Android.
+
+Riff uses the system WebKit and Android WebView. Both downloads include offline speech recognition.
+
+Check for updates in Settings → Management → Riff. The Mac can fetch public releases without a login or import signed packages from a folder. Android downloads from that Mac and asks before installing. The server updates separately.
+
+> Pair only devices you trust. New chats use full access where supported. Choose Ask in the shield menu before sending a message if you want to review actions.
+
+These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.
+
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.12/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.12/Riff-Releases.html) · [Explore Riff](../README.md)
+
+## [0.1.11 · Reliable reconnection and reasoning levels](https://github.com/kslive/riff/releases/tag/v0.1.11)
+
+**17 December 2026** · Build 21 · Release
 
 - If a Mac stops responding, Riff keeps the current chat in view and reloads its state on reconnect. A network retry never sends a message or command twice.
 - Codex has more time to start tools when resuming a chat. You can cancel while it loads. Git branch checks run in the background.
@@ -23,32 +65,7 @@ Open source · MIT · Apple Silicon and ARM64
 | Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.11/Riff-arm64.apk) | 2.2 MB |
 | Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.11/Riff-Server.zip) | 2.7 MB |
 
-### Assistant · What needs my input?
-
-Ask Assistant by voice or text. It can look up a task by title, project or agent. A status question leaves running jobs alone.
-
-> “Ask @Track export to save the tracks as WAV and attach the report.”
-
-![Assistant showing two questions and a completed assignment on Mac and Android.](release/assistant.en.png)
-
-The original chat keeps its agent and history. Open the assignment card to review the result or a permission request. Dictation runs on your Mac in English and Russian.
-
-### Features
-
-- **Agents** · Pick a model and reasoning effort. Ask Kimi and GLM to check different screens in parallel.
-- **Tabs** · Keep a test report, a recording, an HTML preview and a terminal in separate tabs inside the chat.
-- **Tasks** · Find the question blocking a build, answer it and return to the board to see what’s ready for review.
-- **Android** · Scan an invitation from your Mac. Open a report or answer a question from your phone or tablet.
-
-Riff uses the system WebKit and Android WebView. Offline dictation accounts for 36.1 MB of the Mac download.
-
-Check for updates in Settings → Management → Riff. The Mac can fetch public releases without a login or import signed packages from a folder. Android downloads from that Mac and asks before installing. The server updates separately.
-
-> Pair only devices you trust. New chats use full access where supported. Choose Ask in the shield menu before sending a message if you want to review actions.
-
-These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.
-
-[Checksums](https://github.com/kslive/riff/releases/download/v0.1.11/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.11/Riff-Releases.html) · [Explore Riff](../README.md)
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.11/SHA256SUMS)
 
 ## [0.1.10 · QR invitations, updates and language settings](https://github.com/kslive/riff/releases/tag/v0.1.10)
 

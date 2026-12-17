@@ -5,7 +5,6 @@ import android.content.Intent;
 import android.content.ActivityNotFoundException;
 import android.os.Bundle;
 import android.os.Build;
-import android.speech.RecognizerIntent;
 import android.view.*;
 import android.webkit.*;
 import android.widget.*;
@@ -26,17 +25,20 @@ public final class MainActivity extends Activity {
     private final ExecutorService background = Executors.newFixedThreadPool(4);
     private WebView web;
     private Nearby nearby;
+    private final AlertControls alerts = new AlertControls(this);
     private Transfers exports;
     private ValueCallback<android.net.Uri[]> chooser;
     static final int PICK_FILE=3,SAVE_FILE=4;
     private final String ticket=java.util.UUID.randomUUID().toString();
     private static final String ORIGIN = "https://cove.invalid/";
-    private static final int SCAN=1, DICTATE=2;
+    private static final int SCAN=1;
+    private final LocalDictation microphone = new LocalDictation(this);
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
+        alerts.receive(getIntent());
         FrameLayout root=new FrameLayout(this);
-        nearby=new Nearby(this);
+        nearby=Nearby.shared(this);
         exports=new Transfers(this);
         web=new WebView(this);
         boolean night=(getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
@@ -113,7 +115,7 @@ public final class MainActivity extends Activity {
             decor.setSystemUiVisibility((decor.getSystemUiVisibility() & ~mask)|(dark?0:mask));
         }
     }
-    private void evaluate(String script) {
+    void evaluate(String script) {
         runOnUiThread(()->{ if(!isDestroyed()&&web!=null)web.evaluateJavascript(script,null); });
     }
     void notice(String t) {
@@ -134,9 +136,31 @@ public final class MainActivity extends Activity {
         } catch (org.json.JSONException | java.net.URISyntaxException | ActivityNotFoundException | SecurityException ignored) {}
         evaluate("window.coveReply("+id+","+JSONObject.quote(reply)+")");
     }
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        alerts.receive(intent);
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results) {
+        super.onRequestPermissionsResult(code,permissions,results);
+        if(code==AlertControls.REQUEST) alerts.result();
+        if(code==LocalDictation.REQUEST) microphone.result();
+    }
     final class Bridge {
+        @JavascriptInterface public boolean alertsEnabled(String auth) {
+            return ticket.equals(auth) && AgentAlerts.enabled(MainActivity.this);
+        }
+        @JavascriptInterface public void alerts(String auth,String action) {
+            if(ticket.equals(auth) && action!=null) runOnUiThread(()->alerts.action(action));
+        }
+        @JavascriptInterface public String takeAlert(String auth) {
+            return ticket.equals(auth) ? alerts.take() : null;
+        }
         @JavascriptInterface public void send(String auth,int id,String message) {
             if(!ticket.equals(auth)||message==null||message.length()>3200000)return;
+            if(message.startsWith("{\"op\":\"voice_")){
+                runOnUiThread(()->microphone.command(id,message));
+                return;
+            }
             if(message.startsWith("{\"op\":\"open_url\"")){
                 runOnUiThread(()->openWebLink(id,message));
                 return;
@@ -177,7 +201,9 @@ public final class MainActivity extends Activity {
             runOnUiThread(()->startActivityForResult(new Intent(MainActivity.this,ScanActivity.class),SCAN));
         }
         @JavascriptInterface public void language(String auth, String value) {
-            if (ticket.equals(auth)) RiffLanguage.select(MainActivity.this, value);
+            if (!ticket.equals(auth)) return;
+            RiffLanguage.select(MainActivity.this, value);
+            runOnUiThread(() -> alerts.refreshLanguage());
         }
         @JavascriptInterface public void appearance(String auth,boolean dark) {
             if(!ticket.equals(auth)) return;
@@ -193,18 +219,6 @@ public final class MainActivity extends Activity {
                     if(modes!=null)modes.setApplicationNightMode(dark
                             ?android.app.UiModeManager.MODE_NIGHT_YES:android.app.UiModeManager.MODE_NIGHT_NO);
                 }
-            });
-        }
-        @JavascriptInterface public void voice(String auth,String language){
-            if(!ticket.equals(auth))return;
-            runOnUiThread(()->{
-                Intent i=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-                if("ru-RU".equals(language)||"en-US".equals(language))i.putExtra(RecognizerIntent.EXTRA_LANGUAGE,language);
-                i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true);
-                i.putExtra(RecognizerIntent.EXTRA_PROMPT,localized(R.string.dictate));
-                try { startActivityForResult(i,DICTATE); }
-                catch(ActivityNotFoundException e) { evaluate("window.coveVoice('')"); notice(localized(R.string.speech_missing)); }
             });
         }
     }
@@ -255,13 +269,10 @@ public final class MainActivity extends Activity {
             }
             return;
         }
-        if(result!=RESULT_OK||data==null){if(request==DICTATE)evaluate("window.coveVoice('')");return;}
+        if(result!=RESULT_OK||data==null)return;
         if(request==SCAN){
             String code=data.getStringExtra("result");
             if(code!=null)evaluate("window.coveScan("+JSONObject.quote(code)+")");
-        }else if(request==DICTATE){
-            ArrayList<String> words=data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-            evaluate("window.coveVoice("+JSONObject.quote(words!=null&&!words.isEmpty()?words.get(0):"")+")");
         }
     }
     @Override public void onBackPressed(){
@@ -284,10 +295,10 @@ public final class MainActivity extends Activity {
             });
         },125);
     }
-    @Override protected void onPause(){nearby.stop();super.onPause();web.onPause();}
-    @Override protected void onResume(){super.onResume();web.onResume();nearby.start();}
+    @Override protected void onPause(){microphone.visible(false);alerts.visible(false);nearby.release(this);super.onPause();web.onPause();}
+    @Override protected void onResume(){super.onResume();web.onResume();nearby.acquire(this);alerts.visible(true);microphone.visible(true);}
     @Override protected void onDestroy(){
-        nearby.stop();background.shutdownNow();
+        nearby.release(this);background.shutdownNow();
         web.removeJavascriptInterface("CoveAndroid");
         web.destroy();
         web=null;

@@ -1,7 +1,6 @@
 <resources>
     <string name="camera_error">Камера недоступна. Вставь код вручную.</string>
     <string name="choose_folder">Выбери папку для предыдущего файла</string>
-    <string name="dictate">Riff · Диктовка в черновик</string>
     <string name="file_receive_error">Не удалось принять файл</string>
     <string name="install_denied">Android не разрешил установку из Riff</string>
     <string name="install_error">Android не принял пакет. Проверь подпись и свободное место</string>
@@ -13,10 +12,35 @@
     <string name="picker_missing">Нет приложения для выбора файлов</string>
     <string name="save_failed">Не удалось сохранить файл</string>
     <string name="scan">Наведи на QR Riff   ·   Отмена</string>
-    <string name="speech_missing">Установи системный сервис распознавания речи</string>
     <string name="transfer_incomplete">Не удалось записать файл целиком</string>
     <string name="update_failed">Android не установил обновление Riff</string>
     <string name="update_foreground">Открой Riff, чтобы продолжить установку</string>
     <string name="update_verify_error">Не удалось проверить пакет</string>
     <string name="updated">Riff обновлён</string>
+    <string name="alerts_link">Связь с Mac</string>
+    <string name="alerts_results">Результаты агентов</string>
+    <string name="alerts_questions">Вопросы и запросы</string>
+    <string name="alerts_idle">Ожидаю событий из чатов</string>
+    <string name="alerts_connect">Подключаюсь к Mac…</string>
+    <string name="alerts_retry">Восстанавливаю связь с Mac…</string>
+    <string name="alerts_upgrade">Обнови Riff на основном Mac</string>
+    <string name="alerts_reconnect">Подключи Mac заново в Riff</string>
+    <string name="alerts_stop">Выключить</string>
+    <string name="alerts_private">Событие в чате</string>
+    <string name="alerts_question">Агент ждёт ответа</string>
+    <string name="alerts_approval">Нужно разрешение</string>
+    <string name="alerts_terminal">Запрос на открытие терминала</string>
+    <string name="alerts_completed">Агент закончил работу</string>
+    <string name="alerts_error">Ошибка агента</string>
+    <string name="alerts_stopped">Агент остановлен</string>
+    <string name="alerts_assistant">Ассистент</string>
+    <string name="alerts_start_error">Не удалось включить уведомления. Проверь настройки Android.</string>
+    <string name="alerts_title">Уведомления агентов</string>
+    <string name="alerts_about">Получай результаты и вопросы из всех чатов, даже когда Riff свёрнут. Основной Mac должен оставаться на связи. Android покажет тихое уведомление о подключении.</string>
+    <string name="alerts_allow">Включить</string>
+    <string name="alerts_later">Позже</string>
+    <string name="mic_busy">Микрофон недоступен. Попробуй ещё раз.</string>
+    <string name="mic_permission">Разреши Riff доступ к микрофону в настройках Android.</string>
+    <string name="speech_empty">Не удалось расслышать речь.</string>
+    <string name="speech_error">Не удалось запустить TinyASR на этом устройстве.</string>
 </resources>

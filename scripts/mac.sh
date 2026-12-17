@@ -9,8 +9,6 @@ cargo build --locked --release
 npm run build
 cp mac/Info.plist "$app/Contents/"
 cp -R mac/{en,ru}.lproj "$app/Contents/Resources/"
-python3 scripts/tinyasr.py "$app"
-codesign --verify --strict "$app/Contents/Helpers/cove-tinyasr"
 plutil -replace CFBundleShortVersionString -string "${COVE_VERSION%%-*}" "$app/Contents/Info.plist"
 plutil -replace CFBundleVersion -string "$COVE_BUILD" "$app/Contents/Info.plist"
 bundle="$app/Contents/Resources/Releases"
@@ -21,6 +19,8 @@ if [ "${COVE_MAC_ONLY:-0}" != 1 ] && [ -n "${COVE_PUBLISHER:-}" ] && [ -f out/Co
 elif [ -d "$bundle" ]; then
     mv "$bundle" "out/previous-bundle-$(date +%s)"
 fi
+python3 scripts/tinyasr.py "$app"
+codesign --verify --strict "$app/Contents/Helpers/cove-tinyasr"
 cp out/native.html "$app/Contents/Resources/cove.html"
 node scripts/notices.mjs aarch64-apple-darwin
 cp out/aarch64-apple-darwin-NOTICE.txt "$app/Contents/Resources/NOTICE.txt"

@@ -1,17 +1,31 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.cove.workspace" android:versionName="0.1.0-preview" android:versionCode="1">
  <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="36"/>
  <uses-permission android:name="android.permission.INTERNET"/>
+ <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+ <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+ <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+ <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
+ <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
  <uses-permission android:name="android.permission.CAMERA"/>
+ <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+ <uses-feature android:name="android.hardware.microphone" android:required="false"/>
  <uses-feature android:name="android.hardware.camera" android:required="false"/>
  <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
- <application android:label="Riff" android:theme="@style/RiffTheme" android:icon="@mipmap/riff" android:roundIcon="@mipmap/riff" android:allowBackup="false" android:usesCleartextTraffic="false" android:extractNativeLibs="false" android:enableOnBackInvokedCallback="false">
+ <application android:label="Riff" android:theme="@style/RiffTheme" android:icon="@mipmap/riff" android:roundIcon="@mipmap/riff" android:allowBackup="false" android:usesCleartextTraffic="false" android:extractNativeLibs="true" android:enableOnBackInvokedCallback="false">
   <activity android:name=".MainActivity" android:resizeableActivity="true" android:exported="true" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|uiMode|locale|layoutDirection">
    <intent-filter>
     <action android:name="android.intent.action.MAIN"/>
     <category android:name="android.intent.category.LAUNCHER"/>
    </intent-filter>
   </activity>
+  <service android:name=".AgentAlerts" android:foregroundServiceType="connectedDevice" android:stopWithTask="false" android:exported="false"/>
+  <receiver android:name=".AgentAlerts$Resume" android:exported="false">
+   <intent-filter>
+    <action android:name="android.intent.action.BOOT_COMPLETED"/>
+    <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+   </intent-filter>
+  </receiver>
   <receiver android:name=".AppUpdate" android:exported="false"/>
   <provider android:name=".PublishedFiles" android:authorities="app.cove.workspace.results" android:exported="false" android:grantUriPermissions="true"/>
   <activity android:name=".ScanActivity" android:exported="false"/>

@@ -37,12 +37,26 @@ final class Dictation {
           self.cancel()
           return
         }
-        self.listen(language, slot)
+        // The initial offline extraction and checksum verification must not block AppKit.
+        DispatchQueue.global(qos: .userInitiated).async {
+          let models = try? TinyASR.weights()
+          DispatchQueue.main.async { [weak self] in
+            guard let self, self.current == slot, self.onResult != nil else { return }
+            guard NSApp.isActive else { self.cancel(); return }
+            guard let models else {
+              self.complete(riffText(
+                "Не удалось подготовить TinyASR. Проверь установку Riff.",
+                "Couldn’t prepare TinyASR. Check your Riff installation."))
+              return
+            }
+            self.listen(language, slot, models)
+          }
+        }
       }
     }
   }
 
-  private func listen(_ language: String, _ slot: UUID) {
+  private func listen(_ language: String, _ slot: UUID, _ models: URL) {
     let capture = AVAudioEngine()
     let input = capture.inputNode
     let format = input.outputFormat(forBus: 0)
@@ -51,7 +65,7 @@ final class Dictation {
       return
     }
     let stream: TinyASR
-    do { stream = try TinyASR(input: format, language: language) } catch {
+    do { stream = try TinyASR(prepared: models, input: format, language: language) } catch {
       complete(
         riffText(
           "Не удалось запустить TinyASR. Проверь установку Riff.",

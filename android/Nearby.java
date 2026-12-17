@@ -26,7 +26,18 @@ final class Nearby {
     private boolean resolving;
     private final Map<String,JSONObject> names = new TreeMap<>();
 
-    Nearby(Context c) { nsd = c.getSystemService(NsdManager.class); }
+    // Discovery is shared by the activity and the notification connection.
+    // Releasing either owner must not clear the other owner's LAN address.
+    private static Nearby instance;
+    private final java.util.Set<Object> owners = new java.util.HashSet<>();
+    static Nearby shared(Context c) {
+        if (instance == null) instance = new Nearby(c.getApplicationContext());
+        return instance;
+    }
+    void acquire(Object owner) { owners.add(owner); start(); }
+    void release(Object owner) { if (owners.remove(owner) && owners.isEmpty()) stop(); }
+
+    private Nearby(Context c) { nsd = c.getSystemService(NsdManager.class); }
 
     void start() {
         if (active != null || nsd == null) return;

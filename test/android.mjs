@@ -17,9 +17,35 @@ export async function verifyAndroid({ page, a, click, goto }) {
     if (window !== window.top) return
     window.CoveAndroid = {
       appearance() {},
+      alerts(ticket, action) {
+        if (ticket !== 'phone') return
+        if (action === 'on' || action === 'off') {
+          this.enabled = action === 'on'
+          queueMicrotask(() => window.riffAlertsChanged())
+        }
+      },
+      alertsEnabled: function (ticket) {
+        return ticket === 'phone' && !!this.enabled
+      },
+      takeAlert(ticket) {
+        if (ticket !== 'phone' || !this.pending) return ''
+        const target = this.pending
+        this.pending = null
+        return JSON.stringify(target)
+      },
       send(ticket, id, message) {
         if (ticket !== 'phone') return
-        if (JSON.parse(message).op === 'peers') {
+        const { op } = JSON.parse(message)
+        if (op === 'voice_start') {
+          this.voiceId = id
+          return
+        }
+        if (op === 'voice_finish' || op === 'voice_cancel') {
+          window.coveReply(this.voiceId, JSON.stringify({ data: 'Voice note' }))
+          window.coveReply(id, JSON.stringify({ data: true }))
+          return
+        }
+        if (op === 'peers') {
           const data = [{ name: 'Основной Mac' }]
           return queueMicrotask(() => window.coveReply(id, JSON.stringify({ data })))
         }
@@ -45,6 +71,39 @@ export async function verifyAndroid({ page, a, click, goto }) {
   await click('left')
   await page.locator('[data-a^="chat:"][data-a$=".chat-shared"]:visible').click()
   await wait(() => peer().via && current()?.remote === 'chat-shared')
+  await draft.fill('Draft')
+  await click('voice')
+  await page.evaluate(() => window.coveVoiceUpdate(CoveAndroid.voiceId, 'listening', 'Voice', 0.3, 1))
+  assert.equal(await page.locator('[data-voice-words]').textContent(), 'Voice')
+  await click('voicecancel')
+  assert.equal(await draft.inputValue(), 'Draft')
+  await click('voice')
+  await click('voiceok')
+  assert.equal(await draft.inputValue(), 'Draft Voice note')
+  await page.evaluate(() => action('menu:settings'))
+  await click('prefs:alerts')
+  await click('alerts:on')
+  await wait(() => alertsEnabled())
+  await click('alerts:off')
+  await wait(() => !alertsEnabled())
+  await page.evaluate(() => { back(); back() })
+
+  // An alert must address the routed chat and open the thread. Keep the
+  // document tab and draft intact, even when starting from the Assistant.
+  const navigation = await page.evaluate(async () => {
+    const target = current()
+    const w = workspaceFor(target)
+    openAssistant()
+    w.items.push({ ref: 'readme', name: 'README.md' })
+    w.active = 'readme'
+    CoveAndroid.pending = { host: target.hostId, chat: target.remote, profile: '' }
+    await window.riffOpenAlert()
+    const result = [current()?.id === target.id, s.assistant, w.active, w.items.length, current()?.draft]
+    w.items.pop()
+    return result
+  })
+  assert.deepEqual(navigation, [true, false, '', 1, 'Draft Voice note'])
+  await draft.fill('')
   await click('menu:models')
   const effort = page.locator('select#effort-range')
   assert.equal(await effort.locator('option').count(), 7)

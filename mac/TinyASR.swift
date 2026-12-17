@@ -1,4 +1,5 @@
 import AVFoundation
+import CryptoKit
 import Foundation
 
 // One local decoder per recording. No audio files, listening sockets or network fallback.
@@ -11,6 +12,8 @@ final class TinyASR {
   private let converter: AVAudioConverter
   private let format: AVAudioFormat
   private var committed = ""
+  private var preroll = [Int16]()
+  private var hasSignal = false
   private var provisional = ""
   var transcript: String {
     [committed, provisional].filter { !$0.isEmpty }.joined(separator: " ")
@@ -23,8 +26,54 @@ final class TinyASR {
     let type: String
     let words, open, tail: [Word]?
   }
+  // A full release already ships these weights inside its signed offline Android
+  // update. Keep one copy in the download. Mac-only builds carry loose weights.
+  static func weights(
+    contents: URL = Bundle.main.bundleURL.appendingPathComponent("Contents")
+  ) throws -> URL {
+    let resources = contents.appendingPathComponent("Resources")
+    let archive = resources.appendingPathComponent("Releases/Cove-arm64.apk")
+    let fm = FileManager.default
+    let models = [
+      ("en-ru-uk.tzf", "78ab8bfdf294829dcc804ec9403283bb9ce4e69483ea59812c49ea5934b7ee69"),
+      ("silero_vad.onnx", "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31"),
+    ]
+    let loose = resources.appendingPathComponent("TinyASR")
+    if !fm.fileExists(atPath: archive.path) { return loose }
+    let dir = try fm.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+      .appendingPathComponent("app.cove.workspace/TinyASR")
+    try fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    for (name, hash) in models {
+      let dest = dir.appendingPathComponent(name)
+      func matches(_ url: URL) -> Bool {
+        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return false }
+        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() == hash
+      }
+      if matches(dest) { continue }
+      let temp = dir.appendingPathComponent(UUID().uuidString)
+      defer { try? fm.removeItem(at: temp) }
+      guard fm.createFile(atPath: temp.path, contents: nil, attributes: [.posixPermissions: 0o600])
+      else { throw Failure.unreadable }
+      let output = try FileHandle(forWritingTo: temp)
+      defer { try? output.close() }
+      let unzip = Process()
+      unzip.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
+      unzip.arguments = ["-p", archive.path, "assets/TinyASR/" + name]
+      unzip.environment = [:]
+      unzip.standardOutput = output
+      unzip.standardError = FileHandle.nullDevice
+      try unzip.run()
+      unzip.waitUntilExit()
+      guard unzip.terminationStatus == 0, matches(temp),
+        Darwin.rename(temp.path, dest.path) == 0
+      else { throw Failure.unreadable }
+    }
+    return dir
+  }
+
   init(
     contents: URL = Bundle.main.bundleURL.appendingPathComponent("Contents"),
+    prepared: URL? = nil,
     input: AVAudioFormat, language: String
   ) throws {
     guard
@@ -35,7 +84,7 @@ final class TinyASR {
     else { throw Failure.invalidAudio }
     format = target
     converter = codec
-    let assets = contents.appendingPathComponent("Resources/TinyASR")
+    let assets = try prepared ?? Self.weights(contents: contents)
     let language = String(language.prefix(2))
     let selected = ["ru", "en"].contains(language) ? language : "auto"
     let primary = String((Locale.preferredLanguages.first ?? "ru").prefix(2))
@@ -140,6 +189,20 @@ final class TinyASR {
       let n = Double(channel[i]) / 32768
       energy += n * n
     }
+    // Bound the initial silence seen by automatic language detection.
+    if !hasSignal {
+      let samples = UnsafeBufferPointer(start: channel, count: count)
+      guard samples.contains(where: { abs(Int($0)) > 32 }) else {
+        preroll.append(contentsOf: samples)
+        if preroll.count > 1600 { preroll.removeFirst(preroll.count - 1600) }
+        return 0
+      }
+      hasSignal = true
+      if !preroll.isEmpty {
+        try preroll.withUnsafeBufferPointer { try exchange($0) }
+        preroll.removeAll()
+      }
+    }
     for i in stride(from: 0, to: count, by: 5120) {
       try exchange(UnsafeBufferPointer(start: channel + i, count: min(5120, count - i)))
     }
@@ -148,6 +211,7 @@ final class TinyASR {
 
   func finish() throws -> String {
     defer { stop() }
+    if !hasSignal { return "" }
     // A real pause allows the decoder to commit the last word even when the user
     // presses Done in the middle of a syllable. No artificial silence is persisted.
     let silence = [Int16](repeating: 0, count: 5120)

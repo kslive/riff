@@ -8,11 +8,11 @@ use std::time::{Duration, Instant};
 
 #[derive(Serialize, Clone)]
 pub(super) struct Approval {
-    id: String,
+    pub(super) id: String,
     tool: String,
     detail: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    question: Option<Value>,
+    pub(super) question: Option<Value>,
 }
 pub(super) struct Pending {
     token: String,

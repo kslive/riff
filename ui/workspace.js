@@ -107,7 +107,10 @@ function settingsScreen() {
        : entry('pair', 'qr-code', tr("Подключить Mac"))),
    act('menu:connections', tr("Подключения") + arrow, 'pref-link'),
  )}
- ${group(tr("Управление"), entry('prefs:voice', 'mic', tr("Голосовое управление")) + appUpdateRow())}
+ ${group(tr("Управление"), entry('prefs:voice', 'mic', tr("Голосовое управление")) +
+    (android() && mobilePrimary()
+      ? entry('prefs:alerts', 'bell', tr("Уведомления агентов"), hint(alertsEnabled() ? tr("Включено") : tr("Выключено")))
+      : '') + appUpdateRow())}
  </div></div></section>`
 }
 function pluginMenu(which) {

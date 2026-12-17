@@ -1,6 +1,7 @@
 //! Agent conversations are owned by the Mac and multiplexed to paired clients.
 //! Remote clients select a profile id. Only local configuration chooses argv.
 mod activity;
+mod alerts;
 mod approval;
 pub(super) mod assistant;
 mod checkpoint;

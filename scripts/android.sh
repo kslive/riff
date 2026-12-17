@@ -19,6 +19,7 @@ rm -f "$build"/classes*.dex "$build"/{preview.apk,aligned.apk,resources.zip}
 mkdir -p "$build/assets" "$build/lib/arm64-v8a" "$build/classes"
 npm run build
 cargo build --locked --lib --release --target aarch64-linux-android
+python3 scripts/tinyasr.py --android "$build"
 export RUSTFLAGS="$host_flags"
 cp target/aarch64-linux-android/release/libcove_core.so "$build/lib/arm64-v8a/"
 cp out/native.html "$build/assets/cove.html"
@@ -35,7 +36,7 @@ sed -E "s/android:versionCode=\"[0-9]+\"/android:versionCode=\"$COVE_BUILD\"/; s
 "$bt/aapt2" link --java "$build/classes" -I "$jar" --manifest "$build/AndroidManifest.xml" -A "$build/assets" -o "$build/preview.apk" "$build/resources.zip"
 javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$bt/core-lambda-stubs.jar:$jar" -classpath "$zxing" -d "$build/classes" android/*.java "$build/classes/app/cove/workspace/R.java"
 "$bt/d8" --min-api 28 --lib "$jar" --output "$build" "$build"/classes/app/cove/workspace/*.class "$zxing"
-(cd "$build" && zip -q -0 preview.apk classes.dex lib/arm64-v8a/libcove_core.so)
+(cd "$build" && zip -q -0 preview.apk classes.dex lib/arm64-v8a/libcove_core.so lib/arm64-v8a/libtinyasr.so)
 "$bt/zipalign" -f -P 16 4 "$build/preview.apk" "$build/aligned.apk"
 rm -f out/Cove-arm64.apk.json
 if [ -n "${COVE_PUBLISHER:-}" ]; then

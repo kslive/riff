@@ -29,10 +29,10 @@ fn stamp(path: &Path) -> Stamp {
         f.len(),
     ))
 }
-struct Journal {
+pub(super) struct Journal {
     stamp: Stamp,
     revision: String,
-    runs: Value,
+    pub(super) runs: Value,
 }
 struct Names {
     tags: Vec<(PathBuf, Stamp)>,
@@ -42,9 +42,20 @@ struct Names {
 pub(super) struct Cache {
     runs: Mutex<Option<Arc<Journal>>>,
     names: Mutex<Option<Names>>,
+    preferences: Mutex<Option<(Stamp, Arc<Preferences>)>>,
 }
 impl Cache {
-    fn journal(&self, dir: &Path) -> Result<Arc<Journal>> {
+    pub(super) fn preferences(&self, opt: &Options) -> Result<Arc<Preferences>> {
+        let mut current = self.preferences.lock().unwrap();
+        let tag = stamp(&Preferences::path(opt));
+        if let Some((_, prefs)) = current.as_ref().filter(|(old, _)| *old == tag) {
+            return Ok(prefs.clone());
+        }
+        let prefs = Arc::new(Preferences::load(opt)?);
+        *current = Some((tag, prefs.clone()));
+        Ok(prefs)
+    }
+    pub(super) fn journal(&self, dir: &Path) -> Result<Arc<Journal>> {
         let mut cached = self.runs.lock().unwrap();
         let tag = stamp(&dir.join("runs.json"));
         if let Some(old) = cached.as_ref().filter(|v| v.stamp == tag) {
@@ -92,7 +103,7 @@ impl Cache {
 }
 impl Host {
     pub(super) fn snapshot(&self, req: &Value, indirect: bool) -> Result<Value> {
-        let prefs = Preferences::load(&self.options)?;
+        let prefs = self.snapshots.preferences(&self.options)?;
         let effective = prefs.options(&self.options)?;
         let panels = plugins::catalog(self.options.panels.as_deref());
         let layout = plugins::preferences(

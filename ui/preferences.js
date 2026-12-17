@@ -155,13 +155,24 @@ function preferenceDetail(p, page) {
         ? s.profileEdit?.id
           ? tr("Профиль агента")
           : tr("Добавить агента")
-        : tr("Голосовое управление")
+        : page === 'alerts' ? tr("Уведомления агентов") : tr("Голосовое управление")
   let body = ''
   const group = (title, rows, note = '') =>
     `<section><div class="pref-caption"><h2>${esc(title)}</h2></div><div class="pref-items">${rows}</div>${note ? '<p class="pref-note">' + esc(note) + '</p>' : ''}</section>`
   const pick = (key, label, yes) =>
     act(key, `<span class="grow">${esc(label)}</span>${yes ? icon('check', 16) : ''}`, 'line')
-  if (page === 'voice') {
+  if (page === 'alerts' && android()) {
+    const on = alertsEnabled()
+    body = group(
+      tr("Все чаты"),
+      pick('alerts:on', tr("Включено"), on) + pick('alerts:off', tr("Выключено"), !on),
+      tr("Основной Mac передаёт вопросы, запросы разрешения и результаты со всех подключённых Маков. В фоне Android показывает тихое уведомление о связи."),
+    ) + group(
+      tr("Звук и показ"),
+      pick('alerts:system', tr("Настройки уведомлений Android"), false),
+      tr("Для вопросов и результатов можно выбрать разные звуки. Текст переписки не показывается."),
+    )
+  } else if (page === 'voice') {
     body =
       group(
         tr("Микрофон в чате"),
@@ -171,7 +182,7 @@ function preferenceDetail(p, page) {
       ) +
       group(
         tr("Язык распознавания"),
-        (desktop()
+        (localSpeech()
           ? [['system', tr("Автоматически")], ...languages().slice(1)]
           : languages()
         )
@@ -179,7 +190,9 @@ function preferenceDetail(p, page) {
           .join(''),
         desktop()
           ? tr("TinyASR распознаёт речь на этом Маке. Аудио не сохраняется. В черновик попадает только текст.")
-          : '',
+          : android()
+            ? tr("TinyASR распознаёт речь на этом устройстве без сети. Аудио не сохраняется.")
+            : '',
       ) +
       (voiceMode()
         ? `<section><div class="pref-caption"><h2>${tr("Примеры команд")}</h2></div><div class="phrase-list">${[tr("Покажи задачи"), tr("Открой терминал"), tr("Покажи лимиты"), tr("Открой симуляторы") + (p ? tr(" на ") + p.name : '')].map((t) => '<span>' + icon('audio-lines', 16) + esc(t) + '</span>').join('')}</div></section>`
@@ -274,6 +287,9 @@ function preferenceAction(k, v, index) {
       }
       s.confirmRemove = false
     }
+  } else if (k === 'alerts' && android()) {
+    window.CoveAndroid.alerts?.(nativeTicket, v)
+    return
   } else if (k === 'voice-mode') remember('commands', v === '1')
   else if (k === 'voice-lang') remember('speech-language', v)
   else if (k === 'profile-driver' && !s.profileEdit.id) {
