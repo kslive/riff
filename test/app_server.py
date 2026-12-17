@@ -13,7 +13,10 @@ def serve():
         "mcp_servers.cove.command" in a for a in sys.argv
     )
 
+    assert 'skills.config=[{name="orca-progress",enabled=false}]' in sys.argv
+    assert not any("session_import.approval_mode" in a for a in sys.argv)
     for tool in [
+        "sessions_list",
         "progress_start",
         "progress_report",
         "progress_read",
@@ -34,6 +37,7 @@ def serve():
     def result(v):
         out(id=req["id"], result=v)
 
+    forked = False
     thread = "example-1"
     n = 0
     while True:
@@ -45,6 +49,14 @@ def serve():
         method = req["method"]
         if method == "initialize":
             result({"userAgent": "local/0"})
+        if method == "thread/fork":
+            from session_import import key
+
+            assert p["threadId"] == key(11) and p["excludeTurns"]
+            assert "sessions_list" in p["developerInstructions"]
+            assert p["approvalPolicy"] == "on-request"
+            forked = True
+            result({"thread": {"id": thread}})
         if method in ("thread/start", "thread/resume"):
             if method == "thread/resume":
                 assert p["threadId"] == thread
@@ -223,6 +235,10 @@ def serve():
                 event("item/completed", item={"type": "agentMessage", "id": key, "text": body})
             event("turn/completed", turn={"id": turn, "status": "completed"})
             continue
+        elif text == "from-branch":
+            assert forked and "Orca note" not in p["input"][0]["text"]
+        elif text == "from-copy":
+            assert not forked and "Paseo reply" in p["input"][0]["text"]
         elif text == "again":
             assert n == 1
         else:

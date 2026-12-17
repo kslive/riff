@@ -242,3 +242,16 @@
     opacity: 1;
   }
 }
+
+/* Keep the chosen icon style. Stop continuous SVG repaints while reading,
+   and pause the remaining status indicators when another window has focus. */
+.riff-rest #app :is(.mac-avatar .hardware i, .chat-row > .provider, .mac-avatar > .hardware,
+  .hub-button .assistant-mark, .assistant-orbit, .live-glyph, .live-glyph *,
+  .custom-glyph, .custom-glyph *, .panel-light) {
+  animation-play-state: paused !important;
+}
+.riff-background #app .run::before,
+.riff-background #app :is(.task-status i, .job-row i, .route-state .icon,
+  .hub-busy .assistant-mark, .working-note i) {
+  animation-play-state: paused !important;
+}

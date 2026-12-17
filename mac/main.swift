@@ -210,6 +210,14 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
     window.backgroundColor = dark ? .black : .white
     web.underPageBackgroundColor = window.backgroundColor
   }
+  // A window can stay visible behind another app. WebKit can still
+  // report the page as visible and render every decorative frame there.
+  private func syncWindowActivity() {
+    guard !smoke, let web else { return }
+    web.evaluateJavaScript("window.riffKeyWindow?.(\(window.isKeyWindow))")
+  }
+  func windowDidBecomeKey(_ notification: Notification) { syncWindowActivity() }
+  func windowDidResignKey(_ notification: Notification) { syncWindowActivity() }
   func windowDidEnterFullScreen(_ notification: Notification) {
     web.evaluateJavaScript("document.body.classList.add('full-screen');geometry()")
   }
@@ -238,6 +246,7 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
       }
+      syncWindowActivity()
       if first, let config = resume {
         launch(config, quiet: true)
         return

@@ -272,6 +272,7 @@ function menu(title) {
   const h = (t) =>
     `<header><b class="grow">${esc(t)}</b><span class="spacer"></span>${btn('dismiss', 'x', tr("Закрыть"), '', 16)}</header>`
   switch (title) {
+    case 'chatDelete':
     case 'chatName':
     case 'chatMenu':
     case 'library':

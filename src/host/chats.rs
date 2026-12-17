@@ -8,8 +8,10 @@ mod checkpoint;
 mod choice;
 mod codex;
 pub(crate) mod control;
+mod deletion;
 mod directory;
 mod handoff;
+mod import;
 mod native_workers;
 mod queue;
 mod transcript;
@@ -58,7 +60,7 @@ struct Message {
     #[serde(skip)]
     target: Value,
 }
-#[derive(Clone, Serialize, serde::Deserialize)]
+#[derive(Clone, Default, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Session {
     fork: Option<String>,
@@ -185,7 +187,11 @@ impl Session {
         item
     }
 }
+#[derive(Default)]
 struct Task {
+    // Encrypted with the checkpoint and never exposed to paired clients.
+    import_branch: Option<import::Branch>,
+    import_key: Option<String>,
     last_interval: Option<(u64, u64)>,
     session: Session,
     traces: VecDeque<(u64, activity::Details)>,
@@ -345,7 +351,10 @@ impl Chats {
                 "worker limit"
             );
         }
-        ensure!(all.len() < 256 || all.contains_key(id), "session limit");
+        ensure!(!journal::deleted(&base.state, id)?, "Chat was deleted");
+        if !all.contains_key(id) {
+            ensure!(all.len() < 256, "session limit");
+        }
         // A chat owns a snapshot of its membership. A subsequently edited group
         // may never broaden an existing chat, even through branches or delegation.
         let requested = v
@@ -470,11 +479,7 @@ impl Chats {
             all.get_mut(parent).unwrap().delegated += 1
         }
         let task = all.entry(id.into()).or_insert_with(|| Task {
-            last_interval: None,
-            traces: VecDeque::new(),
-            visuals: Default::default(),
             session: Session {
-                resume_waiting: false,
                 id: id.into(),
                 agent: profile.label.clone(),
                 title,
@@ -483,7 +488,6 @@ impl Chats {
                 model: turn.model.clone(),
                 parent,
                 cwd,
-                git: Value::Null,
                 project: opt
                     .root
                     .file_name()
@@ -493,45 +497,13 @@ impl Chats {
                 status: "working",
                 started: now(),
                 updated: now(),
-                rev: 0,
-                queued: 0,
                 history,
-                pages: 0,
-                archived: 0,
-                pending_pages: Default::default(),
-                requests: VecDeque::new(),
-                fork: if source.is_empty() {
-                    None
-                } else {
-                    Some(source.into())
-                },
+                fork: (!source.is_empty()).then(|| source.into()),
                 branch_type: get("branchType").into(),
                 permission_mode: turn.permission_mode.clone(),
-                permission: None,
-                terminal: None,
-                native_workers: vec![],
-                active_commands: vec![],
-                plan: false,
-                choice: None,
-                effort: String::new(),
-                service_tier: String::new(),
-                context: Value::Null,
-                context_pct: None,
-                last_public: String::new(),
+                ..Default::default()
             },
-            queue: VecDeque::new(),
-            dispatch: Default::default(),
-            rebase: false,
-            receipts: VecDeque::new(),
-            delegating: false,
-            delegated: 0,
-            workers: Vec::new(),
-            control: None,
-            stop: Arc::default(),
-            running: false,
-            acp: None,
-            external: None,
-            pending: None,
+            ..Default::default()
         });
         let mut retiring = None;
         if task.session.profile != profile.id {
@@ -540,6 +512,7 @@ impl Chats {
             let control = control::Control::spawn(id.to_string(), self, base.clone())?;
             retiring = Some((task.acp.take(), task.control.replace(control)));
             task.external = None;
+            task.import_branch = None;
             task.session.context = Value::Null;
             task.session.context_pct = None;
             task.session.terminal = None;
@@ -565,7 +538,12 @@ impl Chats {
             }
         }
         if task.rebase {
-            turn.context.push_str(&task.session.changed_context());
+            let context = task.session.changed_context();
+            if let Some(branch) = &task.import_branch {
+                turn.import = Some((branch.clone(), context));
+            } else {
+                turn.context.push_str(&context);
+            }
             task.rebase = false;
         }
         task.session.requests.push_back(nonce.into());
@@ -605,7 +583,7 @@ impl Chats {
     fn work(&self, mut launch: Launch) {
         let _awake = wake::Working::start();
         loop {
-            let (turn, stop, mut acp, mut external) = {
+            let (mut turn, stop, mut acp, mut external) = {
                 let mut all = self.0.lock().unwrap();
                 let item = all.get_mut(&launch.id).unwrap();
                 let Some(turn) = item.queue.pop_front() else {
@@ -658,32 +636,38 @@ impl Chats {
             let mut latest = None;
             launch.profile.model = turn.model.clone();
             let started = now();
-            let result = launch.turn(&turn, &stop, &mut acp, &mut external, |role, body, part| {
-                if body.is_empty() {
-                    return;
-                }
-                let first = matches!(part, Piece::New | Piece::Item(None));
-                let origin = {
-                    let mut all = self.0.lock().unwrap();
-                    let Some(task) = all.get_mut(&launch.id) else {
+            let result = launch.turn(
+                &mut turn,
+                &stop,
+                &mut acp,
+                &mut external,
+                |role, body, part| {
+                    if body.is_empty() {
                         return;
+                    }
+                    let first = matches!(part, Piece::New | Piece::Item(None));
+                    let origin = {
+                        let mut all = self.0.lock().unwrap();
+                        let Some(task) = all.get_mut(&launch.id) else {
+                            return;
+                        };
+                        let origin = task.session.record(role, body, part);
+                        self.save_pages(&mut task.session);
+                        origin
                     };
-                    let origin = task.session.record(role, body, part);
-                    self.save_pages(&mut task.session);
-                    origin
-                };
-                if role == "assistant" {
-                    // A late fragment of an earlier answer isn't part of the task receipt.
-                    if first {
-                        latest = origin;
-                        reply.clear()
+                    if role == "assistant" {
+                        // A late fragment of an earlier answer isn't part of the task receipt.
+                        if first {
+                            latest = origin;
+                            reply.clear()
+                        }
+                        if origin == latest {
+                            let remaining = 4000usize.saturating_sub(reply.chars().count());
+                            reply.extend(body.chars().take(remaining));
+                        }
                     }
-                    if origin == latest {
-                        let remaining = 4000usize.saturating_sub(reply.chars().count());
-                        reply.extend(body.chars().take(remaining));
-                    }
-                }
-            });
+                },
+            );
             if result.is_err() || stop.load(Ordering::Relaxed) {
                 // Reap the cancelled service before exposing an idle chat. Never
                 // wait for its process while holding the whole chat map.
@@ -697,6 +681,9 @@ impl Chats {
             t.session.native_workers.clear();
             t.session.active_commands.clear();
             t.external = external;
+            if t.external.is_some() || result.is_ok() {
+                t.import_branch = None;
+            }
             t.pending = None;
             t.session.permission = None;
             let interrupted = t.dispatch.priority == queue::Priority::Interrupt;
@@ -914,7 +901,7 @@ impl Launch {
     }
     fn turn(
         &self,
-        turn: &Turn,
+        turn: &mut Turn,
         stop: &AtomicBool,
         acp: &mut Option<Acp>,
         external: &mut Option<String>,
@@ -927,6 +914,13 @@ impl Launch {
             && self.control.is_some()
             && !assistant::reserved(&self.id);
         let adapter = self.profile.adapter().context("missing adapter")?;
+        if let Some((branch, fallback)) = turn.import.take() {
+            if external.is_none() && branch.unchanged(&self.profile) {
+                turn.import = Some((branch, fallback));
+            } else {
+                turn.context.push_str(&fallback);
+            }
+        }
         let text = turn.prompt();
         let confirm = |name: &str, input: &Value| self.chats.confirm(&self.id, name, input);
         if matches!(adapter, "omp" | "kimi") {
@@ -1085,6 +1079,8 @@ impl Launch {
                 }
                 if let Some(id) = external.as_ref() {
                     cli.args(["--resume", id]);
+                } else if let Some((source, _)) = &turn.import {
+                    cli.args(["--resume", &source.id, "--fork-session"]);
                 }
                 let mut parts = vec![];
                 let mut size = 0;

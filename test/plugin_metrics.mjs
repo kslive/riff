@@ -180,6 +180,44 @@ await pilot(engine, async ({ page, goto, click, a }) => {
     const w = { hours: 0, remaining: 25, count: { available: 1, total: 4 } }
     if (remaining(w) !== '1/4' || remaining(w, true) !== '1/4') throw Error('Explicit count')
   })
+  await page.evaluate(async () => {
+    s.popup = ''
+    const p = hostOf(current())
+    s.used = true
+    samples.splice(
+      4,
+      1,
+      ...['1', '2', '3'].map((account, i) => ({
+        id: 'group' + i,
+        provider: 'GLM',
+        account,
+        windows: [{hours: 168, remaining: 0}],
+      })),
+    )
+    p.profiles.push({label: 'GLM', id:'GLM'})
+    remember('pins.' + p.host, samples.map((q) => q.id + '.0'))
+    remember('metrics.' + p.host, ['ext.build.busy'])
+    await document.fonts.ready
+    for (const width of [201, 202, 217, 224, 228, 230, 240, 253, 256, 257, 264, 272, 290, 330, 370]) {
+      s.leftSize = width
+      draw()
+      const root = $('.pinned')
+      const boxes = [...root.querySelectorAll('.pin-mini, .pin-reading')].map((e) => e.getBoundingClientRect())
+      const issues = []
+      const grouped = boxes.slice(4)
+      if (grouped.length !== 4 || root.querySelectorAll('.pin-accounts .provider').length !== 1)
+        issues.push('bad group')
+      if (!grouped.every((r) => Math.abs(r.y - grouped[0].y) <= 1)) issues.push('split group')
+      if (root.scrollWidth > root.clientWidth || root.scrollHeight > 37) issues.push('overflow')
+      for (let i=1;i<boxes.length;i++) {
+        const [prev,next] = [boxes[i-1],boxes[i]]
+        if (Math.abs(prev.y-next.y)>1) continue
+        const space = next.x-prev.right
+        if (space<4 || space>17) issues.push('uneven gap ' + space)
+      }
+      if (issues.length) throw Error(JSON.stringify({width,issues,boxes:boxes.map(r=>[r.x,r.y,r.width])}))
+    }
+  })
   console.log(
     engine,
     '· plugin readings, keyboard pinning, identity, host isolation, values and escaping',

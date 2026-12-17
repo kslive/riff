@@ -272,4 +272,53 @@ export async function verifyAndroid({ page, a, click, goto }) {
   await settle()
   assert.ok(await page.evaluate(() => Math.abs($('.transcript').scrollTop - 18) < 3))
   console.log('Android · immediate send, queued steer, independent draft and keyboard at 320 dp')
+
+  // The phone asks the agent on the paired secondary host. Only that Mac
+  // has the source data. New chats must arrive via the normal snapshot.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await click('left')
+  await page.locator('[data-a^="chat:"][data-a$=".chat-shared"]:visible').click()
+  await wait(() => peer()?.via && current()?.remote === 'chat-shared')
+  await idle()
+  await send('import-chats')
+  await page.getByText('Imported 3 sessions', { exact: true }).waitFor()
+  await wait(() => peer()?.snapshot?.chats.some((c) => c.title === 'Notebook'))
+  await click('left')
+  await page.locator('.chat-row:visible').filter({ hasText: 'Notebook' }).first().click()
+  await wait(() => peer()?.via && current()?.remote?.startsWith('chat-in-paseo-'))
+  await page.getByText('Paseo reply', { exact: true }).waitFor()
+  await send('from-mobile')
+  await page.getByText('ok-from-mobile', { exact: true }).waitFor()
+  await click('left')
+  await page.locator('.chat-row:visible').filter({ hasText: 'Archive' }).first().click()
+  await wait(() => peer()?.via && current()?.remote?.startsWith('chat-in-orca-'))
+  await page.getByText('Orca note 79', { exact: true }).waitFor()
+  await send('from-mobile-archive')
+  await page.getByText('ok-from-mobile-archive', { exact: true }).waitFor()
+  assert.equal(await page.getByText('never-from-source').count(), 0)
+  console.log('Android · remote agent imported Orca and Paseo, opened and continued both copies')
+
+  // Use the touch gesture against the selected routed chat. Cancel once,
+  // then remove it and verify that the other imported chat survives reload.
+  await idle()
+  await click('left')
+  const target = page.locator('.chat-row:visible').filter({ hasText: 'Archive' }).first()
+  const hold = async () => {
+    await target.dispatchEvent('pointerdown', { pointerType: 'touch', clientX: 24, clientY: 28 })
+    await a('lib-delete').waitFor()
+    await target.dispatchEvent('pointerup', { pointerType: 'touch' })
+    await click('lib-delete')
+    await a('lib-delete-accept').waitFor()
+  }
+  await hold()
+  assert.match(await page.locator('.delete-target').textContent(), /Archive/)
+  await page.locator('.menu-chatDelete .cancel-agent').click()
+  assert.equal(await target.count(), 1)
+  await hold()
+  await click('lib-delete-accept')
+  await wait(() => !s.popup && !chats().some((c) => c.title === 'Archive'))
+  await page.reload()
+  await wait(() => chats().some((c) => c.title === 'Notebook'))
+  assert.ok(await page.evaluate(() => !chats().some((c) => c.title === 'Archive')))
+  console.log('Android · long press, cancel, confirmed remote deletion and reload')
 }

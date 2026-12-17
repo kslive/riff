@@ -52,6 +52,17 @@ await pilot(engine, async ({ page, goto }) => {
   assert((await animations()).every((n) => n === 'none'))
   await menu('hub-open')
   await press('motion:signature')
+  const playState = () =>
+    page.evaluate(() =>
+      ['.hub-button .assistant-mark', '.mac-avatar .hardware i', '.chat-row .provider'].map(
+        (q) => getComputedStyle($(q)).animationPlayState,
+      ),
+    )
+  await page.evaluate(() => window.riffKeyWindow(false))
+  assert.deepEqual(await playState(), ['paused', 'paused', 'paused'])
+  await page.evaluate(() => window.riffKeyWindow(true))
+  assert.deepEqual(await playState(), ['running', 'running', 'running'])
+  assert.equal(await page.locator('#app').getAttribute('data-motion'), 'signature')
   await page.emulateMedia({ reducedMotion: 'reduce' })
   assert((await animations()).every((n) => n === 'none'))
   await page.evaluate(() => {

@@ -325,9 +325,9 @@
 .pinned {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   flex-wrap: wrap;
-  gap: 2px 6px;
+  gap: 5px clamp(10px, 5cqi, 16px);
 }
 .pin-mini,
 .usage-chip {
@@ -761,7 +761,7 @@
   font-variant-numeric: tabular-nums;
 }
 .pin-mini {
-  flex: 1 0 auto;
+  flex: none;
   gap: 4px;
   font-size: 11px;
   line-height: 15px;
@@ -811,15 +811,10 @@
 .count-1 .gauge {
   max-width: 62px;
 }
-.count-1 {
-  justify-content: flex-start;
+.pin-tail {
+  display: contents;
 }
-.plugin-pins {
-  gap: 4px 8px;
-}
-.plugin-pins.count-0 {
-  justify-content: flex-start;
-}
+.pin-accounts,
 .pin-pair {
   display: inline-flex;
   align-items: center;
@@ -827,9 +822,27 @@
   max-width: 100%;
   flex-wrap: wrap;
 }
-.plugin-pins.dense .pin-mini {
-  flex: none;
+/* Let short lines end naturally. Keep a little more space between
+   separate providers than between accounts of the same provider. */
+.pin-accounts {
+  column-gap: 7px;
 }
+.pin-accounts .gauge {
+  display: none;
+}
+.pin-accounts .pin-mini .number {
+  align-self: center;
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+  color: var(--soft);
+  font-size: 9px;
+  line-height: 12px;
+  min-width: 11px;
+  text-align: center;
+  border-radius: 3px;
+  background: var(--secondary);
+}
+
 .dense .gauge {
   display: none;
 }
@@ -904,6 +917,17 @@
     flex: 0 0 auto;
   }
 }
+@container (max-width:248px) {
+  .pin-accounts {
+    column-gap: 5px;
+  }
+  .pin-accounts .pin-mini {
+    gap: 2px;
+  }
+  .pin-accounts .pin-mini .number {
+    min-width: 9px;
+  }
+}
 @container (max-width:226px) {
   .count-3 .gauge,
   .count-2 .period {
@@ -912,13 +936,9 @@
   .count-3 .pin-mini {
     flex: 0 0 auto;
   }
-  .count-4 {
-    column-gap: 4px;
-  }
   .count-4:has(.whole),
   .dense {
     margin-inline: -5px;
-    column-gap: 3px;
   }
   .count-4:has(.whole) .pin-mini .number {
     margin-right: 0;
@@ -943,6 +963,13 @@
     align-self: flex-start;
     font-weight: 600;
   }
+  .pinned {
+    column-gap: 9px;
+  }
+  .pin-accounts .pin-mini .number {
+    font-size: 8px;
+    line-height: 11px;
+  }
 }
 @container (max-width:199px) {
   .dense {
@@ -953,7 +980,21 @@
     font-variant-numeric: inherit;
   }
   .dense .pin-pair {
-    column-gap: 6px;
+    column-gap: 8px;
+  }
+  .pin-tail {
+    display: inline-flex;
+    max-width: 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+  }
+  .pin-accounts .pin-mini .number {
+    min-width: 8px;
+  }
+  .pin-tail .pin-reading .custom-glyph,
+  .grouped .pin-pair:has(.pin-accounts) .pin-reading .custom-glyph {
+    display: none;
   }
   .dense .pin-reading {
     gap: 2px;

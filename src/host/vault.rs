@@ -68,6 +68,30 @@ impl Vault {
         );
         Ok(Some(serde_json::from_slice(&raw)?))
     }
+    pub(super) fn forget_chats(&self, keys: &[String]) -> Result<()> {
+        for entry in self.root.read_dir()? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let Some(name) = name.to_str() else { continue };
+            if keys
+                .iter()
+                .filter(|key| key.starts_with("chat-"))
+                .any(|key| {
+                    name == key
+                        || name
+                            .strip_prefix(&format!("page-{}-{key}-", key.len()))
+                            .is_some_and(|suffix| suffix.parse::<u64>().is_ok())
+                })
+            {
+                std::fs::remove_file(entry.path())?;
+            }
+        }
+        Ok(())
+    }
+    pub(super) fn finish_delete(&self) -> Result<()> {
+        std::fs::remove_file(self.root.join("pending-delete"))?;
+        Ok(())
+    }
     pub(super) fn chats(&self) -> Result<Vec<String>> {
         let mut files = vec![];
         for item in self.root.read_dir()?.flatten() {
@@ -144,6 +168,7 @@ impl Host {
         if primary {
             self.enable_primary()
         }
+        self.chats.recover_deletion(&self.options, &vault)?;
         self.chats.restore(vault)?;
         Ok(())
     }

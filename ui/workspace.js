@@ -206,6 +206,7 @@ function positionPopup() {
     folderForm: macLayout() ? 270 : 308,
     chatName: macLayout() ? 270 : 304,
     chatMenu: macLayout() ? 220 : 246,
+    chatDelete: macLayout() ? 284 : 312,
     destination: macLayout() ? 240 : 272,
     connections: 278,
     host: 264,

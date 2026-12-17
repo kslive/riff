@@ -55,13 +55,78 @@ fn field(v: &Value, k: &str) -> Result<String> {
     );
     Ok(text.to_owned())
 }
-pub fn change(dir: &Path, key: &str, op: &str, arg: &Value) -> Result<Value> {
-    ensure!(id(key), "invalid run");
+pub(super) fn lock(dir: &Path) -> Result<File> {
     let lock = OpenOptions::new()
         .create(true)
         .append(true)
         .open(dir.join("journal.lock"))?;
     FileExt::lock_exclusive(&lock)?;
+    Ok(lock)
+}
+
+// A delayed turn (including a retry by an older phone) must not recreate
+// a deleted chat. Keep only a hash of the ID, never a title or a message.
+fn marker(dir: &Path, key: &str) -> std::path::PathBuf {
+    use base64::{engine::general_purpose::URL_SAFE_NO_PAD as URL, Engine};
+    use sha2::{Digest, Sha256};
+    dir.join(format!(
+        ".riff-removed-{}",
+        URL.encode(Sha256::digest(key.as_bytes()))
+    ))
+}
+pub(super) fn deleted(dir: &Path, key: &str) -> Result<bool> {
+    Ok(marker(dir, key).try_exists()?)
+}
+
+pub(super) fn forget_chats(dir: &Path, runs: &mut Vec<Run>, keys: &[String]) -> Result<()> {
+    for key in keys {
+        if !deleted(dir, key)? {
+            OpenOptions::new()
+                .create_new(true)
+                .write(true)
+                .open(marker(dir, key))?
+                .sync_all()?;
+        }
+    }
+    let count = runs.len();
+    runs.retain(|r| !keys.contains(&r.id));
+    if runs.len() != count {
+        let temp = tempfile::NamedTempFile::new_in(dir)?;
+        serde_json::to_writer(&temp, &runs)?;
+        temp.as_file().sync_all()?;
+        temp.persist(dir.join("runs.json"))?;
+    }
+    // Only the journal's own flat archive and snapshot names. No paths
+    // from attachments, agent messages or projects participate in deletion.
+    let prefixes = keys
+        .iter()
+        .map(|k| {
+            (
+                format!("history-{}-{k}-", k.len()),
+                format!("snapshot-{}-{k}-D", k.len()),
+            )
+        })
+        .collect::<Vec<_>>();
+    for file in dir.read_dir()? {
+        let file = file?;
+        let name = file.file_name();
+        let Some(name) = name.to_str() else { continue };
+        if prefixes.iter().any(|(history, result)| {
+            name.strip_prefix(history)
+                .and_then(|v| v.strip_suffix(".json"))
+                .or_else(|| name.strip_prefix(result))
+                .is_some_and(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
+        }) {
+            std::fs::remove_file(file.path())?;
+        }
+    }
+    Ok(())
+}
+
+pub fn change(dir: &Path, key: &str, op: &str, arg: &Value) -> Result<Value> {
+    ensure!(id(key), "invalid run");
+    let _guard = lock(dir)?;
+    ensure!(!deleted(dir, key)?, "Chat was deleted");
     let mut runs = load(dir)?;
     let now = super::usage::now();
     let mut previous = None;
@@ -276,8 +341,9 @@ pub fn change(dir: &Path, key: &str, op: &str, arg: &Value) -> Result<Value> {
 }
 pub fn agent_call(dir: &Path, key: &str, name: &str, args: &Value) -> Result<Value> {
     match name {
-        "macs_list" | "tasks_list" | "myness_open" | "plugin_open" | "visual_show"
-        | "agent_catalog" | "agent_connect" | "agent_group_create"
+        "sessions_list" | "session_import" | "macs_list" | "tasks_list" | "myness_open"
+        | "plugin_open" | "visual_show" | "agent_catalog" | "agent_connect"
+        | "agent_group_create"
             if std::env::var_os("COVE_CONTROL").is_some() =>
         {
             super::chats::control::call(key, name, args)
@@ -321,6 +387,17 @@ fn tools_for(key: &str) -> Vec<Value> {
  tool("progress_attach","Publish a project-relative result to this chat’s Files and Progress. Supports HTML, video, audio, images, reports and archives up to 128 MiB.",json!({"title":text,"path":text})),
  tool("progress_finish","Finish and attach a short final report. Завершить с итогом.",json!({"note":text}))];
     if std::env::var_os("COVE_CONTROL").is_some() {
+        let source = json!({"type":"string","enum":["orca","paseo"]});
+        let mut sessions = tool("sessions_list",
+            "Find chats to import from Orca or Paseo on this Mac. Lists titles and IDs only, open tabs first. Найти чаты для переноса в Riff.",
+            json!({"source":source,"query":{"type":"string","maxLength":160},"offset":{"type":"integer","minimum":0}}));
+        sessions["inputSchema"]["required"] = json!(["source"]);
+        list.push(sessions);
+        let mut import = tool("session_import",
+            "Only on the user's request, copy one exact local session from sessions_list into Riff. Idempotent. No command, turn, deletion or write to the original. Перенести чат с историей.",
+            json!({"source":source,"id":{"type":"string","maxLength":64},"profile":{"type":"string","maxLength":64,"description":"Matching local Riff profile ID only when disambiguation is necessary."}}));
+        import["inputSchema"]["required"] = json!(["source", "id"]);
+        list.push(import);
         let mut visual = tool(
             "visual_show",
             include_str!("../../agents/skills/cove-visuals/SKILL.md"),

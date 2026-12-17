@@ -111,6 +111,7 @@ pub fn allow(v: &Value) -> Result<()> {
             | "folder_save"
             | "folder_remove"
             | "rename_chat"
+            | "delete_chat"
             | "file_chat"
             | "profile_save"
             | "profile_remove"

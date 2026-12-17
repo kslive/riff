@@ -163,7 +163,7 @@ function pluginBox(l) {
  </section>`
 }
 const utilityMenus = new Set([
-  'library', 'chatMenu', 'chatName', 'folderForm', 'destination', 'host', 'hostChats',
+  'library', 'chatMenu', 'chatName', 'chatDelete', 'folderForm', 'destination', 'host', 'hostChats',
   'connections', 'add', 'context', 'accounts',
 ])
 function overlay() {

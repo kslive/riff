@@ -71,7 +71,7 @@ impl Control {
                     let Some(state) = weak.upgrade() else { break };
                     let chats = Chats(state, hub.clone(), store.clone());
                     let mut out = &connection;
-                    let reply = receive(&connection)
+                    let reply = receive(&connection, 3)
                         .and_then(|call| chats.route(&opts, &parent, &call, &origin));
                     let payload = match reply {
                         Ok(data) => json!({"data":data}),
@@ -95,8 +95,8 @@ impl Drop for Control {
     }
 }
 
-fn receive(stream: &UnixStream) -> Result<Value> {
-    stream.set_read_timeout(Some(Duration::from_secs(3)))?;
+fn receive(stream: &UnixStream, timeout: u64) -> Result<Value> {
+    stream.set_read_timeout(Some(Duration::from_secs(timeout)))?;
     stream.set_write_timeout(Some(Duration::from_secs(3)))?;
     let mut data = String::new();
     BufReader::new(stream.take(128 * 1024)).read_line(&mut data)?;
@@ -118,7 +118,12 @@ pub(crate) fn call(key: &str, name: &str, args: &Value) -> Result<Value> {
         "control request too large"
     );
     writeln!(stream, "{request}")?;
-    let reply = receive(&stream)?;
+    let timeout = if matches!(name, "session_import" | "sessions_list") {
+        45
+    } else {
+        3
+    };
+    let reply = receive(&stream, timeout)?;
     if let Some(error) = reply["error"].as_str() {
         bail!("{}", error)
     }
@@ -148,6 +153,21 @@ impl Chats {
                 && !owner.stop.load(std::sync::atomic::Ordering::Relaxed),
             "coordinator is inactive"
         );
+        if matches!(name, "sessions_list" | "session_import") {
+            ensure!(
+                owner.session.group.is_none(),
+                "Unavailable in a restricted group"
+            );
+            ensure!(
+                name == "sessions_list" || !owner.session.plan,
+                "Cannot import in plan mode"
+            );
+            let turn = owner.dispatch.active.clone();
+            drop(all);
+            let effective =
+                crate::host::preferences::Preferences::load(options)?.options(options)?;
+            return self.import_session(&effective, parent, &turn, name, arg);
+        }
         if name == "agent_group_create" {
             ensure!(!owner.session.plan, "Недоступно в режиме плана");
             let mut request = arg.clone();

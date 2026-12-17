@@ -28,6 +28,7 @@ pub(super) struct Turn {
     pub automatic: bool,
     pub plan: bool,
     pub context: String,
+    pub import: Option<(super::import::Branch, String)>,
 }
 impl Turn {
     pub(super) fn parse(opt: &Options, p: &Profile, v: &Value, coordinator: bool) -> Result<Self> {
@@ -93,6 +94,7 @@ impl Turn {
             plan,
             workers,
             context: String::new(),
+            import: None,
         })
     }
     pub(super) fn fork(&mut self, source: &Session, v: &Value) -> Result<VecDeque<Message>> {

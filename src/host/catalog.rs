@@ -267,6 +267,7 @@ impl Catalog {
             "plugin_open",
             "myness_open",
             "visual_show",
+            "sessions_list",
             "agent_catalog",
             "agent_connect",
             "agent_group_create",
@@ -307,6 +308,12 @@ impl Catalog {
                 ]);
             }
             Some("codex") => {
+                // A home-directory skill for another app can shadow the chat's
+                // own progress tools. Scope the exclusion to this child process.
+                args.extend([
+                    "-c".into(),
+                    r#"skills.config=[{name="orca-progress",enabled=false}]"#.into(),
+                ]);
                 for name in tools {
                     args.extend([
                         "-c".into(),
@@ -536,6 +543,11 @@ mod tests {
                 argv: vec![cmd.into()],
             };
             let launch = src.launch(&p, home.path(), "sample", 1).unwrap().join(" ");
+            assert_eq!(
+                launch.contains(r#"skills.config=[{name="orca-progress",enabled=false}]"#),
+                cmd == "codex"
+            );
+            assert!(launch.contains("mcp__cove__progress_read"));
             let allowed = |tool: &str| {
                 if cmd == "codex" {
                     format!("mcp_servers.cove.tools.{tool}.approval_mode=\"approve\"")

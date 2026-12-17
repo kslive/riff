@@ -1789,3 +1789,50 @@
   color: var(--quiet);
   pointer-events: none;
 }
+
+.menu .delete-chat,
+.menu .delete-chat > .icon:first-child {
+  color: #da4337;
+}
+.dark .menu .delete-chat,
+.dark .menu .delete-chat > .icon:first-child {
+  color: #ff7468;
+}
+.menu-chatDelete .delete-target {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  margin: 4px 8px;
+  padding: 9px 10px;
+  background: var(--secondary);
+  border-radius: 9px;
+}
+.delete-target div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.delete-target span {
+  display: block;
+  font-size: 12px;
+  color: var(--soft);
+  margin-top: 2px;
+}
+.menu-chatDelete p {
+  margin: 12px 0 6px;
+  line-height: 1.4;
+}
+.menu-chatDelete .team-go {
+  padding: 6px 6px 5px;
+  gap: 7px;
+}
+.menu-chatDelete .team-go button {
+  border-radius: 9px;
+}
+.team-go .delete-confirm {
+  background: #c9382e;
+  color: #fff;
+}
+.phone .menu-chatDelete .team-go button {
+  flex: 1;
+  min-height: 44px;
+}

@@ -147,6 +147,11 @@ impl Launch {
             params["threadId"] = json!(id);
             params["excludeTurns"] = json!(true);
             "thread/resume"
+        } else if let Some((branch, _)) = &turn.import {
+            params["threadId"] = json!(branch.id);
+            params["excludeTurns"] = json!(true);
+            params["developerInstructions"] = json!(include_str!("../../../agents/guide.md"));
+            "thread/fork"
         } else {
             "thread/start"
         };
@@ -188,6 +193,10 @@ impl Launch {
             .filter(|s| journal::id(s))
             .context("missing thread")?;
         ensure!(external.as_deref().is_none_or(|v| v == id), "wrong thread");
+        ensure!(
+            turn.import.as_ref().is_none_or(|(src, _)| src.id != id),
+            "provider returned original conversation"
+        );
         *external = Some(id.to_owned());
         Ok(Acp {
             client,
@@ -282,7 +291,7 @@ impl Launch {
     pub(super) fn codex_turn(
         &self,
         catalog: &Catalog,
-        turn: &Turn,
+        turn: &mut Turn,
         stop: &AtomicBool,
         slot: &mut Option<Acp>,
         external: &mut Option<String>,
@@ -297,7 +306,16 @@ impl Launch {
         }
         if slot.is_none() {
             let resuming = external.is_some();
-            let connection = self.connect_codex(catalog, turn, external, stop);
+            let mut connection = self.connect_codex(catalog, turn, external, stop);
+            // A missing rollout or an older server can reject thread/fork.
+            // No input has been sent yet. Start an independent text-backed
+            // thread in that case, never resume or write to the original.
+            if connection.is_err() && !stop.load(Ordering::Relaxed) {
+                if let Some((_, fallback)) = turn.import.take() {
+                    turn.context.push_str(&fallback);
+                    connection = self.connect_codex(catalog, turn, external, stop);
+                }
+            }
             *slot = Some(connection.map_err(|error| {
                 let timed_out = error
                     .downcast_ref::<std::io::Error>()

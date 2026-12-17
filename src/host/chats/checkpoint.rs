@@ -32,6 +32,10 @@ struct Record {
     history: VecDeque<Message>,
     receipts: VecDeque<Receipt>,
     requests: VecDeque<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    import_branch: Option<super::import::Branch>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    import_key: Option<String>,
     external: Option<String>,
     jobs: Vec<Value>,
 }
@@ -60,23 +64,13 @@ impl Chats {
                 h.restore_jobs(&session.id, item.jobs)
             }
             let mut t = Task {
-                last_interval: None,
                 session,
-                traces: Default::default(),
-                visuals: Default::default(),
-                queue: Default::default(),
-                dispatch: Default::default(),
                 receipts: item.receipts,
-                workers: vec![],
-                pending: None,
-                control: None,
-                delegating: false,
-                delegated: 0,
-                running: false,
-                stop: Default::default(),
-                acp: None,
                 rebase: item.external.is_none(),
+                import_branch: item.import_branch,
+                import_key: item.import_key,
                 external: item.external,
+                ..Default::default()
             };
             t.drain();
             loaded.push((name, t));
@@ -133,6 +127,8 @@ impl Chats {
             },
             session,
             receipts: task.receipts.clone(),
+            import_branch: task.import_branch.clone(),
+            import_key: task.import_key.clone(),
             external: task.external.clone(),
         };
         vault.write(&task.session.id, &data)

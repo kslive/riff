@@ -194,6 +194,13 @@ pub fn update(dir: &Path, root: Option<&Path>, req: &Value) -> Result<Value> {
     let mut view = layout(dir)?;
     let key = req["key"].as_str().context("missing key")?;
     let out = match req["type"].as_str() {
+        Some("clear_chats") => {
+            if let Some(chats) = view.pins.get_mut("chats") {
+                let ids = req["ids"].as_array().context("missing IDs")?;
+                chats.retain(|id| !ids.iter().any(|key| key == id));
+            }
+            Value::Null
+        }
         Some("place") => {
             let panels = catalog(root);
             ensure!(allowed(key, &panels), "unknown plugin");

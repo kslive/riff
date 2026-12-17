@@ -15,7 +15,7 @@ from roundtrip import until, config
 
 def main():
     with TemporaryDirectory() as tmp, ExitStack() as stack:
-        root = Path(tmp)
+        root = Path(tmp).resolve()
         studio = root / "Studio"
         config(studio)
         profiles = json.loads((studio / "profiles.json").read_text())
@@ -50,11 +50,14 @@ def main():
             "supported_reasoning_levels": ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"],
             "default_reasoning_level": "medium",
         }]}))
+        from session_import import sources
+
+        sources(root / "Mini")
         secondary, leafenv, others = machine(stack, root / "Mini", remember=True)
         session, meta = link(stack, env, codes[0])
         monitor, description = link(stack, leafenv, others[0])
         assert line(primary, "link " + others[1])["host"] == description["host"]
-        (root / "Mini" / "books").mkdir()
+
         request(
             session,
             type="turn",

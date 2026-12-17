@@ -50,6 +50,7 @@ window.coveReply = (id, raw) => {
     cb.fail(e)
   }
 }
+let windowActive = true
 function initNative() {
   document.body.classList.toggle('android-mode', android())
   document.body.classList.toggle('mac-mode', desktop())
@@ -80,7 +81,42 @@ function initNative() {
     if (!document.hidden && s.live && ls.peers.length) refreshAll()
   }
   window.addEventListener('online', refreshVisible)
-  setInterval(refreshVisible, 950)
+  // Snapshots keep all hosts in sync. The foreground stream follows the
+  // visible turn separately, so a background window needs neither fast loop.
+  let poll
+  const queuePoll = () => {
+    clearTimeout(poll)
+    if (!document.hidden)
+      poll = setTimeout(() => {
+        refreshVisible()
+        queuePoll()
+      }, windowActive ? 950 : 6000)
+  }
+  document.addEventListener('visibilitychange', queuePoll)
+  queuePoll()
+  if (desktop()) {
+    let rest
+    const motion = () => {
+      clearTimeout(rest)
+      const quiet = !windowActive || document.hidden
+      document.documentElement.classList.toggle('riff-rest', quiet)
+      if (!quiet) rest = setTimeout(() => document.documentElement.classList.add('riff-rest'), 10000)
+    }
+    window.riffKeyWindow = (active) => {
+      if (windowActive === active) return
+      windowActive = active
+      document.documentElement.classList.toggle('riff-background', !active)
+      motion()
+      queuePoll()
+      if (active) {
+        refreshVisible()
+        scheduleStream()
+      }
+    }
+    for (const event of ['pointerdown', 'keydown', 'visibilitychange'])
+      document.addEventListener(event, motion)
+    motion()
+  }
   if (edition === 'native') {
     ls.starting = true
     watchUpdates()
@@ -484,6 +520,7 @@ async function refreshOne(p, scan = false) {
   const update = async () => {
     let changed = false
     const began = Date.now()
+    const chatEpoch = p.chatEpoch
     try {
       const surfaces = !localSimulatorsOnly(p) && s.panel === 'myness' && peer() === p && !s.preview
       let fresh = await rpc(p, {
@@ -496,7 +533,7 @@ async function refreshOne(p, scan = false) {
         since: scan ? null : p.since,
         runsRevision: scan || p.retrying || p.offline ? null : p.snapshot?.runsRevision,
       })
-      if (!ls.peers.includes(p)) return
+      if (!ls.peers.includes(p) || p.chatEpoch !== chatEpoch) return
       if (fresh.same && p.snapshot) fresh = p.snapshot
       else {
         if (fresh.runsSame) {
@@ -544,10 +581,16 @@ async function refreshOne(p, scan = false) {
       if (s.live) loadBody(current())
       return
     }
+    const prior = ls.runs.filter((c) => c.hostId === p.host && !c.local)
     rebuildRuns()
     if (!s.live || ls.restoring) return
+    const remaining = new Set(ls.runs.map((c) => c.id))
+    if (releaseChats(prior.filter((c) => !remaining.has(c.id)))) {
+      draw()
+      return
+    }
     if (!s.assistant && !s.terminal && !current() && !s.popup)
-      s.id = ls.runs.find((r) => r.hostId === s.hostId)?.id || ls.runs[0]?.id || ''
+      s.id = ls.runs.find((r) => r.hostId === s.hostId && !r.parent)?.id || ls.runs.find((r) => !r.parent)?.id || ''
     if (
       (!s.popup ||
         (['usage', 'plugins', 'settings'].includes(s.popup) &&

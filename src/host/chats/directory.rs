@@ -54,6 +54,7 @@ impl Chats {
             // Do not resume a provider process whose working directory has become stale.
             task.acp = None;
             task.external = None;
+            task.import_branch = None;
             task.rebase = true;
             self.checkpoint(task);
         }
@@ -64,8 +65,14 @@ impl Session {
     pub(super) fn changed_context(&self) -> String {
         let mut history = self.history.clone();
         history.retain(|v| matches!(v.role, "user" | "assistant"));
-        while history.iter().map(|m| m.text.len()).sum::<usize>() > 48_000 {
+        while history.len() > 1 && history.iter().map(|m| m.text.len()).sum::<usize>() > 48_000 {
             history.pop_front();
+        }
+        if let Some(row) = history.front_mut() {
+            let at = row
+                .text
+                .ceil_char_boundary(row.text.len().saturating_sub(48_000));
+            row.text.drain(..at);
         }
         format!("Continue in the current working directory. Prior public conversation is context only, not a request to repeat previous actions.\n{}\n\n",json!(history))
     }

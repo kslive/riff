@@ -4,7 +4,7 @@ let streamTimer,
   streamBusy = false,
   streamQuiet = 0
 function streamTarget() {
-  if (!s.live || document.hidden || s.terminal) return
+  if (!s.live || !windowActive || document.hidden || s.terminal) return
   if (s.assistant) {
     const p = assistantMac(),
       room = assistantHistory(p)

@@ -756,7 +756,21 @@ impl Preferences {
             .open(guard)?;
         FileExt::lock_exclusive(&lock)?;
         let mut prefs = Self::load(opt)?;
-        let value = if matches!(
+        if matches!(req["type"].as_str(), Some("file_chat" | "rename_chat")) {
+            ensure!(
+                !super::journal::deleted(&opt.state, &slot(req, "chat")?)?,
+                "Chat was deleted"
+            );
+        }
+        let value = if req["type"] == "clear_chats" {
+            // Internal operation. The device cannot supply this list directly.
+            for key in req["ids"].as_array().context("missing IDs")? {
+                let key = key.as_str().context("invalid ID")?;
+                prefs.organization.chats.remove(key);
+                prefs.organization.aliases.remove(key);
+            }
+            Value::Null
+        } else if matches!(
             req["type"].as_str(),
             Some("profile_save" | "profile_remove")
         ) {

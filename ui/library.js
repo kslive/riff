@@ -154,6 +154,138 @@ function folderEditor() {
     </div>
   </div>`
 }
+function deletionVersion(c) {
+  return { id: localKey(c), draft: !!c.local, rev: c.turnRev || 0, progress: c.rev || 0 }
+}
+function deletionIssue(p, c) {
+  if (!s.live) return ''
+  if (c.submitting || c.working || c.queued || c.permission || chats().some((w) => w.parent === c.id && w.working))
+    return tr("Сначала останови агента или дождись завершения работы.")
+  const t = terminalIn(c)
+  if (t && !t.closed) return tr("Сначала закрой терминал этого чата.")
+  if (p.offline || p.retrying) return tr("Мак не в сети")
+  if (!p.snapshot?.chatDelete || (p.via && !ls.peers.find((m) => m.host === p.via)?.snapshot?.chatDelete))
+    return tr("Для удаления чатов обнови Riff на подключённых Маках.")
+  return ''
+}
+function deletionDialog(p, c) {
+  const d = s.deletion
+  if (!c || d?.chat !== c.id || d.host !== p.host) return ''
+  const issue = deletionIssue(p, c)
+  const detail = c.local
+    ? tr("Черновик и неотправленные сообщения будут удалены.")
+    : tr("Чат, прогресс и копии результатов удалятся из Riff на всех устройствах. Файлы проекта сохранятся.")
+  return (
+    '<header><b>' + tr("Удалить чат?") + '</b></header>' +
+    '<div class="delete-target">' + agentIcon(c.provider, 18) +
+    '<div><b>' + esc(d.title) + '</b><span>' + esc(p.name) + '</span></div></div>' +
+    '<p>' + esc(issue || detail) + '</p><div class="team-go">' +
+    act('dismiss', issue ? tr("Закрыть") : tr("Отмена"), 'cancel-agent') +
+    (issue ? '' : act('lib-delete-accept', d.pending ? tr("Удаление…") : tr("Удалить"), 'delete-confirm')) +
+    '</div>'
+  )
+}
+
+// A paired device may retire a thread even when its text field has focus.
+// Never transfer a removed chat's draft or tabs to its neighbour.
+function releaseChats(removed) {
+  if (!removed.length) return false
+  const gone = new Set(removed.map((c) => c.id))
+  for (const c of removed) {
+    const w = workspaceFor(c)
+    w.items.forEach(discardDoc)
+    documentsByChat.delete(w.id)
+    panelIntents.delete(c.id)
+    if (pendingChoices.has(c.id)) rememberChoice(c.id, null)
+  }
+  for (const [key, t] of ls.sessions) {
+    if (!gone.has(t.chatId)) continue
+    clearTimeout(t.timer)
+    t.closed = true
+    t.view?.dispose()
+    t.node?.remove()
+    ls.sessions.delete(key)
+    if (s.terminal === t) s.terminal = null
+  }
+  let redraw = false
+  if (gone.has(s.organizingChat)) {
+    if (['chatMenu', 'chatName', 'chatDelete', 'destination'].includes(s.popup)) {
+      s.popup = ''
+      redraw = true
+    }
+    s.organizingChat = ''
+    s.deletion = null
+  }
+  if (gone.has(s.id)) {
+    const host = removed.find((c) => c.id === s.id).hostId
+    const next = chats().find((c) => c.hostId === host && !c.parent)
+    if (s.live) remember('recent', { host, chat: next?.id || '' })
+    s.id = next?.id || ''
+    if (!s.assistant) {
+      if (recording && localSpeech()) endDictation(true)
+      s.voice = false
+      s.hostId = host
+      s.terminal = next ? terminalFor(next) : null
+      s.actionsOpen = false
+      if (!s.prefs) closePanel()
+      redraw = true
+    }
+  }
+  return redraw
+}
+async function confirmChatDeletion(p, c) {
+  const d = s.deletion
+  if (s.popup !== 'chatDelete' || !c || !p || d?.pending || d?.chat !== c.id || d.host !== p.host) return
+  if (deletionIssue(p, c)) return overlay()
+  const changed = tr("Чат изменился. Открой меню ещё раз.")
+  if (d.title !== c.title || JSON.stringify(d.version) !== JSON.stringify(deletionVersion(c))) {
+    hidePopup()
+    return toast(changed)
+  }
+  d.pending = true
+  overlay()
+  let ids = [localKey(c)]
+  try {
+    if (s.live) {
+      if (p.savingPins) await p.savingPins
+      const result = await rpc(p, { type: 'delete_chat', ...d.version })
+      if (!result?.deleted?.includes(localKey(c))) throw Error()
+      ids = result.deleted
+      // Ignore any earlier snapshot that arrives after acknowledgement.
+      p.chatEpoch = (p.chatEpoch || 0) + 1
+      p.since = null
+      const snap = p.snapshot
+      snap.chats = (snap.chats || []).filter((row) => !ids.includes(row.id))
+      snap.runs = (snap.runs || []).filter((row) => !ids.includes(row.id))
+      if (snap.pins?.chats) snap.pins.chats = snap.pins.chats.filter((id) => !ids.includes(id))
+    } else {
+      ids.push(...chats().filter((w) => w.parent === c.id).map(localKey))
+      remember('chats.' + p.host, macPins(p, 'chats').filter((id) => !ids.includes(id)))
+    }
+    const group = org(p)
+    for (const id of ids) {
+      if (group.aliases) delete group.aliases[id]
+      if (group.chats) delete group.chats[id]
+    }
+    if (!s.live) remember('organization.' + p.host, group)
+    const list = chats()
+    const removed = list.filter((r) => r.hostId === p.host && ids.includes(localKey(r)))
+    for (const r of removed) list.splice(list.indexOf(r), 1)
+    releaseChats(removed)
+    draw()
+    if (s.live) refreshOne(p)
+  } catch (e) {
+    d.pending = false
+    if (s.deletion === d) hidePopup()
+    const messages = {
+      'Chat busy': tr("Сначала останови агента или дождись завершения работы."),
+      'Chat terminal open': tr("Сначала закрой терминал этого чата."),
+      'Chat changed': changed,
+    }
+    toast(messages[e.cause] || tr("Не удалось удалить чат. Проверь подключение к Маку."))
+    if (s.live) refreshOne(p)
+  }
+}
 function libraryMenu(which) {
   const p = macs().find((m) => m.host === s.organizing)
   if (!p) return noMac()
@@ -161,13 +293,16 @@ function libraryMenu(which) {
   const c = chats().find((m) => m.id === s.organizingChat)
   const header = (t) =>
     `<header><b class="grow">${esc(t)}</b>${btn('dismiss', 'x', tr("Закрыть"), '', 15)}</header>`
+  if (which === 'chatDelete') return deletionDialog(p, c)
   if (which === 'chatMenu') {
     if (!c) return ''
     return (
       header(c.title) +
       line('lib-title', 'pencil', tr("Переименовать")) +
       line('lib-pin', pinnedChat(c) ? 'pin-off' : 'pin', pinnedChat(c) ? tr("Открепить") : tr("Закрепить")) +
-      line('lib-move', 'folder-open', tr("Переместить"), icon('chevron-right', 14))
+      line('lib-move', 'folder-open', tr("Переместить"), icon('chevron-right', 14)) +
+      '<hr>' +
+      line('lib-delete', 'trash-2', tr("Удалить чат"), '', 'delete-chat')
     )
   }
   if (which === 'chatName' && c) {
@@ -341,6 +476,12 @@ async function libraryAction(a, node) {
       s.organizingChat = v
       s.folderId = ''
       s.popup = 'chatMenu'
+    } else if (k === 'lib-delete-accept') {
+      return confirmChatDeletion(p, c)
+    } else if (k === 'lib-delete') {
+      if (!p || !c || c.hostId !== p.host || c.parent) return
+      s.deletion = { host: p.host, chat: c.id, title: c.title, version: deletionVersion(c) }
+      s.popup = 'chatDelete'
     } else if (k === 'lib-title') {
       if (!c || !p) return
       s.originalAlias = org(p).aliases?.[localKey(c)] || ''
@@ -471,6 +612,7 @@ async function libraryAction(a, node) {
       $('#folder-name')?.focus()
       if (s.renaming) $('#folder-name')?.select()
     }
+    if (s.popup === 'chatDelete') $('.menu-chatDelete .cancel-agent')?.focus({ preventScroll: true })
     if (s.popup === 'chatName') {
       $('#chat-name')?.focus()
       $('#chat-name')?.select()

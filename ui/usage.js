@@ -256,14 +256,18 @@ function usageSidebar() {
     .map((x) => uLabel(x.q, p) + ' ' + limitTitle(x) + ' · ' + remaining(x))
     .concat(metrics.map(metricHint))
     .join(', ')
-  // One mark per account. Keep periods visible when a second quota from
-  // the same account is pinned, including when the sidebar is narrow.
+  // Keep the windows of each account and adjacent accounts of a provider
+  // together. The original reports and pin order stay unchanged.
   const groups = new Map()
   for (const w of pinned) {
     if (!groups.has(w.q)) groups.set(w.q, [])
     groups.get(w.q).push(w)
   }
-  const pieces = Array.from(groups, ([q, windows]) => {
+  const runs = []
+  for (const [q, windows] of groups) {
+    const last = runs.at(-1)
+    const same = q.account && last?.provider === q.provider
+    if (!same) runs.push({ provider: q.account && q.provider, items: [] })
     const provider = uLabel(q, p)
     const account = provider !== q.provider ? `<small class="number">${esc(q.account)}</small>` : ''
     const values = windows
@@ -277,9 +281,14 @@ function usageSidebar() {
         return `<span class="pin-value ${tone}${remaining(w) === '100%' || w.balance != null ? ' whole' : ''}" title="${esc(hint)}">${meter(w, true)}<strong>${remaining(w)}</strong>${period ? `<small class="period">${esc(period)}</small>` : ''}</span>`
       })
       .join('')
-    return `<span class="pin-mini${windows.length > 1 ? ' multi' : ''}">${agentIcon(q.provider, 12)}${account}${values}</span>`
-  })
+    const mark = same ? '' : agentIcon(q.provider, 12)
+    runs.at(-1).items.push(`<span class="pin-mini${windows.length > 1 ? ' multi' : ''}">${mark}${account}${values}</span>`)
+  }
+  const pieces = runs.map(({ items }) =>
+    items.length === 1 ? items[0] : `<span class="pin-accounts">${items.join('')}</span>`,
+  )
   const classes = ['pinned', 'count-' + Math.min(pinned.length, 4)]
+  if (runs.length < groups.size) classes.push('grouped')
   if (groups.size >= 5) classes.push('dense')
   if (metrics.length) {
     classes.push('plugin-pins')
@@ -288,7 +297,14 @@ function usageSidebar() {
     // there's only one metric. The pair itself can wrap for long values.
     if (pieces.length > 1) {
       const pair = pieces.splice(-2)
-      pieces.push(`<span class="pin-pair">${pair.join('')}</span>`)
+      const row = `<span class="pin-pair">${pair.join('')}</span>`
+      // On very narrow sidebars let a trailing provider join two short
+      // readings instead of squeezing five providers into the first line.
+      pieces.push(
+        metrics.length === 2 && runs.length >= 5 && runs.length === groups.size
+          ? `<span class="pin-tail">${pieces.pop()}${row}</span>`
+          : row,
+      )
     }
   }
   const pins = pieces.join('')

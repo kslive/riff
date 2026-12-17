@@ -384,6 +384,22 @@ impl Host {
             Some("panel" | "panel_action") => {
                 plugins::interactive(self.options.panels.as_deref(), req)
             }
+            Some("pin") if req["key"] == "chats" => {
+                let _guard = self.checkout.switching.lock().unwrap();
+                let id = req["item"].as_str().context("missing chat")?;
+                ensure!(
+                    !journal::deleted(&self.options.state, id)?,
+                    "Chat was deleted"
+                );
+                plugins::update(
+                    self.options
+                        .panels
+                        .as_deref()
+                        .unwrap_or(&self.options.state),
+                    self.options.panels.as_deref(),
+                    req,
+                )
+            }
             Some("place" | "pin") => plugins::update(
                 self.options
                     .panels
@@ -428,6 +444,19 @@ impl Host {
                 req["ref"].as_str().context("missing attachment")?,
             ),
             Some("folders" | "project_files") => self.browser.browse(&self.options, req),
+            Some("delete_chat") => {
+                // A new turn or terminal must not open between validation and deletion.
+                let _guard = self.checkout.switching.lock().unwrap();
+                let open = self
+                    .terminals
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .filter(|(_, term)| !term.lock().unwrap().closed())
+                    .filter_map(|(key, _)| key.split(':').nth(1).map(str::to_owned))
+                    .collect::<Vec<_>>();
+                self.chats.delete(&self.options, req, &open)
+            }
             Some("change_directory") => {
                 let _guard = self.checkout.switching.lock().unwrap();
                 let base = req["base"].as_str().context("missing folder")?;
@@ -580,6 +609,12 @@ impl Host {
                     Some(id) => id.to_string(),
                     None => URL.encode(&random()?[..12]),
                 };
+                if let Some(id) = chat {
+                    ensure!(
+                        !journal::deleted(&self.options.state, id)?,
+                        "Chat was deleted"
+                    );
+                }
                 let location = chat.and_then(|id| self.chats.location(id));
                 let base = location
                     .as_deref()

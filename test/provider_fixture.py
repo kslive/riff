@@ -59,6 +59,10 @@ def progress(text):
         "visual",
         "new-profile",
         "make-group",
+        "import-plan",
+        "import-chats",
+        "import-again",
+        "import-after-delete",
         "verify-group",
         "Покажи плагин Ревью",
         "restricted",
@@ -82,6 +86,11 @@ def progress(text):
             if ok:
                 return json.loads(r["content"][0]["text"])
 
+        if text.startswith("import-"):
+            from session_import import exercise_tools
+
+            assert {"sessions_list", "session_import"} <= allowed
+            return exercise_tools(tool, text)
         if text == "make-group":
             assert "agent_group_create" in allowed
             members = ["omp-a", "omp-b"]
@@ -522,6 +531,13 @@ else:
         )
     else:
         assert args[args.index("--model") + 1] == "demo/" + adapter
+    if text == "from-claude":
+        from session_import import key
+
+        assert "--fork-session" in args and args[args.index("--resume") + 1] == key(15)
+    if text in ("from-mobile", "from-mobile-archive"):
+        assert ("Paseo reply" if text == "from-mobile" else "Orca note 79") in full_input
+        assert "never-from-source" not in full_input
     if text == "check-alias":
         assert "Лёша · Android" in full_input and sid in args
     if text == "moved":

@@ -92,6 +92,16 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      27: [
+        'Import and delete chats on Mac and Android',
+        [
+          'Ask an agent on the Mac that holds your Orca or Paseo chats to bring them into Riff. It copies visible messages and leaves the originals in place. A repeat request finds the existing copy.',
+          'Right-click a chat on Mac or press and hold it on Android, then choose Delete chat. Confirm the chat and Mac to remove its history, progress and saved result copies from Riff across devices. Project files stay in place.',
+          'Riff keeps pinned accounts from the same provider together when space allows. Limits and plugin readings use consistent gaps on narrow sidebars.',
+          'The Mac app refreshes less often in the background. Decorative animations pause during idle time. Agents keep working.',
+          'Update Riff on the connected Macs and your phone. Agents track tasks in the Riff Progress panel even when importing from another app.',
+        ],
+      ],
       26: [
         'See what needs your attention on Android',
         [
@@ -273,6 +283,16 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      27: [
+        'Импорт и удаление чатов на Mac и Android',
+        [
+          'Попроси агента перенести диалоги из Orca или Paseo в чате того Мака, где они хранятся. Riff скопирует видимую переписку и сохранит оригиналы. Повторный запрос не создаст дубликаты.',
+          'Нажми на чат правой кнопкой на Маке или удерживай его на Android. Выбери «Удалить чат» и проверь название чата и Мак. После подтверждения история, прогресс и копии результатов исчезнут из Riff на всех устройствах. Файлы проекта сохранятся.',
+          'Если позволяет ширина панели, закреплённые профили одного провайдера остаются рядом. У лимитов и метрик плагинов ровные отступы даже в узкой колонке.',
+          'В фоне приложение на Маке реже запрашивает обновления. Во время простоя декоративные анимации останавливаются. Агенты продолжают работать.',
+          'Обнови Riff на подключённых Маках и телефоне. Агенты ведут задачи в «Прогрессе» Riff, в том числе при переносе чатов из других приложений.',
+        ],
+      ],
       26: [
         'Подробные уведомления на Android',
         [

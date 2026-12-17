@@ -56,6 +56,14 @@ When first enabled, only pending requests appear. After a connection loss Riff c
 
 Provider accounts and prices belong to each provider. Riff has no shared sign-in. Stopping a host ends its terminal sessions.
 
+### Copy or delete a chat
+
+On Mac or Android, choose a chat on the Mac that stores your sessions. Ask the agent to “bring my open Project chats from Orca into Riff” or “copy the Notes chat from Paseo”. If multiple sessions have the same title, specify the open tab or the project. Finish the current turn in the source app first. You need a matching agent profile on that Mac.
+
+Riff makes a separate copy of the visible text (up to 20,000 messages and 16 MiB per chat). Attachments, tool logs and the other app’s progress records stay in the source. Importing the same session twice returns the existing copy. Nothing runs in the new chat until you send a message. Where supported, Riff branches from the original Codex or Claude session. Otherwise it uses the recent messages as context.
+
+To remove a chat, right-click its name on Mac or press and hold it on Android. Choose **Delete chat**, check the Mac and chat name, then confirm. Stop any running agents and close the chat’s terminals first. This permanently deletes the chat, its progress and saved copies of results from Riff on the host. Paired devices update when they connect. Project files, independent branches and the original source chat stay intact.
+
 ### Dictation
 
 Choose the microphone beside the composer or open Assistant. TinyASR transcribes English and Russian on the device on both Mac and Android. The models are included. Grant microphone access at first use. Check the transcript before sending it. Cancel to keep your previous draft. In **Settings → Voice control**, choose the language or use dictation only to avoid triggering voice commands.
@@ -72,6 +80,8 @@ cargo test --locked
 cargo build --locked
 python3 test/roundtrip.py
 python3 test/chat_queue.py
+python3 test/session_import.py
+python3 test/chat_delete.py
 python3 test/network.py
 ```
 
