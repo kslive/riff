@@ -92,6 +92,13 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      28: [
+        'Keep sidebar readings together as you resize',
+        [
+          'Pinned limits and plugin readings share the same rows on Mac and Android. The last reading stays with a neighbor when space allows.',
+          'Riff fits the numbers and units first, then uses spare room for the bars. Widening the sidebar keeps readings on the same line until more can fit.',
+        ],
+      ],
       27: [
         'Import and delete chats on Mac and Android',
         [
@@ -283,6 +290,13 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      28: [
+        'Лимиты и метрики при изменении ширины панели',
+        [
+          'Закреплённые лимиты и метрики плагинов занимают общие строки на Mac и Android. Если места хватает, последний показатель остаётся рядом с соседним.',
+          'Сначала Riff размещает числа и единицы измерения. Полоски занимают свободное место. При расширении панели показатели больше не переносятся из-за появления полосок.',
+        ],
+      ],
       27: [
         'Импорт и удаление чатов на Mac и Android',
         [

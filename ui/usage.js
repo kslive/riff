@@ -278,10 +278,12 @@ function usageSidebar() {
         const tone =
           w.remaining == null ? '' : w.remaining <= 10 ? 'low' : w.remaining <= 22 ? 'warn' : ''
         const period = limitTitle(w, true)
-        return `<span class="pin-value ${tone}${remaining(w) === '100%' || w.balance != null ? ' whole' : ''}" title="${esc(hint)}">${meter(w, true)}<strong>${remaining(w)}</strong>${period ? `<small class="period">${esc(period)}</small>` : ''}</span>`
+        return `<span class="pin-value ${tone}" title="${esc(hint)}"><strong>${remaining(w)}</strong>${period ? `<small class="period">${esc(period)}</small>` : ''}</span>`
       })
       .join('')
-    const mark = same ? '' : agentIcon(q.provider, 12)
+    const icon = same ? '' : agentIcon(q.provider, 12)
+    const bar = icon && !account && windows.length === 1 && meter(windows[0], true)
+    const mark = bar ? `<span class="pin-symbol">${icon}${bar}</span>` : icon
     runs.at(-1).items.push(`<span class="pin-mini${windows.length > 1 ? ' multi' : ''}">${mark}${account}${values}</span>`)
   }
   const pieces = runs.map(({ items }) =>

@@ -4,25 +4,22 @@
 
 Открытый код · MIT · Apple Silicon и ARM64
 
-## [0.1.17 · Импорт и удаление чатов на Mac и Android](https://github.com/kslive/riff/releases/tag/v0.1.17)
+## [0.1.18 · Лимиты и метрики при изменении ширины панели](https://github.com/kslive/riff/releases/tag/v0.1.18)
 
-**17 декабря 2026 г.** · Сборка 27 · Релиз
+**17 декабря 2026 г.** · Сборка 28 · Релиз
 
 **Лёгкий клон Orca с ядром на Rust.** Общайся с агентами, запускай команды и проверяй результат в одном окне.
 
 ![Чат, макет плеера, результаты тестов в терминале и панель прогресса.](release/hero.ru.png)
 
-- Попроси агента перенести диалоги из Orca или Paseo в чате того Мака, где они хранятся. Riff скопирует видимую переписку и сохранит оригиналы. Повторный запрос не создаст дубликаты.
-- Нажми на чат правой кнопкой на Маке или удерживай его на Android. Выбери «Удалить чат» и проверь название чата и Мак. После подтверждения история, прогресс и копии результатов исчезнут из Riff на всех устройствах. Файлы проекта сохранятся.
-- Если позволяет ширина панели, закреплённые профили одного провайдера остаются рядом. У лимитов и метрик плагинов ровные отступы даже в узкой колонке.
-- В фоне приложение на Маке реже запрашивает обновления. Во время простоя декоративные анимации останавливаются. Агенты продолжают работать.
-- Обнови Riff на подключённых Маках и телефоне. Агенты ведут задачи в «Прогрессе» Riff, в том числе при переносе чатов из других приложений.
+- Закреплённые лимиты и метрики плагинов занимают общие строки на Mac и Android. Если места хватает, последний показатель остаётся рядом с соседним.
+- Сначала Riff размещает числа и единицы измерения. Полоски занимают свободное место. При расширении панели показатели больше не переносятся из-за появления полосок.
 
 | Пакет | Скачать | Размер |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.17/Riff-macOS.zip) | 48,0 МБ |
-| Android · Телефон или планшет · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.17/Riff-arm64.apk) | 38,7 МБ |
-| Riff Server · Фоновый сервер · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.17/Riff-Server.zip) | 2,8 МБ |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.18/Riff-macOS.zip) | 48,0 МБ |
+| Android · Телефон или планшет · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.18/Riff-arm64.apk) | 38,7 МБ |
+| Riff Server · Фоновый сервер · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.18/Riff-Server.zip) | 2,8 МБ |
 
 ### Ассистент · Где нужен мой ответ?
 
@@ -49,7 +46,25 @@ Riff использует системные WebKit и Android WebView. В об�
 
 На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».
 
-[Контрольные суммы](https://github.com/kslive/riff/releases/download/v0.1.17/SHA256SUMS) · [Руководство](guide.ru.md) · [Обновление и OTA](updates.ru.md) · [Страница релизов для скачивания](https://github.com/kslive/riff/releases/download/v0.1.17/Riff-Releases.html) · [Знакомство с Riff](../README.ru.md)
+[Контрольные суммы](https://github.com/kslive/riff/releases/download/v0.1.18/SHA256SUMS) · [Руководство](guide.ru.md) · [Обновление и OTA](updates.ru.md) · [Страница релизов для скачивания](https://github.com/kslive/riff/releases/download/v0.1.18/Riff-Releases.html) · [Знакомство с Riff](../README.ru.md)
+
+## [0.1.17 · Импорт и удаление чатов на Mac и Android](https://github.com/kslive/riff/releases/tag/v0.1.17)
+
+**17 декабря 2026 г.** · Сборка 27 · Релиз
+
+- Попроси агента перенести диалоги из Orca или Paseo в чате того Мака, где они хранятся. Riff скопирует видимую переписку и сохранит оригиналы. Повторный запрос не создаст дубликаты.
+- Нажми на чат правой кнопкой на Маке или удерживай его на Android. Выбери «Удалить чат» и проверь название чата и Мак. После подтверждения история, прогресс и копии результатов исчезнут из Riff на всех устройствах. Файлы проекта сохранятся.
+- Если позволяет ширина панели, закреплённые профили одного провайдера остаются рядом. У лимитов и метрик плагинов ровные отступы даже в узкой колонке.
+- В фоне приложение на Маке реже запрашивает обновления. Во время простоя декоративные анимации останавливаются. Агенты продолжают работать.
+- Обнови Riff на подключённых Маках и телефоне. Агенты ведут задачи в «Прогрессе» Riff, в том числе при переносе чатов из других приложений.
+
+| Пакет | Скачать | Размер |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.17/Riff-macOS.zip) | 48,0 МБ |
+| Android · Телефон или планшет · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.17/Riff-arm64.apk) | 38,7 МБ |
+| Riff Server · Фоновый сервер · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.17/Riff-Server.zip) | 2,8 МБ |
+
+[Контрольные суммы](https://github.com/kslive/riff/releases/download/v0.1.17/SHA256SUMS)
 
 ## [0.1.16 · Подробные уведомления на Android](https://github.com/kslive/riff/releases/tag/v0.1.16)
 

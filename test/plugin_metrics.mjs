@@ -218,6 +218,52 @@ await pilot(engine, async ({ page, goto, click, a }) => {
       if (issues.length) throw Error(JSON.stringify({width,issues,boxes:boxes.map(r=>[r.x,r.y,r.width])}))
     }
   })
+  // Resize the live sidebar without drawing the reports again. Adding room
+  // for gauges must never push a reading onto an extra line.
+  await page.evaluate(() => {
+    const p = hostOf(current())
+    remember('pins.' + p.host, samples.slice(0, 4).map((q) => q.id + '.0'))
+    remember('metrics.' + p.host, ['ext.build.busy'])
+    for (const load of [0, 100]) {
+      p.samplePlugins[0].metrics.find((m) => m.id === 'busy').value = load
+      s.leftSize = 201
+      draw()
+      const root = $('.pinned')
+      const items = [...root.querySelectorAll('.pin-mini, .pin-reading')]
+      if (items.length !== 5) throw Error('Missing a pin')
+      const counts = []
+      const measure = (width) => {
+        app.style.setProperty('--lw', width + 'px')
+        const boxes = items.map((item) => item.getBoundingClientRect())
+        const rows = new Set(boxes.map((r) => Math.round((r.y - boxes[0].y) / 8))).size
+        const check = (ok, issue) => {
+          if (!ok) throw Error(JSON.stringify({ width, load, issue, rows }))
+        }
+        check(root.scrollWidth <= root.clientWidth && rows <= 2, 'overflow')
+        check(Math.abs(boxes[3].y - boxes[4].y) <= 1, 'orphan metric')
+        if (width >= 320) check(rows === 1, 'unnecessary wrap')
+        for (const item of items) {
+          const value = item.querySelector('strong')
+          check(value.scrollWidth <= value.clientWidth, 'clipped value')
+          const gauge = item.querySelector('.gauge')
+          if (!gauge) continue
+          if (gauge.offsetWidth) check(gauge.offsetWidth >= 8, 'tiny bar')
+          else {
+            const icon = item.querySelector('.provider').getBoundingClientRect()
+            check(value.getBoundingClientRect().x - icon.right <= 5, 'empty bar space')
+          }
+        }
+        return rows
+      }
+      for (let width = 201; width <= 372; width++) {
+        const rows = measure(width)
+        if (rows > counts.at(-1)) throw Error('New row at ' + width)
+        counts.push(rows)
+      }
+      for (let width = 372; width >= 201; width--)
+        if (measure(width) !== counts.pop()) throw Error('Unstable row count at ' + width)
+    }
+  })
   console.log(
     engine,
     '· plugin readings, keyboard pinning, identity, host isolation, values and escaping',

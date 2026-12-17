@@ -323,11 +323,21 @@
   color: var(--quiet);
 }
 .pinned {
+  --pin-gap: clamp(9px, 4cqi, 14px);
   display: flex;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: center;
   flex-wrap: wrap;
-  gap: 5px clamp(10px, 5cqi, 16px);
+  gap: 5px var(--pin-gap);
+  max-height: 64px;
+  overflow: auto;
+  font-variant-numeric: tabular-nums;
+}
+.pinned.count-1:not(.plugin-pins) {
+  justify-content: flex-start;
+}
+.pinned.dense {
+  --pin-gap: 8px;
 }
 .pin-mini,
 .usage-chip {
@@ -391,9 +401,6 @@
 @container (max-width:189px) {
   .period {
     display: none;
-  }
-  .pinned {
-    column-gap: 9px;
   }
 }
 @container (max-width:410px) {
@@ -755,11 +762,6 @@
   transform: none;
   padding: 14px;
 }
-.pinned {
-  max-height: 64px;
-  overflow: auto;
-  font-variant-numeric: tabular-nums;
-}
 .pin-mini {
   flex: none;
   gap: 4px;
@@ -785,9 +787,6 @@
 .pin-mini.multi .period {
   display: inline;
 }
-.pin-mini.multi .gauge {
-  display: none;
-}
 .pin-mini strong {
   font-weight: 490;
 }
@@ -804,13 +803,6 @@
   margin-left: 0;
   white-space: nowrap;
 }
-.pin-mini .gauge {
-  min-width: 16px;
-  width: 16px;
-}
-.count-1 .gauge {
-  max-width: 62px;
-}
 .pin-tail {
   display: contents;
 }
@@ -818,7 +810,7 @@
 .pin-pair {
   display: inline-flex;
   align-items: center;
-  gap: 4px 10px;
+  gap: 4px var(--pin-gap);
   max-width: 100%;
   flex-wrap: wrap;
 }
@@ -826,9 +818,6 @@
    separate providers than between accounts of the same provider. */
 .pin-accounts {
   column-gap: 7px;
-}
-.pin-accounts .gauge {
-  display: none;
 }
 .pin-accounts .pin-mini .number {
   align-self: center;
@@ -841,10 +830,6 @@
   text-align: center;
   border-radius: 3px;
   background: var(--secondary);
-}
-
-.dense .gauge {
-  display: none;
 }
 .pin-reading {
   display: inline-flex;
@@ -903,18 +888,12 @@
 .pin-value.warn strong {
   color: var(--amber);
 }
-@container (max-width:390px) {
-  .count-4 .period {
-    display: none;
-  }
+.pinned:is(.plugin-pins, .count-4) .pin-mini:not(.multi) .period {
+  display: none;
 }
 @container (max-width:304px) {
-  .count-3 .period,
-  .count-4 .gauge {
+  .count-3 .period {
     display: none;
-  }
-  .count-4 .pin-mini {
-    flex: 0 0 auto;
   }
 }
 @container (max-width:248px) {
@@ -928,32 +907,24 @@
     min-width: 9px;
   }
 }
+.count-4 {
+  margin-inline: -5px;
+}
+.count-4 .pin-mini {
+  gap: clamp(2px, calc(2cqi - 2px), 4px);
+  font-size: clamp(10px, calc(1cqi + 8px), 11px);
+}
+.count-4 .pin-mini .provider {
+  width: 11px;
+  height: 11px;
+}
+.count-4 .pin-reading {
+  gap: 3px;
+  font-size: clamp(10px, calc(1cqi + 8px), 11px);
+}
 @container (max-width:226px) {
-  .count-3 .gauge,
   .count-2 .period {
     display: none;
-  }
-  .count-3 .pin-mini {
-    flex: 0 0 auto;
-  }
-  .count-4:has(.whole),
-  .dense {
-    margin-inline: -5px;
-  }
-  .count-4:has(.whole) .pin-mini .number {
-    margin-right: 0;
-  }
-  .count-4 .pin-mini {
-    gap: 2px;
-    font-size: 10px;
-  }
-  .count-4 .pin-mini .provider {
-    width: 11px;
-    height: 11px;
-  }
-  .dense .pin-reading {
-    gap: 3px;
-    font-size: 10px;
   }
   .count-4 .number {
     font-size: 8px;
@@ -962,9 +933,6 @@
     margin-right: 1px;
     align-self: flex-start;
     font-weight: 600;
-  }
-  .pinned {
-    column-gap: 9px;
   }
   .pin-accounts .pin-mini .number {
     font-size: 8px;
@@ -979,15 +947,12 @@
   .dense .pin-mini {
     font-variant-numeric: inherit;
   }
-  .dense .pin-pair {
-    column-gap: 8px;
-  }
   .pin-tail {
     display: inline-flex;
     max-width: 100%;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px 8px;
+    gap: 4px var(--pin-gap);
   }
   .pin-accounts .pin-mini .number {
     min-width: 8px;
@@ -1004,6 +969,47 @@
     height: 10px;
   }
 }
+/* Only reserve space for the icon when wrapping. Each bar can then
+   grow into up to a third of the space left on its own line. */
+.pinned > .pin-mini:has(.pin-symbol),
+.pinned > .pin-pair:has(> .pin-mini .pin-symbol) {
+  flex: 0.32 0 auto;
+}
+.pin-pair > .pin-mini:has(.pin-symbol) {
+  flex-grow: 1;
+}
+.pin-mini:has(.pin-symbol) .pin-value {
+  flex: none;
+  gap: 2px;
+}
+.pin-symbol {
+  flex: 1 0 12px;
+  min-width: 12px;
+  container: symbol / inline-size;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+.pinned.count-1:not(.plugin-pins) .pin-symbol {
+  max-width: 77px;
+}
+.count-4 .pin-symbol {
+  min-width: 11px;
+  flex-basis: 11px;
+}
+.pin-symbol .gauge {
+  display: none;
+  max-width: 62px;
+  margin-left: 3px;
+  min-width: 0;
+  width: 0;
+}
+@container symbol (min-width: 25px) {
+  .pin-symbol .gauge {
+    display: block;
+  }
+}
+
 .gauge.quiet.yellow i {
   background: var(--amber);
 }

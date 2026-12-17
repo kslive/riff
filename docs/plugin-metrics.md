@@ -50,6 +50,8 @@ Paired clients and `plugin_list` can see published readings. Exclude credentials
 
 In Riff 0.1.16, pinned limits and plugin metrics share the available space. Numeric plugin readings keep their units. An external usage source can also show an available count such as **2/5**. The count stays the same when you switch between **Remaining** and **Used**.
 
+From 0.1.18, Riff wraps the values before sizing the bars. Plugins only supply readings and units. Riff handles the spacing for all panels.
+
 On a Mac running 0.1.16 or later, include `count` in a window in the existing `usage-<id>.json` report in the host state directory. Set `at` to the sample time in Unix milliseconds. Keep `remaining` as the percentage available, rounded to the nearest percent or more precisely. `available` and `total` are nonnegative integers. The total must be positive and at least as large as the available count.
 
 ```json

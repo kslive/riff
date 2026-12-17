@@ -4,25 +4,22 @@
 
 Open source · MIT · Apple Silicon and ARM64
 
-## [0.1.17 · Import and delete chats on Mac and Android](https://github.com/kslive/riff/releases/tag/v0.1.17)
+## [0.1.18 · Keep sidebar readings together as you resize](https://github.com/kslive/riff/releases/tag/v0.1.18)
 
-**17 December 2026** · Build 27 · Release
+**17 December 2026** · Build 28 · Release
 
 **A lightweight Orca clone with a Rust core.** Chat with coding agents, run commands and review the result in one window.
 
 ![A chat, a radio player preview, terminal test results and a Progress panel.](release/hero.en.png)
 
-- Ask an agent on the Mac that holds your Orca or Paseo chats to bring them into Riff. It copies visible messages and leaves the originals in place. A repeat request finds the existing copy.
-- Right-click a chat on Mac or press and hold it on Android, then choose Delete chat. Confirm the chat and Mac to remove its history, progress and saved result copies from Riff across devices. Project files stay in place.
-- Riff keeps pinned accounts from the same provider together when space allows. Limits and plugin readings use consistent gaps on narrow sidebars.
-- The Mac app refreshes less often in the background. Decorative animations pause during idle time. Agents keep working.
-- Update Riff on the connected Macs and your phone. Agents track tasks in the Riff Progress panel even when importing from another app.
+- Pinned limits and plugin readings share the same rows on Mac and Android. The last reading stays with a neighbor when space allows.
+- Riff fits the numbers and units first, then uses spare room for the bars. Widening the sidebar keeps readings on the same line until more can fit.
 
 | Package | Download | Size |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.17/Riff-macOS.zip) | 48.0 MB |
-| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.17/Riff-arm64.apk) | 38.7 MB |
-| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.17/Riff-Server.zip) | 2.8 MB |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.18/Riff-macOS.zip) | 48.0 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.18/Riff-arm64.apk) | 38.7 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.18/Riff-Server.zip) | 2.8 MB |
 
 ### Assistant · What needs my input?
 
@@ -49,7 +46,25 @@ Check for updates in Settings → Management → Riff. The Mac can fetch public 
 
 These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.
 
-[Checksums](https://github.com/kslive/riff/releases/download/v0.1.17/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.17/Riff-Releases.html) · [Explore Riff](../README.md)
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.18/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.18/Riff-Releases.html) · [Explore Riff](../README.md)
+
+## [0.1.17 · Import and delete chats on Mac and Android](https://github.com/kslive/riff/releases/tag/v0.1.17)
+
+**17 December 2026** · Build 27 · Release
+
+- Ask an agent on the Mac that holds your Orca or Paseo chats to bring them into Riff. It copies visible messages and leaves the originals in place. A repeat request finds the existing copy.
+- Right-click a chat on Mac or press and hold it on Android, then choose Delete chat. Confirm the chat and Mac to remove its history, progress and saved result copies from Riff across devices. Project files stay in place.
+- Riff keeps pinned accounts from the same provider together when space allows. Limits and plugin readings use consistent gaps on narrow sidebars.
+- The Mac app refreshes less often in the background. Decorative animations pause during idle time. Agents keep working.
+- Update Riff on the connected Macs and your phone. Agents track tasks in the Riff Progress panel even when importing from another app.
+
+| Package | Download | Size |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.17/Riff-macOS.zip) | 48.0 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.17/Riff-arm64.apk) | 38.7 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.17/Riff-Server.zip) | 2.8 MB |
+
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.17/SHA256SUMS)
 
 ## [0.1.16 · See what needs your attention on Android](https://github.com/kslive/riff/releases/tag/v0.1.16)
 
