@@ -24,6 +24,7 @@ const suites = [
   'chat_history',
   'continuity',
   'extensions',
+  'plugin_metrics',
   'flows',
   'live',
 ]

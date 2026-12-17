@@ -1,3 +1,4 @@
+import { verifyMetrics } from './verify-metrics.mjs'
 // Android bridge boundary on Chromium. live.py supplies the paired hosts and
 // offline agents. No emulator, camera, credentials or user workspaces required.
 import assert from 'node:assert/strict'
@@ -179,6 +180,11 @@ export async function verifyAndroid({ page, a, click, goto }) {
   console.log('Android · discovery, QR, remote result, phone tabs, resize, reconnect')
   await page.setViewportSize({ width: 390, height: 844 })
   await verifyArchive(page, send)
+  await send('review')
+  await wait(() => peer().snapshot.panels.some((p) => p.version === 1) && !current().working)
+  await send('upgrade')
+  await wait(() => peer().snapshot.panels.some((p) => p.version === 2) && !current().working)
+  await verifyMetrics(page, click, true)
 
   await page.evaluate(() => {
     closePanel()

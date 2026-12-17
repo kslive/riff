@@ -92,6 +92,14 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      25: [
+        'Pin plugin readings in the sidebar',
+        [
+          'Open Usage → Plugin metrics to choose individual readings. Each Mac remembers your selection across paired devices. Existing quota pins stay in place.',
+          'Plugins can publish numbers or point to fields in their saved state. Agents can add readings to an installed panel without rebuilding Riff.',
+          'Update Riff on the viewing device and on the Mac that owns the plugin. If the Mac runs Riff Server, update the server package there.',
+        ],
+      ],
       24: [
         'Browse folders without losing the connection',
         [
@@ -255,6 +263,14 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      25: [
+        'Метрики плагинов в боковой панели',
+        [
+          'Открой «Лимиты → Метрики плагинов» и выбери, что закрепить. Каждый Мак запоминает выбор для связанных устройств. Закреплённые квоты сохранятся.',
+          'Плагины могут передавать числа или ссылаться на поля своего состояния. Агент может добавить показатели к установленной панели без пересборки Riff.',
+          'Обнови Riff на устройстве просмотра и на Маке с плагином. Если на этом Маке работает Riff Server, обнови серверный пакет.',
+        ],
+      ],
       24: [
         'Связь сохраняется при открытии папок',
         [

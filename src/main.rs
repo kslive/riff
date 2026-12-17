@@ -17,6 +17,8 @@ cove host [--bind 127.0.0.1:0] [--name Mac] [--project DIR] [--state DIR]
           [--primary] [--releases DIR] [--clients 1] [--panels DIR] [--profiles FILE] [--terminal] [--agents [--updates]] [--devices [--desktop]] [--usage] [--json] [--control]
 riff-host host --service --state DIR --bind lan:48376  background server for one account
 riff-host status|invite|revoke [--state DIR]            local server administration
+riff-host plugin-state --panels DIR --id ID --version N [--revision R]
+                                    read state, or with R replace it from stdin
 cove release key KEY                create or read the publisher public key
 cove release sign KEY TARGET DIR BUILD VERSION
 cove release verify TARGET DIR
@@ -70,6 +72,25 @@ fn main() -> Result<()> {
     }
     if op == "release" {
         return cove_core::ota::command(&args);
+    }
+    if op == "plugin-state" {
+        let root = PathBuf::from(parse(&mut args, "--panels")?.context("missing --panels")?);
+        let id = parse(&mut args, "--id")?.context("missing --id")?;
+        let version = parse(&mut args, "--version")?
+            .context("missing --version")?
+            .parse()?;
+        let revision = parse(&mut args, "--revision")?
+            .map(|s| s.parse::<u64>())
+            .transpose()?;
+        ensure!(args.is_empty(), "unexpected plugin-state arguments");
+        let result = cove_core::host::plugin_state(
+            &root,
+            &id,
+            version,
+            revision.map(|r| (r, std::io::stdin().lock())),
+        )?;
+        println!("{result}");
+        return Ok(());
     }
     if op == "attach" {
         let workspace = parse(&mut args, "--project")?.map(PathBuf::from);

@@ -1,5 +1,6 @@
 //! Per-Mac manifests, versioned interactive views and optimistic shared state.
 //! Code runs only inside an isolated UI worker, never on this host.
+mod metrics;
 use super::journal::id;
 use anyhow::{bail, ensure, Context, Result};
 use fs2::FileExt;
@@ -22,6 +23,14 @@ pub struct Panel {
     pub version: u32,
     #[serde(default)]
     pub rows: Vec<Row>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    metrics: Vec<metrics::Metric>,
+    #[serde(
+        skip_deserializing,
+        skip_serializing_if = "Option::is_none",
+        rename = "metricsAt"
+    )]
+    metrics_at: Option<u64>,
     #[serde(default)]
     pub interactive: bool,
     #[serde(
@@ -76,6 +85,7 @@ impl Panel {
                     && s.bytes()
                         .all(|c| b"MLHVCSQTAZmlhvcsqtaz0-9 ,.+-".contains(&c) || c.is_ascii_digit())
             })
+            && metrics::valid(&self.metrics, self.interactive)
             && self.rows.len() <= 20
             && self
                 .rows
@@ -108,7 +118,7 @@ pub fn catalog(root: Option<&Path>) -> Vec<Panel> {
                 if !view_path(root, &p).is_file() {
                     continue;
                 }
-                p.state_revision = state(root, &p).map(|v| v.revision).unwrap_or_default();
+                p.project(root, state(root, &p).unwrap_or_default());
             }
             panels.push(p)
         }
@@ -159,7 +169,7 @@ pub fn preferences(dir: &Path, panels: &[Panel]) -> Layout {
     let mut value = layout(dir).unwrap_or_default();
     value.placements.retain(|key, _| allowed(key, panels));
     value.pins.retain(|key, items| {
-        matches!(key.as_str(), "limits" | "chats" | "models")
+        matches!(key.as_str(), "limits" | "chats" | "models" | "metrics")
             && items.len() <= 64
             && items.iter().all(|id| valid_pin(id))
     });
@@ -199,7 +209,7 @@ pub fn update(dir: &Path, root: Option<&Path>, req: &Value) -> Result<Value> {
         }
         Some("pin") => {
             ensure!(
-                matches!(key, "limits" | "chats" | "models"),
+                matches!(key, "limits" | "chats" | "models" | "metrics"),
                 "invalid pin group"
             );
             let item = req["item"].as_str().context("missing item")?;
@@ -312,6 +322,7 @@ pub fn interactive(root: Option<&Path>, req: &Value) -> Result<Value> {
             serde_json::to_vec(value)?.len() <= MAX_STATE,
             "Слишком много данных для плагина"
         );
+        metrics::published(value)?;
         data.revision = data
             .revision
             .checked_add(1)
@@ -328,6 +339,28 @@ pub fn interactive(root: Option<&Path>, req: &Value) -> Result<Value> {
     let view: View = load(&view_path(dir, &panel), MAX_VIEW)?;
     Ok(json!({"view":view,"state":data,"version":panel.version}))
 }
+/// Local collectors can use the same lock, size limits and optimistic
+/// concurrency as the sandbox. Never put the state in command line arguments.
+pub fn plugin_state(
+    root: &Path,
+    id: &str,
+    version: u32,
+    write: Option<(u64, impl Read)>,
+) -> Result<Value> {
+    let mut req = json!({"type":"panel","id":id,"version":version});
+    if let Some((revision, reader)) = write {
+        let mut bytes = Vec::new();
+        reader.take(MAX_STATE as u64 + 1).read_to_end(&mut bytes)?;
+        ensure!(bytes.len() <= MAX_STATE, "plugin state exceeds 16 KiB");
+        req["type"] = json!("panel_action");
+        req["revision"] = json!(revision);
+        req["value"] = serde_json::from_slice(&bytes)?;
+        let result = interactive(Some(root), &req)?;
+        Ok(json!({"revision":result["revision"]}))
+    } else {
+        Ok(interactive(Some(root), &req)?["state"].take())
+    }
+}
 pub fn create(root: Option<&Path>, req: &Value) -> Result<Panel> {
     let dir = root.context("custom panels disabled")?;
     let _guard = lock(dir)?;
@@ -335,7 +368,7 @@ pub fn create(root: Option<&Path>, req: &Value) -> Result<Panel> {
     let mut args = req.clone();
     let data = args.as_object_mut().context("expected object")?;
     data.remove("type");
-    let spec = data
+    let mut spec = data
         .remove("view")
         .map(serde_json::from_value::<View>)
         .transpose()?;
@@ -363,11 +396,26 @@ pub fn create(root: Option<&Path>, req: &Value) -> Result<Panel> {
     ensure!(
         data.keys().all(|k| matches!(
             k.as_str(),
-            "title" | "rows" | "icon" | "motion" | "color" | "glyph"
+            "title" | "rows" | "metrics" | "icon" | "motion" | "color" | "glyph"
         )),
         "unexpected plugin field"
     );
     let (key, version) = if let Some(prev) = previous {
+        // A metrics-only update keeps the existing view and styling. Never
+        // persist the projected catalog in place of its original declarations.
+        if spec.is_none() && data.contains_key("metrics") && !data.contains_key("rows") {
+            if prev.interactive {
+                spec = Some(load(&view_path(dir, prev), MAX_VIEW)?);
+            }
+            for (name, value) in json!(prev).as_object().unwrap() {
+                if matches!(
+                    name.as_str(),
+                    "rows" | "icon" | "motion" | "color" | "glyph"
+                ) {
+                    data.entry(name).or_insert_with(|| value.clone());
+                }
+            }
+        }
         (
             prev.id.clone(),
             prev.version
@@ -405,7 +453,7 @@ pub fn create(root: Option<&Path>, req: &Value) -> Result<Panel> {
         ensure!(code.len() <= MAX_VIEW, "plugin view too large");
         // Manifest switches only after the new view has been flushed completely.
         write_atomic(dir, &view_path(dir, &panel), &code, true)?;
-        panel.state_revision = state(dir, &panel)?.revision;
+        panel.project(dir, state(dir, &panel)?);
     }
     write_atomic(
         dir,

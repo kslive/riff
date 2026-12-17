@@ -7,6 +7,7 @@ mod devices;
 pub mod journal;
 pub mod network;
 mod plugins;
+pub use plugins::plugin_state;
 mod preferences;
 mod pty;
 pub mod service;

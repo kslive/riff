@@ -220,6 +220,12 @@ Riff.onState((choice,theme)=>{
                     "'Проверить планшет'", "'Проверить планшет','Проверить тёмную тему'"
                 )
                 panel["icon"] = "list-checks"
+                schema = next(t for t in result[1]["tools"] if t["name"] == "plugin_publish")
+                if "metrics" in schema["inputSchema"]["properties"]:
+                    panel["metrics"] = [
+                        {"id": "jobs", "label": "Active jobs", "short": "Jobs",
+                         "source": "/0", "divisor": 2}
+                    ]
             new = tool("plugin_publish", **panel)
             assert new["interactive"]
             if text == "upgrade":

@@ -6,7 +6,7 @@ const app = $('#app'),
 const esc = (v) =>
   String(v ?? '').replace(
     /[<>"'&]/g,
-    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c],
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
   )
 const icon = (k, n = 18) =>
   `<svg class="icon" width="${n}" height="${n}" aria-hidden="true"><use href="#i-${k}"/></svg>`

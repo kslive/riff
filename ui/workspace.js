@@ -103,7 +103,7 @@ function settingsScreen() {
                .map((k) => toolMark(k, 16, p)),
            ),
          ) +
-         entry('usage', 'chart-no-axes-column', tr("Лимиты"), hint(tr("Закреплено · ") + usagePins(p).length))
+         entry('usage', 'chart-no-axes-column', tr("Лимиты"), hint(tr("Закреплено · ") + (usagePins(p).length + pinnedMetrics(p).length)))
        : entry('pair', 'qr-code', tr("Подключить Mac"))),
    act('menu:connections', tr("Подключения") + arrow, 'pref-link'),
  )}

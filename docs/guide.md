@@ -43,6 +43,7 @@ When first enabled, only pending requests appear. After a connection loss Riff c
 | Review a question or file | Open **Progress**. Files and terminals open in their own tabs next to the chat. |
 | Review work across Macs | Choose **Tasks**. On a phone, swipe in from the left to open the sidebar. |
 | Inspect a simulator | Open **Myness**. Android emulator input is supported. Mac windows, screens and the iOS Simulator are view-only. |
+| Pin a plugin reading | Open **Usage → Plugin metrics** on the Mac that owns the panel. Click a reading to pin or unpin it. The list appears when a plugin publishes metrics. [Plugin API](plugin-metrics.md) |
 | Check tools and quotas | Type `/mcp` in the relevant chat. Open **Usage** in the sidebar for usage. The download icon checks CLI updates. |
 | Inspect a command | Expand the action group and select the command. Available output depends on the provider. |
 | Keep the Mac awake | Choose the cup in the sidebar, then always, while an agent works, or off. |

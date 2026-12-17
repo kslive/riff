@@ -157,12 +157,75 @@ function usagePins(p) {
   }
   return first
 }
+// Plugin readings use their own pin group. The first metric pin must not
+// freeze the automatic provider selection, even before quotas have loaded.
+function usageMetrics(p) {
+  const saved = macPins(p, 'metrics')
+  return ownPlugins(p)
+    .filter((plugin) => Array.isArray(plugin.metrics) && plugin.metrics.length)
+    .map((plugin) => ({
+      plugin,
+      rows: plugin.metrics.map((m) => {
+        const key = 'ext.' + plugin.id + '.' + m.id
+        return { ...m, key, pin: saved.indexOf(key), plugin }
+      }),
+    }))
+}
+function pinnedMetrics(p) {
+  return usageMetrics(p)
+    .flatMap((group) => group.rows)
+    .filter((m) => m.pin >= 0)
+    .sort((a, b) => a.pin - b.pin)
+}
+function metricValue(m, compact = false) {
+  if (!Number.isFinite(m.value)) return '—'
+  const magnitude = Math.abs(m.value)
+  const tiny = magnitude > 0 && magnitude < 0.01
+  const value = m.value.toLocaleString(appLocale(), {
+    notation:
+      tiny || magnitude >= 1e12 ? 'scientific'
+        : compact && magnitude >= 10000 ? 'compact' : 'standard',
+    maximumFractionDigits: compact && magnitude >= 1 ? 1 : 2,
+  })
+  return value + (m.unit || '')
+}
+function metricHint(m) {
+  return [m.plugin.title, m.label, metricValue(m), m.plugin.metricsAt
+    ? tr("Данные на ") + new Date(m.plugin.metricsAt).toLocaleString(appLocale()) : '']
+    .filter(Boolean).join(' · ')
+}
+function metricPins(p, pinned) {
+  if (!pinned.length) return ''
+  return `<div class="pinned plugin-pins">${pinned.map((m, i) => {
+    const mark = m.plugin === pinned[i - 1]?.plugin ? '' : toolMark('ext.' + m.plugin.id, 12, p)
+    return `<span class="pin-reading" title="${esc(metricHint(m))}">${mark}<span>${esc(m.short || m.label)}</span><strong>${esc(metricValue(m, true))}</strong></span>`
+  }).join('')}</div>`
+}
+function metricCards(p, groups) {
+  if (!groups.length) return ''
+  return `<div class="metric-heading">${tr("Метрики плагинов")}</div>` + groups.map(({plugin, rows}) => {
+    const stamp = plugin.metricsAt
+      ? hint(tr("обн. ") + since(plugin.metricsAt)) : ''
+    return `<article class="usage-card plugin-readings" data-keep="metrics-${esc(p.host)}-${esc(plugin.id)}">
+      <header title="${esc(plugin.title)}">${toolMark('ext.' + plugin.id, 15, p)}<div><b>${esc(plugin.title)}</b></div>${stamp}</header>
+      <div class="usage-lines">${rows.map((m) => {
+        const pressed = m.pin >= 0
+        const title = (pressed ? tr("Открепить") : tr("Закрепить")) + ' · ' + metricHint(m)
+        return `<button class="window-row plugin-reading" data-a="usage-metric:${esc(m.key)}" title="${esc(title)}" aria-label="${esc(title)}" aria-pressed="${pressed}">
+          <span class="window-title">${esc(m.label)}</span><b>${esc(metricValue(m))}</b>${icon('pin', 13)}
+        </button>`
+      }).join('')}</div>
+    </article>`
+  }).join('')
+}
 function usageSidebar() {
   const p = s.terminal?.p || hostOf(current())
   if (!p) return ''
   const pinned = usagePins(p)
+  const metrics = pinnedMetrics(p)
   const label = pinned
     .map((x) => uLabel(x.q, p) + ' ' + limitTitle(x) + ' · ' + remaining(x))
+    .concat(metrics.map(metricHint))
     .join(', ')
   // One mark per account. Keep periods visible when a second quota from
   // the same account is pinned, including when the sidebar is narrow.
@@ -189,8 +252,8 @@ function usageSidebar() {
   }).join('')
   return act(
     'usage',
-    `<span class="usage-title">${tr("Лимиты")} <span>${s.used ? tr("Использовано") : tr("Осталось")}</span>${icon('chevron-right', 13)}</span>${pieces ? `<div class="pinned count-${Math.min(pinned.length, 4)}">${pieces}</div>` : ''}`,
-    'usage-entry' + (pieces ? ' has-pins' : ''),
+    `<span class="usage-title">${tr("Лимиты")} <span>${s.used ? tr("Использовано") : tr("Осталось")}</span>${icon('chevron-right', 13)}</span>${pieces ? `<div class="pinned count-${Math.min(pinned.length, 4)}">${pieces}</div>` : ''}${metricPins(p, metrics)}`,
+    'usage-entry' + (pieces || metrics.length ? ' has-pins' : ''),
     tr("Лимиты · ") + p.name + (label ? ' · ' + label : ''),
   )
 }
@@ -275,6 +338,7 @@ function usageModal() {
     </article>`
     })
     .join('')
+  const metrics = metricCards(p, usageMetrics(p))
   const macPicker =
     macs().length < 2
       ? ''
@@ -287,7 +351,7 @@ function usageModal() {
   const toggle = `<button data-a="usage-units" class="use-units" aria-pressed="${s.used}" aria-label="${s.used ? tr("Показать остаток") : tr("Показать расход")}"><span class="${s.used ? '' : 'selected'}">${tr("Осталось")}</span><span class="${s.used ? 'selected' : ''}">${tr("Использовано")}</span></button>`
   return `<header class="usage-header"><b>${tr("Лимиты")}</b>${toggle}<div class="spacer"></div>${s.live ? btn('usage-reload', 'refresh-cw', tr("Обновить"), p.refreshing || state?.busy ? 'refreshing' : '', 15) : ''}${btn('dismiss', 'x', tr("Закрыть"), '', 17)}</header>
   ${macPicker}
-  <div class="usage-cards" data-limits="${esc(p.host)}">${cards || `<p>${state?.busy ? tr("Проверяю лимиты…") : tr("На этом Маке пока нет данных о лимитах.")}</p>`}
+  <div class="usage-cards" data-limits="${esc(p.host)}">${cards + metrics || `<p>${state?.busy ? tr("Проверяю лимиты…") : tr("На этом Маке пока нет данных о лимитах.")}</p>`}
   </div>
   <footer class="quota-footer">${usageUnavailable(p)}<span class="quota-clock" role="status">${esc(usageRefreshText(p))}</span></footer>`
 }
@@ -332,6 +396,11 @@ function doUsage(k, v) {
   if (k === 'usage-units') {
     s.used = !s.used
     remember('used', s.used)
+  }
+  if (k === 'usage-metric') {
+    if (usageMetrics(p).some(({ rows }) => rows.some((m) => m.key === v)))
+      return togglePin(p, 'metrics', v)
+    return
   }
   if (k === 'pin-limit') {
     const row = allWindows(p)[Number(v)]

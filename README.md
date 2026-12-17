@@ -8,12 +8,12 @@
 
 **A lightweight Orca clone with a Rust core.**
 
-[![Release 0.1.14](docs/release/en.svg)](https://github.com/kslive/riff/releases/tag/v0.1.14)
-[![macOS 14+ · Apple Silicon](docs/release/mac.svg)](https://github.com/kslive/riff/releases/download/v0.1.14/Riff-macOS.zip)
-[![Android 9+ · ARM64](docs/release/android.svg)](https://github.com/kslive/riff/releases/download/v0.1.14/Riff-arm64.apk)
+[![Release 0.1.15](docs/release/en.svg)](https://github.com/kslive/riff/releases/tag/v0.1.15)
+[![macOS 14+ · Apple Silicon](docs/release/mac.svg)](https://github.com/kslive/riff/releases/download/v0.1.15/Riff-macOS.zip)
+[![Android 9+ · ARM64](docs/release/android.svg)](https://github.com/kslive/riff/releases/download/v0.1.15/Riff-arm64.apk)
 [![MIT](docs/release/mit.svg)](LICENSE)
 
-[**Download for Mac**](https://github.com/kslive/riff/releases/download/v0.1.14/Riff-macOS.zip) · [**Get the APK**](https://github.com/kslive/riff/releases/download/v0.1.14/Riff-arm64.apk) · [Releases](https://github.com/kslive/riff/releases) · [User guide](docs/guide.md)
+[**Download for Mac**](https://github.com/kslive/riff/releases/download/v0.1.15/Riff-macOS.zip) · [**Get the APK**](https://github.com/kslive/riff/releases/download/v0.1.15/Riff-arm64.apk) · [Releases](https://github.com/kslive/riff/releases) · [User guide](docs/guide.md)
 
 </div>
 
@@ -27,7 +27,7 @@ Rust runs agent sessions, terminal processes and device connections. The interfa
 
 ## Start a chat
 
-1. Unzip the [Mac app](https://github.com/kslive/riff/releases/download/v0.1.14/Riff-macOS.zip), move `Riff.app` to Applications and open it. This build is locally signed and has no Apple notarization. See the [installation notes](docs/guide.md).
+1. Unzip the [Mac app](https://github.com/kslive/riff/releases/download/v0.1.15/Riff-macOS.zip), move `Riff.app` to Applications and open it. This build is locally signed and has no Apple notarization. See the [installation notes](docs/guide.md).
 2. Press **⌘I**, choose a project folder and click **+** beside the Mac. Pick an agent you already use in your terminal, a model and a reasoning level where supported.
 3. Send a task. While an agent is busy, **Enter** queues a message. **⌘Enter** sends the first queued message immediately and keeps your draft. If the queue is empty, it sends the draft.
 
@@ -57,7 +57,7 @@ Assistant has its own profile, account, model and reasoning settings. A Claude a
 ![The model and reasoning selector next to two parallel checks by Kimi and GLM](docs/release/agents.en.png)
 
 - **Profiles.** Riff looks for Codex, Claude Code, Kimi and OMP, including configured OMP providers such as GLM and DeepSeek. The model picker uses the selected profile’s catalog. With OMP groups, switch members between turns.
-- **Chat settings.** Select a model, reasoning level or Fast mode in an existing chat. The host shares the selection with your other devices before you send a message. Running and queued requests keep their original settings. Update the host and both clients to 0.1.14 or later.
+- **Chat settings.** Select a model, reasoning level or Fast mode in an existing chat. The host shares the selection with your other devices before you send a message. Running and queued requests keep their original settings. Update the host and both clients to 0.1.15 or later.
 - **Subagents.** Ask Kimi to check rotation and GLM to check the cover screen. Use `/orchestration` or ask in plain language. Inspect each worker’s activity, answer its questions and review results in the parent chat. Planning mode keeps workers idle.
 - **Tools.** Type `/mcp` to inspect available MCP servers and tools. Use the sidebar to check provider quotas and CLI updates. Provider authentication and billing stay with each provider.
 
@@ -69,7 +69,7 @@ Open a report from **Progress**. Switch between the HTML preview, a recording, a
 
 The terminal is a live shell in the chat’s working directory. Background commands have separate status and output. Conversation history opens together, with command details loaded on demand.
 
-**Interactive panels.** Ask an agent to build a release checklist for phone, foldable and tablet. Pin the panel and keep its state between sessions. Start from the [review plugin example](examples/review-plugin.json). Agents can also add interactive diagrams and comparisons directly to a conversation.
+**Interactive panels.** Ask an agent to build a release checklist for phone, foldable and tablet. Pin the panel and keep its state between sessions. Start from the [review plugin example](examples/review-plugin.json). Agents can also add interactive diagrams and comparisons directly to a conversation. Choose readings under **Usage → Plugin metrics** to keep them in the sidebar. [Add metrics to a panel](docs/plugin-metrics.md).
 
 ## Tasks
 
@@ -85,13 +85,13 @@ The **Tasks** board separates jobs waiting for a decision from running work and 
 
 ![The chat list, a player preview and an agent question on Android](docs/release/mobile.en.png)
 
-Install the [ARM64 APK](https://github.com/kslive/riff/releases/download/v0.1.14/Riff-arm64.apk) and scan an invitation from **⌘I** on your Mac. Answer a question from your phone or compare the chat and its output side by side on a foldable or tablet. Agents keep working on the Mac when you close the Android app.
+Install the [ARM64 APK](https://github.com/kslive/riff/releases/download/v0.1.15/Riff-arm64.apk) and scan an invitation from **⌘I** on your Mac. Answer a question from your phone or compare the chat and its output side by side on a foldable or tablet. Agents keep working on the Mac when you close the Android app.
 
 **Optional second Mac.** One Mac is enough for the desktop app. To work with another machine, install [Riff Server](docs/guide.md#another-mac) there and pair it. Each host uses its own files and agent profiles. Pair only devices you trust.
 
 ## Releases and updates
 
-[Release history and checksums](docs/releases.md) · [Offline gallery and release notes](https://github.com/kslive/riff/releases/download/v0.1.14/Riff-Releases.html) · [Update guide](docs/updates.md)
+[Release history and checksums](docs/releases.md) · [Offline gallery and release notes](https://github.com/kslive/riff/releases/download/v0.1.15/Riff-Releases.html) · [Update guide](docs/updates.md)
 
 Open **Settings → Management → Riff** and choose **Check**. From 0.1.9 the Mac can fetch public releases without a GitHub login. Android receives signed updates from the paired Mac and asks before installation. Keep your existing installation to preserve pairing.
 
@@ -110,4 +110,4 @@ For the native apps see [Mac and Android build instructions](docs/guide.md#build
 
 ## License
 
-Riff’s original code, documentation and artwork are available under the [MIT License](LICENSE). [Third-party components](docs/notices.md) retain their licenses, including the standalone TinyASR helper and its [source archive](https://github.com/kslive/riff/releases/download/v0.1.14/tinyasr-cli-source.tar.gz). Riff is an independent project.
+Riff’s original code, documentation and artwork are available under the [MIT License](LICENSE). [Third-party components](docs/notices.md) retain their licenses, including the standalone TinyASR helper and its [source archive](https://github.com/kslive/riff/releases/download/v0.1.15/tinyasr-cli-source.tar.gz). Riff is an independent project.

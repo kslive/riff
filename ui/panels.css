@@ -813,6 +813,64 @@
 .count-1 {
   justify-content: flex-start;
 }
+.usage-entry:has(.plugin-pins) {
+  gap: 3px;
+}
+.plugin-pins {
+  justify-content: flex-start;
+  gap: 3px 10px;
+}
+.pin-reading {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  color: var(--soft);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.pin-reading > span:not(.custom-glyph),
+.pin-reading strong,
+.plugin-reading b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.pin-reading > span:not(.custom-glyph) {
+  max-width: 8ch;
+}
+.pin-reading strong {
+  font-weight: 540;
+  color: var(--ink);
+  flex-shrink: 0;
+  max-width: 75%;
+}
+.metric-heading {
+  border-top: 1px solid var(--hair);
+  padding: 9px 4px 3px;
+  font-size: 11px;
+  color: var(--soft);
+}
+.usage-card.plugin-readings {
+  grid-template-columns: minmax(0, 1fr);
+}
+.metric-heading + .plugin-readings {
+  border-top: 0;
+  padding-top: 0;
+}
+.plugin-readings > header .hint {
+  white-space: nowrap;
+  margin-left: auto;
+  padding-right: 5px;
+}
+.window-row.plugin-reading {
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content) 13px;
+  padding-left: 25px;
+}
+.plugin-reading .window-title {
+  text-align: left;
+}
 .pin-value.low strong {
   color: #eb5959;
 }

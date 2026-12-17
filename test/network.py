@@ -244,7 +244,7 @@ def check():
         assert initial["remotes"] is None
         check_updates(phone, tablet, host, root)
         check_assistant(phone, tablet, host, sid)
-        check_extension(phone, tablet, host, sid)
+        check_extension(phone, tablet, host, sid, root)
         benchmark(lambda since: request(phone, type="snapshot", since=since))
         benchmark(lambda since: route(phone, host, type="snapshot", since=since))
         request(
@@ -292,7 +292,7 @@ def check():
         )
 
 
-def check_extension(phone, tablet, host, sid):
+def check_extension(phone, tablet, host, sid, root):
     def publish(text):
         route(phone, host, type="turn", profile="codex", nonce=text, text=text, id=sid)
         wait(tablet, host, sid)
@@ -325,6 +325,54 @@ def check_extension(phone, tablet, host, sid):
         "place": "right",
         "full": True,
     }
+    # A local collector can run with no panel open. It must not publish
+    # arbitrary state or overwrite a simultaneous edit from a paired device.
+    command = [
+        exe, "plugin-state", "--panels", root / "Mini" / "panels",
+        "--id", key, "--version", "2",
+    ]
+    assert json.loads(subprocess.check_output(command)) == updated["state"]
+    sample = {"id": "jobs", "label": "Active jobs", "short": "Jobs", "value": 0}
+    mapped = route(phone, host, type="snapshot")
+    panel = next(p for p in mapped["panels"] if p["id"] == key)
+    assert panel["metrics"] == [sample] and panel.get("metricsAt")
+    assert "source" not in panel["metrics"][0]
+    assert json.loads(subprocess.check_output(command)) == updated["state"]
+    state = {
+        "details": "private-panel-field",
+        "riffMetrics": [sample],
+        "riffMetricsAt": 1750000000000,
+    }
+    write = [*command, "--revision", "1"]
+    before = route(tablet, host, type="snapshot")
+    result = subprocess.check_output(write, input=json.dumps(state).encode())
+    assert json.loads(result) == {"revision": 2}
+    for cmd, data in [(write, b"{}"), ([*command, "--revision", "2"], b" " * 16384 + b"{}")]:
+        assert subprocess.run(cmd, input=data, capture_output=True).returncode
+    after = route(tablet, host, type="snapshot", since=before["revision"])
+    assert "private-panel-field" not in json.dumps(after)
+    panel = next(p for p in after["panels"] if p["id"] == key)
+    assert panel["metrics"] == [sample] and panel["metricsAt"] == state["riffMetricsAt"]
+    assert "metrics" not in after["pins"]
+    item = "ext." + key + ".jobs"
+    route(tablet, host, type="pin", key="metrics", item=item, on=True)
+    state["riffMetrics"][0]["value"] = 3
+    route(phone, host, type="panel_action", id=key, version=2, revision=2, value=state)
+    for client in (phone, tablet):
+        snapshot = route(client, host, type="snapshot")
+        assert snapshot["pins"]["metrics"] == [item]
+        assert "metrics" not in request(client, type="snapshot")["pins"]
+        panel = next(p for p in snapshot["panels"] if p["id"] == key)
+        assert panel["metrics"][0]["value"] == 3 and panel["stateRevision"] == 3
+    # Native state readings take precedence. Reverting to the original
+    # state shape reactivates the saved binding without changing the view.
+    state = {"revision": 3, "value": [18]}
+    route(phone, host, type="panel_action", id=key, version=2, **state)
+    mapped = route(tablet, host, type="snapshot")
+    panel = next(p for p in mapped["panels"] if p["id"] == key)
+    assert panel["metrics"][0]["value"] == 9
+    assert json.loads(subprocess.check_output(command))["value"] == [18]
+    print("PASS local readings and per-Mac metric pins sync to both routed devices")
     print(
         "PASS agent installs and upgrades an interactive plugin, state and placement preserved, stale writes blocked"
     )

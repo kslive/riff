@@ -345,7 +345,7 @@ fn tools_for(key: &str) -> Vec<Value> {
           tool("terminal_request","Propose an interactive tab in this chat. The user must start it. Pass a program and literal args. For Claude resume, pass resume=true and argv=[] and finish the current turn.",json!({"label":text,"argv":{"type":"array","items":text,"maxItems":22},"resume":{"type":"boolean"}})),
           tool("plugin_open","Show an installed panel on this Mac when the user asks to open it. Use the id from plugin_list.",json!({"id":text})),
           tool("plugin_list","List the current Mac's custom plugins. Список плагинов этого Мака.",json!({})),
-          tool("plugin_publish","Install a panel on this Mac when the user requests it. Supply title and rows or view. Update by id and expectedVersion from plugin_list. Replaces the view, keeps placement and shared state. Never publish secrets.",json!({"title":{"type":"string","maxLength":48},"rows":{"type":"array","maxItems":20,"items":{"type":"object","properties":{"label":{"type":"string","maxLength":50},"value":{"type":"string","maxLength":256}},"required":["label","value"],"additionalProperties":false}}})),
+          tool("plugin_publish","Install a panel on this Mac when the user requests it. Supply title and rows or view. Offer optional pinnable metrics in Limits without rebuilding Riff. Update by id and expectedVersion from plugin_list. Replaces the view, keeps placement and shared state. Never publish secrets.",json!({"title":{"type":"string","maxLength":48},"rows":{"type":"array","maxItems":20,"items":{"type":"object","properties":{"label":{"type":"string","maxLength":50},"value":{"type":"string","maxLength":256}},"required":["label","value"],"additionalProperties":false}}})),
           tool("worker_list","List this chat's subagents, allowed profiles and the current delegation grant.",json!({})),
           tool("worker_start","Delegate an explicitly authorized task to an agent on this Mac. Reuse nonce only when retrying the same task.",json!({"profile":text,"nonce":text,"task":{"type":"string","maxLength":16000}})),
           tool("worker_read","Read the status and latest reply of a worker of this chat.",json!({"id":text})),
@@ -379,6 +379,20 @@ fn tools_for(key: &str) -> Vec<Value> {
                 let fields = &mut t["inputSchema"]["properties"];
                 fields["id"] = json!({"type":"string","description":"Only for updates. Copy from plugin_list."});
                 fields["expectedVersion"] = json!({"type":"integer","minimum":1});
+                fields["metrics"] = json!({
+                    "type":"array","maxItems":24,
+                    "description":"Optional numeric measurements for Limits. Pinning belongs to the user. Send value or use source for a live field in this panel. Saving riffMetrics in state overrides this list. Omit rows and view to update only metrics on an existing panel.",
+                    "items":{"type":"object","required":["id","label"],"additionalProperties":false,
+                        "properties":{
+                            "id":{"type":"string","pattern":"^[a-zA-Z0-9_-]{1,30}$"},
+                            "label":{"type":"string","minLength":1,"maxLength":48},
+                            "short":{"type":"string","minLength":1,"maxLength":8},
+                            "value":{"type":["number","null"],"description":"A static reading or null if unavailable."},
+                            "source":{"type":"string","maxLength":192,"pattern":"^/","description":"Optional JSON Pointer to a numeric field in this interactive panel state, e.g. /jobs/active. Omit value."},
+                            "divisor":{"type":"number","exclusiveMinimum":0,"description":"Optional divisor for source values, e.g. 1000 for milliseconds to seconds."},
+                            "unit":{"type":"string","minLength":1,"maxLength":8}
+                        }}
+                });
                 fields["view"] = json!({"type":"object","description":"Self-contained HTML, CSS, JS up to 92 KiB. HTML actions use data-action. JS runs in a worker. Riff.onState((value,theme)=>...), Riff.onAction((name,fields)=>...), Riff.render(html), Riff.save(value) for synced JSON up to 16 KiB, Riff.escape(text). No DOM, network, shell or file access. Default state is null.","additionalProperties":false,"properties":{"html":{"type":"string"},"css":{"type":"string"},"script":{"type":"string"}}});
                 fields["icon"] = json!({"type":"string","maxLength":48,"description":"Optional built-in Lucide name such as globe, audio-lines, box, radio, blocks, sparkles or activity."});
                 fields["glyph"] = json!({"type":"string","maxLength":640,"description":"Optional custom outline path in a 24 x 24 view box. Path commands and numbers only."});

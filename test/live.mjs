@@ -1,3 +1,4 @@
+import { verifyMetrics } from './verify-metrics.mjs'
 import { pilot } from './pilot.mjs'
 import { verifyQueue } from './queue-ui.mjs'
 import { verifyChoices } from './choice-sync.mjs'
@@ -192,6 +193,7 @@ try {
     await click('close')
     await send('upgrade')
     await wait(() => peer().snapshot.panels.some((p) => p.version === 2))
+    await verifyMetrics(page, click)
     await send('Покажи плагин Ревью')
     await wait(() => s.panel === 'ext.' + peer().snapshot.panels[0].id)
     await click('close')
