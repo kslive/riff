@@ -345,7 +345,10 @@ fn repeatable_read(req: &Value) -> bool {
         Some("through") => &req["operation"],
         _ => req,
     };
-    matches!(inner["type"].as_str(), Some("snapshot" | "chat"))
+    matches!(
+        inner["type"].as_str(),
+        Some("snapshot" | "chat" | "notification_detail")
+    )
 }
 #[cfg(any(test, target_os = "android"))]
 fn lan_change(saved: SocketAddr, new: SocketAddr) -> bool {

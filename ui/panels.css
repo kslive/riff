@@ -774,6 +774,7 @@
   flex: 1 0 auto;
 }
 .pin-mini.multi {
+  max-width: 100%;
   flex-wrap: wrap;
   row-gap: 0;
 }
@@ -813,12 +814,24 @@
 .count-1 {
   justify-content: flex-start;
 }
-.usage-entry:has(.plugin-pins) {
-  gap: 3px;
-}
 .plugin-pins {
+  gap: 4px 8px;
+}
+.plugin-pins.count-0 {
   justify-content: flex-start;
-  gap: 3px 10px;
+}
+.pin-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px 10px;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.plugin-pins.dense .pin-mini {
+  flex: none;
+}
+.dense .gauge {
+  display: none;
 }
 .pin-reading {
   display: inline-flex;
@@ -902,7 +915,8 @@
   .count-4 {
     column-gap: 4px;
   }
-  .count-4:has(.whole) {
+  .count-4:has(.whole),
+  .dense {
     margin-inline: -5px;
     column-gap: 3px;
   }
@@ -917,6 +931,10 @@
     width: 11px;
     height: 11px;
   }
+  .dense .pin-reading {
+    gap: 3px;
+    font-size: 10px;
+  }
   .count-4 .number {
     font-size: 8px;
     line-height: 10px;
@@ -924,6 +942,25 @@
     margin-right: 1px;
     align-self: flex-start;
     font-weight: 600;
+  }
+}
+@container (max-width:199px) {
+  .dense {
+    font-variant-numeric: proportional-nums;
+    letter-spacing: -0.02em;
+  }
+  .dense .pin-mini {
+    font-variant-numeric: inherit;
+  }
+  .dense .pin-pair {
+    column-gap: 6px;
+  }
+  .dense .pin-reading {
+    gap: 2px;
+  }
+  .dense .pin-reading .custom-glyph svg {
+    width: 10px;
+    height: 10px;
   }
 }
 .gauge.quiet.yellow i {

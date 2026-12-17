@@ -64,6 +64,8 @@ pub struct Session {
     fork: Option<String>,
     branch_type: String,
     permission_mode: String,
+    #[serde(skip_deserializing, skip_serializing_if = "std::ops::Not::not")]
+    resume_waiting: bool,
     #[serde(skip_deserializing)]
     permission: Option<approval::Approval>,
     #[serde(skip_deserializing)]
@@ -184,6 +186,7 @@ impl Session {
     }
 }
 struct Task {
+    last_interval: Option<(u64, u64)>,
     session: Session,
     traces: VecDeque<(u64, activity::Details)>,
     visuals: visual::Gallery,
@@ -467,9 +470,11 @@ impl Chats {
             all.get_mut(parent).unwrap().delegated += 1
         }
         let task = all.entry(id.into()).or_insert_with(|| Task {
+            last_interval: None,
             traces: VecDeque::new(),
             visuals: Default::default(),
             session: Session {
+                resume_waiting: false,
                 id: id.into(),
                 agent: profile.label.clone(),
                 title,
@@ -652,6 +657,7 @@ impl Chats {
             let mut reply = String::new();
             let mut latest = None;
             launch.profile.model = turn.model.clone();
+            let started = now();
             let result = launch.turn(&turn, &stop, &mut acp, &mut external, |role, body, part| {
                 if body.is_empty() {
                     return;
@@ -685,6 +691,7 @@ impl Chats {
             }
             let mut all = self.0.lock().unwrap();
             let t = all.get_mut(&launch.id).unwrap();
+            t.last_interval = Some((started, now()));
             t.delegating = false;
             t.workers.clear();
             t.session.native_workers.clear();

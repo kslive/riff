@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 #[derive(Serialize, Clone)]
 pub(super) struct Approval {
     pub(super) id: String,
-    tool: String,
+    pub(super) tool: String,
     detail: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) question: Option<Value>,

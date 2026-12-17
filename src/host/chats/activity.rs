@@ -46,6 +46,9 @@ static FILES: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
     r"(?i)(?:\.env|\.ssh/|auth\.json|credentials|keychain|id_rsa|id_ed25519|\.netrc|printenv|security find-|-----BEGIN|\.pem)").unwrap()
 });
+pub(super) fn sensitive(text: &str) -> bool {
+    PRIVATE.is_match(text) || FILES.is_match(text)
+}
 static ANSI: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\x1b(?:\[[0-9;?]*[a-zA-Z]|\][^\x07]*\x07)|[\x00-\x08\x0b-\x1f\x7f]").unwrap()
 });

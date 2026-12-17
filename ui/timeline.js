@@ -258,6 +258,16 @@ function transcriptRows(messages) {
       rows[i] = null
     } else previous = i
   }
+  // Filter after reassembly. Nulls preserve wire offsets and let adjacent
+  // tool calls share a disclosure when a marker was the only text.
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]
+    if (row?.role !== 'assistant') continue
+    const text = answers.visibleAnswer(row.text)
+    if (text === row.text) continue
+    if (rows === messages) rows = messages.slice()
+    rows[i] = text ? { ...row, text } : null
+  }
   return rows
 }
 function messageHistory(c, groups) {
@@ -303,7 +313,7 @@ function paintMessages(el, c) {
 // is an append to the last answer.
 function paintAppend(body, c, delta) {
   const m = c.messages.at(-1)
-  if (m?.role !== 'assistant' || !m.text) return false
+  if (m?.role !== 'assistant' || !m.text || m.text.includes('::browser-complete')) return false
   const key = c.id + '-' + ((c.archived || 0) + c.messages.length - 1)
   let last = body.lastElementChild
   if (last?.classList.contains('working-note')) last = last.previousElementSibling

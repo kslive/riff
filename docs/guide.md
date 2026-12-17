@@ -30,7 +30,11 @@ Install `Riff-arm64.apk` on an ARM64 phone or tablet running Android 9 or later.
 2. Allow notifications when Riff offers them after pairing, or open **Settings → Agent notifications** on Android. You can turn them off there. The quiet connection notification has a stop button too.
 3. Tap a notification to open the matching chat or Assistant. A tap never approves a request. Android has separate channels for questions and results, so you can keep questions audible and silence routine updates.
 
-Riff reports completed, stopped and failed turns, questions, permission requests and terminal offers. Your main Mac collects these states from linked hosts over the paired connection. The phone needs no additional pairing or cloud messaging account. The alert can identify the Mac and a custom chat name or agent. It omits prompts, answers, commands and question text.
+Riff reports completed, stopped and failed turns, questions, permission requests and terminal offers. Your main Mac collects these states from linked hosts over the paired connection. The phone needs no additional pairing or cloud messaging account. The notification identifies the chat and Mac. It can show elapsed time, actions, attachments, steps or the type of permission requested. A reply can arrive while a longer plan is still in progress. Expand the quiet notification to see how many Macs are online, check active chats and open **Settings**.
+
+**Status only** is the default. To see the first part of the final answer or question and short options, select **Settings → Agent notifications → Content → Reply and question previews**. This choice applies to this Android device. The phone requests text only for a new event over its existing connection. The saved notification cursor contains no message text. Android controls lock screen visibility and notification history. Excerpts can contain sensitive information. Switching back to **Status only** clears current agent notifications.
+
+For full details update Riff on the main Mac, the Mac running the agent and the Android device. If a Mac only supports status updates, the phone still opens the original chat.
 
 When first enabled, only pending requests appear. After a connection loss Riff checks the latest state of each chat. Several changes while offline may produce a single alert. Deep sleep and battery restrictions can delay delivery. After a force stop, reopen Riff. When enabled, Riff tries to resume after a restart or app update.
 

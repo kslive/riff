@@ -875,6 +875,7 @@ function liveChats(p, previous) {
       fromChat: t.fork ? p.host + '.' + t.fork : null,
       branchType: t.branchType,
       lastPublic: t.lastPublic,
+      resumeWaiting: !!t.resumeWaiting,
       nativeWorkers: t.nativeWorkers || [],
       activeCommands: t.activeCommands || [],
       delegate: !t.parent && old?.delegate,
@@ -941,7 +942,7 @@ function typedMessages(c, groups) {
             'question-link',
           )
         : c.status === 1
-          ? `<div class="working-note">${mark(1)} ${tr("В работе")}<div class="spacer"></div>${btn('agent-stop', 'circle-stop', tr("Остановить"), '', 18)}</div>`
+          ? `<div class="working-note">${mark(1)} ${c.resumeWaiting ? tr("Чат Codex занят в другом окне. Жду освобождения…") : tr("В работе")}<div class="spacer"></div>${btn('agent-stop', 'circle-stop', tr("Остановить"), '', 18)}</div>`
           : '')
   )
 }
@@ -991,6 +992,7 @@ async function loadBody(c, watch = false) {
     active.working = r.session.status === 'working'
     active.permission = r.session.permission
     active.activeCommands = r.session.activeCommands || []
+    active.resumeWaiting = !!r.session.resumeWaiting
     active.nativeWorkers = r.session.nativeWorkers || []
     active.context = r.session.context
     active.contextPct = r.session.contextPct
@@ -1186,7 +1188,11 @@ window.riffOpenAlert = async () => {
   if (!raw) return
   const intent = (ls.alertIntent = {})
   try {
-    const { host, chat, profile } = JSON.parse(raw)
+    const { host, chat, profile, settings } = JSON.parse(raw)
+    if (settings === true) {
+      if (s.popup !== 'settings') await action('menu:settings')
+      return action('prefs:alerts')
+    }
     const primary = mobilePrimary()
     let p = ls.peers.find((m) => m.host === host)
     if (!p) {

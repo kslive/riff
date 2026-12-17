@@ -41,6 +41,7 @@ fn project(value: &Value) -> Option<Report> {
             continue;
         };
         let candidate = Window {
+            count: None,
             kind: None,
             hours,
             remaining: remaining.clamp(0., 100.),

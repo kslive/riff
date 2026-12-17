@@ -4,23 +4,25 @@
 
 Открытый код · MIT · Apple Silicon и ARM64
 
-## [0.1.15 · Метрики плагинов в боковой панели](https://github.com/kslive/riff/releases/tag/v0.1.15)
+## [0.1.16 · Подробные уведомления на Android](https://github.com/kslive/riff/releases/tag/v0.1.16)
 
-**17 декабря 2026 г.** · Сборка 25 · Релиз
+**17 декабря 2026 г.** · Сборка 26 · Релиз
 
 **Лёгкий клон Orca с ядром на Rust.** Общайся с агентами, запускай команды и проверяй результат в одном окне.
 
 ![Чат, макет плеера, результаты тестов в терминале и панель прогресса.](release/hero.ru.png)
 
-- Открой «Лимиты → Метрики плагинов» и выбери, что закрепить. Каждый Мак запоминает выбор для связанных устройств. Закреплённые квоты сохранятся.
-- Плагины могут передавать числа или ссылаться на поля своего состояния. Агент может добавить показатели к установленной панели без пересборки Riff.
-- Обнови Riff на устройстве просмотра и на Маке с плагином. Если на этом Маке работает Riff Server, обнови серверный пакет.
+- Видно, из какого чата пришло уведомление, какое разрешение запросил агент и сколько шагов выполнено. В тихом уведомлении видны Маки в сети, активные чаты и запросы, которые ждут ответа.
+- В разделе «Настройки → Уведомления агентов → Содержание» можно включить отрывки ответов и вопросов. По умолчанию виден только статус. Нажатие открывает нужный чат.
+- Если чат Codex занят другим клиентом, Riff ждёт до трёх минут. Ожидание можно отменить. После освобождения чата сообщение с вложениями отправится один раз.
+- Лимиты и метрики плагинов размещаются в общих строках. Число доступных профилей видно в виде 2/5 в обоих режимах. Служебные строки браузера скрыты в истории чата.
+- Для всех подробностей обнови основной Mac, подключённые серверы и Android. Со старыми серверами продолжат приходить статусы.
 
 | Пакет | Скачать | Размер |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.15/Riff-macOS.zip) | 47,9 МБ |
-| Android · Телефон или планшет · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.15/Riff-arm64.apk) | 38,6 МБ |
-| Riff Server · Фоновый сервер · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.15/Riff-Server.zip) | 2,8 МБ |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.16/Riff-macOS.zip) | 47,9 МБ |
+| Android · Телефон или планшет · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.16/Riff-arm64.apk) | 38,7 МБ |
+| Riff Server · Фоновый сервер · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.16/Riff-Server.zip) | 2,8 МБ |
 
 ### Ассистент · Где нужен мой ответ?
 
@@ -47,7 +49,23 @@ Riff использует системные WebKit и Android WebView. В об�
 
 На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».
 
-[Контрольные суммы](https://github.com/kslive/riff/releases/download/v0.1.15/SHA256SUMS) · [Руководство](guide.ru.md) · [Обновление и OTA](updates.ru.md) · [Страница релизов для скачивания](https://github.com/kslive/riff/releases/download/v0.1.15/Riff-Releases.html) · [Знакомство с Riff](../README.ru.md)
+[Контрольные суммы](https://github.com/kslive/riff/releases/download/v0.1.16/SHA256SUMS) · [Руководство](guide.ru.md) · [Обновление и OTA](updates.ru.md) · [Страница релизов для скачивания](https://github.com/kslive/riff/releases/download/v0.1.16/Riff-Releases.html) · [Знакомство с Riff](../README.ru.md)
+
+## [0.1.15 · Метрики плагинов в боковой панели](https://github.com/kslive/riff/releases/tag/v0.1.15)
+
+**17 декабря 2026 г.** · Сборка 25 · Релиз
+
+- Открой «Лимиты → Метрики плагинов» и выбери, что закрепить. Каждый Мак запоминает выбор для связанных устройств. Закреплённые квоты сохранятся.
+- Плагины могут передавать числа или ссылаться на поля своего состояния. Агент может добавить показатели к установленной панели без пересборки Riff.
+- Обнови Riff на устройстве просмотра и на Маке с плагином. Если на этом Маке работает Riff Server, обнови серверный пакет.
+
+| Пакет | Скачать | Размер |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.15/Riff-macOS.zip) | 47,9 МБ |
+| Android · Телефон или планшет · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.15/Riff-arm64.apk) | 38,6 МБ |
+| Riff Server · Фоновый сервер · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.15/Riff-Server.zip) | 2,8 МБ |
+
+[Контрольные суммы](https://github.com/kslive/riff/releases/download/v0.1.15/SHA256SUMS)
 
 ## [0.1.14 · Связь сохраняется при открытии папок](https://github.com/kslive/riff/releases/tag/v0.1.14)
 

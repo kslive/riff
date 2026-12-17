@@ -42,6 +42,12 @@ public final class AndroidOffline implements AlertLedger.Sink {
         update("a","done","2","a/done");
         update("b","question","q2","b/question");
         update("a","working","3","a/cancel");
+        JSONObject feed = new JSONObject("{\"hosts\":[\"a\",\"b\"],\"nodes\":[]}");
+        AlertLedger.Summary counts = alerts.summary(feed);
+        check(counts.online == -1 && counts.paired == 2 && counts.working == 1 && counts.waiting == 1);
+        feed.put("online", new JSONArray().put("b"));
+        counts = alerts.summary(feed);
+        check(counts.online == 1 && counts.paired == 2 && counts.working == 0 && counts.waiting == 1);
         update("b","working","4","b/cancel");
         update("a","approval","new","a/approval");
         update("a","error","3","a/error");
@@ -52,7 +58,26 @@ public final class AndroidOffline implements AlertLedger.Sink {
         events.clear();
         alerts.update(new JSONObject("{\"hosts\":[\"a\"],\"nodes\":[]}"),this);
         check(events.equals(Arrays.asList("b/cancel")) && !alerts.since().has("b"));
-        System.out.println("PASS notifications, resume without duplicates, independent Mac cursors and privacy");
+        JSONObject row = new JSONObject().put("agent","Codex").put("alias","Review").put("status","question");
+        JSONObject detail = new JSONObject().put("choices",2).put("preview","Which layout?")
+                .put("options", new JSONArray().put("Wide").put("Compact"));
+        AlertContent copy = new AlertContent(String::valueOf,"Studio",row,detail,true);
+        check(copy.title.contains("Review") && copy.source.equals("Studio · Codex"));
+        check(copy.body.equals("Which layout?") && copy.expanded.endsWith("Wide · Compact"));
+        copy = new AlertContent(String::valueOf,"Studio",row,detail,false);
+        check(!copy.expanded.contains("Which") && !copy.expanded.contains("Compact"));
+        row.put("status","approval");
+        copy = new AlertContent(String::valueOf,"Studio",row,detail,true);
+        check(!copy.expanded.contains("Which") && !copy.expanded.contains("Compact"));
+        row.put("status","done");
+        detail = new JSONObject().put("preview","First line.\nSecond line.")
+                .put("step", 2).put("total",3).put("seconds",61);
+        copy = new AlertContent(String::valueOf,"Studio",row,detail,true);
+        check(copy.expanded.contains("2/3") && copy.source.contains("Studio") && copy.source.contains("1"));
+        check(!copy.body.contains("\n") && copy.title.startsWith(String.valueOf(R.string.alerts_reply)));
+        detail.put("step",3);
+        check(!copy.title.equals(new AlertContent(String::valueOf,"Studio",row,detail,true).title));
+        System.out.println("PASS notification details, offline counts, no duplicate replay and private mode");
     }
 
     private static void recognize(String[] args, String file, String lang, String... words) throws Exception {

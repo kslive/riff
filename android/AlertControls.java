@@ -65,6 +65,7 @@ final class AlertControls {
                 break;
             case "forget":
                 paired = false;
+                prefs().edit().remove("previews").apply();
                 take();
                 AgentAlerts.disable(activity);
                 break;
@@ -74,6 +75,13 @@ final class AlertControls {
             case "off":
                 AgentAlerts.disable(activity);
                 changed();
+                break;
+            case "preview":
+            case "private":
+                if (paired && visible) {
+                    AgentAlerts.setPreviews(activity, "preview".equals(value));
+                    changed();
+                }
                 break;
             case "system":
                 settings();

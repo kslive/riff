@@ -10,6 +10,15 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.IBinder;
+import android.os.Handler;
+import android.os.Looper;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Locale;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.RejectedExecutionException;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import org.json.JSONArray;
@@ -42,10 +51,25 @@ public final class AgentAlerts extends Service implements AlertLedger.Sink {
     private String lastMessage;
     private volatile int lastStatus = R.string.alerts_connect;
     private String proof;
+    private String primaryKey;
+    private volatile AlertLedger.Summary summary;
+    private final Map<String, Object> pending = new HashMap<>();
+    private final Handler timer = new Handler(Looper.getMainLooper());
+    private final ThreadPoolExecutor details = new ThreadPoolExecutor(2, 2, 30, TimeUnit.SECONDS,
+            new ArrayBlockingQueue<>(16), r -> new Thread(r, "Riff alert detail"));
     private Nearby nearby;
 
     static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("agent-alerts", MODE_PRIVATE);
+    }
+    static boolean previews(Context c) {
+        return prefs(c).getBoolean("previews", false);
+    }
+    static void setPreviews(Context c, boolean show) {
+        if (previews(c) == show) return;
+        prefs(c).edit().putBoolean("previews", show).apply();
+        // Clear any existing excerpts when returning to status-only mode.
+        if (!show) clearResults(c);
     }
     static boolean enabled(Context c) {
         return prefs(c).getBoolean("enabled", false)
@@ -65,6 +89,9 @@ public final class AgentAlerts extends Service implements AlertLedger.Sink {
     static void disable(Context c) {
         prefs(c).edit().remove("cursor").remove("proof").putBoolean("enabled", false).apply();
         c.stopService(new Intent(c, AgentAlerts.class));
+        clearResults(c);
+    }
+    private static void clearResults(Context c) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) {
             if (n.getId() == RESULT_ID || n.getId() == QUESTION_ID) nm.cancel(n.getTag(), n.getId());
@@ -94,24 +121,42 @@ public final class AgentAlerts extends Service implements AlertLedger.Sink {
         return new Notification.Builder(this, channel).setSmallIcon(R.drawable.ic_notification)
             .setLocalOnly(true).setVisibility(Notification.VISIBILITY_PRIVATE);
     }
-    private Notification ongoing(String message) {
+    private Notification ongoing(String title, String message) {
         Intent open = new Intent(this, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         Intent stop = new Intent(this, AgentAlerts.class).setAction(STOP);
+        Intent settings = new Intent(this, MainActivity.class).setAction("riff.alert.settings")
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra("proof", proof).putExtra("target", "{\"settings\":true}");
         return base(LINK).setCategory(Notification.CATEGORY_SERVICE).setOnlyAlertOnce(true)
-                .setOngoing(true).setShowWhen(false).setContentTitle(text(R.string.alerts_link))
+                .setOngoing(true).setShowWhen(false).setContentTitle(title)
                 .setContentText(message)
                 .setContentIntent(PendingIntent.getActivity(this, 0, open, FLAGS))
+                .addAction(new Notification.Action.Builder(null, text(R.string.alerts_settings),
+                        PendingIntent.getActivity(this, 2, settings, FLAGS)).build())
                 .addAction(new Notification.Action.Builder(null, text(R.string.alerts_stop),
                         PendingIntent.getService(this, 0, stop, FLAGS)).build()).build();
     }
     private synchronized void status(int message) {
         if (closed) return;
         lastStatus = message;
-        String next = text(message);
-        if (!next.equals(lastMessage)) {
-            manager.notify(SERVICE_ID, ongoing(next));
-            lastMessage = next;
+        String title = text(R.string.alerts_link), next = text(message);
+        AlertLedger.Summary counts = summary;
+        if (message == R.string.alerts_idle && counts != null) {
+            title = counts.online < 0 ? text(R.string.alerts_paired) + " · " + counts.paired
+                    : text(R.string.alerts_online) + " · " + counts.online + "/" + counts.paired;
+            if (counts.working > 0)
+                next = String.format(Locale.ROOT, text(R.string.alerts_active), counts.working);
+            if (counts.waiting > 0) {
+                String waiting = counts.waiting == 1 ? text(R.string.alerts_waiting_one)
+                        : String.format(Locale.ROOT, text(R.string.alerts_waiting), counts.waiting);
+                next = counts.working == 0 ? waiting : next + "  ·  " + waiting;
+            }
+        }
+        String fingerprint = title + "\n" + next;
+        if (!fingerprint.equals(lastMessage)) {
+            manager.notify(SERVICE_ID, ongoing(title, next));
+            lastMessage = fingerprint;
         }
     }
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
@@ -133,7 +178,8 @@ public final class AgentAlerts extends Service implements AlertLedger.Sink {
         }
         proof = prefs(this).getString("proof", "");
         lastMessage = text(R.string.alerts_connect);
-        try { startForeground(SERVICE_ID, ongoing(lastMessage)); }
+        details.allowCoreThreadTimeOut(true);
+        try { startForeground(SERVICE_ID, ongoing(text(R.string.alerts_link), lastMessage)); }
         catch (RuntimeException denied) {
             disable(this);
             return START_NOT_STICKY;
@@ -147,6 +193,9 @@ public final class AgentAlerts extends Service implements AlertLedger.Sink {
     @Override public IBinder onBind(Intent intent) { return null; }
     @Override public synchronized void onDestroy() {
         closed = true;
+        pending.clear();
+        timer.removeCallbacksAndMessages(null);
+        details.shutdownNow();
         if (reader != null) reader.interrupt();
         if (nearby != null) nearby.release(this);
         stopForeground(STOP_FOREGROUND_REMOVE);
@@ -166,6 +215,7 @@ public final class AgentAlerts extends Service implements AlertLedger.Sink {
     private void watch() {
         int delay = 1;
         boolean connected = false;
+        JSONArray online = null;
         AlertLedger ledger = new AlertLedger(prefs(this).getString("cursor", "{}"));
         while (listening()) {
             try {
@@ -174,6 +224,7 @@ public final class AgentAlerts extends Service implements AlertLedger.Sink {
                 if (host == null) break;
                 JSONObject request = new JSONObject().put("type", "notification_watch")
                         .put("since", ledger.since()).put("wait", connected ? 25 : 0);
+                if (online != null) request.put("online", online);
                 String packet = new JSONObject().put("op", "call").put("host", host)
                         .put("request", request).toString();
                 JSONObject response = new JSONObject(MainActivity.call(packet));
@@ -190,8 +241,12 @@ public final class AgentAlerts extends Service implements AlertLedger.Sink {
                         delay = 30;
                     } else status(R.string.alerts_retry);
                 } else {
-                    if (ledger.update(response.getJSONObject("data"), this) && listening())
+                    primaryKey = host;
+                    JSONObject feed = response.getJSONObject("data");
+                    online = feed.optJSONArray("online");
+                    if (ledger.update(feed, this) && listening())
                         prefs(this).edit().putString("cursor", ledger.save()).apply();
+                    summary = ledger.summary(feed);
                     status(R.string.alerts_idle);
                     delay = 1;
                     connected = true;
@@ -210,30 +265,67 @@ public final class AgentAlerts extends Service implements AlertLedger.Sink {
     private static String tag(String host, String chat) {
         return UUID.nameUUIDFromBytes((host + "\n" + chat).getBytes(StandardCharsets.UTF_8)).toString();
     }
-    private static int title(String status) {
-        switch (status) {
-            case "approval": return R.string.alerts_approval;
-            case "terminal": return R.string.alerts_terminal;
-            case "question": return R.string.alerts_question;
-            case "error": return R.string.alerts_error;
-            case "stopped": return R.string.alerts_stopped;
-            default: return R.string.alerts_completed;
-        }
-    }
     @Override public synchronized void dismiss(String host, String chat) {
         if (closed) return;
         String key = tag(host, chat);
+        pending.remove(key);
         manager.cancel(key, RESULT_ID);
         manager.cancel(key, QUESTION_ID);
     }
     @Override public synchronized void show(String host, String mac, JSONObject row) {
         if (!listening()) return;
-        String chat = row.optString("chat"), key = tag(host, chat), status = row.optString("status");
+        String key = tag(host, row.optString("chat"));
+        String primary = primaryKey;
+        boolean preview = previews(this);
+        Object event = new Object();
+        pending.put(key, event);
+        // Keep the watch reader free. Never post twice, replace a newer event
+        // or bring back a dismissed notification on a late reply.
+        Runnable fallback = () -> deliver(key, event, host, mac, row, new JSONObject());
+        if (row.optString("event").startsWith("index-") || "terminal".equals(row.optString("status"))) {
+            fallback.run();
+            return;
+        }
+        timer.postDelayed(fallback, 1800);
+        try {
+            details.execute(() -> {
+                if (!current(key, event)) return;
+                JSONObject detail = new JSONObject();
+                try {
+                    JSONObject query = new JSONObject().put("type", "notification_detail")
+                            .put("id", row.getString("chat")).put("status", row.getString("status"))
+                            .put("event", row.getString("event")).put("profile", row.optString("profile"))
+                            .put("preview", preview && previews(this));
+                    if (!primary.equals(host)) query = new JSONObject().put("type", "route")
+                            .put("host", host).put("request", query);
+                    String packet = new JSONObject().put("op", "call").put("host", primary)
+                            .put("request", query).toString();
+                    JSONObject response = new JSONObject(MainActivity.call(packet));
+                    detail = response.getJSONObject("data");
+                } catch (Exception unavailable) { /* Earlier versions only report status. */ }
+                timer.removeCallbacks(fallback);
+                deliver(key, event, host, mac, row, detail);
+            });
+        } catch (RejectedExecutionException full) {
+            timer.removeCallbacks(fallback);
+            fallback.run();
+        }
+    }
+    private synchronized boolean current(String key, Object event) {
+        return pending.get(key) == event && listening();
+    }
+    private synchronized void deliver(String key, Object event, String host, String mac,
+                                      JSONObject row, JSONObject detail) {
+        if (!current(key, event)) return;
+        pending.remove(key);
+        if (detail.optBoolean("stale")) {
+            dismiss(host, row.optString("chat"));
+            return;
+        }
+        String chat = row.optString("chat"), status = row.optString("status");
         boolean question = AlertLedger.waiting(status);
         String channel = question ? QUESTIONS : RESULTS;
-        String label = row.has("profile") ? text(R.string.alerts_assistant) : row.optString("alias");
-        if (label.isEmpty()) label = row.optString("agent");
-        String context = (label.isEmpty() ? "" : label + " · ") + mac;
+        AlertContent copy = new AlertContent(this::text, mac, row, detail, previews(this));
         JSONObject target = new JSONObject();
         try {
             target.put("host", host).put("chat", chat).put("profile", row.optString("profile"));
@@ -244,7 +336,8 @@ public final class AgentAlerts extends Service implements AlertLedger.Sink {
         Notification redacted = base(channel).setContentTitle("Riff")
                 .setContentText(text(R.string.alerts_private)).build();
         Notification notification = base(channel).setPublicVersion(redacted)
-                .setContentTitle(text(title(status))).setContentText(context)
+                .setContentTitle(copy.title).setSubText(copy.source).setContentText(copy.body)
+                .setStyle(new Notification.BigTextStyle().bigText(copy.expanded))
                 .setCategory(question ? Notification.CATEGORY_MESSAGE : Notification.CATEGORY_STATUS)
                 .setAutoCancel(true).setContentIntent(PendingIntent.getActivity(this, 1, open, FLAGS)).build();
         manager.cancel(key, question ? RESULT_ID : QUESTION_ID);

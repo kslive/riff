@@ -31,6 +31,35 @@ final class AlertLedger {
         }
         return revisions;
     }
+    // Offline hosts remain paired, but a stale cursor must not contribute
+    // "active" work to the ongoing notification. Older servers lack online.
+    static final class Summary {
+        final int paired, online, working, waiting;
+        Summary(int paired, int online, int working, int waiting) {
+            this.paired = paired;
+            this.online = online;
+            this.working = working;
+            this.waiting = waiting;
+        }
+    }
+
+    Summary summary(JSONObject feed) throws JSONException {
+        JSONArray ids = feed.getJSONArray("hosts"), live = feed.optJSONArray("online");
+        int working = 0, pending = 0;
+        JSONArray sources = live == null ? ids : live;
+        for (int i = 0; i < sources.length(); i++) {
+            JSONObject mac = hosts.optJSONObject(sources.getString(i));
+            JSONObject rows = mac == null ? null : mac.optJSONObject("rows");
+            if (rows == null) continue;
+            for (Iterator<String> it = rows.keys(); it.hasNext();) {
+                String status = rows.getJSONObject(it.next()).getString("status");
+                if (waiting(status)) pending++;
+                if ("working".equals(status)) working++;
+            }
+        }
+        return new Summary(ids.length(), live == null ? -1 : live.length(), working, pending);
+    }
+
     static boolean waiting(String status) {
         return "question".equals(status) || "approval".equals(status) || "terminal".equals(status);
     }

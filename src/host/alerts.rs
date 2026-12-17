@@ -207,6 +207,7 @@ impl Host {
                     }
                 } else {
                     let mut keys = vec![own.clone()];
+                    let mut online = vec![own.clone()];
                     let mut nodes = Vec::new();
                     if since[&own] != local.rev {
                         nodes.push(json!({"host":own,"state":local}));
@@ -218,6 +219,7 @@ impl Host {
                             if let Some(remote) =
                                 peers.entry(host.clone()).or_default().poll(client)
                             {
+                                online.push(host.clone());
                                 if since[&host] != remote.rev {
                                     nodes.push(json!({"host":host,"state":remote.as_ref()}));
                                 }
@@ -228,10 +230,11 @@ impl Host {
                     let removed = since
                         .as_object()
                         .is_some_and(|map| map.keys().any(|key| !keys.contains(key)));
-                    if nodes.is_empty() && !removed && Instant::now() < until {
+                    let link_changed = req.get("online").is_some_and(|last| last != &json!(online));
+                    if nodes.is_empty() && !removed && !link_changed && Instant::now() < until {
                         None
                     } else {
-                        Some(json!({"hosts":keys,"nodes":nodes}))
+                        Some(json!({"hosts":keys,"nodes":nodes,"online":online}))
                     }
                 }
             };

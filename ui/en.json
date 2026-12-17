@@ -12,6 +12,7 @@
   "Ассистент": "Assistant",
   "Ждёт ответа": "Waiting",
   "В работе": "Running",
+  "Чат Codex занят в другом окне. Жду освобождения…": "This chat is open elsewhere. Waiting for Codex…",
   "Ждут ответа": "Waiting",
   "Что поручить?": "What should I do?",
   "Нажми и говори": "Tap to speak",
@@ -781,6 +782,7 @@
   "Не удалось запустить обновление на ": "Unable to start update on ",
   "Обновления выключены на ": "Updates disabled on ",
   "Баланс": "Balance",
+  "Доступно": "Available",
   "7д": "7d",
   "Неделя": "Week",
   "код": "code",
@@ -919,7 +921,11 @@
   "Основной Mac передаёт вопросы, запросы разрешения и результаты со всех подключённых Маков. В фоне Android показывает тихое уведомление о связи.": "Your primary Mac relays questions, approval requests and results from all linked Macs. Android shows a silent notification while connected in the background.",
   "Звук и показ": "Sound and display",
   "Настройки уведомлений Android": "Android notification settings",
-  "Для вопросов и результатов можно выбрать разные звуки. Текст переписки не показывается.": "Choose separate sounds for questions and results. Notifications never include message text.",
+  "Содержание": "Content",
+  "Только статус": "Status only",
+  "Текст ответов и вопросов": "Reply and question previews",
+  "Включи короткие отрывки из чатов. На экране блокировки их видимость зависит от настроек Android.": "Show short excerpts from chats. Android controls whether they appear on the lock screen.",
+  "Для вопросов и результатов можно выбрать разные звуки.": "Choose separate sounds for questions and results.",
   "TinyASR · На устройстве": "TinyASR · On device",
   "TinyASR распознаёт речь на этом устройстве без сети. Аудио не сохраняется.": "TinyASR recognizes speech offline on this device. Audio is never saved."
 }

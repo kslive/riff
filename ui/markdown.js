@@ -148,6 +148,23 @@ function tokens(items, depth = 0, linked = false) {
     })
     .join('')
 }
+// Completion directives are transport metadata. Only consume a whole
+// unquoted line, never a user bubble, inline example or fenced code block.
+export function visibleAnswer(text) {
+  if (!text?.includes('::browser-complete')) return text
+  let fence = ''
+  const lines = text.split('\n').filter((line) => {
+    const start = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+    if (start) {
+      if (!fence) fence = start[1]
+      else if (start[1].startsWith(fence) && !start[2].trim()) fence = ''
+      return true
+    }
+    return fence || !/^ {0,3}::browser-complete\{title="(?:[^"\\]|\\.)*"\}\s*$/.test(line)
+  })
+  const result = lines.join('\n')
+  return result.trim() ? result : ''
+}
 export function render(text) {
   if (typeof text !== 'string' || !text) return ''
   if (text.length > 100000) return '<p>' + html(text) + '</p>'

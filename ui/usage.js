@@ -67,16 +67,44 @@ function usageHost() {
   const wanted = s.usageHost
   return macs().find((m) => m.host === wanted) || s.terminal?.p || hostOf(current())
 }
+// Older collectors put the count in the report name. Recognize it only
+// for a matching, single non-periodic reading. Never infer it from a percent.
+function usageReport(q) {
+  const w = q.windows?.[0]
+  if (!w || w.hours !== 0 || q.windows.length !== 1 || q.balance != null) return q
+  const label = q.account || q.provider
+  const match = /^(?:(.+?)\s+)?(\d+)(?:\s+(?:of|из)\s+|\s*\/\s*)(\d+)$/i.exec(label)
+  if (!match || (!q.account && !match[1])) return q
+  const available = Number(match[2])
+  const total = Number(match[3])
+  if (
+    !Number.isSafeInteger(total) ||
+    total < 1 ||
+    available > total ||
+    !Number.isFinite(w.remaining) ||
+    Math.abs(100 * available / total - w.remaining) > 0.5 ||
+    (w.count && (w.count.available !== available || w.count.total !== total))
+  ) return q
+  return {
+    ...q,
+    [q.account ? 'account' : 'provider']: match[1] || '',
+    windows: [{ ...w, count: { available, total } }],
+  }
+}
 function reportsFor(p) {
-  return s.live
+  const rows = s.live
     ? p?.snapshot?.usage?.reports || []
     : samples.filter((q) => !p || p.profiles.some((x) => x.label === q.provider))
+  return rows.map(usageReport)
 }
 function uLabel(q, p = usageHost()) {
-  const count = reportsFor(p).filter((v) => v.provider === q.provider).length
-  return q.provider + (q.account && (count > 1 || q.account !== '1') ? ' ' + q.account : '')
+  if (!q.account) return q.provider
+  if (q.account === '1' && reportsFor(p).filter((v) => v.provider === q.provider).length < 2)
+    return q.provider
+  return q.provider + ' ' + q.account
 }
 function limitTitle(w, short = false) {
+  if (w.count && !w.hours) return short ? '' : tr("Доступно")
   if (w.balance != null) return short ? '' : tr("Баланс")
   if (w.hours === 168) return short ? tr("7д") : tr("Неделя")
   if (w.hours >= 672 && w.hours < 769)
@@ -110,6 +138,8 @@ function quotaPeriod(w) {
   return w.hours === 5 ? tr("5 часов") : limitTitle(w)
 }
 function remaining(w, detail = false) {
+  if (w.count && Number.isSafeInteger(w.count.available) && Number.isSafeInteger(w.count.total))
+    return w.count.available + '/' + w.count.total
   if (w.balance != null)
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
@@ -127,7 +157,7 @@ function remaining(w, detail = false) {
 function meter(w, quiet = false) {
   if (w.remaining == null) return ''
   const n = Math.max(0, Math.min(w.remaining, 100))
-  return `<i class="gauge ${quiet ? 'quiet ' : ''}${n <= 10 ? 'red' : n <= 22 ? 'yellow' : ''}"><i style="width:${s.used ? 100 - n : n}%"></i></i>`
+  return `<i class="gauge ${quiet ? 'quiet ' : ''}${n <= 10 ? 'red' : n <= 22 ? 'yellow' : ''}"><i style="width:${s.used && !w.count ? 100 - n : n}%"></i></i>`
 }
 function allWindows(host) {
   return reportsFor(host).flatMap((q) =>
@@ -195,11 +225,10 @@ function metricHint(m) {
     .filter(Boolean).join(' · ')
 }
 function metricPins(p, pinned) {
-  if (!pinned.length) return ''
-  return `<div class="pinned plugin-pins">${pinned.map((m, i) => {
+  return pinned.map((m, i) => {
     const mark = m.plugin === pinned[i - 1]?.plugin ? '' : toolMark('ext.' + m.plugin.id, 12, p)
     return `<span class="pin-reading" title="${esc(metricHint(m))}">${mark}<span>${esc(m.short || m.label)}</span><strong>${esc(metricValue(m, true))}</strong></span>`
-  }).join('')}</div>`
+  })
 }
 function metricCards(p, groups) {
   if (!groups.length) return ''
@@ -249,11 +278,24 @@ function usageSidebar() {
       })
       .join('')
     return `<span class="pin-mini${windows.length > 1 ? ' multi' : ''}">${agentIcon(q.provider, 12)}${account}${values}</span>`
-  }).join('')
+  })
+  const classes = ['pinned', 'count-' + Math.min(pinned.length, 4)]
+  if (groups.size >= 5) classes.push('dense')
+  if (metrics.length) {
+    classes.push('plugin-pins')
+    pieces.push(...metricPins(p, metrics))
+    // Keep the last reading with a neighbor, including a provider if
+    // there's only one metric. The pair itself can wrap for long values.
+    if (pieces.length > 1) {
+      const pair = pieces.splice(-2)
+      pieces.push(`<span class="pin-pair">${pair.join('')}</span>`)
+    }
+  }
+  const pins = pieces.join('')
   return act(
     'usage',
-    `<span class="usage-title">${tr("Лимиты")} <span>${s.used ? tr("Использовано") : tr("Осталось")}</span>${icon('chevron-right', 13)}</span>${pieces ? `<div class="pinned count-${Math.min(pinned.length, 4)}">${pieces}</div>` : ''}${metricPins(p, metrics)}`,
-    'usage-entry' + (pieces || metrics.length ? ' has-pins' : ''),
+    `<span class="usage-title">${tr("Лимиты")} <span>${s.used ? tr("Использовано") : tr("Осталось")}</span>${icon('chevron-right', 13)}</span>${pins ? `<div class="${classes.join(' ')}">${pins}</div>` : ''}`,
+    'usage-entry' + (pins ? ' has-pins' : ''),
     tr("Лимиты · ") + p.name + (label ? ' · ' + label : ''),
   )
 }
@@ -270,7 +312,7 @@ function profileUsage(p, label, profile, index = 0) {
     } else if (profile.tools === 'codex' && same[0]?.id !== profile.id) return
   }
   return reports.find(
-    (r) => r.provider.toLowerCase() === provider && Number(r.account || 1) === index + 1,
+    (r) => !r.windows[0]?.count && r.provider.toLowerCase() === provider && Number(r.account || 1) === index + 1,
   )
 }
 function mainWindow(report) {

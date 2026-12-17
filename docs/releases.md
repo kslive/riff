@@ -4,23 +4,25 @@
 
 Open source · MIT · Apple Silicon and ARM64
 
-## [0.1.15 · Pin plugin readings in the sidebar](https://github.com/kslive/riff/releases/tag/v0.1.15)
+## [0.1.16 · See what needs your attention on Android](https://github.com/kslive/riff/releases/tag/v0.1.16)
 
-**17 December 2026** · Build 25 · Release
+**17 December 2026** · Build 26 · Release
 
 **A lightweight Orca clone with a Rust core.** Chat with coding agents, run commands and review the result in one window.
 
 ![A chat, a radio player preview, terminal test results and a Progress panel.](release/hero.en.png)
 
-- Open Usage → Plugin metrics to choose individual readings. Each Mac remembers your selection across paired devices. Existing quota pins stay in place.
-- Plugins can publish numbers or point to fields in their saved state. Agents can add readings to an installed panel without rebuilding Riff.
-- Update Riff on the viewing device and on the Mac that owns the plugin. If the Mac runs Riff Server, update the server package there.
+- See which Mac and chat need attention, the type of permission requested and how far a task has progressed. The quiet notification counts online Macs, active chats and pending requests.
+- Open Settings → Agent notifications → Content to turn on reply and question previews. Status only remains the default. Tap a notification to open the matching chat.
+- When another client is using a Codex chat, Riff waits up to three minutes for it to become available. You can cancel while waiting. The message and its attachments are submitted only once.
+- Pinned limits and plugin readings share the same rows. Availability stays a count such as 2/5 in both display modes. Browser completion markers stay out of chat history.
+- Update the main Mac, linked servers and Android for all notification details. Older servers continue to send status updates.
 
 | Package | Download | Size |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.15/Riff-macOS.zip) | 47.9 MB |
-| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.15/Riff-arm64.apk) | 38.6 MB |
-| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.15/Riff-Server.zip) | 2.8 MB |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.16/Riff-macOS.zip) | 47.9 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.16/Riff-arm64.apk) | 38.7 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.16/Riff-Server.zip) | 2.8 MB |
 
 ### Assistant · What needs my input?
 
@@ -47,7 +49,23 @@ Check for updates in Settings → Management → Riff. The Mac can fetch public 
 
 These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.
 
-[Checksums](https://github.com/kslive/riff/releases/download/v0.1.15/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.15/Riff-Releases.html) · [Explore Riff](../README.md)
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.16/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.16/Riff-Releases.html) · [Explore Riff](../README.md)
+
+## [0.1.15 · Pin plugin readings in the sidebar](https://github.com/kslive/riff/releases/tag/v0.1.15)
+
+**17 December 2026** · Build 25 · Release
+
+- Open Usage → Plugin metrics to choose individual readings. Each Mac remembers your selection across paired devices. Existing quota pins stay in place.
+- Plugins can publish numbers or point to fields in their saved state. Agents can add readings to an installed panel without rebuilding Riff.
+- Update Riff on the viewing device and on the Mac that owns the plugin. If the Mac runs Riff Server, update the server package there.
+
+| Package | Download | Size |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.15/Riff-macOS.zip) | 47.9 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.15/Riff-arm64.apk) | 38.6 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.15/Riff-Server.zip) | 2.8 MB |
+
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.15/SHA256SUMS)
 
 ## [0.1.14 · Browse folders without losing the connection](https://github.com/kslive/riff/releases/tag/v0.1.14)
 

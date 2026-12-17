@@ -114,6 +114,16 @@ impl Launch {
         Some(message)
     }
 
+    fn resume_waiting(&self, waiting: bool) {
+        let mut all = self.chats.0.lock().unwrap();
+        if let Some(task) = all.get_mut(&self.id) {
+            if task.session.resume_waiting != waiting {
+                task.session.resume_waiting = waiting;
+                task.session.rev += 1;
+            }
+        }
+    }
+
     fn connect_codex(
         &self,
         catalog: &Catalog,
@@ -140,7 +150,39 @@ impl Launch {
         } else {
             "thread/start"
         };
-        let started = client.call_until(method, params, Duration::from_secs(180), stop)?;
+        // An external writer may still be releasing the thread. Keep this
+        // turn (including temporary attachments) in memory, retain the original
+        // deadline and retry only a confirmed refusal to acquire that thread.
+        let until = Instant::now() + Duration::from_secs(180);
+        let mut delay = Duration::from_millis(350);
+        let started = loop {
+            let result = client.call_until(
+                method,
+                params.clone(),
+                until.saturating_duration_since(Instant::now()),
+                stop,
+            );
+            match result {
+                Err(e) if e.is::<super::super::rpc::ActiveWriter>() => {
+                    self.resume_waiting(true);
+                    let retry = (Instant::now() + delay).min(until);
+                    while Instant::now() < retry && !stop.load(Ordering::Relaxed) {
+                        std::thread::sleep(
+                            retry
+                                .saturating_duration_since(Instant::now())
+                                .min(Duration::from_millis(100)),
+                        );
+                    }
+                    if stop.load(Ordering::Relaxed) || Instant::now() >= until {
+                        break Err(e);
+                    }
+                    delay = (delay * 2).min(Duration::from_secs(3));
+                }
+                other => break other,
+            }
+        };
+        self.resume_waiting(false);
+        let started = started?;
         let id = started["thread"]["id"]
             .as_str()
             .filter(|s| journal::id(s))
@@ -260,7 +302,9 @@ impl Launch {
                 let timed_out = error
                     .downcast_ref::<std::io::Error>()
                     .is_some_and(|e| e.kind() == std::io::ErrorKind::TimedOut);
-                let message = if timed_out {
+                let message = if error.is::<super::super::rpc::ActiveWriter>() {
+                    "Чат Codex занят в другом окне. Освободи чат и отправь сообщение ещё раз."
+                } else if timed_out {
                     "Codex не успел открыть чат. Сообщение не отправлено. Повтори попытку."
                 } else if resuming {
                     "Codex не смог восстановить чат. Сообщение не отправлено."

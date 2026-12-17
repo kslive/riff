@@ -20,10 +20,17 @@ export async function verifyAndroid({ page, a, click, goto }) {
       appearance() {},
       alerts(ticket, action) {
         if (ticket !== 'phone') return
+        if (action === 'preview' || action === 'private') {
+          this.preview = action === 'preview'
+          queueMicrotask(() => window.riffAlertsChanged())
+        }
         if (action === 'on' || action === 'off') {
           this.enabled = action === 'on'
           queueMicrotask(() => window.riffAlertsChanged())
         }
+      },
+      alertPreviews(ticket) {
+        return ticket === 'phone' && !!this.preview
       },
       alertsEnabled: function (ticket) {
         return ticket === 'phone' && !!this.enabled
@@ -85,6 +92,17 @@ export async function verifyAndroid({ page, a, click, goto }) {
   await click('prefs:alerts')
   await click('alerts:on')
   await wait(() => alertsEnabled())
+  assert.equal(await page.evaluate(() => CoveAndroid.alertPreviews(nativeTicket)), false)
+  await click('alerts:preview')
+  await wait(() => CoveAndroid.alertPreviews(nativeTicket))
+  await click('alerts:private')
+  await wait(() => !CoveAndroid.alertPreviews(nativeTicket))
+  await page.evaluate(async () => {
+    back(); back()
+    CoveAndroid.pending = { settings: true }
+    await window.riffOpenAlert()
+  })
+  await wait(() => s.popup === 'settings' && s.prefPage === 'alerts')
   await click('alerts:off')
   await wait(() => !alertsEnabled())
   await page.evaluate(() => { back(); back() })

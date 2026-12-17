@@ -60,6 +60,7 @@ impl Chats {
                 h.restore_jobs(&session.id, item.jobs)
             }
             let mut t = Task {
+                last_interval: None,
                 session,
                 traces: Default::default(),
                 visuals: Default::default(),

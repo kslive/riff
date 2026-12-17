@@ -170,7 +170,8 @@ try {
       await reply(result)
     }
     await wait(() => workersOf(current()).filter((w) => w.provider === 'Kimi').length === 2)
-    assert.equal(await page.locator('#worker-active .worker-pill').count(), 0)
+    // The parent reply can arrive on the fast stream before the worker snapshot.
+    await page.locator('#worker-active .worker-pill').waitFor({ state: 'detached' })
     console.log(engine, '· Kimi worker via natural request and retry, scoped to this thread')
     await send('trace')
     await reply('ok-trace')

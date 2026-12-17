@@ -92,6 +92,16 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      26: [
+        'See what needs your attention on Android',
+        [
+          'See which Mac and chat need attention, the type of permission requested and how far a task has progressed. The quiet notification counts online Macs, active chats and pending requests.',
+          'Open Settings → Agent notifications → Content to turn on reply and question previews. Status only remains the default. Tap a notification to open the matching chat.',
+          'When another client is using a Codex chat, Riff waits up to three minutes for it to become available. You can cancel while waiting. The message and its attachments are submitted only once.',
+          'Pinned limits and plugin readings share the same rows. Availability stays a count such as 2/5 in both display modes. Browser completion markers stay out of chat history.',
+          'Update the main Mac, linked servers and Android for all notification details. Older servers continue to send status updates.',
+        ],
+      ],
       25: [
         'Pin plugin readings in the sidebar',
         [
@@ -263,6 +273,16 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      26: [
+        'Подробные уведомления на Android',
+        [
+          'Видно, из какого чата пришло уведомление, какое разрешение запросил агент и сколько шагов выполнено. В тихом уведомлении видны Маки в сети, активные чаты и запросы, которые ждут ответа.',
+          'В разделе «Настройки → Уведомления агентов → Содержание» можно включить отрывки ответов и вопросов. По умолчанию виден только статус. Нажатие открывает нужный чат.',
+          'Если чат Codex занят другим клиентом, Riff ждёт до трёх минут. Ожидание можно отменить. После освобождения чата сообщение с вложениями отправится один раз.',
+          'Лимиты и метрики плагинов размещаются в общих строках. Число доступных профилей видно в виде 2/5 в обоих режимах. Служебные строки браузера скрыты в истории чата.',
+          'Для всех подробностей обнови основной Mac, подключённые серверы и Android. Со старыми серверами продолжат приходить статусы.',
+        ],
+      ],
       25: [
         'Метрики плагинов в боковой панели',
         [

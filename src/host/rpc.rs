@@ -9,6 +9,16 @@ use std::time::{Duration, Instant};
 use wait_timeout::ChildExt;
 
 const MAX_LINE: u64 = 4 * 1024 * 1024;
+// This rejection precedes turn/start. No other error is safe to retry.
+#[derive(Debug)]
+pub(super) struct ActiveWriter;
+impl std::fmt::Display for ActiveWriter {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("another client is writing to this chat")
+    }
+}
+impl std::error::Error for ActiveWriter {}
+
 pub struct StdioClient {
     process: Child,
     input: Option<ChildStdin>,
@@ -201,6 +211,10 @@ impl StdioClient {
         stop: &AtomicBool,
     ) -> Result<Value> {
         ensure!(!stop.load(Ordering::Relaxed), "cancelled");
+        let conflict = (method == "thread/resume")
+            .then(|| params["threadId"].as_str())
+            .flatten()
+            .map(|id| format!("thread {id} already has an active writer"));
         let seq = self.start_request(method, params)?;
         let deadline = Instant::now() + timeout;
         loop {
@@ -219,6 +233,13 @@ impl StdioClient {
             }
             if frame["id"] != seq {
                 continue;
+            }
+            if frame["error"]["code"] == -32600
+                && conflict
+                    .as_ref()
+                    .is_some_and(|expected| frame["error"]["message"] == *expected)
+            {
+                return Err(ActiveWriter.into());
             }
             ensure!(frame.get("error").is_none(), "service rejected {method}");
             if let Some(result) = frame.get("result") {

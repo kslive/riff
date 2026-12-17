@@ -446,6 +446,10 @@ impl Host {
             }
             Some("terminal_decline") => self.chats.decline_terminal(req),
             Some("decision") => self.chats.decide(req),
+            Some("notification_detail") => {
+                let journal = self.snapshots.journal(&self.options.state)?;
+                Ok(self.chats.alert_detail(req, &journal.runs))
+            }
             Some("assistant_index") => Ok(self.chats.index(
                 &self.options,
                 &self.own_key(),

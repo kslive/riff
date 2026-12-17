@@ -45,3 +45,13 @@ Riff.save({
 A trusted local collector can use `riff-host plugin-state --panels DIR --id ID --version N` to read `revision` and `value`. To replace the value, add `--revision R` and send the new JSON value on standard input. On a conflict, read the current revision and merge again. The command runs locally on the owning Mac. The panel sandbox has no shell or network access.
 
 Paired clients and `plugin_list` can see published readings. Exclude credentials, private paths and personal data. Riff sends only the declared labels and readings from the panel state in the catalog. A plugin needs no custom build of Riff.
+
+## Availability counters
+
+In Riff 0.1.16, pinned limits and plugin metrics share the available space. Numeric plugin readings keep their units. An external usage source can also show an available count such as **2/5**. The count stays the same when you switch between **Remaining** and **Used**.
+
+On a Mac running 0.1.16 or later, include `count` in a window in the existing `usage-<id>.json` report in the host state directory. Set `at` to the sample time in Unix milliseconds. Keep `remaining` as the percentage available, rounded to the nearest percent or more precisely. `available` and `total` are nonnegative integers. The total must be positive and at least as large as the available count.
+
+```json
+{"id":"pool","provider":"Example","account":"","at":1800000000000,"windows":[{"hours":0,"remaining":40,"count":{"available":2,"total":5}}]}
+```

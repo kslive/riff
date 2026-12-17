@@ -74,6 +74,112 @@ await pilot(engine, async ({ page, goto, click, a }) => {
   })
   assert.equal(await page.locator('.plugin-pins, .metric-heading').count(), 0)
   assert.deepEqual(await page.evaluate(() => usagePins(activeMac()).map((p) => p.key)), starting)
+  // A single stream of provider limits and panel readings, including the
+  // narrowest desktop sidebar. Check both numeric modes and a changing count.
+  await page.evaluate(async () => {
+    closePanel()
+    s.popup = ''
+    await document.fonts.ready
+    const p = hostOf(current())
+    const rows = [
+      { provider: 'Codex', windows: [{ hours: 5, remaining: 41 }] },
+      { provider: 'Kimi', windows: [{ hours: 168, remaining: 100 }] },
+      { provider: 'DeepSeek', balance: 24.86, currency: 'USD', windows: [] },
+      { provider: 'Claude', windows: [{ hours: 5, remaining: 79 }] },
+      { provider: 'GLM 2 of 5', windows: [{ hours: 0, remaining: 40 }] },
+    ]
+    samples.splice(0, samples.length, ...rows.map((r, i) => ({ ...r, id: 'm' + i, account: '' })))
+    for (const q of rows)
+      if (!p.profiles.some((f) => f.label === q.provider))
+        p.profiles.push({ label: q.provider, id: q.provider })
+    p.samplePlugins = [
+      {
+        id: 'build',
+        title: 'Build monitor',
+        version: 1,
+        rows: [],
+        icon: 'activity',
+        metrics: [
+          { id: 'rate', label: 'Throughput', short: 'Темп', unit: ' шт/с', value: 1234.5 },
+          { id: 'busy', label: 'Load', short: 'CPU', unit: '%', value: 100 },
+        ],
+      },
+    ]
+    remember(
+      'pins.' + p.host,
+      rows.map((q, i) => 'm' + i + '.0'),
+    )
+  })
+  for (const width of [201, 224, 240, 290, 370]) {
+    for (const used of [true, false]) {
+      for (const n of [1, 2]) {
+        const layout = await page.evaluate(
+          ({ width, used, n }) => {
+            s.leftSize = width
+            s.used = used
+            remember(
+              'metrics.' + hostOf(current()).host,
+              ['ext.build.rate', 'ext.build.busy'].slice(2 - n),
+            )
+            draw()
+            const root = $('.pinned')
+            const items = [...root.querySelectorAll('.pin-mini, .pin-reading')]
+            const bottom = items.slice(-2).map((v) => v.getBoundingClientRect())
+            return {
+              count: items.length,
+              ratio: items[4].innerText.trim(),
+              percent: items[0].innerText.trim(),
+              aligned: Math.abs(bottom[0].y - bottom[1].y) <= 1 && bottom[0].right < bottom[1].x,
+              compact: root.scrollHeight <= 37 && root.scrollWidth === root.clientWidth,
+              visible: items.every(
+                (v) => v.querySelector('strong').scrollWidth <= v.querySelector('strong').clientWidth,
+              ),
+            }
+          },
+          { width, used, n },
+        )
+        assert.deepEqual(
+          layout,
+          {
+            count: 5 + n,
+            ratio: '2/5',
+            percent: used ? '59%' : '41%',
+            aligned: true,
+            compact: true,
+            visible: true,
+          },
+          JSON.stringify({ width, used, n, layout }),
+        )
+      }
+    }
+  }
+  await click('usage')
+  const count = a('pin-limit:4')
+  assert.equal(await count.locator('b').textContent(), '2/5')
+  assert.equal(await count.locator('.window-title').textContent(), 'Доступно')
+  assert.equal(await count.locator('.gauge i').evaluate((e) => e.style.width), '40%')
+  await click('usage-units')
+  assert.equal(await count.locator('b').textContent(), '2/5')
+  assert.equal(await count.getAttribute('aria-pressed'), 'true')
+  await page.evaluate(() => {
+    for (const provider of ['Example 0 из 3', 'Example 0 of 3', 'Example 0/3']) {
+      const row = { provider, windows: [{ hours: 0, remaining: 0 }] }
+      if (remaining(usageReport(row).windows[0]) !== '0/3') throw Error(provider)
+      if (row.windows[0].count) throw Error('Mutated host data')
+    }
+    for (const [provider, hours] of [
+      ['Example 4 of 3', 0],
+      ['Example 2 of 5', 5],
+      ['Example 0 of 3', 0],
+      ['Example 0 of 0', 0],
+      ['Example 0.4', 0],
+    ]) {
+      const row = { provider, windows: [{ hours, remaining: 40 }] }
+      if (usageReport(row) !== row) throw Error('Misread ' + provider)
+    }
+    const w = { hours: 0, remaining: 25, count: { available: 1, total: 4 } }
+    if (remaining(w) !== '1/4' || remaining(w, true) !== '1/4') throw Error('Explicit count')
+  })
   console.log(
     engine,
     '· plugin readings, keyboard pinning, identity, host isolation, values and escaping',

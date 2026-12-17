@@ -155,8 +155,7 @@ await pilot(process.argv[2] || 'webkit', async ({ page, goto }) => {
     })
     liveMessages(c, true, tail.slice(2))
     const thread = $('.real-thread')
-    const visible = () =>
-      [...thread.querySelectorAll('.agent-text')].map((e) => e.textContent.trim())
+    const visible = () => [...thread.querySelectorAll('.agent-text')].map((e) => e.textContent.trim())
     const live = visible()
     const stable = trace === thread.querySelector('[data-trace="42"]')
     const copied = lastAnswer(c)
@@ -201,6 +200,38 @@ await pilot(process.argv[2] || 'webkit', async ({ page, goto }) => {
     path: 'out/interleaved-' + process.argv[2] + '.png',
   })
   await page.emulateMedia({ reducedMotion: 'reduce' })
+  const filtered = await page.evaluate(() => {
+    const c = current()
+    const marker = '::browser-complete{title="Inspected the page"}'
+    const answer = (text, item) => ({ role: 'assistant', text, item })
+    c.messages = [{ role: 'user', text: marker }, answer('Ready', 1), answer(marker.slice(0, -2), 2)]
+    c.status = 1
+    liveMessages(c)
+    const suffix = marker.slice(-2)
+    c.messages = messageDelta(c.messages, { count: 3 }, { skip: 3, append: suffix, messages: [] })
+    liveMessages(c, true, suffix)
+    const copy = lastAnswer(c)
+    const count = () =>
+      [...document.querySelectorAll('.real-thread .agent-text')].map((e) => e.innerText)
+    const streamed = count()
+    c.messages.push(answer('Before\n' + marker + '\nAfter', 3))
+    c.status = 3
+    liveMessages(c)
+    return {
+      copy,
+      streamed,
+      history: count(),
+      raw: c.messages[2].text === marker,
+      user: $('.real-thread .bubble').innerText === marker,
+    }
+  })
+  assert.deepEqual(filtered, {
+    copy: 'Ready',
+    streamed: ['Ready'],
+    history: ['Ready', 'Before\nAfter'],
+    raw: true,
+    user: true,
+  })
   const result = await page.evaluate(async () => {
     const p = assistantMac(),
       id = 'chat-hub-qa',

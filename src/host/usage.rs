@@ -60,7 +60,15 @@ enum Kind {
 }
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Count {
+    available: u32,
+    total: u32,
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Window {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    count: Option<Count>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     kind: Option<Kind>,
     hours: f64,
@@ -101,10 +109,17 @@ impl Report {
                 .chain(self.account.chars())
                 .all(|ch| ch.is_alphanumeric() || matches!(ch, '-' | ' ' | '.'))
             && self.windows.len() <= 12
-            && self
-                .windows
-                .iter()
-                .all(|w| (0.0..=100.0).contains(&w.remaining) && (0.0..=8760.0).contains(&w.hours))
+            && self.windows.iter().all(|w| {
+                (0.0..=100.0).contains(&w.remaining)
+                    && (0.0..=8760.0).contains(&w.hours)
+                    && w.count.as_ref().is_none_or(|n| {
+                        n.total > 0
+                            && n.available <= n.total
+                            && (f64::from(n.available) * 100. / f64::from(n.total) - w.remaining)
+                                .abs()
+                                <= 0.5
+                    })
+            })
             && self.balance.is_none_or(|x| x.is_finite())
             && (self.balance.is_none()
                 || matches!(self.currency.as_deref(), Some("USD" | "CNY" | "EUR")))
@@ -121,6 +136,7 @@ fn codex_windows(raw: &Value) -> Vec<Window> {
         .filter_map(|k| {
             let w = &raw[k];
             Some(Window {
+                count: None,
                 kind: None,
                 hours: w["windowDurationMins"].as_f64().unwrap_or(0.0) / 60.0,
                 remaining: (100.0 - w["usedPercent"].as_f64()?).clamp(0.0, 100.0),
@@ -184,6 +200,7 @@ fn omp_windows(raw: &Value) -> Vec<Window> {
                     _ => 0.,
                 });
             Some(Window {
+                count: None,
                 kind: match w["id"].as_str() {
                     Some("limit_month_code") => Some(Kind::Code),
                     Some("limit_month_total") => Some(Kind::Total),
@@ -256,6 +273,7 @@ pub fn capture_claude(dir: &Path, slot: &str, raw: &Value) -> Result<()> {
         .filter_map(|(k, h)| {
             let w = &raw["rate_limits"][k];
             Some(Window {
+                count: None,
                 kind: None,
                 hours: *h,
                 remaining: (100. - w["used_percentage"].as_f64()?).clamp(0., 100.),
@@ -482,6 +500,30 @@ mod tests {
         assert_eq!(w.len(), 2);
         assert_eq!(w[0].remaining, 80.);
         assert_eq!(w[0].hours, 5.);
+    }
+    #[test]
+    fn availability_counts_are_optional_and_match_the_reported_percentage() {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join("usage-example.json");
+        for (available, total, remaining, valid) in [
+            (0, 0, 0, false),
+            (4, 3, 100, false),
+            (-1, 3, 0, false),
+            (2, 3, 33, false),
+            (1, 3, 33, true),
+            (0, 3, 0, true),
+            (3, 3, 100, true),
+        ] {
+            let count = json!({"available":available,"total":total});
+            let report = json!({"id":"example","provider":"Example","account":"","at":now(),
+                "windows":[{"hours":0,"remaining":remaining,"count":count}]});
+            std::fs::write(&file, report.to_string()).unwrap();
+            let rows = local(d.path());
+            assert_eq!(rows.len(), usize::from(valid));
+            if valid {
+                assert_eq!(json!(rows[0])["windows"][0]["count"], count);
+            }
+        }
     }
     #[test]
     fn status_line_is_projected() {

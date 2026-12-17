@@ -34,12 +34,21 @@ def check():
                 assert private not in raw
             for node in data["nodes"]:
                 host, state = node["host"], node["state"]
-                assert host in data["hosts"] and seen.get(host) != state["rev"]
+                assert host in data["online"] and host in data["hosts"] and seen.get(host) != state["rev"]
                 seen[host] = state["rev"]
                 rows[host] = {r["chat"]: r for r in state["rows"]}
                 for row in rows[host].values():
                     assert not set(row) - {"chat", "agent", "profile", "alias", "status", "event"}
             return data
+
+        def detail(host, preview=True, row=None, **changes):
+            row = row or rows[host][sid]
+            query = dict(type="notification_detail", id=row["chat"], status=row["status"],
+                         event=row["event"], profile=row.get("profile", ""), preview=preview)
+            query.update(changes)
+            if host == studio:
+                return request(phone, **query)
+            return request(phone, type="route", host=host, request=query)
 
         def expect(condition):
             end = time.monotonic() + 8
@@ -62,6 +71,18 @@ def check():
         until(tablet, sid, "done")
         until(direct, sid, "done")
         expect(lambda: status(studio) == "done" and status(laptop) == "question")
+        assert set(watch(0)["online"]) == {studio, laptop}
+        first, question = rows[studio][sid], rows[laptop][sid]
+        assert "preview" not in detail(studio, False)
+        assert "preview" not in detail(laptop, False)
+        assert detail(studio)["preview"] == "ok-unpublished"
+        assert detail(laptop)["preview"] == "Где проверить следующий шаг?"
+        assert detail(laptop, False) == {"choices": 2}
+        assert detail(laptop)["options"] == ["Fold", "Планшет"]
+        assert detail(laptop, event="obsolete") == {"stale": True}
+        assert detail(studio, profile="other") == {"stale": True}
+        assert detail(studio, row=question) == {"stale": True}
+        print("PASS opt-in detail, correct linked source, no text by default")
         # A settings-only write must not alert a phone. Equal IDs on two
         # hosts still refer to independent conversations.
         current = request(direct, type="chat", id=sid)["session"]
@@ -78,15 +99,21 @@ def check():
         run = next(r for r in request(direct, type="snapshot")["runs"] if r["id"] == sid)
         request(direct, type="answer", id=sid, rev=run["rev"], answer="Fold")
         expect(lambda: status(laptop) == "done")
+        assert detail(laptop, row=question) == {"stale": True}
+        assert detail(laptop) == {"stale": True}
         turn(tablet, "unpublished", "unpublished-3")
         until(tablet, sid, "done")
         expect(lambda: status(studio) == "done" and rows[studio][sid]["event"] != token)
+        assert detail(studio, row=first) == {"stale": True}
         request(tablet, type="assistant_turn", profile="codex", text="assistant-list", nonce="assistant1")
         expect(lambda: any(r.get("profile") == "codex" and r["status"] == "done"
                            for r in rows[studio].values()))
         request(tablet, type="assistant_turn", profile="codex", text="assistant-question", nonce="assistant2")
         expect(lambda: any(r.get("profile") == "codex" and r["status"] == "approval"
                            for r in rows[studio].values()))
+        proposal = next(r for r in rows[studio].values() if r.get("profile") == "codex")
+        assert "preview" not in detail(studio, row=proposal)
+        assert detail(studio, row=proposal, profile="") == {"stale": True}
         print("PASS identical chat IDs, remote question and answer, instant second turn, Assistant, private fields")
 
         profiles = [{"id": "codex", "tools": "codex", "label": "Codex", "model": "demo/codex",
@@ -97,8 +124,10 @@ def check():
         request(tablet, type="route", host=mini, request={
             "type":"turn", "id":sid, "profile":"codex", "text":"stop","nonce":"request1"})
         expect(lambda: status(mini) == "approval")
+        assert detail(mini) == {"action":"command"}
         request(tablet, type="route", host=mini, request={"type":"stop", "id":sid})
         expect(lambda: status(mini) == "stopped")
+        assert "preview" not in detail(mini)
         print("PASS notification for permission, cancellation, no shell command in feed")
 
         with ThreadPoolExecutor(max_workers=1) as pool:

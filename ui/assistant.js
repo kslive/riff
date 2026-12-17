@@ -318,7 +318,7 @@ function assistantTimeline(p, r, h) {
     }
     content +=
       m.role === 'assistant'
-        ? agentText(m.text)
+        ? agentText(answers.visibleAnswer(m.text))
         : `<div class="${m.role === 'user' ? 'bubble' : 'agent-text'}">${esc(m.text)}</div>`
     if (m.role === 'user' && m.nonce)
       jobs.forEach((v, i) => {

@@ -1,4 +1,5 @@
 {
+  "Чат Codex занят в другом окне. Освободи чат и отправь сообщение ещё раз.": "Another window is using this Codex chat. Close it there and send the message again.",
   "Настройки модели изменились на другом устройстве. Проверь их перед отправкой": "Model settings changed on another device. Check them before sending.",
   "Codex не успел открыть чат. Сообщение не отправлено. Повтори попытку.": "Codex timed out while opening this chat. Your message wasn’t sent. Try again.",
   "Codex не смог восстановить чат. Сообщение не отправлено.": "Codex couldn’t resume the chat. Your message wasn’t sent.",

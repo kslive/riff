@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-const { render, web } = await import(
+const { render, web, visibleAnswer } = await import(
   'data:text/javascript;base64,' +
     Buffer.from(
       (await readFile('ui/markdown.js', 'utf8')).replace(
@@ -10,6 +10,23 @@ const { render, web } = await import(
       ),
     ).toString('base64')
 )
+test('Hide browser completion metadata only on standalone lines in replies', () => {
+  const marker = '::browser-complete{title="Checked the page"}'
+  assert.equal(visibleAnswer(marker), '')
+  assert.equal(visibleAnswer('  ' + marker + '\r\n\n' + marker), '')
+  assert.equal(visibleAnswer('First\n' + marker + '\nLast'), 'First\nLast')
+  assert.equal(visibleAnswer('::browser-complete{title="Page \\"A\\""}'), '')
+  for (const example of [
+    '`' + marker + '`',
+    '> ' + marker,
+    'Example ' + marker,
+    marker + ' plus text',
+    '```text\n' + marker + '\n```',
+    '~~~~\n~~~\n' + marker + '\n~~~~',
+    '    ' + marker,
+  ])
+    assert.equal(visibleAnswer(example), example)
+})
 test('Safe agent formatting and links in the shell', () => {
   const markdown =
     '**Ready**  \n[docs](https://example.test/a?b=1&c=2)\n\n- Probe\n- `done`\n\n|A|B|\n|---|---|\n|2|3|'
