@@ -5,6 +5,7 @@ mod alerts;
 mod approval;
 pub(super) mod assistant;
 mod checkpoint;
+mod choice;
 mod codex;
 pub(crate) mod control;
 mod directory;
@@ -72,6 +73,8 @@ pub struct Session {
     #[serde(skip_deserializing, skip_serializing_if = "Vec::is_empty")]
     active_commands: Vec<activity::Active>,
     plan: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    choice: Option<choice::Choice>,
     effort: String,
     #[serde(default)]
     service_tier: String,
@@ -230,7 +233,20 @@ impl Chats {
         entries.sort_by_key(|t| std::cmp::Reverse(t.session.updated));
         // Session serialization omits history, requests and private process data.
         // Cloning sessions here would copy whole transcripts on every poll.
-        entries.into_iter().map(|t| json!(t.session)).collect()
+        entries
+            .into_iter()
+            .map(|t| {
+                let mut row = json!(t.session);
+                // Older clients read composer defaults directly from the list.
+                // The chat endpoint still describes the actual, steerable turn.
+                if let Some(c) = &t.session.choice {
+                    row["model"] = json!(c.model);
+                    row["effort"] = json!(c.effort);
+                    row["serviceTier"] = json!(c.service_tier);
+                }
+                row
+            })
+            .collect()
     }
     // Each ACP or Codex session can hold an interpreter and a tree of
     // MCP processes. Keep recently used sessions warm, not every tab ever
@@ -372,6 +388,12 @@ impl Chats {
             if t.session.requests.iter().any(|r| r == nonce) {
                 return Ok(json!({"id":id,"duplicate":true}));
             }
+            if let Some(rev) = v["choiceRev"].as_u64() {
+                ensure!(
+                    rev == t.session.choice_rev(),
+                    "Настройки модели изменились на другом устройстве. Проверь их перед отправкой"
+                );
+            }
             if switching || v.get("fromProfile").is_some() {
                 ensure!(
                     get("fromProfile") == t.session.profile,
@@ -480,6 +502,7 @@ impl Chats {
                 native_workers: vec![],
                 active_commands: vec![],
                 plan: false,
+                choice: None,
                 effort: String::new(),
                 service_tier: String::new(),
                 context: Value::Null,
@@ -547,6 +570,7 @@ impl Chats {
         if task.receipts.len() > 32 {
             task.receipts.pop_front();
         }
+        task.session.accept_choice(&turn);
         task.enqueue(turn, priority);
         if !task.running {
             task.running = true;

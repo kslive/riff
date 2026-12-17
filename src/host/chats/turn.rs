@@ -1,5 +1,5 @@
-use super::{Message, Options, Profile, Session};
-use crate::host::{journal, preferences, workspace::Attachments};
+use super::{choice::Choice, Message, Options, Profile, Session};
+use crate::host::{journal, workspace::Attachments};
 use anyhow::{ensure, Context, Result};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -40,35 +40,13 @@ impl Turn {
             !text.is_empty() || !files.paths.is_empty(),
             "Отправь текст или вложение"
         );
-        let model = if let Some(name) = v["model"].as_str().filter(|s| !s.is_empty()) {
-            ensure!(
-                preferences::valid_model(name)
-                    && preferences::choices(p, &opt.profiles)
-                        .iter()
-                        .any(|m| m == name),
-                "Модель недоступна на этом Маке"
-            );
-            Some(name.to_string())
-        } else {
-            p.model.clone()
-        };
+        let choice = Choice::parse(opt, p, v)?;
         let driver = p.adapter().context("missing driver")?;
         let permission_mode = v["permissionMode"].as_str().unwrap_or("ask");
         ensure!(
             p.permissions(opt).contains(&permission_mode)
                 && (coordinator || permission_mode == "ask"),
             "Режим разрешений недоступен"
-        );
-        let effort = string("effort");
-        let caps = preferences::capabilities(p, model.as_deref());
-        ensure!(
-            effort.is_empty() || caps.efforts.iter().any(|e| e == effort),
-            "Недоступный уровень рассуждения"
-        );
-        let tier = string("serviceTier");
-        ensure!(
-            tier.is_empty() || caps.fast && matches!(tier, "default" | "priority"),
-            "Данная модель не поддерживает Fast"
         );
         let plan = v["plan"] == true;
         ensure!(
@@ -106,10 +84,10 @@ impl Turn {
             nonce: nonce.to_string(),
             text: text.to_string(),
             files,
-            model,
+            model: choice.model,
             permission_mode: permission_mode.to_string(),
-            effort: effort.into(),
-            service_tier: tier.into(),
+            effort: choice.effort,
+            service_tier: choice.service_tier,
             delegate,
             automatic,
             plan,

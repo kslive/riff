@@ -448,6 +448,15 @@ impl Host {
                 let _guard = self.checkout.switching.lock().unwrap();
                 self.chats.deliver(&self.options, req)
             }
+            Some("chat_choice") => {
+                if chats::assistant::reserved(req["id"].as_str().unwrap_or("")) {
+                    ensure!(!indirect && self.primary.is_some(), "reserved chat");
+                }
+                self.chats.set_choice(
+                    &Preferences::load(&self.options)?.options(&self.options)?,
+                    req,
+                )
+            }
             Some("turn") => {
                 ensure!(
                     !chats::assistant::reserved(req["id"].as_str().unwrap_or("")),

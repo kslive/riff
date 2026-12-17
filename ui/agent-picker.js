@@ -47,10 +47,10 @@ function changedEffort(target) {
 function selectCatalogProfile(state, f) {
   const r = state.mode === 'assistant' ? assistantRoom(state.p) : null
   let d = state.byId.get(f.id)
-  if (!d) {
-    const last = r?.profile === f.id ? r : r ? savedAssistantChoice(state.p, f) : f
+  const last = r?.profile === f.id ? r : r ? savedAssistantChoice(state.p, f) : f
+  if (!d || d.baseChoice !== last.baseChoice) {
     const model = last.model ?? f.model ?? ''
-    d = { model, effort: last.effort || '', serviceTier: last.serviceTier || '' }
+    d = { baseChoice: last.baseChoice, model, effort: last.effort || '', serviceTier: last.serviceTier || '' }
     state.byId.set(f.id, d)
   }
   d.pickerProfile = f

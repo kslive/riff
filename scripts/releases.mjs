@@ -92,6 +92,15 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      23: [
+        'Model settings follow the chat',
+        [
+          'Choose a model, reasoning level or Fast mode. Other devices see the change before you send a message, including in Assistant.',
+          'A reconnect keeps the latest saved selection. Running and queued messages keep the settings you sent them with.',
+          'Expand Agent actions as commands arrive to inspect each command and its output.',
+          'Update the host and both clients to 0.1.13 for two-way sync.',
+        ],
+      ],
       22: [
         'Agent notifications and offline dictation on Android',
         [
@@ -238,6 +247,15 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      23: [
+        'Общие настройки модели в чате',
+        [
+          'Выбери модель, глубину рассуждения или режим Fast. Другие устройства увидят выбор ещё до отправки сообщения. В Ассистенте это тоже работает.',
+          'При переподключении сохраняется последний выбор. Текущий ответ и сообщения в очереди сохраняют прежние настройки.',
+          'В чате можно раскрыть «Действия агента» и посмотреть вывод каждой команды, пока агент работает.',
+          'Для двусторонней синхронизации обнови сервер и оба клиента до 0.1.13.',
+        ],
+      ],
       22: [
         'Уведомления агентов и офлайн-диктовка на Android',
         [

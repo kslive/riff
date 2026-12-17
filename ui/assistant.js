@@ -26,6 +26,8 @@ function assistantProfile(p = assistantMac()) {
   return all.find((f) => f.id === saved.profile) || all[0]
 }
 function savedAssistantChoice(p, f) {
+  const history = p.snapshot?.assistant?.rooms?.find((r) => r.profile === f?.id)
+  if (history && sharesChoices(p)) return chatChoice(p, history)
   const recent = fromStore(hubProfileKey(p), {})
   const saved = recent.profile === f?.id ? recent : fromStore(hubProfileKey(p) + '.' + f?.id, {})
   if (f && saved.profile === f.id) return saved
@@ -46,7 +48,9 @@ function assistantRoom(p = assistantMac()) {
       serviceTier: saved.serviceTier || '',
       target: null,
     })
-  return assistantState.rooms.get(key)
+  const room = assistantState.rooms.get(key)
+  if (saved.baseChoice) Object.assign(room, saved)
+  return room
 }
 function assistantHistory(p = assistantMac(), room = assistantRoom(p)) {
   if (!room) return {}
@@ -228,7 +232,9 @@ function setAssistantModel(p, selection) {
   remember(hubProfileKey(p), { profile, model, effort, serviceTier })
   remember(hubProfileKey(p) + '.' + profile, { profile, model, effort, serviceTier })
   const next = assistantRoom(p)
-  Object.assign(next, { model, effort, serviceTier })
+  Object.assign(next, { model, effort, serviceTier, modelChoice: model })
+  const history = assistantHistory(p, next)
+  if (history.id && sharesChoices(p)) stageChoice(p, history, next)
   if (next !== prev && !next.text && !next.target && !prev.pending) {
     next.text = prev.text
     next.target = prev.target
@@ -487,7 +493,7 @@ async function sendAssistant() {
   try {
     if (s.live) {
       updateAssistant()
-      const response = await rpc(p, {
+      const response = await sendWithChoice(p, assistantHistory(p, r), model, {
         type: 'assistant_turn',
         text,
         profile: r.profile,

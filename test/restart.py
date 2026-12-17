@@ -139,6 +139,17 @@ def run():
         request(client, type="pin", key="chats", item=sid, on=True)
         proof = request(client, type="snapshot")
         assert proof["pins"]["chats"] == [sid]
+        row = next(r for r in proof["chats"] if r["id"] == sid)
+        selected = request(
+            client,
+            type="chat_choice",
+            id=sid,
+            profile=row["profile"],
+            model=row["model"],
+            effort="high",
+            serviceTier="",
+            choiceRev=row["choice"]["rev"],
+        )["choice"]
         stop(server)
         for file in (state / ".cove-vault").iterdir():
             assert file.stat().st_mode & 0o077 == 0
@@ -158,6 +169,12 @@ def run():
 
         snap = recover(client)
         assert snap["pins"] == proof["pins"]
+        restored = next(r for r in snap["chats"] if r["id"] == sid)
+        assert restored["choice"] == selected and selected["effort"] == "high"
+        assert restored["rev"] == row["rev"] and restored["effort"] == "high"
+        actual = request(client, type="chat", id=sid)["session"]
+        assert actual["effort"] == row["effort"] and actual["choice"] == selected
+        print("PASS next effort survives an encrypted host restart without a new turn")
         assert "error" in recover(owner)
         assert (
             "private-visual-probe"

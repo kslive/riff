@@ -62,6 +62,18 @@ def check():
         until(tablet, sid, "done")
         until(direct, sid, "done")
         expect(lambda: status(studio) == "done" and status(laptop) == "question")
+        # A settings-only write must not alert a phone. Equal IDs on two
+        # hosts still refer to independent conversations.
+        current = request(direct, type="chat", id=sid)["session"]
+        same_id = request(tablet, type="chat", id=sid)["session"]
+        selected = request(
+            direct, type="chat_choice", id=sid, profile="codex", model=current["model"],
+            choiceRev=current["choice"]["rev"], effort="high", serviceTier="",
+        )
+        assert selected["choice"]["effort"] == "high"
+        assert request(tablet, type="chat", id=sid)["session"] == same_id
+        assert not watch(0)["nodes"]
+        print("PASS model changes stay on the selected host without new notifications")
         token = rows[studio][sid]["event"]
         run = next(r for r in request(direct, type="snapshot")["runs"] if r["id"] == sid)
         request(direct, type="answer", id=sid, rev=run["rev"], answer="Fold")

@@ -97,6 +97,17 @@ def check():
             }
             for agent in ("codex", "kimi", "omp", "claude")
         ]
+        cache = root / "Leaf" / ".codex"
+        cache.mkdir(parents=True)
+        models = [
+            {"slug": "demo/codex", "supported_reasoning_levels": ["medium"]},
+            {
+                "slug": "demo/extended",
+                "supported_reasoning_levels": ["medium", "persistent"],
+                "service_tiers": ["priority"],
+            },
+        ]
+        (cache / "models_cache.json").write_text(json.dumps({"models": models}))
         _, leaf, invites = machine(
             stack, root / "Leaf", profiles=profiles, extra=["--terminal"]
         )
@@ -183,6 +194,34 @@ def check():
             expectedText="updated",
             now="stale",
         )
+        # A selection belongs to the next message. It must not steer the
+        # active turn, mutate a queued request, or invalidate the transcript.
+        before = chat()
+        session = before["session"]
+        base = session["choice"]["rev"]
+        change = dict(
+            type="chat_choice", id=sid, profile=profile, choiceRev=base,
+            model="demo/extended", effort="persistent", serviceTier="priority",
+        )
+        for invalid in (
+            {"profile": "kimi"}, {"id": "chat-unseen"}, {"effort": "unknown"},
+            {"model": "demo/codex"}, {"model": "unknown"}, {"serviceTier": "invalid"},
+        ):
+            rejected(local, **{**change, **invalid})
+        fresh = route(remote, host, **change)
+        assert fresh["choice"]["rev"] == base + 1
+        assert request(local, **change) == fresh  # Reply was lost, retry the same edit.
+        stale = request(local, **{**change, "effort": "medium"})
+        assert stale == {**fresh, "conflict": True}
+        rejected(local, type="turn", id=sid, profile=profile, choiceRev=base,
+                 nonce="stale", text="stale")
+        after = chat()
+        assert after["session"] == {**session, **fresh}
+        summary = next(r for r in request(local, type="snapshot")["chats"] if r["id"] == sid)
+        for key in ("model", "effort", "serviceTier"):
+            assert summary[key] == fresh["choice"][key]
+        for field in ("queue", "messages", "delivery"):
+            assert after[field] == before[field]
         queued("send", "second", "updated", now="base")
         assert users() == ["block", "updated\nx.png", "kept"]
         assert [m["text"] for m in chat()["messages"] if m["role"] == "assistant"] == [
@@ -191,6 +230,11 @@ def check():
             "normal-kept",
         ]
         assert chat()["queue"] == []
+        done = chat()["session"]
+        assert done["choice"] == fresh["choice"]
+        assert done["model"] == "demo/codex" and done["effort"] == ""
+        assert done["serviceTier"] == ""
+        print("PASS next model, effort and fast tier survive steering and queue drain")
         print(
             "PASS cross-Mac edit, remove, stale requests, files, steer, FIFO and deduplication"
         )

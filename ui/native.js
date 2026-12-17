@@ -511,6 +511,7 @@ async function refreshOne(p, scan = false) {
             if (prior?.rev > room.rev)
               for (const key of ['rev', 'status', 'permission', 'messages']) room[key] = prior[key]
           }
+        mergeChoices(p.snapshot, fresh)
         p.since = fresh.revision
         syncPeers(p, fresh.remotes)
       }
@@ -564,7 +565,7 @@ async function refreshOne(p, scan = false) {
     else {
       if (s.assistant) updateAssistant()
       if (s.popup === 'usage' && p === usageHost()) overlay()
-      if (catalogUI?.host === p.host || (s.popup === 'models' && hostOf(current()) === p)) overlay()
+      refreshChoiceControls(p)
       if ($('.real-thread') && current()?.agentChat && $('#shell').dataset.current === s.id)
         liveMessages(current())
       loadBody(current())
@@ -823,26 +824,6 @@ function startAgent(p, profile, selection = {}) {
   draw()
   $('#draft')?.focus()
 }
-// Only unsent model preferences belong here. Never persist a permission
-// override or draft content. A change from another device wins on reload.
-const pendingChoices = (() => {
-  const rows = fromStore('pending-choices', [])
-  return new Map(Array.isArray(rows) ? rows.filter((entry) => Array.isArray(entry) && entry.length === 2) : [])
-})()
-function savePendingChoice(c, clear = false) {
-  if (!c?.live || c.local || !c.profile || c.nextProfile) return
-  pendingChoices.delete(c.id)
-  if (!clear) {
-    pendingChoices.set(c.id, {
-      base: c.baseChoice,
-      model: c.modelChoice,
-      effort: c.effort || '',
-      serviceTier: c.serviceTier || '',
-    })
-    if (pendingChoices.size > 96) pendingChoices.delete(pendingChoices.keys().next().value)
-  }
-  remember('pending-choices', [...pendingChoices])
-}
 function liveChats(p, previous) {
   const reports = new Map((p.snapshot?.runs || []).map((r) => [r.id, r]))
   const threads = p.snapshot?.chats || []
@@ -853,18 +834,9 @@ function liveChats(p, previous) {
       old = previous.get(id),
       time = Date.now(),
       hasProfile = !!t.profile
+    const choice = hasProfile ? chatChoice(p, t) : {}
     if (hasProfile && old?.loaded > t.rev) t = { ...t, ...old.lastSession }
-    const baseChoice = JSON.stringify([t.profile, t.model, t.effort, t.serviceTier])
-    let preferences = old?.profile === t.profile ? old : null
-    if (!old && hasProfile && pendingChoices.has(id)) {
-      const pending = pendingChoices.get(id)
-      if (pending?.base === baseChoice)
-        preferences = {
-          modelChoice: pending.model,
-          overrides: { effort: pending.effort, serviceTier: pending.serviceTier },
-        }
-      else savePendingChoice({ id, profile: t.profile, live: true }, true)
-    }
+    const preferences = old?.profile === t.profile ? old : null
     const changed = old?.rev !== (r?.rev || 0)
     const askedAt = r?.asked || r?.updated || (changed ? time : old?.asked || time)
     return {
@@ -883,10 +855,10 @@ function liveChats(p, previous) {
       account: 0,
       group: t.group,
       nextProfile: preferences?.nextProfile,
-      baseChoice,
+      ...choice,
       modelSettings: preferences?.modelSettings,
-      model: preferences?.modelChoice ?? t.model ?? '',
-      modelChoice: preferences?.modelChoice,
+      model: preferences?.nextProfile ? preferences.model : choice.model,
+      modelChoice: preferences?.nextProfile ? preferences.modelChoice : choice.modelChoice,
       overrides: preferences?.overrides,
       permissionMode: preferences?.overrides?.permissionMode ?? t.permissionMode,
       context: t.context,
@@ -897,8 +869,8 @@ function liveChats(p, previous) {
       profile: t.profile,
       parent: t.parent ? p.host + '.' + t.parent : null,
       plan: preferences?.overrides?.plan ?? t.plan,
-      effort: preferences?.overrides?.effort ?? t.effort,
-      serviceTier: preferences?.overrides?.serviceTier ?? t.serviceTier,
+      effort: preferences?.nextProfile ? preferences.effort : choice.effort,
+      serviceTier: preferences?.nextProfile ? preferences.serviceTier : choice.serviceTier,
       contextPct: t.contextPct,
       fromChat: t.fork ? p.host + '.' + t.fork : null,
       branchType: t.branchType,
@@ -1068,7 +1040,7 @@ async function sendTurn(c, immediate = {}) {
   c.retry = { text, files, nonce }
   rememberPanelIntent(c, nonce, text)
   try {
-    await rpc(p, {
+    await sendWithChoice(p, choiceRow(p, c.remote), c, {
       type: 'turn',
       ...immediate,
       id: c.remote,
@@ -1111,7 +1083,7 @@ async function sendTurn(c, immediate = {}) {
     // Keep local choices through that response and any failed refresh.
     const updated = ls.runs.find((a) => a.id === c.id)
     if (updated && updated.overrides === overrides && updated.modelChoice === modelChoice) {
-      savePendingChoice(updated, true)
+      if (!sharesChoices(p)) rememberChoice(updated.id, null)
       if (!working && !p.retrying && !p.offline && updated.turnRev > c.turnRev) {
         updated.overrides = null
         updated.modelChoice = undefined
@@ -1124,6 +1096,7 @@ async function sendTurn(c, immediate = {}) {
     }
   } catch (e) {
     toast(tr("Ход не подтверждён · ") + e.message)
+    refreshOne(p)
   } finally {
     c.submitting = false
     const latest = ls.runs.find((a) => a.id === c.id)

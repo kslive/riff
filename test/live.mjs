@@ -1,7 +1,8 @@
 import { pilot } from './pilot.mjs'
 import { verifyQueue } from './queue-ui.mjs'
+import { verifyChoices } from './choice-sync.mjs'
 import { verifyAndroid } from './android.mjs'
-import { verifyArchive } from './verify-archive.mjs'
+import { verifyArchive, verifyStreamingSteps } from './verify-archive.mjs'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { once } from 'node:events'
@@ -17,14 +18,15 @@ try {
     page.setDefaultTimeout(7500)
     await page.setViewportSize({ width: 1280, height: 840 })
     let stream = Promise.resolve()
-    await page.exposeFunction('bridgeCall', (raw) => {
+    const bridge = (raw) => {
       const read = async () => {
         child.stdin.write(raw + '\n')
         return (await lines.next()).value
       }
       stream = stream.then(read)
       return stream
-    })
+    }
+    await page.exposeFunction('bridgeCall', bridge)
     if (process.env.RIFF_ANDROID === '1') return verifyAndroid({ page, a, click, goto })
     await page.addInitScript(() => {
       if (window === window.top)
@@ -71,6 +73,8 @@ try {
     await chat('chat-shared').click()
     await reply('ok-first')
     await wait(() => peer().via && current()?.remote === 'chat-shared')
+    await verifyStreamingSteps(page)
+    if (process.env.RIFF_CHOICE_SYNC === '1') return verifyChoices({ page, click, bridge, engine })
     await chat('chat-shared').click({ button: 'right' })
     await click('lib-title')
     await page.locator('#chat-name').fill('Лёша · Android')

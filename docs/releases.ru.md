@@ -4,24 +4,24 @@
 
 Открытый код · MIT · Apple Silicon и ARM64
 
-## [0.1.12 · Уведомления агентов и офлайн-диктовка на Android](https://github.com/kslive/riff/releases/tag/v0.1.12)
+## [0.1.13 · Общие настройки модели в чате](https://github.com/kslive/riff/releases/tag/v0.1.13)
 
-**17 декабря 2026 г.** · Сборка 22 · Релиз
+**17 декабря 2026 г.** · Сборка 23 · Релиз
 
 **Лёгкий клон Orca с ядром на Rust.** Общайся с агентами, запускай команды и проверяй результат в одном окне.
 
 ![Чат, макет плеера, результаты тестов в терминале и панель прогресса.](release/hero.ru.png)
 
-- Сначала обнови основной Mac, затем Android. На телефоне открой Настройки → Уведомления агентов и разреши уведомления. Оставь Riff запущенным на основном Маке.
-- Если агент закончил работу, остановился, просит разрешение или ждёт ответа, нажми на уведомление, чтобы открыть его чат. В Android можно отключить звук для результатов и оставить его для вопросов.
-- Диктуй на русском или английском прямо на телефоне. TinyASR и модели уже в APK. Звук остаётся на устройстве.
-- Если Riff Server установлен отдельно, обнови его после завершения активных задач, чтобы получать все статусы.
+- Выбери модель, глубину рассуждения или режим Fast. Другие устройства увидят выбор ещё до отправки сообщения. В Ассистенте это тоже работает.
+- При переподключении сохраняется последний выбор. Текущий ответ и сообщения в очереди сохраняют прежние настройки.
+- В чате можно раскрыть «Действия агента» и посмотреть вывод каждой команды, пока агент работает.
+- Для двусторонней синхронизации обнови сервер и оба клиента до 0.1.13.
 
 | Пакет | Скачать | Размер |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.12/Riff-macOS.zip) | 47,8 МБ |
-| Android · Телефон или планшет · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.12/Riff-arm64.apk) | 38,6 МБ |
-| Riff Server · Фоновый сервер · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.12/Riff-Server.zip) | 2,7 МБ |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.13/Riff-macOS.zip) | 47,8 МБ |
+| Android · Телефон или планшет · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.13/Riff-arm64.apk) | 38,6 МБ |
+| Riff Server · Фоновый сервер · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.13/Riff-Server.zip) | 2,7 МБ |
 
 ### Ассистент · Где нужен мой ответ?
 
@@ -48,7 +48,24 @@ Riff использует системные WebKit и Android WebView. В об�
 
 На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».
 
-[Контрольные суммы](https://github.com/kslive/riff/releases/download/v0.1.12/SHA256SUMS) · [Руководство](guide.ru.md) · [Обновление и OTA](updates.ru.md) · [Страница релизов для скачивания](https://github.com/kslive/riff/releases/download/v0.1.12/Riff-Releases.html) · [Знакомство с Riff](../README.ru.md)
+[Контрольные суммы](https://github.com/kslive/riff/releases/download/v0.1.13/SHA256SUMS) · [Руководство](guide.ru.md) · [Обновление и OTA](updates.ru.md) · [Страница релизов для скачивания](https://github.com/kslive/riff/releases/download/v0.1.13/Riff-Releases.html) · [Знакомство с Riff](../README.ru.md)
+
+## [0.1.12 · Уведомления агентов и офлайн-диктовка на Android](https://github.com/kslive/riff/releases/tag/v0.1.12)
+
+**17 декабря 2026 г.** · Сборка 22 · Релиз
+
+- Сначала обнови основной Mac, затем Android. На телефоне открой Настройки → Уведомления агентов и разреши уведомления. Оставь Riff запущенным на основном Маке.
+- Если агент закончил работу, остановился, просит разрешение или ждёт ответа, нажми на уведомление, чтобы открыть его чат. В Android можно отключить звук для результатов и оставить его для вопросов.
+- Диктуй на русском или английском прямо на телефоне. TinyASR и модели уже в APK. Звук остаётся на устройстве.
+- Если Riff Server установлен отдельно, обнови его после завершения активных задач, чтобы получать все статусы.
+
+| Пакет | Скачать | Размер |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.12/Riff-macOS.zip) | 47,8 МБ |
+| Android · Телефон или планшет · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.12/Riff-arm64.apk) | 38,6 МБ |
+| Riff Server · Фоновый сервер · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.12/Riff-Server.zip) | 2,7 МБ |
+
+[Контрольные суммы](https://github.com/kslive/riff/releases/download/v0.1.12/SHA256SUMS)
 
 ## [0.1.11 · Восстановление связи и уровни рассуждения](https://github.com/kslive/riff/releases/tag/v0.1.11)
 

@@ -176,6 +176,7 @@ const source = [
   'commands',
   'compose',
   'chat-queue',
+  'chat-choice',
   'agent-picker',
   'omp-groups',
   'team',

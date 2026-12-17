@@ -106,10 +106,18 @@ impl Chats {
         true
     }
     pub(super) fn checkpoint(&self, task: &mut Task) {
-        if !self.save_pages(&mut task.session) {
-            return;
+        if self.write_checkpoint(task).is_err() {
+            eprintln!("Riff could not write a conversation checkpoint");
         }
-        let Some(vault) = self.2.get() else { return };
+    }
+    pub(super) fn write_checkpoint(&self, task: &mut Task) -> Result<()> {
+        ensure!(
+            self.save_pages(&mut task.session),
+            "could not save earlier messages"
+        );
+        let Some(vault) = self.2.get() else {
+            return Ok(());
+        };
         let mut session = task.session.clone();
         let data = Record {
             history: std::mem::take(&mut session.history),
@@ -126,8 +134,6 @@ impl Chats {
             receipts: task.receipts.clone(),
             external: task.external.clone(),
         };
-        if vault.write(&task.session.id, &data).is_err() {
-            eprintln!("Riff could not write a conversation checkpoint");
-        }
+        vault.write(&task.session.id, &data)
     }
 }

@@ -166,12 +166,12 @@ function action(a, anchor) {
       if (c.plan) c.delegate = false
     } else {
       c.effort = v === 'auto' ? '' : v
-      savePendingChoice(c)
     }
     c.overrides = {
       ...c.overrides,
       [k === 'mode' ? 'plan' : 'effort']: k === 'mode' ? c.plan : c.effort,
     }
+    if (k === 'effort') savePendingChoice(c)
     s.popup = ''
     draw()
     $('#draft')?.focus()

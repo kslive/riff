@@ -129,7 +129,7 @@ impl Host {
         let history = self.snapshots.journal(&self.options.state)?;
         let inventory = self.snapshots.names(&effective);
         let mut result = json!({
-            "runsRevision":history.revision,
+            "runsRevision":history.revision,"choiceSync":true,
             "remotes":self.primary.as_ref().filter(|_|!indirect).map(|p|p.list()),
             "assistant":if indirect{Value::Null}else{self.chats.dashboard(&self.options,req["assistant"]==true)},
             "organization":prefs.organization,"groups":prefs.groups,"profiles":prefs.public(&effective),"agentScan":self.options.scanner.is_some(),

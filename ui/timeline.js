@@ -144,7 +144,7 @@ async function loadTrace(el) {
     p = hostOf(chat)
   if (!chat || !p || !el.isConnected) return
   if (!box.firstChild) uiTree.patch(box, `<div class="trace-loading">${tr("Загружаю…")}</div>`)
-  const alive = () => el.isConnected && el.open && ticket === box._serial && current()?.id === chat.id
+  const alive = () => box.isConnected && el.open && ticket === box._serial && current()?.id === chat.id
   try {
     const d = await rpc(p, { type: 'chat', id: chat.remote, command: Number(el.dataset.trace) })
     if (!alive()) return
@@ -221,9 +221,11 @@ function stepLine(list, key, groups) {
       ? commandRow(summary, lines[0].command, key, !!failed)
       : `<div data-msg="${key}" class="action-note ${failed ? 'step-failed' : ''}">${lead}</div>`
   groups.set(key, lines)
+  // The first command and the growing group share a disclosure. Give the
+  // group its own container so the independent trace body is replaced.
   return `<details data-msg="${key}" class="tool-group">
   <summary>${lead}<span class="step-count">${n}</span>${badge}${icon('chevron-right', 13)}</summary>
-  <div class="step-list" data-independent></div>
+  <div class="step-list" data-keep="steps-${key}" data-independent></div>
   </details>`
 }
 function assistantMessage(text, key) {

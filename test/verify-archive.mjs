@@ -65,3 +65,45 @@ export async function verifyArchive(page, send) {
   await page.evaluate(() => liveMessages(current()))
   console.log('PASS routed chat, full history after reload, seven groups and 187 commands, at latest reply')
 }
+
+// In an active chat a group starts as one command. Its disclosure and the
+// growing group share a message position, but render different lazy contents.
+export async function verifyStreamingSteps(page) {
+  const previous = await page.evaluateHandle(() => current().messages)
+  const groups = page.locator('.real-thread .tool-group')
+  const last = groups.last()
+  try {
+    await page.evaluate(() => {
+      const c = current()
+      const commands = Array.from({ length: 22 }, (_, i) => ({
+        role: 'tool',
+        text: i === 1 ? 'Ошибка · Команда в терминале' : 'Выполнена команда на Маке',
+        command: i + 1,
+      }))
+      c.messages = [{ role: 'assistant', text: 'Start' }, commands[0]]
+      liveMessages(c)
+      c.messages = [c.messages[0], ...commands]
+      liveMessages(c)
+    })
+    await last.locator(':scope > summary').click()
+    await page.waitForFunction(() => $('.real-thread .tool-group')?.open)
+    assert.equal(await last.locator(':scope > .step-list').count(), 1)
+    await last.locator('details[data-trace]').first().waitFor()
+    assert.equal(await last.locator('details[data-trace]').count(), 22)
+    await page.evaluate(() => {
+      const c = current()
+      c.messages = [...c.messages, { role: 'tool', text: 'Git', command: 23 }]
+      liveMessages(c)
+    })
+    assert.equal(await last.locator('details[data-trace]').count(), 23)
+    await last.locator(':scope > summary').click()
+    await last.locator('details[data-trace]').first().waitFor({ state: 'detached' })
+    console.log('PASS streaming command becomes a growing, expandable action group')
+  } finally {
+    await page.evaluate((messages) => {
+      current().messages = messages
+      liveMessages(current())
+    }, previous)
+    await previous.dispose()
+  }
+}
