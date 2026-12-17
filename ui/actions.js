@@ -96,7 +96,7 @@ function action(a, anchor) {
   if (k === 'latest') return jumpLatest()
   if (k === 'panel-link') return followPanel(c, v)
   if (k === 'copy-trace')
-    return clipboardPut(anchor.closest('.trace-part').querySelector('pre').textContent, 'Скопировано')
+    return clipboardPut(anchor.closest('.trace-part').querySelector('pre').textContent, tr("Скопировано"))
   if (k === 'retry-trace') return loadTrace(anchor.closest('details[data-trace]'))
   if (k === 'ota-check') return checkAppUpdate(true)
   if (k === 'ota-install') return installAppUpdate()
@@ -105,7 +105,7 @@ function action(a, anchor) {
   if (k === 'copy-snippet')
     return clipboardPut(
       anchor?.closest('.snippet')?.querySelector('pre code')?.textContent,
-      'Код скопирован',
+      tr("Код скопирован"),
     )
   if (k.startsWith('hub-')) return hubAction(k, v, anchor)
   if (k.startsWith('doc-')) return docAction(k, v, c)
@@ -134,7 +134,7 @@ function action(a, anchor) {
     s.profileForNew = true
     return preferenceAction('prefs', 'edit')
   }
-  if (k === 'copy-invite-command') return clipboardPut(inviteShellCommand, 'Команда скопирована')
+  if (k === 'copy-invite-command') return clipboardPut(inviteShellCommand, tr("Команда скопирована"))
   if (k === 'join-server') return pairHost(v, anchor)
   if (k === 'group-switch') return switchGroupMember(c, v)
   if (k === 'catalog-refresh') return rescanAgents(popupMac(), anchor)
@@ -315,7 +315,7 @@ function action(a, anchor) {
   } else if (k === 'voiceok' || k === 'voicecancel') {
     if (edition === 'native') return endDictation(k === 'voicecancel')
     s.voice = false
-    if (k === 'voiceok' && c) c.draft = 'Покажи плеер на планшете'
+    if (k === 'voiceok' && c) c.draft = tr("Покажи плеер на планшете")
   } else if (k === 'send') {
     if (c && submitCommand(c)) return
     if (!c?.draft.trim() && !c?.files?.length) return
@@ -369,7 +369,7 @@ function action(a, anchor) {
     if (k === 'terminal' && shell) openTerminal(target, shell)
     else if (k === 'terminal') {
       overlay()
-      return toast('Терминал выключен на ' + target.name)
+      return toast(tr("Терминал выключен на ") + target.name)
     } else s.popup = 'profiles'
   } else if (k === 'resume') {
     const t = Array.from(ls.sessions.values()).find((t) => String(t.sid) === v)
@@ -404,10 +404,10 @@ function action(a, anchor) {
       overlay()
     }
     s.popup = 'pair'
-    if (!android()) return toast('Сканирование доступно в приложении Riff')
+    if (!android()) return toast(tr("Сканирование доступно в приложении Riff"))
     return window.CoveAndroid.scan(nativeTicket)
   } else if (k === 'host') {
-    if (!desktop()) return toast('Выбор папки доступен в приложении для Mac')
+    if (!desktop()) return toast(tr("Выбор папки доступен в приложении для Mac"))
     overlay()
     return window.webkit?.messageHandlers.host.postMessage('host')
   } else if (k === 'disconnect') {
@@ -416,7 +416,7 @@ function action(a, anchor) {
   } else if (k === 'forget-confirm') {
     s.popup = 'disconnect'
     return disconnect(macs()[s.target])
-  } else if (k === 'refresh') return refreshAll().then(() => toast('Состояние проверено'))
+  } else if (k === 'refresh') return refreshAll().then(() => toast(tr("Состояние проверено")))
   else if (k === 'nearby') return describeMac(n)
   else return
   draw()
@@ -435,6 +435,7 @@ function start() {
   fieldEvents()
   loadDemoProfiles()
   initNative()
+  syncNativeLanguage()
   launchConfig()
   s.used = fromStore('used', false)
   s.scale = fromStore('scale', 1)
@@ -443,6 +444,7 @@ function start() {
     if ($('#commands') && !e.target.closest('#commands,#draft')) clearSlash(true)
   })
   document.addEventListener('change', (e) => {
+    if (e.target.id === 'app-language') return changeLanguage(e.target.value)
     if (e.target.id === 'omp-group') return chooseGroup(e.target.value)
     if (e.target.id === 'effort-range' && catalogUI?.mode === 'assistant') draw()
   })
@@ -521,7 +523,7 @@ function start() {
     } else if (el.id === 'find') {
       s.search = el.value
       $('#tree').innerHTML =
-        macs().map(macList).join('') || '<div class="empty-row">Совпадений нет</div>'
+        macs().map(macList).join('') || `<div class="empty-row">${tr("Совпадений нет")}</div>`
     }
   })
   document.addEventListener('keydown', (e) => {

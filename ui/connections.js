@@ -57,10 +57,10 @@ function syncPeers(p, remotes) {
   for (const old of ls.peers.filter((m) => m.via === p.host && !seen.has(m.host))) dropPeer(old)
 }
 function peerRole(m) {
-  if (m.offline) return 'Нет связи'
-  if (m.via) return 'Через ' + (ls.peers.find((p) => p.host === m.via)?.name || 'основной Mac')
-  if (m.primary || (!s.live && m === demoMacs[0])) return 'Основной'
-  return m.local ? 'Этот Mac' : 'В сети'
+  if (m.offline) return tr("Нет связи")
+  if (m.via) return tr("Через ") + (ls.peers.find((p) => p.host === m.via)?.name || tr("основной Mac"))
+  if (m.primary || (!s.live && m === demoMacs[0])) return tr("Основной")
+  return m.local ? tr("Этот Mac") : tr("В сети")
 }
 function forgetEveryone(p) {
   for (const old of ls.peers.filter((q) => q.via === p.host)) dropPeer(old)

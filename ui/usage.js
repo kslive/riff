@@ -77,37 +77,37 @@ function uLabel(q, p = usageHost()) {
   return q.provider + (q.account && (count > 1 || q.account !== '1') ? ' ' + q.account : '')
 }
 function limitTitle(w, short = false) {
-  if (w.balance != null) return short ? '' : 'Баланс'
-  if (w.hours === 168) return short ? '7д' : 'Неделя'
+  if (w.balance != null) return short ? '' : tr("Баланс")
+  if (w.hours === 168) return short ? tr("7д") : tr("Неделя")
   if (w.hours >= 672 && w.hours < 769)
     return short
       ? w.kind === 'code'
-        ? 'код'
-        : 'мес'
-      : 'Месяц' + (w.kind === 'code' ? ' · код' : w.kind === 'total' ? ' · всего' : '')
-  if (w.hours === 5 && !short) return '5 часов'
-  if (w.hours === 24) return short ? '1д' : 'Сутки'
-  if (!w.hours) return short ? '' : w.label || 'Период'
-  return short ? w.hours + 'ч' : w.hours + ' ч'
+        ? tr("код")
+        : tr("мес")
+      : tr("Месяц") + (w.kind === 'code' ? tr(" · код") : w.kind === 'total' ? tr(" · всего") : '')
+  if (w.hours === 5 && !short) return tr("5 часов")
+  if (w.hours === 24) return short ? tr("1д") : tr("Сутки")
+  if (!w.hours) return short ? '' : w.label || tr("Период")
+  return short ? w.hours + tr("ч") : w.hours + tr(" ч")
 }
 function until(reset) {
-  if (!reset) return 'Время сброса неизвестно'
+  if (!reset) return tr("Время сброса неизвестно")
   const m = Math.max(0, Math.ceil((reset - Date.now()) / 60000)),
     h = Math.floor(m / 60)
-  const time = new Date(reset).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
-  if (!m) return 'Ожидаем обновления'
+  const time = new Date(reset).toLocaleTimeString(appLocale(), { hour: '2-digit', minute: '2-digit' })
+  if (!m) return tr("Ожидаем обновления")
   const delta =
     h >= 24
-      ? Math.floor(h / 24) + ' д ' + (h % 24) + ' ч'
+      ? Math.floor(h / 24) + tr(" д ") + (h % 24) + tr(" ч")
       : h
-        ? h + ' ч ' + (m % 60) + ' мин'
-        : m + ' мин'
-  return 'Через ' + delta + ' · ' + time
+        ? h + tr(" ч ") + (m % 60) + tr(" мин")
+        : m + tr(" мин")
+  return tr("Через {0} · {1}", delta, time)
 }
 function quotaPeriod(w) {
-  if (w.kind === 'code') return 'Мес. · код'
-  if (w.kind === 'total') return 'Мес. · все'
-  return w.hours === 5 ? '5 часов' : limitTitle(w)
+  if (w.kind === 'code') return tr("Мес. · код")
+  if (w.kind === 'total') return tr("Мес. · все")
+  return w.hours === 5 ? tr("5 часов") : limitTitle(w)
 }
 function remaining(w, detail = false) {
   if (w.balance != null)
@@ -121,7 +121,7 @@ function remaining(w, detail = false) {
   if (w.remaining == null) return '—'
   const value = s.used ? 100 - w.remaining : w.remaining
   return (
-    (detail ? value.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) : Math.round(value)) + '%'
+    (detail ? value.toLocaleString(appLocale(), { maximumFractionDigits: 1 }) : Math.round(value)) + '%'
   )
 }
 function meter(w, quiet = false) {
@@ -189,9 +189,9 @@ function usageSidebar() {
   }).join('')
   return act(
     'usage',
-    `<span class="usage-title">Лимиты <span>${s.used ? 'Использовано' : 'Осталось'}</span>${icon('chevron-right', 13)}</span>${pieces ? `<div class="pinned count-${Math.min(pinned.length, 4)}">${pieces}</div>` : ''}`,
+    `<span class="usage-title">${tr("Лимиты")} <span>${s.used ? tr("Использовано") : tr("Осталось")}</span>${icon('chevron-right', 13)}</span>${pieces ? `<div class="pinned count-${Math.min(pinned.length, 4)}">${pieces}</div>` : ''}`,
     'usage-entry' + (pieces ? ' has-pins' : ''),
-    'Лимиты · ' + p.name + (label ? ' · ' + label : ''),
+    tr("Лимиты · ") + p.name + (label ? ' · ' + label : ''),
   )
 }
 function profileUsage(p, label, profile, index = 0) {
@@ -216,34 +216,34 @@ function mainWindow(report) {
 function tinyReset(w) {
   if (!w?.reset) return ''
   const m = Math.ceil((w.reset - Date.now()) / 60000)
-  if (m <= 0) return 'скоро'
-  if (m < 60) return m + ' мин'
-  if (m < 1440) return Math.floor(m / 60) + ' ч ' + (m % 60 ? (m % 60) + ' м' : '')
+  if (m <= 0) return tr("скоро")
+  if (m < 60) return m + tr(" мин")
+  if (m < 1440) return Math.floor(m / 60) + tr(" ч ") + (m % 60 ? (m % 60) + tr(" м") : '')
   return (
-    Math.floor(m / 1440) + 'д' + (Math.floor(m / 60) % 24 ? ' ' + (Math.floor(m / 60) % 24) + 'ч' : '')
+    Math.floor(m / 1440) + tr("д") + (Math.floor(m / 60) % 24 ? ' ' + (Math.floor(m / 60) % 24) + tr("ч") : '')
   )
 }
 function quotaTag(q, explain = false) {
   const w = mainWindow(q)
   if (!w) return ''
-  return `<span class="quota-tag" title="${esc([uLabel(q), limitTitle(w), remaining(w), w.reset ? until(w.reset) : ''].filter(Boolean).join(' · '))}">${explain && w.reset ? hint('через ' + tinyReset(w)) : ''}${meter(w, true)}<strong>${remaining(w)}</strong></span>`
+  return `<span class="quota-tag" title="${esc([uLabel(q), limitTitle(w), remaining(w), w.reset ? until(w.reset) : ''].filter(Boolean).join(' · '))}">${explain && w.reset ? hint(tr("через ") + tinyReset(w)) : ''}${meter(w, true)}<strong>${remaining(w)}</strong></span>`
 }
 function usageRefreshText(p) {
   const state = p.snapshot?.usage
-  if (p.offline) return 'Мак не в сети'
-  if (p.refreshError) return 'Не удалось обновить'
-  if (p.refreshing || state?.busy) return 'Обновляю…'
+  if (p.offline) return tr("Мак не в сети")
+  if (p.refreshError) return tr("Не удалось обновить")
+  if (p.refreshing || state?.busy) return tr("Обновляю…")
   if (!state?.at) return ''
   return (
-    (state.partial ? 'Не все данные · ' : 'Обновлено ') +
-    new Date(state.at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+    (state.partial ? tr("Не все данные · ") : tr("Обновлено ")) +
+    new Date(state.at).toLocaleTimeString(appLocale(), { hour: '2-digit', minute: '2-digit' })
   )
 }
 function usageReset(w) {
   if (w.balance != null) return ''
   if (!w.reset) return '<span class="usage-reset">—</span>'
   const t = new Date(w.reset)
-  return `<span class="usage-reset" title="${esc(until(w.reset) + ' · ' + t.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }))}">${esc(tinyReset(w).replace(/ (ч|м$)/g, '$1'))}</span>`
+  return `<span class="usage-reset" title="${esc(until(w.reset) + ' · ' + t.toLocaleDateString(appLocale(), { day: 'numeric', month: 'long' }))}">${esc(tinyReset(w).replace(/ (ч|м$)/g, '$1'))}</span>`
 }
 function usageModal() {
   const p = usageHost()
@@ -255,17 +255,17 @@ function usageModal() {
     .map((q) => {
       const provider = uLabel(q, p)
       const stamp = q.at
-        ? new Date(q.at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+        ? new Date(q.at).toLocaleTimeString(appLocale(), { hour: '2-digit', minute: '2-digit' })
         : ''
       const old = s.live && q.at && Date.now() - q.at > 600000
       return `<article class="usage-card" data-keep="quota-${esc(p.host)}-${esc(q.id)}">
-     <header title="${esc(stamp ? 'Данные на ' + stamp : provider)}">${agentIcon(q.provider, 16)}<div><b>${esc(provider)}</b>${old ? hint('обн. ' + since(q.at)) : ''}</div></header>
+     <header title="${esc(stamp ? tr("Данные на ") + stamp : provider)}">${agentIcon(q.provider, 16)}<div><b>${esc(provider)}</b>${old ? hint(tr("обн. ") + since(q.at)) : ''}</div></header>
      <div class="usage-lines">${rows
        .filter((w) => w.q.id === q.id)
        .map((w) => {
          const pressed = pins.some((a) => a.key === w.key),
            label = limitTitle(w)
-         const name = (pressed ? 'Открепить' : 'Закрепить') + ' · ' + provider + ' · ' + label
+         const name = (pressed ? tr("Открепить") : tr("Закрепить")) + ' · ' + provider + ' · ' + label
          return `<button data-a="pin-limit:${rows.indexOf(w)}" class="window-row${w.balance != null ? ' has-balance' : ''}" title="${esc(name)}" aria-label="${esc(name + ' · ' + remaining(w, true) + (w.reset ? ' · ' + until(w.reset) : ''))}" aria-pressed="${pressed}">
         <span class="window-title">${esc(quotaPeriod(w))}</span>${meter(w)}
         <b>${remaining(w, true)}</b>${usageReset(w)}${icon('pin', 13)}
@@ -278,16 +278,16 @@ function usageModal() {
   const macPicker =
     macs().length < 2
       ? ''
-      : `<div class="usage-macs ${macs().length > 4 ? 'many' : ''}" role="group" aria-label="Лимиты Мака">${macs()
+      : `<div class="usage-macs ${macs().length > 4 ? 'many' : ''}" role="group" aria-label="${tr("Лимиты Мака")}">${macs()
           .map(
             (m, i) =>
               `<button data-a="usage-mac:${i}" class="host-option${p === m ? ' selected' : ''}" aria-pressed="${p === m}" title="${esc(m.name)}">${macGlyph(m, 15)}<span class="grow">${esc(m.name)}</span></button>`,
           )
           .join('')}</div>`
-  const toggle = `<button data-a="usage-units" class="use-units" aria-pressed="${s.used}" aria-label="${s.used ? 'Показать остаток' : 'Показать расход'}"><span class="${s.used ? '' : 'selected'}">Осталось</span><span class="${s.used ? 'selected' : ''}">Использовано</span></button>`
-  return `<header class="usage-header"><b>Лимиты</b>${toggle}<div class="spacer"></div>${s.live ? btn('usage-reload', 'refresh-cw', 'Обновить', p.refreshing || state?.busy ? 'refreshing' : '', 15) : ''}${btn('dismiss', 'x', 'Закрыть', '', 17)}</header>
+  const toggle = `<button data-a="usage-units" class="use-units" aria-pressed="${s.used}" aria-label="${s.used ? tr("Показать остаток") : tr("Показать расход")}"><span class="${s.used ? '' : 'selected'}">${tr("Осталось")}</span><span class="${s.used ? 'selected' : ''}">${tr("Использовано")}</span></button>`
+  return `<header class="usage-header"><b>${tr("Лимиты")}</b>${toggle}<div class="spacer"></div>${s.live ? btn('usage-reload', 'refresh-cw', tr("Обновить"), p.refreshing || state?.busy ? 'refreshing' : '', 15) : ''}${btn('dismiss', 'x', tr("Закрыть"), '', 17)}</header>
   ${macPicker}
-  <div class="usage-cards" data-limits="${esc(p.host)}">${cards || `<p>${state?.busy ? 'Проверяю лимиты…' : 'На этом Маке пока нет данных о лимитах.'}</p>`}
+  <div class="usage-cards" data-limits="${esc(p.host)}">${cards || `<p>${state?.busy ? tr("Проверяю лимиты…") : tr("На этом Маке пока нет данных о лимитах.")}</p>`}
   </div>
   <footer class="quota-footer">${usageUnavailable(p)}<span class="quota-clock" role="status">${esc(usageRefreshText(p))}</span></footer>`
 }
@@ -319,7 +319,7 @@ function usageUnavailable(p) {
     if (!missing.includes(name)) missing.push(name)
   }
   if (!missing.length) return ''
-  return `<details class="quota-missing"><summary>Без данных · ${missing.length}${icon('chevron-down', 13)}</summary><div>${missing.map(esc).join(', ')}<br>Профили доступны. Их источники пока не передали лимиты.</div></details>`
+  return `<details class="quota-missing"><summary>${tr("Без данных")} · ${missing.length}${icon('chevron-down', 13)}</summary><div>${missing.map(esc).join(', ')}<br>${tr("Профили доступны. Их источники пока не передали лимиты.")}</div></details>`
 }
 function doUsage(k, v) {
   const p = usageHost()
@@ -345,7 +345,7 @@ function doUsage(k, v) {
   }
   if (k === 'usage-reload') {
     if (!s.live) {
-      toast('В примере используются тестовые лимиты')
+      toast(tr("В примере используются тестовые лимиты"))
       return
     }
     reloadUsage(p)

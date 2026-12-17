@@ -22,7 +22,7 @@ function bridge(cmd) {
     const timeout = setTimeout(
       () => {
         ls.pending.delete(id)
-        fail(new Error('Нет ответа от хоста'))
+        fail(new Error(tr("Нет ответа от хоста")))
       },
       cmd.op?.startsWith('ota_') ? 360000 : cmd.op === 'voice_start' ? 200000 : 22000,
     )
@@ -33,7 +33,7 @@ function bridge(cmd) {
     else {
       clearTimeout(timeout)
       ls.pending.delete(id)
-      fail(new Error('Требуется приложение Riff'))
+      fail(new Error(tr("Требуется приложение Riff")))
     }
   })
 }
@@ -44,7 +44,7 @@ window.coveReply = (id, raw) => {
   ls.pending.delete(id)
   try {
     const r = JSON.parse(raw)
-    if (r.error) cb.fail(new Error(r.error))
+    if (r.error) cb.fail(new Error(hostLabel(r.error), { cause: r.error }))
     else cb.ok(r.data)
   } catch (e) {
     cb.fail(e)
@@ -168,7 +168,7 @@ window.coveVoice = (t) => {
         input.value = [input.value, t.trim()].filter(Boolean).join(' ')
         providerDrafts.set(from.request, input.value)
         input.focus()
-      } else toast('Вопрос уже закрыт или открыт другой чат')
+      } else toast(tr("Вопрос уже закрыт или открыт другой чат"))
       return
     }
     if (
@@ -181,7 +181,7 @@ window.coveVoice = (t) => {
       if (old) {
         const field = from.assistant ? 'text' : 'draft'
         old[field] = [old[field], t].filter(Boolean).join(' ')
-        toast('Диктовка осталась в исходном черновике')
+        toast(tr("Диктовка осталась в исходном черновике"))
       }
       return
     }
@@ -192,12 +192,12 @@ window.coveVoice = (t) => {
     .replace(/[.!?]+$/, '')
   if (s.assistant) return receiveAssignment(t)
   if (!voiceMode()) return dictate(t)
-  const call = /^\s*(?:рифф?|riff|ков|cove|ассистент)[\s,]+/iu.exec(t)
+  const call = /^\s*(?:рифф?|riff|ков|cove|ассистент|assistant)[\s,]+/iu.exec(t)
   if (call && assistantMac()) return receiveAssignment(t.slice(call[0].length))
   // Voice actions require a complete command. A Mac name inside a sentence is just text.
-  const target = macs().filter((m) => key.endsWith(' на ' + m.name.toLowerCase()))
+  const target = macs().filter((m) => [' на ', ' on '].some((join) => key.endsWith(join + m.name.toLowerCase())))
   const match = target.length === 1 ? key.slice(0, -(4 + target[0].name.length)) : key
-  const request = match.replace(/^(открой|покажи) /, '')
+  const request = match.replace(/^(открой|покажи|open|show) /, '')
   const destination = {
     лимиты: 'usage',
     баланс: 'usage',
@@ -215,6 +215,20 @@ window.coveVoice = (t) => {
     'все маки': 'macs',
     маки: 'macs',
     терминал: 'terminal',
+    usage: 'usage',
+    limits: 'usage',
+    balance: 'usage',
+    tasks: 'tasks',
+    board: 'tasks',
+    progress: 'progress',
+    questions: 'progress',
+    simulator: 'myness',
+    simulators: 'myness',
+    screen: 'myness',
+    'all macs': 'macs',
+    macs: 'macs',
+    terminal: 'terminal',
+    'start an agent': 'create',
     'запусти агента': 'create',
   }
   if (Object.hasOwn(destination, request)) {
@@ -254,7 +268,7 @@ function dictate(t) {
     }
     return
   }
-  toast('Скажи «покажи задачи», «открой терминал» или «покажи симуляторы»')
+  toast(tr("Скажи «покажи задачи», «открой терминал» или «покажи симуляторы»"))
 }
 function nearbyList() {
   if (!s.live || !ls.nearby.length) return ''
@@ -268,16 +282,16 @@ function nearbyList() {
             '<span class="grow">' +
             esc(v.name) +
             '</span>' +
-            hint('По SSH') +
+            hint(tr("По SSH")) +
             icon('chevron-right', 12),
           'line ssh-peer',
-          'Подключить ' + v.name + ' по SSH · ' + v.address,
+          tr("Подключить ") + v.name + tr(" по SSH · ") + v.address,
         )
       }
       return line('nearby:' + i, 'monitor', v.name, icon('qr-code', 16))
     })
     .join('')
-  return rows ? '<p>Рядом в сети</p>' + rows : ''
+  return rows ? `<p>${tr("Рядом в сети")}</p>` + rows : ''
 }
 async function discover() {
   if (edition !== 'native' || ls.pairing || ls.discovering) return
@@ -300,17 +314,17 @@ function describeMac(n) {
   if (!name) return discover()
   if (android()) return action('scan')
   action('pair')
-  toast('Покажи QR-код на ' + name + ' и подтверди привязку')
+  toast(tr("Покажи QR-код на ") + name + tr(" и подтверди привязку"))
 }
 function noMac() {
-  return `<div class="blank">${icon('monitor', 28)}<b>Нет подключённых Маков</b>${line('pair', 'qr-code', 'Подключить Mac')}</div>`
+  return `<div class="blank">${icon('monitor', 28)}<b>${tr("Нет подключённых Маков")}</b>${line('pair', 'qr-code', tr("Подключить Mac"))}</div>`
 }
 function welcome() {
   const p = hostOf()
   if (p)
-    return `<div class="welcome"><div class="connect-card">${macGlyph(p, 54)}<h2>${esc(p.name)}</h2><p>${p.offline ? 'Потеряна связь. Проверь Mac и сеть.' : p.profiles.length ? 'Запусти агента или открой терминал.' : 'Когда агент начнёт работу, здесь появятся его задачи.'}</p>
- ${p.profiles.length ? act('create', 'Новая сессия' + icon('plus', 17), 'cta primary') : ''}
- ${act('toggle:tasks', toolMark('tasks') + 'Задачи', 'cta flat')}
+    return `<div class="welcome"><div class="connect-card">${macGlyph(p, 54)}<h2>${esc(p.name)}</h2><p>${p.offline ? tr("Потеряна связь. Проверь Mac и сеть.") : p.profiles.length ? tr("Запусти агента или открой терминал.") : tr("Когда агент начнёт работу, здесь появятся его задачи.")}</p>
+ ${p.profiles.length ? act('create', tr("Новая сессия") + icon('plus', 17), 'cta primary') : ''}
+ ${act('toggle:tasks', toolMark('tasks') + tr("Задачи"), 'cta flat')}
  ${act('toggle:myness', toolMark('myness') + 'Myness', 'cta flat')}</div></div>`
   return welcomeStart()
 }
@@ -321,63 +335,63 @@ function welcomeStart() {
     scan = android() || edition !== 'native'
   const symbol = `<div class="welcome-art" aria-hidden="true"><div class="waves"></div><span class="logo"></span></div>`
   if (ls.starting && !ls.peers.length)
-    return `<div class="welcome restoring" aria-label="Подключение">${symbol}</div>`
+    return `<div class="welcome restoring" aria-label="${tr("Подключение")}">${symbol}</div>`
   const details = local
-    ? 'Выбери рабочую папку, чтобы начать на этом Маке и подключить другие устройства.'
-    : 'На основном Маке открой Riff и нажми <kbd>⌘I</kbd>. Один QR подключит все твои Маки.'
-  return `<div class="welcome intro"><nav>${btn('dark', s.dark ? 'sun' : 'moon', 'Сменить тему') + btn('menu:settings', 'settings', 'Настройки')}</nav>
-  <section class="connect-card">${symbol}<h1>${local ? 'Начать в Riff' : 'Подключить Mac'}</h1>
+    ? tr("Выбери рабочую папку, чтобы начать на этом Маке и подключить другие устройства.")
+    : `${tr("На основном Маке открой Riff и нажми")} <kbd>⌘I</kbd>${tr(". Один QR подключит все твои Маки.")}`
+  return `<div class="welcome intro"><nav>${btn('dark', s.dark ? 'sun' : 'moon', tr("Сменить тему")) + btn('menu:settings', 'settings', tr("Настройки"))}</nav>
+  <section class="connect-card">${symbol}<h1>${local ? tr("Начать в Riff") : tr("Подключить Mac")}</h1>
   <p>${details}</p>
-  ${local ? act('host', icon('monitor') + 'Настроить этот Mac', 'cta primary') : act(scan ? 'scan' : 'pair', icon('qr-code') + 'Сканировать QR', 'cta primary')}
-  ${act('pair', icon('link-2') + (local ? 'Подключить другой Mac' : 'Ввести код приглашения'), 'cta flat')}
+  ${local ? act('host', icon('monitor') + tr("Настроить этот Mac"), 'cta primary') : act(scan ? 'scan' : 'pair', icon('qr-code') + tr("Сканировать QR"), 'cta primary')}
+  ${act('pair', icon('link-2') + (local ? tr("Подключить другой Mac") : tr("Ввести код приглашения")), 'cta flat')}
   <div data-nearby>${nearbyList()}</div>
   </section></div>`
 }
 const inviteShellCommand = '"$HOME/Library/Application Support/Riff Server/bin/riff-host" invite'
 function pairHint() {
   if (!desktop())
-    return 'Покажи QR на основном Маке. Оба устройства должны быть в одной сети или в Tailscale.'
+    return tr("Покажи QR на основном Маке. Оба устройства должны быть в одной сети или в Tailscale.")
   const available = ls.nearby.some(
     (v) => v.server && v.host !== window.coveOwner && !ls.peers.some((p) => p.host === v.host),
   )
   return available
-    ? 'Выбери сервер внизу для подключения по SSH или введи одноразовый код.'
-    : 'Введи одноразовый код другого Мака.'
+    ? tr("Выбери сервер внизу для подключения по SSH или введи одноразовый код.")
+    : tr("Введи одноразовый код другого Мака.")
 }
 function pairing() {
   if (edition !== 'native')
-    return '<p>На телефоне здесь открывается камера. В браузере доступен пример без подключения.</p>'
+    return `<p>${tr("На телефоне здесь открывается камера. В браузере доступен пример без подключения.")}</p>`
   return `<section class="pair">
  <p data-pair-hint>${pairHint()}</p>
- ${android() ? act('scan', icon('qr-code', 20) + 'Сканировать QR', 'cta primary') : ''}
- ${desktop() ? act('host', icon('monitor', 19) + 'Показать QR этого Мака', 'cta primary') : ''}
- <label for="join-code">Код приглашения</label><input id="join-code" type="password" placeholder="Вставь код приглашения" aria-label="Код приглашения" autocomplete="off" spellcheck="false">
- ${act('join', 'Подключиться' + icon('arrow-right', 16), 'cta flat')}
- <p id="join-help" role="status">Код действует 3 минуты. Одно подключение для чатов, плагинов и Myness.</p>
+ ${android() ? act('scan', icon('qr-code', 20) + tr("Сканировать QR"), 'cta primary') : ''}
+ ${desktop() ? act('host', icon('monitor', 19) + tr("Показать QR этого Мака"), 'cta primary') : ''}
+ <label for="join-code">${tr("Код приглашения")}</label><input id="join-code" type="password" placeholder="${tr("Вставь код приглашения")}" aria-label="${tr("Код приглашения")}" autocomplete="off" spellcheck="false">
+ ${act('join', tr("Подключиться") + icon('arrow-right', 16), 'cta flat')}
+ <p id="join-help" role="status">${tr("Код действует 3 минуты. Одно подключение для чатов, плагинов и Myness.")}</p>
  <div data-nearby>${nearbyList()}</div></section>`
 }
 window.coveScan = (code) => {
   if (!$('#join-code') || !code?.startsWith('cove1/')) return
   $('#join-code').value = code
-  $('#join-help').textContent = 'Подключаюсь к Маку из QR…'
+  $('#join-help').textContent = tr("Подключаюсь к Маку из QR…")
   pairHost()
 }
 async function pairHost(server = null, button = null) {
   const b = button || $('[data-a="join"]'),
     code = $('#join-code')?.value.trim()
   const mac = server && ls.nearby.find((v) => v.server && v.host === server)
-  if (server && (!mac || !desktop())) return toast('Мак не в сети')
-  if (!server && !code?.startsWith('cove1/')) return toast('Вставь код приглашения Riff')
+  if (server && (!mac || !desktop())) return toast(tr("Мак не в сети"))
+  if (!server && !code?.startsWith('cove1/')) return toast(tr("Вставь код приглашения Riff"))
   if (ls.pairing || !b) return
   ls.pairing = true
   b.disabled = true
-  b.textContent = 'Подключаюсь…'
+  b.textContent = tr("Подключаюсь…")
   try {
     const entry = await bridge(
       mac ? { op: 'join_server', host: mac.host, address: mac.address } : { op: 'join', code },
     )
     if (!Array.isArray(entry.profiles) || !entry.host || typeof entry.name !== 'string')
-      throw new Error('Несовместимый хост')
+      throw new Error(tr("Несовместимый хост"))
     const old = ls.peers.find((x) => x.host === entry.host)
     if (old) dropPeer(old)
     entry.local = entry.host === window.coveOwner
@@ -404,14 +418,14 @@ async function pairHost(server = null, button = null) {
       const msg = $('#join-help')
       if (msg) {
         msg.textContent =
-          'Не удалось подключиться по SSH. Проверь доступ к ' +
+          tr("Не удалось подключиться по SSH. Проверь доступ к ") +
           mac.name +
-          ' или запусти на нём команду для получения кода.'
+          tr(" или запусти на нём команду для получения кода.")
         msg.insertAdjacentHTML(
           'beforeend',
           act(
             'copy-invite-command',
-            icon('copy', 14) + 'Скопировать команду',
+            icon('copy', 14) + tr("Скопировать команду"),
             'invite-command',
             inviteShellCommand,
           ),
@@ -419,8 +433,8 @@ async function pairHost(server = null, button = null) {
       }
       return
     }
-    b.textContent = 'Ещё раз'
-    const message = 'Не удалось подключиться. Проверь сеть и срок действия кода.'
+    b.textContent = tr("Ещё раз")
+    const message = tr("Не удалось подключиться. Проверь сеть и срок действия кода.")
     if ($('#join-help')) $('#join-help').textContent = message
     else toast(message)
   } finally {
@@ -445,9 +459,9 @@ async function disconnect(p) {
       s.prefs = false
       draw()
     }
-    if (!revoked) toast('Удалено с устройства. Для отзыва доступа выбери «Остановить хост» на Маке.')
+    if (!revoked) toast(tr("Удалено с устройства. Для отзыва доступа выбери «Остановить хост» на Маке."))
   } catch {
-    toast('Не удалось удалить подключение')
+    toast(tr("Не удалось удалить подключение"))
   } finally {
     p.disconnecting = false
   }
@@ -482,7 +496,7 @@ async function refreshOne(p, scan = false) {
       else {
         if (fresh.runsSame) {
           if (!p.snapshot?.runs || fresh.runsRevision !== p.snapshot.runsRevision)
-            throw Error('Состояние изменилось')
+            throw Error(tr("Состояние изменилось"))
           fresh.runs = p.snapshot.runs
         }
         // An assistant delta can return while an older Mac snapshot is in flight.
@@ -557,17 +571,17 @@ function refreshAll() {
 function liveResult(c) {
   return `${c.status === 0 && !c.permission && s.panel !== 'progress' ? act('question', icon('circle-help', 16) + esc(c.question) + icon('chevron-right', 16), 'question-link') : ''}
  ${c.answer ? `<div class="bubble">${esc(c.answer)}</div>` : ''}
- ${c.view === 'myness' ? line('toggle:myness', 'smartphone', 'Открыть Myness') : ''}
- ${s.panel === 'progress' ? '' : line('toggle:progress', 'gauge', 'Прогресс', hint(c.step + ' / ' + c.total))}`
+ ${c.view === 'myness' ? line('toggle:myness', 'smartphone', tr("Открыть Myness")) : ''}
+ ${s.panel === 'progress' ? '' : line('toggle:progress', 'gauge', tr("Прогресс"), hint(c.step + ' / ' + c.total))}`
 }
 async function liveAnswer(c, answer) {
   const p = ls.peers.find((m) => m.host === c.hostId)
-  if (!p || p.offline) throw Error('Мак не в сети')
+  if (!p || p.offline) throw Error(tr("Мак не в сети"))
   await rpc(p, { type: 'answer', id: c.remote, rev: c.rev, answer })
   if (p.loading) await p.loading
   await refreshOne(p)
   if (c.id === s.id && $('#draft')) draw()
-  toast('Ответ сохранён на ' + p.name)
+  toast(tr("Ответ сохранён на ") + p.name)
 }
 function syncMyness() {
   const p = peer()
@@ -577,11 +591,11 @@ function syncMyness() {
   if (!root) return
   ls.devices = []
   if (!p.devices) {
-    uiTree.patch(root, '<small>На этом Маке доступ к устройствам отключён.</small>')
+    uiTree.patch(root, `<small>${tr("На этом Маке доступ к устройствам отключён.")}</small>`)
     return
   }
   if (p.offline) {
-    uiTree.patch(root, '<small>Мак не в сети</small>')
+    uiTree.patch(root, `<small>${tr("Мак не в сети")}</small>`)
     return
   }
   const list = p.snapshot?.simulators
@@ -595,12 +609,12 @@ function syncMyness() {
       .map((d, i) =>
         deviceRow(
           d.name,
-          (d.detail ? d.detail + ' · ' : '') + (d.control ? 'Управление' : 'Просмотр'),
+          (d.detail ? d.detail + ' · ' : '') + (d.control ? tr("Управление") : tr("Просмотр")),
           /tablet|ipad/i.test(d.name) ? 'tablet' : 'smartphone',
           i,
         ),
       )
-      .join('') || '<small>Запущенные симуляторы появятся здесь</small>',
+      .join('') || `<small>${tr("Запущенные симуляторы появятся здесь")}</small>`,
   )
 }
 // Track one selected host and display. A delayed response may never retarget a gesture.
@@ -642,7 +656,7 @@ function bindGesture(img, device) {
       moved || ms > 480
         ? { type: 'swipe', ...target, endX: end.x, endY: end.y, ms }
         : { type: 'tap', ...target }
-    if (img.inputs.length >= 4) return toast('Дождись ответа устройства')
+    if (img.inputs.length >= 4) return toast(tr("Дождись ответа устройства"))
     img.inputs.push(input)
     frame()
   }
@@ -715,21 +729,21 @@ async function frame() {
     if (!valid()) return
     img.inputs.length = 0
     img.stamp = null
-    if (/display changed/.test(err.message)) {
-      toast('Экран изменился, повтори жест')
+    if (/display changed/.test(err.cause || err.message)) {
+      toast(tr("Экран изменился, повтори жест"))
       return
     }
-    if (/reduce preview/.test(err.message)) {
+    if (/reduce preview/.test(err.cause || err.message)) {
       img.cap = 960
       return
     }
     img.hidden = true
     loading.hidden = false
     loading.textContent = d.desktop
-      ? /permission/i.test(err.message)
-        ? 'Разреши Riff запись экрана на ' + p.name
-        : 'Окно недоступно. Выбери источник заново.'
-      : 'Устройство недоступно. Обнови экран.'
+      ? /permission/i.test(err.cause || err.message)
+        ? tr("Разреши Riff запись экрана на ") + p.name
+        : tr("Окно недоступно. Выбери источник заново.")
+      : tr("Устройство недоступно. Обнови экран.")
     next = 0
   } finally {
     ls.capturing = false
@@ -755,7 +769,7 @@ function startAgent(p, profile, selection = {}) {
     hostLabel: p.name,
     profile: profile.id,
     permissionMode: newChatMode(profile),
-    title: 'Новый чат',
+    title: tr("Новый чат"),
     provider: profile.label,
     group: selection.group,
     model: selection.model ?? profile.model,
@@ -778,7 +792,7 @@ function startAgent(p, profile, selection = {}) {
   ls.runs.unshift(draft)
   if (s.newFolder)
     storeOrg(p, { type: 'file_chat', chat: draft.remote, folder: s.newFolder }).catch(() =>
-      toast('Не удалось сохранить папку'),
+      toast(tr("Не удалось сохранить папку")),
     )
   s.newFolder = ''
   switchChat(draft.id)
@@ -900,7 +914,7 @@ function typedMessages(c, groups) {
             'question-link',
           )
         : c.status === 1
-          ? `<div class="working-note">${mark(1)} В работе<div class="spacer"></div>${btn('agent-stop', 'circle-stop', 'Остановить', '', 18)}</div>`
+          ? `<div class="working-note">${mark(1)} ${tr("В работе")}<div class="spacer"></div>${btn('agent-stop', 'circle-stop', tr("Остановить"), '', 18)}</div>`
           : '')
   )
 }
@@ -975,7 +989,7 @@ async function loadBody(c, watch = false) {
       acceptPanel(active)
     }
   } catch {
-    if (!watch && current()?.id === c.id) toast('Не удалось получить историю с Мака')
+    if (!watch && current()?.id === c.id) toast(tr("Не удалось получить историю с Мака"))
   } finally {
     pending.delete(c.id)
     if (current()?.id === c.id) loadHistory(current())
@@ -983,7 +997,7 @@ async function loadBody(c, watch = false) {
 }
 async function sendTurn(c, immediate = {}) {
   const p = ls.peers.find((p) => p.host === c.hostId)
-  if (!p || p.offline) return toast('Мак не в сети')
+  if (!p || p.offline) return toast(tr("Мак не в сети"))
   if (c.submitting) return
   const text = c.draft.trim()
   const files = [...(c.files || [])]
@@ -1048,7 +1062,7 @@ async function sendTurn(c, immediate = {}) {
       await loadBody(current())
     }
   } catch (e) {
-    toast('Ход не подтверждён · ' + e.message)
+    toast(tr("Ход не подтверждён · ") + e.message)
   } finally {
     c.submitting = false
     const latest = ls.runs.find((a) => a.id === c.id)
@@ -1061,7 +1075,7 @@ async function stopAgent(c) {
   try {
     await rpc(hostOf(c), { type: 'stop', id: c.remote })
     await refreshOne(hostOf(c))
-    toast('Запрошена остановка')
+    toast(tr("Запрошена остановка"))
   } catch (e) {
     toast(e.message)
   }

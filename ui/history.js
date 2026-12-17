@@ -6,8 +6,8 @@ function hasHistoryGap(c) {
 function historyNotice(c) {
   if (!hasHistoryGap(c)) return ''
   return c.historyError
-    ? act('retry-history', icon('refresh-cw', 13) + 'Повторить загрузку истории', 'history-status')
-    : '<div class="history-status" role="status">Загружаю историю…</div>'
+    ? act('retry-history', icon('refresh-cw', 13) + tr("Повторить загрузку истории"), 'history-status')
+    : `<div class="history-status" role="status">${tr("Загружаю историю…")}</div>`
 }
 function historyStart(block, page, first) {
   // Servers before 17 return a single page and no lower bound.

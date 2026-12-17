@@ -38,6 +38,9 @@
   content: 'TinyASR · На этом Маке';
   color: var(--quiet);
 }
+:lang(en) .dictation-strip [data-voice-words]:empty::before {
+  content: "TinyASR · On this Mac";
+}
 [data-voice-time] {
   color: var(--soft);
   font-variant-numeric: tabular-nums;

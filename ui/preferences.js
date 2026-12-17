@@ -35,7 +35,7 @@ function profileOptions(p, f, field) {
     !f.id && bases.length > 1
       ? select(
           'base',
-          f.tools === 'omp' ? 'Профиль OMP' : 'Профиль',
+          f.tools === 'omp' ? tr("Профиль OMP") : tr("Профиль"),
           bases.map((x) => [x.id, x.label]),
           base.id,
         )
@@ -47,25 +47,25 @@ function profileOptions(p, f, field) {
       picker +
       select(
         'model',
-        'Модель',
+        tr("Модель"),
         models.map((m) => [m, displayModel(m, base)]),
         selected,
       )
     )
   }
-  return picker + field('model', 'Модель', f.tools === 'omp' ? 'provider/model' : 'По умолчанию', 128)
+  return picker + field('model', tr("Модель"), f.tools === 'omp' ? 'provider/model' : tr("По умолчанию"), 128)
 }
 function showProfileOffer(p, m, key) {
   const f = m.profile_offer
   const base = p?.profiles.find((x) => x.id === f.base && !x.custom)
-  if (!base) return `<div class="action-note">Профиль недоступен на этом Маке</div>`
+  if (!base) return `<div class="action-note">${tr("Профиль недоступен на этом Маке")}</div>`
   const saved = p.profiles.find(
     (v) => v.label === f.label && (v.base || v.id) === f.base && (!f.model || v.model === f.model),
   )
   const subtitle = [p.name, base.label, f.model && displayModel(f.model, base)]
     .filter(Boolean)
     .join(' · ')
-  const label = saved ? 'Добавлено' : 'Настроить'
+  const label = saved ? tr("Добавлено") : tr("Настроить")
   return `<button class="agent-proposal" data-a="agent-offer" data-host="${esc(p.host)}" data-base="${esc(f.base)}" data-label="${esc(f.label)}" data-model="${esc(f.model || '')}" data-msg="${key}" ${saved ? 'disabled' : ''}>
   ${agentIcon(profileLogo(base), 19)}<span class="grow">${esc(f.label)}<small>${esc(subtitle)}</small></span><span>${label}</span>${icon(saved ? 'check' : 'chevron-right', 14)}</button>`
 }
@@ -73,9 +73,9 @@ function editProposedProfile(el) {
   const { host, base, label, model } = el.dataset
   const p = macs().find((m) => m.host === host)
   const f = p?.profiles.find((x) => x.id === base && !x.custom)
-  if (!f || p.offline || !driverFor(f)) return toast('Профиль на этом Маке недоступен')
+  if (!f || p.offline || !driverFor(f)) return toast(tr("Профиль на этом Маке недоступен"))
   if (model && !f.models?.includes(model) && f.model !== model)
-    return toast('Модель уже недоступна на этом Маке')
+    return toast(tr("Модель уже недоступна на этом Маке"))
   s.prefHost = p.host
   s.profileForNew = false
   s.prefs = true
@@ -94,12 +94,15 @@ function editProposedProfile(el) {
   overlay()
 }
 const voiceMode = () => fromStore('commands', true)
-const languages = [
-  ['system', 'Как на устройстве'],
+const languages = () => [
+  ['system', tr("Как на устройстве")],
   ['ru-RU', 'Русский'],
   ['en-US', 'English'],
 ]
-const voiceLanguage = () => fromStore('speech-language', 'system')
+const voiceLanguage = () => {
+  const language = fromStore('speech-language', 'system')
+  return language === 'ru-RU' || language === 'en-US' ? language : 'system'
+}
 function loadDemoProfiles() {
   for (const p of demoMacs) {
     const saved = fromStore('profiles.' + p.host, null)
@@ -127,7 +130,7 @@ function sampleChat(p, f, account = 0, selection = {}) {
     serviceTier: selection.serviceTier ?? f.serviceTier ?? '',
     profile: f.id,
     permissionMode: newChatMode(f),
-    title: 'Новый чат',
+    title: tr("Новый чат"),
     note: '',
     prompt: '',
     updated: Date.now(),
@@ -147,12 +150,12 @@ function sampleChat(p, f, account = 0, selection = {}) {
 function preferenceDetail(p, page) {
   const head =
     page === 'agents'
-      ? 'Агенты'
+      ? tr("Агенты")
       : page === 'edit'
         ? s.profileEdit?.id
-          ? 'Профиль агента'
-          : 'Добавить агента'
-        : 'Голосовое управление'
+          ? tr("Профиль агента")
+          : tr("Добавить агента")
+        : tr("Голосовое управление")
   let body = ''
   const group = (title, rows, note = '') =>
     `<section><div class="pref-caption"><h2>${esc(title)}</h2></div><div class="pref-items">${rows}</div>${note ? '<p class="pref-note">' + esc(note) + '</p>' : ''}</section>`
@@ -161,32 +164,32 @@ function preferenceDetail(p, page) {
   if (page === 'voice') {
     body =
       group(
-        'Микрофон в чате',
-        pick('voice-mode:1', 'Команды и диктовка', voiceMode()) +
-          pick('voice-mode:0', 'Только диктовка', !voiceMode()),
-        'Диктовка заполняет черновик. Отправляешь ты.',
+        tr("Микрофон в чате"),
+        pick('voice-mode:1', tr("Команды и диктовка"), voiceMode()) +
+          pick('voice-mode:0', tr("Только диктовка"), !voiceMode()),
+        tr("Диктовка заполняет черновик. Отправляешь ты."),
       ) +
       group(
-        'Язык распознавания',
+        tr("Язык распознавания"),
         (desktop()
-          ? [['system', 'Автоматически'], ...languages.slice(1), ['uk-UA', 'Українська']]
-          : languages
+          ? [['system', tr("Автоматически")], ...languages().slice(1)]
+          : languages()
         )
           .map(([k, t]) => pick('voice-lang:' + k, t, voiceLanguage() === k))
           .join(''),
         desktop()
-          ? 'TinyASR распознаёт речь на этом Маке. Аудио не сохраняется. В черновик попадает только текст.'
+          ? tr("TinyASR распознаёт речь на этом Маке. Аудио не сохраняется. В черновик попадает только текст.")
           : '',
       ) +
       (voiceMode()
-        ? `<section><div class="pref-caption"><h2>Примеры команд</h2></div><div class="phrase-list">${['Покажи задачи', 'Открой терминал', 'Покажи лимиты', 'Открой симуляторы' + (p ? ' на ' + p.name : '')].map((t) => '<span>' + icon('audio-lines', 16) + esc(t) + '</span>').join('')}</div></section>`
+        ? `<section><div class="pref-caption"><h2>${tr("Примеры команд")}</h2></div><div class="phrase-list">${[tr("Покажи задачи"), tr("Открой терминал"), tr("Покажи лимиты"), tr("Открой симуляторы") + (p ? tr(" на ") + p.name : '')].map((t) => '<span>' + icon('audio-lines', 16) + esc(t) + '</span>').join('')}</div></section>`
         : '')
   } else if (!p) {
     body = noMac()
   } else if (page === 'agents') {
     const scan =
       s.live && p.snapshot?.agentScan && !p.offline
-        ? btn('catalog-refresh', 'refresh-cw', 'Найти агентов и модели заново', '', 15)
+        ? btn('catalog-refresh', 'refresh-cw', tr("Найти агентов и модели заново"), '', 15)
         : ''
     body =
       '<section><div class="pref-caption"><h2>' +
@@ -213,10 +216,10 @@ function preferenceDetail(p, page) {
     const account =
       (!f.id || f.custom) && ['codex', 'claude'].includes(f.tools)
         ? group(
-            'Авторизация',
-            pick('profile-auth:0', 'Основной аккаунт', !f.separate) +
-              pick('profile-auth:1', 'Отдельный аккаунт', f.separate),
-            f.separate && !f.id ? 'После добавления войди в аккаунт через терминал этого профиля.' : '',
+            tr("Авторизация"),
+            pick('profile-auth:0', tr("Основной аккаунт"), !f.separate) +
+              pick('profile-auth:1', tr("Отдельный аккаунт"), f.separate),
+            f.separate && !f.id ? tr("После добавления войди в аккаунт через терминал этого профиля.") : '',
           )
         : ''
     const saved = p.profiles.find((v) => v.id === f.id)
@@ -226,24 +229,24 @@ function preferenceDetail(p, page) {
       !!saved.separate === f.separate &&
       p.profiles.some((v) => v.id === 'shell')
         ? group(
-            'Вход',
-            line('profile-login', 'square-terminal', 'Войти через CLI', icon('arrow-up-right', 15)),
+            tr("Вход"),
+            line('profile-login', 'square-terminal', tr("Войти через CLI"), icon('arrow-up-right', 15)),
             '',
           )
         : ''
     body =
       group(
         p.name,
-        provider + field('label', 'Название', profileDrivers[f.tools]) + profileOptions(p, f, field),
+        provider + field('label', tr("Название"), profileDrivers[f.tools]) + profileOptions(p, f, field),
         f.tools === 'omp'
-          ? 'Аккаунт и список моделей берутся из выбранного профиля OMP на этом Маке.'
+          ? tr("Аккаунт и список моделей берутся из выбранного профиля OMP на этом Маке.")
           : '',
       ) +
       account +
       login +
-      `<div class="pref-commit">${f.custom && f.id ? act('profile-remove', s.confirmRemove ? 'Подтвердить удаление' : 'Удалить', 'remove-agent') : ''}<div class="spacer"></div>${act('back', 'Отмена', 'cancel-agent')}${act('profile-save', f.id ? 'Сохранить' : 'Добавить', 'save-agent')}</div>`
+      `<div class="pref-commit">${f.custom && f.id ? act('profile-remove', s.confirmRemove ? tr("Подтвердить удаление") : tr("Удалить"), 'remove-agent') : ''}<div class="spacer"></div>${act('back', tr("Отмена"), 'cancel-agent')}${act('profile-save', f.id ? tr("Сохранить") : tr("Добавить"), 'save-agent')}</div>`
   }
-  return `<section class="preferences" role="dialog" aria-modal="true" aria-label="${head}"><header>${btn('back', 'arrow-left', 'Назад')}<b>${head}</b></header>
+  return `<section class="preferences" role="dialog" aria-modal="true" aria-label="${head}"><header>${btn('back', 'arrow-left', tr("Назад"))}<b>${head}</b></header>
    <div class="preferences-body"><div class="pref-content">${body}</div></div></section>`
 }
 function agentTypes(p) {
@@ -284,8 +287,8 @@ function preferenceAction(k, v, index) {
   } else if (k === 'profile-auth') s.profileEdit.separate = v === '1'
   else if (k === 'profile-login') {
     const f = p?.profiles.find((profile) => profile.id === s.profileEdit?.id)
-    if (!f || p.offline) return toast('Мак не в сети')
-    if (!s.live) return toast('Вход доступен в приложении на подключённом Маке')
+    if (!f || p.offline) return toast(tr("Мак не в сети"))
+    if (!s.live) return toast(tr("Вход доступен в приложении на подключённом Маке"))
     s.popup = ''
     s.prefs = false
     s.prefPage = ''
@@ -320,9 +323,9 @@ async function saveProfile(p, remove) {
     !remove &&
     p.profiles.some((v) => v.id !== form.id && v.label.toLowerCase() === label.toLowerCase())
   )
-    return toast('Укажи уникальное название профиля')
+    return toast(tr("Укажи уникальное название профиля"))
   if (!remove && model && (/[\s\u0000-\u001f]/.test(model) || model.startsWith('-')))
-    return toast('Проверь идентификатор модели')
+    return toast(tr("Проверь идентификатор модели"))
   const item = {
     id: form.id,
     base: form.base,
@@ -363,7 +366,7 @@ async function saveProfile(p, remove) {
       draw()
     }
   } catch (e) {
-    toast(e.message || 'Не удалось сохранить профиль')
+    toast(e.message || tr("Не удалось сохранить профиль"))
   } finally {
     form.busy = false
   }

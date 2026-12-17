@@ -6,6 +6,7 @@ import { WHATS_NEW } from '../vendor/progress/src/view/whats-new.ts'
 import { composeBoard } from '../vendor/tasks/src/shared/board.ts'
 import { EMPTY_FILTERS, LANE_ORDER, LANE_STATUS, NO_CAPS } from '../vendor/tasks/src/shared/model.ts'
 import { parseSettings } from '../vendor/tasks/src/shared/settings.ts'
+const uiLabel = (ru, en) => globalThis.document?.documentElement?.lang === 'en' ? en : ru
 const signals = new Map(),
   awaiting = new Map()
 const stash = new Map([['whatsNew.seen', WHATS_NEW[0].id]])
@@ -34,7 +35,7 @@ function ask(op, entry, answer) {
     const seq = ++serial
     const timeout = setTimeout(() => {
       awaiting.delete(seq)
-      fail(Error('Нет ответа Мака'))
+      fail(Error(uiLabel('Нет ответа Мака', 'The Mac did not respond')))
     }, 22000)
     awaiting.set(seq, { ok, fail, timeout })
     post({ op, seq, id: entry.id, rev: entry.rev, answer })
@@ -61,6 +62,11 @@ window.addEventListener('message', (e) => {
   if (!msg.state) return
   const old = data
   data = msg.state
+  if (data.locale && old?.locale !== data.locale) {
+    window.orca.locale = data.locale
+    // Reuse the panel's own preference handler so explicit overrides survive.
+    if (old) emit('settings', { key: 'language', value: preferences.language })
+  }
   document.documentElement.classList.toggle('dark', data.dark)
   document.documentElement.toggleAttribute('data-mac', !!data.mac)
   if (!old || old.dark !== data.dark) {
@@ -188,7 +194,7 @@ function asCard(r) {
     },
     context: null,
     usage: null,
-    error: r.failed ? 'Остановлено или завершено с ошибкой' : null,
+    error: r.failed ? uiLabel('Остановлено или завершено с ошибкой', 'Stopped or failed') : null,
     permission: null,
     parent: r.parent
       ? {
@@ -272,16 +278,16 @@ async function request(method, arg = {}) {
       )
         return { result: 'closed' }
       const answer = arg.answer.words || r.options[arg.answer.choice?.charCodeAt(0) - 65]
-      if (!answer) throw Error('Выбери вариант или напиши ответ')
+      if (!answer) throw Error(uiLabel('Выбери вариант или напиши ответ', 'Select an option or enter a reply'))
       return ask('answer', r, answer)
     }
     case 'attachment.open': {
       if (!arg.sessionId || !r || arg.href || arg.reveal)
-        throw Error('Доступен просмотр файла на этом устройстве')
+        throw Error(uiLabel('Доступен просмотр файла на этом устройстве', 'You can preview this file on this device'))
       return ask(arg.source ? 'result-source' : 'full-result', r, arg.ref)
     }
     case 'attachment.preview': {
-      if (!r || !r.live) throw Error('Для просмотра нужен подключённый Mac')
+      if (!r || !r.live) throw Error(uiLabel('Для просмотра нужен подключённый Mac', 'Connect a Mac to preview files'))
       return ask('preview', r, arg.ref)
     }
     case 'chat.reveal':
@@ -320,7 +326,7 @@ async function request(method, arg = {}) {
     }
     case 'tasks.details': {
       const item = data.runs.find((x) => x.id === arg.id)
-      if (!item) throw Error('Диалог закрыт')
+      if (!item) throw Error(uiLabel('Диалог закрыт', 'Chat closed'))
       return {
         card: asCard(item),
         children: childRows(item),
@@ -330,7 +336,7 @@ async function request(method, arg = {}) {
     case 'tasks.action': {
       const item = data.runs.find((x) => x.id === arg.id)
       if (item && arg.action === 'open') return ask('open', item)
-      return { ok: false, message: 'Действие недоступно на этом Маке' }
+      return { ok: false, message: uiLabel('Действие недоступно на этом Маке', 'This action is unavailable on this Mac') }
     }
     case 'tasks.refresh':
       post({ op: 'refresh' })
@@ -342,11 +348,11 @@ async function request(method, arg = {}) {
       lane = arg.lane
       return {}
     default:
-      throw Error('Это действие пока недоступно в Riff')
+      throw Error(uiLabel('Это действие пока недоступно в Riff', 'This action is not available in Riff yet'))
   }
 }
 window.orca = {
-  locale: 'ru-RU',
+  locale: document.documentElement.lang === 'en' ? 'en-US' : 'ru-RU',
   plugin: { request, on },
   storage: {
     get: async (k) => {

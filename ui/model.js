@@ -19,12 +19,12 @@ const line = (a, ic, t, tail = '', cl = '') =>
 const hint = (t) => `<span class="hint">${esc(t)}</span>`
 const providers = ['Codex', 'Claude', 'Kimi', 'GLM', 'DeepSeek', 'OMP']
 const models = ['GPT-5.5', 'Opus 4.8', 'K2', 'GLM', 'DeepSeek', 'OMP']
-const labels = ['Ждёт ответа', 'В работе', 'Проверить', 'Готово']
+const statusLabel = (k) => [tr("Ждёт ответа"), tr("В работе"), tr("К проверке"), tr("Готово")][k]
 const cNames = ['wait', 'run', 'review', 'ok']
 const deviceSizes = { mac: [1440, 920], tab: [1194, 834], fold: [788, 884], phone: [377, 842] }
 const panels = {
-  progress: ['gauge', 'Прогресс'],
-  tasks: ['layers', 'Задачи'],
+  get progress(){return ['gauge', tr("Прогресс")]},
+  get tasks(){return ['layers', tr("Задачи")]},
   myness: ['monitor-smartphone', 'Myness'],
 }
 const demoMacs = ['Mac Studio', 'MacBook Pro', 'Mac mini', 'MacBook Air'].map((name, i) => ({
@@ -47,16 +47,17 @@ const demoMacs = ['Mac Studio', 'MacBook Pro', 'Mac mini', 'MacBook Air'].map((n
 }))
 const baseTime = Date.now()
 const ago = (m) => baseTime - 60000 * m
+function exampleChats() {
 const demos = [
-  ['Эфир на Fold', 0, 0, 0, 1, 'Aurora', 'Плеер готов. Осталось выбрать поведение при сгибе.'],
-  ['Поиск по транскриптам', 0, 1, 1, 4, 'Sonar', 'Проверяю индекс и совпадения.'],
-  ['Сборка для macOS', 0, 5, 2, 13, 'Sonar', 'Архив подписан и готов к проверке.'],
-  ['Синхронизация заметок', 1, 1, 1, 6, 'Draft', 'Проверяю два одновременных изменения.'],
-  ['Виджет на экран', 1, 0, 3, 28, 'Aurora', 'Переключение станции работает с экрана блокировки.'],
-  ['Экспорт дорожек', 2, 4, 0, 3, 'Sonar', 'Выбери формат экспорта.'],
-  ['Сжатие обложек', 2, 2, 1, 8, 'Aurora', 'Проверяю поддержку тёмной темы.'],
-  ['Подписи в плеере', 3, 0, 2, 22, 'Aurora', 'Подписи влезают при размере шрифта 130%.'],
-  ['Горячие клавиши', 3, 3, 3, 54, 'Draft', 'Обновил сочетания для macOS.'],
+  [tr("Эфир на Fold"), 0, 0, 0, 1, 'Aurora', tr("Плеер готов. Осталось выбрать поведение при сгибе.")],
+  [tr("Поиск по транскриптам"), 0, 1, 1, 4, 'Sonar', tr("Проверяю индекс и совпадения.")],
+  [tr("Сборка для macOS"), 0, 5, 2, 13, 'Sonar', tr("Архив подписан и готов к проверке.")],
+  [tr("Синхронизация заметок"), 1, 1, 1, 6, 'Draft', tr("Проверяю два одновременных изменения.")],
+  [tr("Виджет на экран"), 1, 0, 3, 28, 'Aurora', tr("Переключение станции работает с экрана блокировки.")],
+  [tr("Экспорт дорожек"), 2, 4, 0, 3, 'Sonar', tr("Выбери формат экспорта.")],
+  [tr("Сжатие обложек"), 2, 2, 1, 8, 'Aurora', tr("Проверяю поддержку тёмной темы.")],
+  [tr("Подписи в плеере"), 3, 0, 2, 22, 'Aurora', tr("Подписи влезают при размере шрифта 130%.")],
+  [tr("Горячие клавиши"), 3, 3, 3, 54, 'Draft', tr("Обновил сочетания для macOS.")],
 ].map(([title, host, agent, status, mins, project, note], i) => ({
   id: 'run' + i,
   hostId: demoMacs[host].host,
@@ -76,47 +77,47 @@ const demos = [
   messages: [],
   prompt: [
     '',
-    'Найди, почему поиск пропускает фразы на стыках транскриптов.',
-    'Подготовь подписанную сборку для проверки на Маке.',
-    'Проверь одновременное изменение одной заметки с двух устройств.',
-    'Дай переключать станции с экрана блокировки.',
-    'Подготовь дорожки эфира к передаче звукорежиссёру.',
-    'Уменьши размер обложек. Проверь обе темы.',
-    'Проверь длинные названия станций при увеличенном тексте.',
-    'Обнови сочетания клавиш в редакторе заметок.',
+    tr("Найди, почему поиск пропускает фразы на стыках транскриптов."),
+    tr("Подготовь подписанную сборку для проверки на Маке."),
+    tr("Проверь одновременное изменение одной заметки с двух устройств."),
+    tr("Дай переключать станции с экрана блокировки."),
+    tr("Подготовь дорожки эфира к передаче звукорежиссёру."),
+    tr("Уменьши размер обложек. Проверь обе темы."),
+    tr("Проверь длинные названия станций при увеличенном тексте."),
+    tr("Обнови сочетания клавиш в редакторе заметок."),
   ][i],
   tickets: [
-    { title: 'Проверить исходники', status: 'done', minutes: 4 },
+    { title: tr("Проверить исходники"), status: 'done', minutes: 4 },
     { title, status: status < 2 ? 'working' : 'done', minutes: 10 },
-    { title: 'Проверка', status: status < 2 ? 'not_started' : 'done', minutes: 6 },
+    { title: tr("Проверка"), status: status < 2 ? 'not_started' : 'done', minutes: 6 },
   ],
 }))
 Object.assign(demos[0], {
   results: [
-    { id: 'D1', title: 'Страница эфира', path: 'aurora.html', kind: 'file' },
-    { id: 'D2', title: 'Переход между экранами', path: 'fold.mp4', kind: 'file' },
-    { id: 'D3', title: 'Результаты тестов плеера', path: 'tests.txt', kind: 'report' },
+    { id: 'D1', title: tr("Страница эфира"), path: 'aurora.html', kind: 'file' },
+    { id: 'D2', title: tr("Переход между экранами"), path: 'fold.mp4', kind: 'file' },
+    { id: 'D3', title: tr("Результаты тестов плеера"), path: 'tests.txt', kind: 'report' },
   ],
   prompt:
-    'Собери экран эфира для Fold. Хочу живую обложку в цвет звука. Покажи, как выглядит на раскрытом экране.',
-  progressTitle: 'Адаптировать плеер к сгибу экрана',
-  note: 'Проверяю переход между экранами Fold.',
-  subject: 'При складывании',
-  question: 'Как продолжать эфир на внешнем экране?',
-  options: ['Оставить мини-плеер', 'Открывать на весь экран'],
+    tr("Собери экран эфира для Fold. Хочу живую обложку в цвет звука. Покажи, как выглядит на раскрытом экране."),
+  progressTitle: tr("Адаптировать плеер к сгибу экрана"),
+  note: tr("Проверяю переход между экранами Fold."),
+  subject: tr("При складывании"),
+  question: tr("Как продолжать эфир на внешнем экране?"),
+  options: [tr("Оставить мини-плеер"), tr("Открывать на весь экран")],
   consequences: [
-    'Обложка свернётся в строку. Эфир не прервётся.',
-    'После сгиба останется только плеер с обложкой.',
+    tr("Обложка свернётся в строку. Эфир не прервётся."),
+    tr("После сгиба останется только плеер с обложкой."),
   ],
   recommend: 'A',
-  background: 'В обоих вариантах звук продолжит играть без паузы.',
+  background: tr("В обоих вариантах звук продолжит играть без паузы."),
   ticket: 'T04',
   tickets: [
-    ['Адаптивная сетка', 4, 'done'],
-    ['Живая обложка', 6, 'done'],
-    ['Управление эфиром', 4, 'done'],
-    ['Переход между экранами', 5, 'working'],
-    ['Проверка на планшете', 3, 'not_started'],
+    [tr("Адаптивная сетка"), 4, 'done'],
+    [tr("Живая обложка"), 6, 'done'],
+    [tr("Управление эфиром"), 4, 'done'],
+    [tr("Переход между экранами"), 5, 'working'],
+    [tr("Проверка на планшете"), 3, 'not_started'],
   ].map(([title, minutes, status], i) => ({
     title,
     minutes,
@@ -125,17 +126,33 @@ Object.assign(demos[0], {
     stage: i === 3 ? 'Verify' : undefined,
   })),
   activities: [
-    { text: 'Открыл приложение на эмуляторе Fold.', at: ago(5), ticket: 'T04' },
-    { text: 'Прошли все 18 тестов плеера.', at: ago(3), ticket: 'T03' },
-    { text: 'Проверил раскладку на внутреннем экране.', at: ago(2), ticket: 'T04' },
+    { text: tr("Открыл приложение на эмуляторе Fold."), at: ago(5), ticket: 'T04' },
+    { text: tr("Прошли все 18 тестов плеера."), at: ago(3), ticket: 'T03' },
+    { text: tr("Проверил раскладку на внутреннем экране."), at: ago(2), ticket: 'T04' },
   ],
 })
 Object.assign(demos[5], {
-  question: 'В каком формате сохранить дорожки?',
+  question: tr("В каком формате сохранить дорожки?"),
   options: ['WAV', 'FLAC'],
-  consequences: ['Для монтажа в редакторе.', 'Для архива без потери качества.'],
+  consequences: [tr("Для монтажа в редакторе."), tr("Для архива без потери качества.")],
   recommend: 'B',
 })
+return demos
+}
+const demos = exampleChats()
+// Replace only the original fixture fields. Drafts, user-created chats,
+// terminal sessions, edits and real provider replies must survive a switch.
+function updateSampleCopy(before) {
+  const next = exampleChats()
+  for (const [i, original] of before.entries()) {
+    const current = demos.find((chat) => chat.id === original.id)
+    if (!current) continue
+    for (const k of Object.keys(original)) {
+      if (JSON.stringify(original[k]) !== JSON.stringify(next[i][k]) &&
+          JSON.stringify(current[k]) === JSON.stringify(original[k])) current[k]=next[i][k]
+    }
+  }
+}
 function fromStore(k, fallback) {
   try {
     return JSON.parse(localStorage.getItem('cove.' + k)) ?? fallback
@@ -190,19 +207,19 @@ const count = (k) => chats().filter((c) => c.status === k).length
 const badge = (n, cl = '') => `<span class="badge ${cl}">${n}</span>`
 const logo = () => '<span class="logo"></span><strong class="word">Riff</strong>'
 const mark = (k) =>
-  `<span class="mark ${cNames[k]}" title="${labels[k]}" aria-label="${labels[k]}">${k === 0 ? '' : k === 1 ? '' : icon(k === 2 ? 'circle-dot' : 'check', 14)}</span>`
+  `<span class="mark ${cNames[k]}" title="${statusLabel(k)}" aria-label="${statusLabel(k)}">${k === 0 ? '' : k === 1 ? '' : icon(k === 2 ? 'circle-dot' : 'check', 14)}</span>`
 function panelName(name) {
-  return panels[name]?.[1] || customPlugin(name)?.title || 'Плагин'
+  return panels[name]?.[1] || customPlugin(name)?.title || tr("Плагин")
 }
 function since(time) {
   const m = Math.max(0, Math.floor((Date.now() - time) / 60000))
   return !m
-    ? 'сейчас'
+    ? tr("сейчас")
     : m < 60
-      ? m + 'м'
+      ? m + tr("м")
       : m < 1440
-        ? Math.floor(m / 60) + 'ч'
-        : Math.floor(m / 1440) + 'д'
+        ? Math.floor(m / 60) + tr("ч")
+        : Math.floor(m / 1440) + tr("д")
 }
 function getLayout() {
   const w = width(),
@@ -328,22 +345,22 @@ function renderLab() {
   uiTree.patch(
     lab,
     `<span class="lab-title">${logo()}</span><div class="switch">${[
-      ['studio', 'Диалог'],
-      ['solo', 'Фокус'],
-      ['board', 'Доска'],
+      ['studio', tr("Диалог")],
+      ['solo', tr("Фокус")],
+      ['board', tr("Доска")],
     ]
       .map(([k, t]) => act('variant:' + k, t, s.view === k ? 'on' : ''))
       .join('')}</div>
  <div class="switch">${[
-   ['auto', 'Авто'],
+   ['auto', tr("Авто")],
    ['mac', 'Mac'],
-   ['tab', 'Планшет'],
+   ['tab', tr("Планшет")],
    ['fold', 'Fold'],
-   ['phone', 'Телефон'],
+   ['phone', tr("Телефон")],
  ]
    .map(([k, t]) => act('device:' + k, t, s.device === k ? 'on' : ''))
    .join('')}</div>
- ${act('usage', icon('chart-no-axes-column', 15) + 'Лимиты', 'lab-usage')}${btn('dark', s.dark ? 'sun' : 'moon', 'Сменить тему')}${btn('reset', 'rotate-ccw', 'Сбросить макет')}`,
+ ${act('usage', icon('chart-no-axes-column', 15) + tr("Лимиты"), 'lab-usage')}${btn('dark', s.dark ? 'sun' : 'moon', tr("Сменить тему"))}${btn('reset', 'rotate-ccw', tr("Сбросить макет"))}`,
   )
 }
 function launchConfig() {
@@ -389,7 +406,7 @@ function launchConfig() {
   if (cfg.has('screen')) {
     openPanel('myness', true)
     s.preview = true
-    ls.activeDevice = { desktop: true, example: 'display', name: 'Весь экран', host: peer().host }
+    ls.activeDevice = { desktop: true, example: 'display', name: tr("Весь экран"), host: peer().host }
   }
   if (cfg.has('viewer')) {
     openPanel('myness', true)
@@ -426,7 +443,7 @@ function launchConfig() {
         {
           id: 'audio',
           kind: 'folder',
-          name: 'Аудиоплеер',
+          name: tr("Аудиоплеер"),
           parent: '',
           icon: 'headphones',
           color: '#7554d9',
@@ -451,7 +468,7 @@ function launchConfig() {
     switchChat(c.id)
     closePanel()
     c.formatted = true
-    c.prompt = 'Проверь, что трек продолжает играть при раскрытии Fold.'
+    c.prompt = tr("Проверь, что трек продолжает играть при раскрытии Fold.")
     c.draft = ''
     c.status = 3
     c.question = ''
@@ -462,7 +479,7 @@ function launchConfig() {
     closePanel()
     c.offer = {
       id: 'continue',
-      label: 'Подтверждение артефакта',
+      label: tr("Подтверждение артефакта"),
       resume: true,
       argv: [],
       status: 'offered',
@@ -475,13 +492,13 @@ function launchConfig() {
     closePanel()
     c.permission = {
       id: 'screen',
-      tool: 'Внешний экран',
+      tool: tr("Внешний экран"),
       detail: '',
       question: {
-        text: 'Как продолжить эфир после закрытия Fold?',
+        text: tr("Как продолжить эфир после закрытия Fold?"),
         choices: [
-          { label: 'Оставить мини-плеер', description: 'Компактное управление поверх рабочего стола' },
-          { label: 'На весь экран', description: 'Показывать плеер с обложкой эфира' },
+          { label: tr("Оставить мини-плеер"), description: tr("Компактное управление поверх рабочего стола") },
+          { label: tr("На весь экран"), description: tr("Показывать плеер с обложкой эфира") },
         ],
       },
     }
@@ -490,7 +507,7 @@ function launchConfig() {
     const c = demos[1]
     switchChat(c.id)
     closePanel()
-    c.permission = { id: 'one', tool: 'Сохранить отчёт о проверке', detail: 'reports/search.md' }
+    c.permission = { id: 'one', tool: tr("Сохранить отчёт о проверке"), detail: 'reports/search.md' }
   }
   if (cfg.has('slash')) current().draft = '/'
   if (cfg.has('branch') || cfg.has('permissions') || cfg.has('models') || cfg.has('context'))

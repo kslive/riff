@@ -39,6 +39,7 @@ function pluginData() {
     macs: macList,
     active,
     dark: s.dark,
+    locale: appLocale(),
     mac: macLayout(),
     ask: s.ask,
     all: s.all,
@@ -65,7 +66,7 @@ function revealFrame(frame, theme) {
 function extensionDocument() {
   return extensionFrame.replace(
     '<html lang="ru">',
-    '<html lang="ru" data-theme="' + (s.dark ? 'dark' : 'light') + '">',
+    '<html lang="' + appLanguage + '" data-theme="' + (s.dark ? 'dark' : 'light') + '">',
   )
 }
 function postToPanel(body) {
@@ -88,7 +89,10 @@ function sendState(force = false) {
     if (!force && !state.results && signature === panelSignature) return
     panelSignature = signature
     const frame = $('#plugslot iframe')
-    if (frame) prepareFrame(frame)
+    if (frame) {
+      prepareFrame(frame)
+      frame.title = panelName(frameKind)
+    }
     postToPanel({ state: { ...state, version: ++panelVersion } })
     s.openResults = false
   }
@@ -135,7 +139,7 @@ function syncPanel() {
     frame.setAttribute('sandbox', 'allow-scripts')
     frame.srcdoc = originalPanels[next].replace(
       '<html lang="en">',
-      '<html lang="ru"' + (macLayout() ? ' data-mac' : '') + ' class="' + (s.dark ? 'dark' : '') + '">',
+      '<html lang="' + appLanguage + '"' + (macLayout() ? ' data-mac' : '') + ' class="' + (s.dark ? 'dark' : '') + '">',
     )
     node.append(frame)
   } else if (next) sendState()
@@ -196,7 +200,7 @@ window.addEventListener('message', async (event) => {
     typeof answer === 'string'
   ) {
     if (!resultList(r).some((e) => e.id === answer))
-      return postToPanel({ seq, error: 'Вложение недоступно' })
+      return postToPanel({ seq, error: tr("Вложение недоступно") })
     postToPanel({ seq, result: { opened: 'tab' } })
     presentDoc(r, answer, op === 'result-source')
     return
@@ -204,7 +208,7 @@ window.addEventListener('message', async (event) => {
   if (op === 'preview' && frameKind === 'progress' && s.live && typeof answer === 'string') {
     try {
       const p = ls.peers.find((p) => p.host === r.hostId)
-      if (!p || p.offline) throw Error('Мак с этим результатом недоступен')
+      if (!p || p.offline) throw Error(tr("Мак с этим результатом недоступен"))
       const result = await rpc(p, { type: 'preview', id: r.remote, ref: answer })
       if (event.source === $('#plugslot iframe')?.contentWindow) postToPanel({ seq, result })
     } catch (e) {
@@ -222,13 +226,13 @@ window.addEventListener('message', async (event) => {
   }
 })
 async function giveAnswer(r, rev, answer) {
-  if (!answer.trim() || rev !== r.rev || r.status !== 0) throw Error('Вопрос уже изменился')
+  if (!answer.trim() || rev !== r.rev || r.status !== 0) throw Error(tr("Вопрос уже изменился"))
   if (s.live) return liveAnswer(r, answer)
   r.rev++
   r.status = 1
   r.answer = answer
   r.updated = Date.now()
-  r.note = 'Применяю ответ и проверяю переход.'
+  r.note = tr("Применяю ответ и проверяю переход.")
   r.draft = ''
   draw()
 }
@@ -247,7 +251,7 @@ function deviceRow(name, size, ico, i) {
     'dev:' + i,
     `<span class="sim-icon">${icon(ico, 19)}</span><span class="grow"><b>${esc(name)}</b>${hint(size)}</span>${icon('chevron-right', 14)}`,
     'device-row',
-    'Открыть ' + name,
+    tr("Открыть ") + name,
   )
 }
 function viewer(p) {
@@ -259,14 +263,14 @@ function viewer(p) {
       : demo?.[0]
   const kind = demo?.[2] === 'tablet' ? 'tablet-frame' : /fold/i.test(name) ? '' : 'slim'
   return `<div class="viewer">
-   <div class="monitor">${s.live ? '<img id="frame" hidden alt="Последний кадр устройства"><span id="loading">Загружаю кадр…</span>' : identity?.desktop ? desktopExample(identity, p) : `<div class="bezel ${kind}">${recordArt(true)}</div>`}</div>
+   <div class="monitor">${s.live ? `<img id="frame" hidden alt="${tr("Последний кадр устройства")}"><span id="loading">${tr("Загружаю кадр…")}</span>` : identity?.desktop ? desktopExample(identity, p) : `<div class="bezel ${kind}">${recordArt(true)}</div>`}</div>
   </div>`
 }
 function menu(title) {
   const c = current(),
     p = popupMac()
   const h = (t) =>
-    `<header><b class="grow">${esc(t)}</b><span class="spacer"></span>${btn('dismiss', 'x', 'Закрыть', '', 16)}</header>`
+    `<header><b class="grow">${esc(t)}</b><span class="spacer"></span>${btn('dismiss', 'x', tr("Закрыть"), '', 16)}</header>`
   switch (title) {
     case 'chatName':
     case 'chatMenu':
@@ -301,7 +305,7 @@ function menu(title) {
       return modelMenu(c, p)
     case 'connections':
       return (
-        h('Маки') +
+        h(tr("Маки")) +
         macs()
           .map((m, i) =>
             act(
@@ -313,7 +317,7 @@ function menu(title) {
           .join('') +
         (mobilePrimary()
           ? ''
-          : line('pair', 'qr-code', 'Подключить Mac') + '<div data-nearby>' + nearbyList() + '</div>')
+          : line('pair', 'qr-code', tr("Подключить Mac")) + '<div data-nearby>' + nearbyList() + '</div>')
       )
     case 'iconMotion':
       return motionMenu()
@@ -330,23 +334,23 @@ function menu(title) {
     case 'contextUsage':
       return contextCard(c)
     case 'pair':
-      return h('Подключить Mac') + pairing()
+      return h(tr("Подключить Mac")) + pairing()
     case 'hostChats':
       return hostChats(macs()[s.target])
     case 'endTerminal':
-      return `<header><b>Завершить процесс?</b></header><p>${esc(s.terminal?.profile.label)} · ${esc(s.terminal?.p.name)}</p><div class="team-go">${act('dismiss', 'Отмена', 'cancel-agent')}${act('end-confirm', 'Завершить', 'remove-agent')}</div>`
+      return `<header><b>${tr("Завершить процесс?")}</b></header><p>${esc(s.terminal?.profile.label)} · ${esc(s.terminal?.p.name)}</p><div class="team-go">${act('dismiss', tr("Отмена"), 'cancel-agent')}${act('end-confirm', tr("Завершить"), 'remove-agent')}</div>`
     case 'disconnect': {
       const target = macs()[s.target]
-      return `<header><b>${esc(target?.name)}</b></header><p>${target?.offline ? 'Мак недоступен. Подключение будет удалено с этого устройства.' : 'Терминалы этого подключения закроются. Чтобы вернуться, понадобится новый QR-код.'}</p><div class="team-go">${act('dismiss', 'Отмена', 'cancel-agent')}${act('forget-confirm', target?.offline ? 'Удалить' : 'Отключить', 'remove-agent')}</div>`
+      return `<header><b>${esc(target?.name)}</b></header><p>${target?.offline ? tr("Мак недоступен. Подключение будет удалено с этого устройства.") : tr("Терминалы этого подключения закроются. Чтобы вернуться, понадобится новый QR-код.")}</p><div class="team-go">${act('dismiss', tr("Отмена"), 'cancel-agent')}${act('forget-confirm', target?.offline ? tr("Удалить") : tr("Отключить"), 'remove-agent')}</div>`
     }
     case 'host': {
       const m = macs()[s.target]
       return (
         h(m?.name || 'Mac') +
-        line('lib-custom:' + s.target, 'pencil', 'Название и значок') +
+        line('lib-custom:' + s.target, 'pencil', tr("Название и значок")) +
         (!m?.offline ? line('mh:' + s.target, 'monitor-smartphone', 'Myness') : '') +
         (s.live && !m?.via && !m?.local
-          ? line('disconnect', 'link-2-off', m?.offline ? 'Убрать с устройства' : 'Отключить Mac')
+          ? line('disconnect', 'link-2-off', m?.offline ? tr("Убрать с устройства") : tr("Отключить Mac"))
           : '')
       )
     }

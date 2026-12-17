@@ -65,7 +65,12 @@ extension Workspace: WKUIDelegate {
           }
         }
       }
-    } catch { reply(id, "{\"error\":\"Файл не получен целиком\"}") }
+    } catch {
+      reply(
+        id,
+        "{\"error\":\(jsonString(riffText("Файл не получен целиком", "Incomplete file transfer")))}"
+      )
+    }
   }
   func reply(_ id: Int, _ response: String) {
     DispatchQueue.main.async { [weak self] in
@@ -73,6 +78,8 @@ extension Workspace: WKUIDelegate {
     }
   }
   private func fileAlert() {
-    web.evaluateJavaScript("window.toast('Не удалось открыть или сохранить файл')")
+    web.evaluateJavaScript(
+      "window.toast(\(jsonString(riffText("Не удалось открыть или сохранить файл", "Couldn’t open or save the file"))))"
+    )
   }
 }

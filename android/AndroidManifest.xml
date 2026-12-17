@@ -6,7 +6,7 @@
  <uses-feature android:name="android.hardware.camera" android:required="false"/>
  <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
  <application android:label="Riff" android:theme="@style/RiffTheme" android:icon="@mipmap/riff" android:roundIcon="@mipmap/riff" android:allowBackup="false" android:usesCleartextTraffic="false" android:extractNativeLibs="false" android:enableOnBackInvokedCallback="false">
-  <activity android:name=".MainActivity" android:resizeableActivity="true" android:exported="true" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|uiMode">
+  <activity android:name=".MainActivity" android:resizeableActivity="true" android:exported="true" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|uiMode|locale|layoutDirection">
    <intent-filter>
     <action android:name="android.intent.action.MAIN"/>
     <category android:name="android.intent.category.LAUNCHER"/>

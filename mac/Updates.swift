@@ -39,7 +39,10 @@ enum AppRelease {
       let ptr = request.withCString({ payload in
         root.path.withCString { cove_update_native(payload, $0) }
       })
-    else { return "{\"error\":\"Проверка недоступна\"}" }
+    else {
+      return
+        "{\"error\":\(jsonString(riffText("Проверка недоступна", "Update check unavailable")))}"
+    }
     defer { cove_release(ptr) }
     return String(cString: ptr)
   }
@@ -184,8 +187,10 @@ extension Workspace {
     picker.canChooseFiles = false
     picker.canChooseDirectories = true
     picker.allowsMultipleSelection = false
-    picker.message = "Папка с пакетом Riff и его подписью .json"
-    picker.prompt = "Проверить"
+    picker.message = riffText(
+      "Папка с пакетом Riff и его подписью .json",
+      "Choose the folder containing the Riff package and its signed .json file")
+    picker.prompt = riffText("Проверить", "Verify")
     picker.beginSheetModal(for: window) { [weak self] outcome in
       guard outcome == .OK, let url = picker.url, let self else { return }
       self.bridgeQueue.async {
@@ -206,15 +211,20 @@ extension Workspace {
             if value.hasPrefix("true") { loaded = true }
           }
           let message =
-            loaded ? "Пакеты проверены и доступны для обновления" : "Эти версии уже доступны"
+            loaded
+            ? riffText(
+              "Пакеты проверены и доступны для обновления", "Packages verified and ready to install"
+            ) : riffText("Эти версии уже доступны", "These versions are already available")
           DispatchQueue.main.async {
             self.web.evaluateJavaScript("window.covePackagesLoaded(\(jsonString(message)))")
           }
         } catch {
           DispatchQueue.main.async {
             self.alert(
-              "Не удалось проверить пакет",
-              "В одной папке должны лежать архив или APK и его подписанный файл .json для этой сборки Riff."
+              riffText("Не удалось проверить пакет", "Couldn’t verify the package"),
+              riffText(
+                "В одной папке должны лежать архив или APK и его подписанный файл .json для этой сборки Riff.",
+                "Put the archive or APK and its matching signed .json file in the same folder.")
             )
           }
         }
@@ -223,7 +233,9 @@ extension Workspace {
   }
   func releaseRequest(_ text: String, _ id: Int, _ op: String) {
     guard !smoke else {
-      reply(id, "{\"error\":\"Проверка недоступна\"}")
+      reply(
+        id, "{\"error\":\(jsonString(riffText("Проверка недоступна", "Update check unavailable")))}"
+      )
       return
     }
     let pipe = requests
@@ -249,14 +261,17 @@ extension Workspace {
         var remove = true
         defer { if remove { candidate.clean() } }
         if let p = running, p.isRunning {
-          let ok: Bool = self.controlQueue.sync {
-            guard let pipe, let response else { return false }
+          let ok: Bool = try self.controlQueue.sync {
+            guard let pipe, let response else { throw HostReplies.Failure.closed }
             do {
-              try pipe.write(contentsOf: Data("prepare_update\n".utf8))
-              let bytes = response.availableData
-              let status = try JSONSerialization.jsonObject(with: bytes) as? [String: Any]
-              return status?["ready"] as? Bool == true
-            } catch { return false }
+              let status = try response.request("prepare_update", on: pipe)
+              guard let ready = status["ready"] as? Bool else { throw HostReplies.Failure.invalid }
+              return ready
+            } catch {
+              // The host may have reserved maintenance even if its reply was late.
+              try? pipe.write(contentsOf: Data("cancel_update\n".utf8))
+              throw error
+            }
           }
           guard ok else { throw AppRelease.Failure.busy }
           held = true
@@ -275,10 +290,21 @@ extension Workspace {
         let message: String
         switch error {
         case AppRelease.Failure.disk:
-          message = "Перенеси Riff в доступную для записи папку «Программы»"
+          message = riffText(
+            "Перенеси Riff в доступную для записи папку «Программы»",
+            "Move Riff to a writable Applications folder")
+        case is HostReplies.Failure:
+          message = riffText(
+            "Локальный сервер не ответил. Обновление отменено, попробуй ещё раз.",
+            "The local server didn’t respond. The update was cancelled. Try again.")
         case AppRelease.Failure.busy:
-          message = "Дождись завершения запросов и закрой активные терминалы"
-        default: message = "Не удалось проверить и установить пакет macOS"
+          message = riffText(
+            "Дождись завершения запросов и закрой активные терминалы",
+            "Wait for requests to finish and close active terminals")
+        default:
+          message = riffText(
+            "Не удалось проверить и установить пакет macOS",
+            "Couldn’t verify and install the macOS update")
         }
         self.reply(id, "{\"error\":\(jsonString(message))}")
       }

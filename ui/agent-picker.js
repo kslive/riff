@@ -76,10 +76,10 @@ function pickerProfileControls(state, f) {
     btn(
       'model-pin:' + f.i,
       yes ? 'pin-off' : 'pin',
-      yes ? 'Открепить' : 'Закрепить профиль',
+      yes ? tr("Открепить") : tr("Закрепить профиль"),
       'pin-place' + (yes ? ' is-pinned' : ''),
       14,
-    ) + btn('prefs:edit:' + f.i, 'settings-2', 'Изменить профиль ' + f.label, '', 15)
+    ) + btn('prefs:edit:' + f.i, 'settings-2', tr("Изменить профиль ") + f.label, '', 15)
   )
 }
 function pickerPanel(state, family) {
@@ -94,11 +94,11 @@ function pickerPanel(state, family) {
     return (
       '<div class="catalog-detail">' +
       groupBar +
-      '<p class="pref-note">Профили этой группы сейчас недоступны</p></div>'
+      `<p class="pref-note">${tr("Профили этой группы сейчас недоступны")}</p></div>`
     )
   const accounts =
     profiles.length > 1
-      ? `<div class="catalog-accounts" aria-label="Профили">${profiles
+      ? `<div class="catalog-accounts" aria-label="${tr("Профили")}">${profiles
           .map((v, i) =>
             act(
               'catalog-profile:' + i,
@@ -124,14 +124,14 @@ function pickerPanel(state, family) {
       )
     })
     .join('')
-  const apply = { create: 'Начать чат', assistant: 'Готово', settings: 'Сохранить выбор' }[mode]
+  const apply = { create: tr("Начать чат"), assistant: tr("Готово"), settings: tr("Сохранить выбор") }[mode]
   const caps = effortControl(d)
   const source =
     mode === 'settings'
       ? '<span class="catalog-source">' +
         esc(profileDrivers[driverFor(f)]) +
         ' · ' +
-        (f.separate ? 'отдельный вход' : 'авторизация в CLI') +
+        (f.separate ? tr("отдельный вход") : tr("авторизация в CLI")) +
         '</span>'
       : ''
   const isDefault =
@@ -140,23 +140,23 @@ function pickerPanel(state, family) {
     d.effort === (f.effort || '') &&
     d.serviceTier === (f.serviceTier || '')
   return `<div class="catalog-detail">
-    <div class="catalog-head">${agentIcon(profileLogo(f), 15)}<b class="grow">${esc(f.label)}</b>${pickerProfileControls(state, f)}${mode === 'settings' ? '' : btn('dismiss', 'x', 'Закрыть', '', 14)}</div>
+    <div class="catalog-head">${agentIcon(profileLogo(f), 15)}<b class="grow">${esc(f.label)}</b>${pickerProfileControls(state, f)}${mode === 'settings' ? '' : btn('dismiss', 'x', tr("Закрыть"), '', 14)}</div>
     ${groupBar}${accounts}
-    <div class="catalog-models" data-keep="models-${esc(f.id)}" aria-label="Модели">${models}</div>
+    <div class="catalog-models" data-keep="models-${esc(f.id)}" aria-label="${tr("Модели")}">${models}</div>
     ${caps}
     <div class="catalog-foot">${source}<button class="catalog-apply" data-a="catalog-apply" ${isDefault ? 'disabled' : ''}>${apply}${mode === 'create' ? icon('arrow-right', 13) : ''}</button></div>
   </div>`
 }
 function agentPicker(p, mode) {
-  if (!p) return line('pair', 'qr-code', 'Подключить Mac')
+  if (!p) return line('pair', 'qr-code', tr("Подключить Mac"))
   const rows = mode === 'assistant' ? assistantProfiles(p) : orderedProfiles(p)
   const families = pickerFamilies(rows)
   if (!families.length)
     return (
       '<p class="pref-note">' +
       (p.snapshot?.agentScan === false
-        ? 'На этом Маке выключен поиск агентов.'
-        : 'Не нашёл Codex, Claude Code, Kimi Code или OMP. Установи нужный CLI на этом Маке и обнови список.') +
+        ? tr("На этом Маке выключен поиск агентов.")
+        : tr("Не нашёл Codex, Claude Code, Kimi Code или OMP. Установи нужный CLI на этом Маке и обнови список.")) +
       '</p>'
     )
   if (!catalogUI || catalogUI.host !== p.host || catalogUI.mode !== mode)
@@ -187,9 +187,9 @@ function agentPicker(p, mode) {
       ? ''
       : act(
           mode === 'settings' ? 'prefs:edit' : 'create-profile',
-          icon('plus', 14) + 'Добавить',
+          icon('plus', 14) + tr("Добавить"),
           'catalog-add',
-          'Добавить агента',
+          tr("Добавить агента"),
         )
   return `<div class="agent-picker picker-${mode}">
   <div class="catalog-root"><div class="catalog-host" title="${esc(p.name)}">${esc(p.name)}</div>
@@ -253,8 +253,8 @@ function pickerAction(k, v, anchor) {
         g.profiles.includes(f.id),
     )
   )
-    return toast('Группа изменилась. Выбери её ещё раз')
-  if (p.offline || !p.profiles.some((v) => v.id === f.id)) return toast('Агент недоступен на этом Маке')
+    return toast(tr("Группа изменилась. Выбери её ещё раз"))
+  if (p.offline || !p.profiles.some((v) => v.id === f.id)) return toast(tr("Агент недоступен на этом Маке"))
   s.prefs = false
   if (s.live) startAgent(p, f, choice)
   else sampleChat(p, f, 0, choice)
@@ -288,10 +288,10 @@ async function savePickerDefaults(state, choice) {
     }
     if (state === catalogUI) {
       overlay()
-      toast('Выбор сохранён для новых чатов')
+      toast(tr("Выбор сохранён для новых чатов"))
     }
   } catch (e) {
-    toast(e.message || 'Не удалось сохранить выбор')
+    toast(e.message || tr("Не удалось сохранить выбор"))
   } finally {
     state.saving = false
   }
@@ -301,15 +301,15 @@ async function rescanAgents(p, el) {
   el.disabled = true
   try {
     const rows = await rpc(p, { type: 'profile_scan' })
-    if (!Array.isArray(rows)) throw Error('Проверь версию Riff на этом Маке')
+    if (!Array.isArray(rows)) throw Error(tr("Проверь версию Riff на этом Маке"))
     p.profiles = p.snapshot.profiles = rows
     if (p === popupMac() && s.prefPage === 'agents') {
       catalogUI = null
       overlay()
-      toast('Список агентов обновлён')
+      toast(tr("Список агентов обновлён"))
     }
   } catch (e) {
-    toast(e.message || 'Не удалось найти агентов')
+    toast(e.message || tr("Не удалось найти агентов"))
   } finally {
     el.disabled = false
   }

@@ -32,7 +32,7 @@ public final class ScanActivity extends Activity implements TextureView.SurfaceT
         preview.setSurfaceTextureListener(this);
         root.addView(preview);
         Button close=new Button(this);
-        close.setText("Наведи на QR Riff   ·   Отмена");
+        close.setText(RiffLanguage.text(ScanActivity.this, R.string.scan));
         close.setOnClickListener(v->finish());
         FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER_HORIZONTAL|Gravity.BOTTOM);
         lp.bottomMargin=(int)(54*getResources().getDisplayMetrics().density);
@@ -81,7 +81,7 @@ public final class ScanActivity extends Activity implements TextureView.SurfaceT
             });
             camera.startPreview();
         }catch(Exception e){
-            Toast.makeText(this,"Камера недоступна. Вставь код вручную.",Toast.LENGTH_LONG).show();
+            Toast.makeText(this,RiffLanguage.text(ScanActivity.this, R.string.camera_error),Toast.LENGTH_LONG).show();
             stop();finish();
         }
     }

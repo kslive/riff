@@ -1,6 +1,7 @@
 // Only this trusted, hash-pinned renderer touches the DOM inside the opaque iframe.
 // The supplied script has its own worker, a small message API and no network.
 'use strict'
+const uiLabel = (ru, en) => globalThis.document?.documentElement?.lang === 'en' ? en : ru
 const root = document.querySelector('main')
 const style = document.querySelector('#theme')
 let worker,
@@ -14,8 +15,8 @@ function abort() {
   for (const timer of pending.values()) clearTimeout(timer)
   pending.clear()
   root.textContent = document.documentElement.hasAttribute('data-inline')
-    ? 'Не удалось отобразить пример.'
-    : 'Не удалось запустить плагин. Попроси агента проверить его.'
+    ? uiLabel('Не удалось отобразить пример.', 'Unable to render the preview.')
+    : uiLabel('Не удалось запустить плагин. Попроси агента проверить его.', 'Unable to run the plugin. Ask the agent to check it.')
 }
 const tags = new Set(
   'article main aside section nav header footer figure figcaption div span p small strong em b i s sup sub code pre kbd br hr h1 h2 h3 h4 h5 h6 ul ol li table thead th tbody td tr tfoot time label output input select textarea option button progress meter details summary img svg g circle path line polyline rect polygon text tspan ellipse'.split(
@@ -103,7 +104,8 @@ function launch(view, api) {
 }
 window.addEventListener('message', (e) => {
   if (e.source !== parent || e.data?.coveExtension !== 1) return
-  const { view, api, theme, value } = e.data
+  const { view, api, theme, value, language } = e.data
+  if (language === 'ru' || language === 'en') document.documentElement.lang = language
   const repaint = !loaded || document.documentElement.dataset.theme !== theme
   if (!loaded && view) {
     if (e.data.inline) {
@@ -122,7 +124,7 @@ window.addEventListener('message', (e) => {
   }
   document.documentElement.dataset.theme = theme
   saving = false
-  dispatch({ op: 'state', value, theme })
+  dispatch({ op: 'state', value, theme, language: document.documentElement.lang })
   if (repaint)
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {

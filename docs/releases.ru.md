@@ -4,23 +4,23 @@
 
 Открытый код · MIT · Apple Silicon и ARM64
 
-## [0.1.9 · Открытый код и обновления](https://github.com/kslive/riff/releases/tag/v0.1.9)
+## [0.1.10 · Приглашения по QR, обновления и язык интерфейса](https://github.com/kslive/riff/releases/tag/v0.1.10)
 
-**16 декабря 2026 г.** · Сборка 19 · Релиз
+**17 декабря 2026 г.** · Сборка 20 · Релиз
 
 **Лёгкий клон Orca с ядром на Rust.** Общайся с агентами, запускай команды и проверяй результат в одном окне.
 
 ![Чат, макет плеера, результаты тестов в терминале и панель прогресса.](release/hero.ru.png)
 
-- Riff выходит под лицензией MIT. Приложения для Mac и Android можно собрать из исходников, а демоверсию запустить без учётной записи.
-- Mac проверяет открытые релизы без GitHub CLI и входа в аккаунт. Riff проверяет подписи пакетов для Mac и Android отдельно.
-- Шесть иллюстраций на русском и английском показывают Ассистента, глубину рассуждения, параллельную работу агентов и вкладки с результатами.
+- Кнопка «Показать QR этого Мака» работает и при запущенном сервере. Короткий ответ сервера больше не задерживает показ кода и установку обновлений.
+- Если в 0.1.9 завис запрос QR, сохрани черновики, дождись завершения задач и выйди через ⌘Q. Снова открой Riff и установи обновление до следующего запроса QR.
+- Riff учитывает язык устройства. На Mac и Android можно выбрать русский или английский в разделе «Настройки → Оформление → Язык». Текст чатов, имена файлов и ответы агентов сохраняются в исходном виде.
 
 | Пакет | Скачать | Размер |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.9/Riff-macOS.zip) | 47,0 МБ |
-| Android · Телефон или планшет · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.9/Riff-arm64.apk) | 2,2 МБ |
-| Riff Server · Фоновый сервер · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.9/Riff-Server.zip) | 2,7 МБ |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.10/Riff-macOS.zip) | 47,0 МБ |
+| Android · Телефон или планшет · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.10/Riff-arm64.apk) | 2,2 МБ |
+| Riff Server · Фоновый сервер · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.10/Riff-Server.zip) | 2,7 МБ |
 
 ### Ассистент · Где нужен мой ответ?
 
@@ -30,7 +30,7 @@
 
 ![Ассистент показывает два вопроса и результат поручения на Маке и Android.](release/assistant.ru.png)
 
-В исходном чате сохраняются агент и история. Открой карточку поручения, чтобы проверить результат или запрос прав. Диктовка работает на Маке на русском, английском и украинском языках.
+В исходном чате сохраняются агент и история. Открой карточку поручения, чтобы проверить результат или запрос прав. Диктовка работает на Маке на русском и английском языках.
 
 ### Возможности
 
@@ -45,9 +45,25 @@ Riff использует системные WebKit и Android WebView. В ар�
 
 > Подключай только доверенные устройства. В новых чатах у совместимых агентов полный доступ. Чтобы подтверждать действия, выбери «Спрашивать» в меню щита перед отправкой сообщения.
 
-На иллюстрациях показаны вымышленные проекты. Интерфейс приложения на русском языке.
+На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».
 
-[Контрольные суммы](https://github.com/kslive/riff/releases/download/v0.1.9/SHA256SUMS) · [Руководство](guide.ru.md) · [Обновление и OTA](updates.ru.md) · [Страница релизов для скачивания](https://github.com/kslive/riff/releases/download/v0.1.9/Riff-Releases.html) · [Знакомство с Riff](../README.ru.md)
+[Контрольные суммы](https://github.com/kslive/riff/releases/download/v0.1.10/SHA256SUMS) · [Руководство](guide.ru.md) · [Обновление и OTA](updates.ru.md) · [Страница релизов для скачивания](https://github.com/kslive/riff/releases/download/v0.1.10/Riff-Releases.html) · [Знакомство с Riff](../README.ru.md)
+
+## [0.1.9 · Открытый код и обновления](https://github.com/kslive/riff/releases/tag/v0.1.9)
+
+**16 декабря 2026 г.** · Сборка 19 · Релиз
+
+- Riff выходит под лицензией MIT. Приложения для Mac и Android можно собрать из исходников, а демоверсию запустить без учётной записи.
+- Mac проверяет открытые релизы без GitHub CLI и входа в аккаунт. Riff проверяет подписи пакетов для Mac и Android отдельно.
+- Шесть иллюстраций на русском и английском показывают Ассистента, глубину рассуждения, параллельную работу агентов и вкладки с результатами.
+
+| Пакет | Скачать | Размер |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.9/Riff-macOS.zip) | 47,0 МБ |
+| Android · Телефон или планшет · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.9/Riff-arm64.apk) | 2,2 МБ |
+| Riff Server · Фоновый сервер · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.9/Riff-Server.zip) | 2,7 МБ |
+
+[Контрольные суммы](https://github.com/kslive/riff/releases/download/v0.1.9/SHA256SUMS)
 
 ## [0.1.8 · История чата, очередь сообщений и Android](https://github.com/kslive/riff/releases/tag/v0.1.8-preview)
 

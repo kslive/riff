@@ -1,28 +1,28 @@
 // Command suggestions stay attached to the editor. A tap never submits a partial question.
-const commands = [
-  ['side', '<вопрос>', 'Задать вопрос в отдельной ветке этого чата'],
-  ['btw', '<вопрос>', 'Спросить в стороне, сохранив основной диалог'],
-  ['fork', '', 'Создать ветку от последнего ответа'],
-  ['usage', '', 'Открыть лимиты этого Мака'],
-  ['plan', '', 'Перейти к планированию'],
-  ['default', '', 'Вернуться к обычной работе'],
-  ['model', '', 'Выбрать модель этого агента'],
-  ['effort', '', 'Изменить глубину рассуждения'],
-  ['permissions', '', 'Посмотреть разрешения чата'],
-  ['mcp', '', 'Посмотреть инструменты этого Мака'],
-  ['new', '', 'Начать чат с тем же агентом'],
-  ['clear', '', 'Начать с чистого контекста и сохранить старый чат'],
-  ['copy', '', 'Скопировать последний ответ'],
-  ['status', '', 'Показать контекст и состояние чата'],
-  ['terminal', '', 'Открыть терминал чата'],
-  ['progress', '', 'Открыть прогресс этой сессии'],
-  ['tasks', '', 'Открыть задачи всех Маков'],
-  ['myness', '', 'Показать симуляторы этого Мака'],
-  ['plugins', '', 'Выбрать плагин'],
-  ['orchestration', '[задача]', 'Поручить части работы субагентам'],
-  ['files', '', 'Открыть результаты в Прогрессе'],
-  ['riff', '[поручение]', 'Открыть ассистента Riff'],
-  ['settings', '', 'Открыть настройки'],
+const commands = () => [
+  ['side', tr("<вопрос>"), tr("Задать вопрос в отдельной ветке этого чата")],
+  ['btw', tr("<вопрос>"), tr("Спросить в стороне, сохранив основной диалог")],
+  ['fork', '', tr("Создать ветку от последнего ответа")],
+  ['usage', '', tr("Открыть лимиты этого Мака")],
+  ['plan', '', tr("Перейти к планированию")],
+  ['default', '', tr("Вернуться к обычной работе")],
+  ['model', '', tr("Выбрать модель этого агента")],
+  ['effort', '', tr("Изменить глубину рассуждения")],
+  ['permissions', '', tr("Посмотреть разрешения чата")],
+  ['mcp', '', tr("Посмотреть инструменты этого Мака")],
+  ['new', '', tr("Начать чат с тем же агентом")],
+  ['clear', '', tr("Начать с чистого контекста и сохранить старый чат")],
+  ['copy', '', tr("Скопировать последний ответ")],
+  ['status', '', tr("Показать контекст и состояние чата")],
+  ['terminal', '', tr("Открыть терминал чата")],
+  ['progress', '', tr("Открыть прогресс этой сессии")],
+  ['tasks', '', tr("Открыть задачи всех Маков")],
+  ['myness', '', tr("Показать симуляторы этого Мака")],
+  ['plugins', '', tr("Выбрать плагин")],
+  ['orchestration', tr("[задача]"), tr("Поручить части работы субагентам")],
+  ['files', '', tr("Открыть результаты в Прогрессе")],
+  ['riff', tr("[поручение]"), tr("Открыть ассистента Riff")],
+  ['settings', '', tr("Открыть настройки")],
 ]
 const commandUI = { items: [], slot: 0, hidden: '', id: '' }
 function profileOf(c) {
@@ -38,7 +38,7 @@ function availableCommands(c) {
   const agent = profileOf(c)
   const driver = driverFor(agent)
   const caps = hostOf(c)
-  return commands.filter(([k]) => {
+  return commands().filter(([k]) => {
     if (k === 'effort') return !!modelCaps(c).efforts.length
     if (k === 'plan')
       return !s.live || ['codex', 'claude'].includes(driver) || c.modes?.includes('plan')
@@ -82,7 +82,7 @@ function commandMenu(el, modified = false) {
     box = document.createElement('section')
     box.id = 'commands'
     box.setAttribute('role', 'listbox')
-    box.setAttribute('aria-label', 'Команды чата')
+    box.setAttribute('aria-label', tr("Команды чата"))
     el.closest('.composer').append(box)
     box.addEventListener('mousedown', (e) => e.preventDefault())
     box.addEventListener('pointermove', (e) => {
@@ -91,7 +91,7 @@ function commandMenu(el, modified = false) {
     })
   }
   box.innerHTML =
-    '<header>Команды</header>' +
+    `<header>${tr("Команды")}</header>` +
     items
       .map(
         ([name, arg, desc], i) =>
@@ -163,7 +163,7 @@ function lastAnswer(c) {
     return ''
   }
   return c === demos[0]
-    ? 'Собрал плеер. Обложка движется в ритм эфира, а при сгибе звук продолжает играть.'
+    ? tr("Собрал плеер. Обложка движется в ритм эфира, а при сгибе звук продолжает играть.")
     : c.inherited || c.note
 }
 function branchNote(c) {
@@ -182,16 +182,16 @@ function branchNote(c) {
       'related-chat',
     )
   return (
-    (source ? ref(source, 'Исходный чат') : '') +
-    child.map((m) => ref(m, m.branchType === 'side' ? 'Вопрос' : 'Ветка')).join('')
+    (source ? ref(source, tr("Исходный чат")) : '') +
+    child.map((m) => ref(m, m.branchType === 'side' ? tr("Вопрос") : tr("Ветка"))).join('')
   )
 }
 function branchChat(c, k, body) {
   const src = lastAnswer(c)
-  if (!src) return toast('Дождись ответа агента для создания ветки')
+  if (!src) return toast(tr("Дождись ответа агента для создания ветки"))
   const p = hostOf(c),
     profile = profileOf(c)
-  if (!profile) return toast('Профиль недоступен на этом Маке')
+  if (!profile) return toast(tr("Профиль недоступен на этом Маке"))
   if (k === 'new' || k === 'clear') return s.live ? startAgent(p, profile) : sampleChat(p, profile)
   const side = k !== 'fork'
   // A fork gets an independent session and a stable snapshot of the public transcript.
@@ -202,6 +202,7 @@ function branchChat(c, k, body) {
   if (fresh === c) return
   Object.assign(fresh, {
     fromChat: c.id,
+    branchTitle: c.title,
     group: c.group,
     branchType: side ? 'side' : 'fork',
     cutRev: c.loaded || c.turnRev,
@@ -209,7 +210,7 @@ function branchChat(c, k, body) {
     cwd: cwdOf(c),
     git: c.git,
     branch: c.branch,
-    title: (side ? 'Вопрос · ' : 'Ветка · ') + c.title,
+    title: (side ? tr("Вопрос · ") : tr("Ветка · ")) + c.title,
     account: c.account,
     plan: c.plan,
     permissionMode: activeMode(c),
@@ -228,9 +229,9 @@ function submitCommand(c) {
   if (!match) return false
   const key = match[1].toLowerCase()
   const name = key === 'cove' ? 'riff' : key
-  if (!commands.some(([k]) => k === name)) return false
+  if (!commands().some(([k]) => k === name)) return false
   if (!availableCommands(c).some(([k]) => k === name)) {
-    toast('Эта команда сейчас недоступна')
+    toast(tr("Эта команда сейчас недоступна"))
     return true
   }
   executeCommand(name, match[2]?.trim() || '')
@@ -249,14 +250,14 @@ function executeCommand(name, body = '') {
     return action('send')
   }
   if (body && !['plan', 'default', 'riff'].includes(name))
-    return toast('Эта команда вызывается без текста')
+    return toast(tr("Эта команда вызывается без текста"))
   if (name === 'copy') {
     const txt = lastAnswer(c)
-    if (!txt) return toast('Пока нет ответа')
+    if (!txt) return toast(tr("Пока нет ответа"))
     navigator.clipboard
       ?.writeText(txt)
-      .then(() => toast('Ответ скопирован'))
-      .catch(() => toast('Нет доступа к буферу обмена'))
+      .then(() => toast(tr("Ответ скопирован")))
+      .catch(() => toast(tr("Нет доступа к буферу обмена")))
   }
   editDraft(c, '', false)
   if (name === 'new' || name === 'clear') {
@@ -295,10 +296,10 @@ function executeCommand(name, body = '') {
 function commandSettings(what, c, p) {
   if (!c) return ''
   const title = {
-    access: 'Режим работы',
-    status: 'О чате',
-    effort: 'Глубина рассуждения',
-    mcp: 'Инструменты',
+    access: tr("Режим работы"),
+    status: tr("О чате"),
+    effort: tr("Глубина рассуждения"),
+    mcp: tr("Инструменты"),
   }[what]
   const top = `<header><b class="grow">${title}</b>${hint(p?.name || '')}</header>`
   const check = (v) => (v ? icon('check', 15) : '')
@@ -308,7 +309,7 @@ function commandSettings(what, c, p) {
   if (what === 'effort') return top + effortControl(c)
   if (what === 'mcp') {
     const snap = s.live ? p?.snapshot : null
-    const names = s.live ? snap?.mcp || [] : ['Riff', 'Браузер', 'Почта', 'Календарь']
+    const names = s.live ? snap?.mcp || [] : ['Riff', tr("Браузер"), tr("Почта"), tr("Календарь")]
     const projects = snap?.mcpProjects || []
     const cwd = cwdOf(c)
     const active = projects
@@ -318,15 +319,15 @@ function commandSettings(what, c, p) {
       `<div class="cmd-info">${icon('blocks', 14)}<span class="grow">${esc(name)}</span>${label ? hint(label) : ''}</div>`
     return (
       top +
-      names.map((v) => row(v, snap?.mcpRestricted?.includes(v) ? 'Только в OpenClaw' : '')).join('') +
+      names.map((v) => row(v, snap?.mcpRestricted?.includes(v) ? tr("Только в OpenClaw") : '')).join('') +
       projects
         .map(
           (project) =>
-            `<div class="cmd-info project-tools">${icon('folder', 14)}<b class="grow">${esc(project.folder)}</b>${hint(project === active ? 'В этом чате' : 'Только в папке')}</div>` +
+            `<div class="cmd-info project-tools">${icon('folder', 14)}<b class="grow">${esc(project.folder)}</b>${hint(project === active ? tr("В этом чате") : tr("Только в папке"))}</div>` +
             project.names.map((v) => row(v)).join(''),
         )
         .join('') +
-      (names.length ? '' : '<p class="pref-note">На этом Маке нет доступных агентов.</p>')
+      (names.length ? '' : `<p class="pref-note">${tr("На этом Маке нет доступных агентов.")}</p>`)
     )
   }
   const amount = contextAmount(c)
@@ -334,15 +335,15 @@ function commandSettings(what, c, p) {
     top +
     `<div class="cmd-info">${agentIcon(c.provider)}${esc(c.provider)}<span class="spacer"></span>${hint(c.model ? displayModel(c.model, profileOf(c)) : '')}</div>` +
     (amount != null
-      ? `<div class="cmd-info">Контекст<span class="spacer"></span>${hint('Занято ' + amount + '%')}</div>`
+      ? `<div class="cmd-info">${tr("Контекст")}<span class="spacer"></span>${hint(tr("Занято ") + amount + '%')}</div>`
       : '') +
-    line('menu:access', 'shield-check', 'Режим', hint(c.plan ? 'План' : 'Обычный')) +
-    line('usage', 'chart-no-axes-column', 'Лимиты') +
+    line('menu:access', 'shield-check', tr("Режим"), hint(c.plan ? tr("План") : tr("Обычный"))) +
+    line('usage', 'chart-no-axes-column', tr("Лимиты")) +
     (availableCommands(c).some(([k]) => k === 'effort')
       ? line(
           'menu:effort',
           'sparkles',
-          'Рассуждение',
+          tr("Рассуждение"),
           hint(effortLabel(turnSettings(c).effort || modelCaps(c).defaultEffort)),
         )
       : '')
@@ -364,6 +365,6 @@ function contextMeter(c) {
         'menu:contextUsage',
         `<svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.8"><circle cx="10" cy="10" r="8" opacity=".21"/><circle cx="10" cy="10" r="8" stroke-linecap="round" transform="rotate(-90 10 10)" pathLength="100" stroke-dasharray="${Math.max(0, Math.min(100, n))} 100"/></svg>`,
         'btn context-meter',
-        'Контекст · занято ' + n + '%',
+        tr("Контекст · занято ") + n + '%',
       )
 }

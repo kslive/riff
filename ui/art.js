@@ -75,10 +75,10 @@ const music = [
 ]
 function recordArt(full = false) {
   const [track, album, no] = music[s.player]
-  return `<div class="record cover${s.player} ${full ? 'large' : ''}" aria-label="Демонстрация плеера"><canvas class="silk" aria-hidden="true"></canvas>
- <div class="record-top"><b>${icon('audio-lines', 18)} aurora</b><span>${s.playing ? '<i></i>Эфир' : 'FM / ' + no}</span></div>
+  return `<div class="record cover${s.player} ${full ? 'large' : ''}" aria-label="${tr("Демонстрация плеера")}"><canvas class="silk" aria-hidden="true"></canvas>
+ <div class="record-top"><b>${icon('audio-lines', 18)} aurora</b><span>${s.playing ? `<i></i>${tr("Эфир")}` : 'FM / ' + no}</span></div>
  <div class="track"><strong>${track}</strong><span>${album} &nbsp;·&nbsp; Ambient</span></div>
- <div class="transport">${btn('previous', 'skip-back', 'Предыдущий эфир', '', 17)}${btn('play', s.playing ? 'pause' : 'play', s.playing ? 'Пауза' : 'Включить', 'play', 19)}${btn('next', 'skip-forward', 'Следующий эфир', '', 17)}${wave(full ? 72 : 54, s.playing)}${btn('louder', s.muted ? 'volume-x' : 'volume-2', 'Звук', '', 17)}</div></div>`
+ <div class="transport">${btn('previous', 'skip-back', tr("Предыдущий эфир"), '', 17)}${btn('play', s.playing ? 'pause' : 'play', s.playing ? tr("Пауза") : tr("Включить"), 'play', 19)}${btn('next', 'skip-forward', tr("Следующий эфир"), '', 17)}${wave(full ? 72 : 54, s.playing)}${btn('louder', s.muted ? 'volume-x' : 'volume-2', tr("Звук"), '', 17)}</div></div>`
 }
 // Light projected through two pleated ribbons. Each layer has a warm edge
 // and a violet reflection. Render once for the card, animate the active player.
@@ -215,6 +215,6 @@ function sound() {
       lfo.start()
     }
   } catch {
-    toast('Аудиовыход недоступен')
+    toast(tr("Аудиовыход недоступен"))
   }
 }

@@ -1,4 +1,5 @@
 import { reduceProgress } from '../vendor/progress/src/shared/dashboard.ts'
+const uiLabel = (ru, en) => globalThis.document?.documentElement?.lang === 'en' ? en : ru
 const date = (n) => new Date(n).toISOString()
 export function dashboard(r, preferences = {}) {
   if (r.hasProgress === false) return reduceProgress({ events: [], issues: [] }, new Date()).dashboard
@@ -21,7 +22,7 @@ export function dashboard(r, preferences = {}) {
   push('run.start', r.began, {
     title: r.progressTitle || r.title,
     subtitle: r.subtitle,
-    itemLabel: 'Шаг',
+    itemLabel: uiLabel('Шаг', 'Step'),
   })
   const known = r.tickets?.length
   const entries = known ? r.tickets : [{ title: r.title, status: r.status === 3 ? 'done' : 'working' }]
@@ -64,6 +65,6 @@ export function dashboard(r, preferences = {}) {
     })
     if (r.answer) push('question.answer', r.updated, { id: 'Q1', choice: r.answer })
   }
-  if (r.status === 3) push('run.finish', r.updated, { outcome: r.note || 'Готово' })
+  if (r.status === 3) push('run.finish', r.updated, { outcome: r.note || uiLabel('Готово', 'Done') })
   return reduceProgress({ events, issues: [] }, new Date()).dashboard
 }

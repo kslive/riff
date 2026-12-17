@@ -1,6 +1,7 @@
 // Consume Markdown *tokens*, never the HTML that an agent sends. Escape
 // every text leaf, and route only explicit clicks on web URLs to the OS.
 import { lexer } from 'marked'
+const uiLabel = (ru, en) => globalThis.document?.documentElement?.lang === 'en' ? en : ru
 const html = (value) =>
   String(value ?? '').replace(
     /[<>"'&]/g,
@@ -47,7 +48,7 @@ function codeBlock(t) {
   return (
     '<div class="snippet"><header><span>' +
     html(name) +
-    '</span><button type="button" class="btn" data-a="copy-snippet" aria-label="Скопировать код" title="Скопировать код"><svg class="icon" width="15" height="15" aria-hidden="true"><use href="#i-copy"/></svg></button></header><pre tabindex="0"><code>' +
+    `</span><button type="button" class="btn" data-a="copy-snippet" aria-label="${uiLabel('Скопировать код','Copy code')}" title="${uiLabel('Скопировать код','Copy code')}"><svg class="icon" width="15" height="15" aria-hidden="true"><use href="#i-copy"/></svg></button></header><pre tabindex="0"><code>` +
     body +
     '</code></pre></div>'
   )
@@ -87,7 +88,7 @@ function tokens(items, depth = 0, linked = false) {
         case 'checkbox':
           return (
             '<span class="task-state" aria-label="' +
-            (t.checked ? 'Выполнено' : 'Ожидает') +
+            (t.checked ? uiLabel('Выполнено', 'Done') : uiLabel('Ожидает', 'Pending')) +
             '">' +
             (t.checked ? '✓' : '○') +
             '</span>'

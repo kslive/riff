@@ -32,8 +32,8 @@ fi
 echo "8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82  $zxing" | shasum -a 256 -c -
 "$bt/aapt2" compile --dir android/res -o "$build/resources.zip"
 sed -E "s/android:versionCode=\"[0-9]+\"/android:versionCode=\"$COVE_BUILD\"/; s/android:versionName=\"[^\"]+\"/android:versionName=\"$COVE_VERSION\"/" android/AndroidManifest.xml >"$build/AndroidManifest.xml"
-"$bt/aapt2" link -I "$jar" --manifest "$build/AndroidManifest.xml" -A "$build/assets" -o "$build/preview.apk" "$build/resources.zip"
-javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$bt/core-lambda-stubs.jar:$jar" -classpath "$zxing" -d "$build/classes" android/*.java
+"$bt/aapt2" link --java "$build/classes" -I "$jar" --manifest "$build/AndroidManifest.xml" -A "$build/assets" -o "$build/preview.apk" "$build/resources.zip"
+javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$bt/core-lambda-stubs.jar:$jar" -classpath "$zxing" -d "$build/classes" android/*.java "$build/classes/app/cove/workspace/R.java"
 "$bt/d8" --min-api 28 --lib "$jar" --output "$build" "$build"/classes/app/cove/workspace/*.class "$zxing"
 (cd "$build" && zip -q -0 preview.apk classes.dex lib/arm64-v8a/libcove_core.so)
 "$bt/zipalign" -f -P 16 4 "$build/preview.apk" "$build/aligned.apk"

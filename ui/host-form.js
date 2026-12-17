@@ -45,7 +45,7 @@ function shareDialog(title, page, body) {
   sharing.page = page
   sharing.busy = false
   dlg.dataset.page = page
-  dlg.innerHTML = `<header><h2 id="sharing-title" tabindex="-1" autofocus>${esc(title)}</h2>${shareButton(icon('x', 16) + '<span>Закрыть</span>', 'close', 'share-close')}</header>${body}`
+  dlg.innerHTML = `<header><h2 id="sharing-title" tabindex="-1" autofocus>${esc(title)}</h2>${shareButton(icon('x', 16) + `<span>${tr("Закрыть")}</span>`, 'close', 'share-close')}</header>${body}`
   if (!dlg.open) dlg.showModal()
   dlg.querySelector('h2').focus({ preventScroll: true })
   dlg.scrollTop = 0
@@ -72,45 +72,45 @@ function shareReady() {
   const local = form.elements.network.selectedOptions[0]?.dataset.kind === 'local'
   $('#share-primary').disabled = local
   $('#share-primary-note').textContent = local
-    ? 'Доступ с других устройств выключен.'
-    : 'Телефон увидит все Маки через этот.'
+    ? tr("Доступ с других устройств выключен.")
+    : tr("Телефон увидит все Маки через этот.")
   $('#share-next').disabled =
     sharing.busy ||
     !sharing.folder ||
     !form.elements.label.value.trim() ||
     form.elements.network.selectedIndex < 0
   $('#share-next').textContent = sharing.busy
-    ? 'Запускаю…'
+    ? tr("Запускаю…")
     : local
-      ? 'Начать работу'
-      : 'Создать приглашение'
+      ? tr("Начать работу")
+      : tr("Создать приглашение")
 }
 window.coveSetup = ({ name, interfaces }) => {
   sharing.folder = false
   const options = interfaces
     .map(({ kind, address }, i) => {
       const label =
-        kind === 'lan' ? 'Локальная сеть' : kind === 'tailnet' ? 'Tailscale' : 'Только этот Mac'
+        kind === 'lan' ? tr("Локальная сеть") : kind === 'tailnet' ? 'Tailscale' : tr("Только этот Mac")
       return `<option value="${i}" data-kind="${['lan', 'tailnet'].includes(kind) ? kind : 'local'}">${esc(label)} · ${esc(address)}</option>`
     })
     .join('')
   const form = shareDialog(
-    'Настроить этот Mac',
+    tr("Настроить этот Mac"),
     'setup',
     `<form id="share-setup">
     <div class="share-fields">
-      <label><span>Имя Мака</span><input name="label" required maxlength="54" autocomplete="off" value="${esc(name)}"></label>
-      <label><span>Рабочая папка</span>${shareButton(icon('folder', 15) + '<span>Выбрать папку…</span>' + icon('chevron-right', 13), 'folder', 'share-folder')}</label>
-      <label><span>Подключение</span><select name="network">${options}</select></label>
+      <label><span>${tr("Имя Мака")}</span><input name="label" required maxlength="54" autocomplete="off" value="${esc(name)}"></label>
+      <label><span>${tr("Рабочая папка")}</span>${shareButton(icon('folder', 15) + `<span>${tr("Выбрать папку…")}</span>` + icon('chevron-right', 13), 'folder', 'share-folder')}</label>
+      <label><span>${tr("Подключение")}</span><select name="network">${options}</select></label>
     </div>
     <div class="host-grants">
-      <label class="host-toggle">${icon('network', 17)}<span><b>Основной Mac</b><small id="share-primary-note"></small></span><input type="checkbox" role="switch" id="share-primary" name="primary" checked></label>
-      ${shareToggle('agents', 'square-terminal', 'Агенты и терминал', 'Команды, изменение файлов и обновление CLI.')}
-      ${shareToggle('devices', 'smartphone', 'Myness', 'Симуляторы здесь. Экран и окна на других устройствах.')}
+      <label class="host-toggle">${icon('network', 17)}<span><b>${tr("Основной Mac")}</b><small id="share-primary-note"></small></span><input type="checkbox" role="switch" id="share-primary" name="primary" checked></label>
+      ${shareToggle('agents', 'square-terminal', tr("Агенты и терминал"), tr("Команды, изменение файлов и обновление CLI."))}
+      ${shareToggle('devices', 'smartphone', 'Myness', tr("Симуляторы здесь. Экран и окна на других устройствах."))}
     </div>
-    <p class="share-note">Доступ получат устройства, которые ты подключишь по коду. Отключить их можно в меню Riff.</p>
+    <p class="share-note">${tr("Доступ получат устройства, которые ты подключишь по коду. Отключить их можно в меню Riff.")}</p>
     <p class="share-issue" role="alert"></p>
-    <footer>${shareButton('Отмена', 'close')}<button id="share-next" class="share-main" type="submit" disabled></button></footer>
+    <footer>${shareButton(tr("Отмена"), 'close')}<button id="share-next" class="share-main" type="submit" disabled></button></footer>
     </form>`,
   ).querySelector('form')
   form.addEventListener('input', shareReady)
@@ -130,7 +130,7 @@ window.coveSetup = ({ name, interfaces }) => {
     })
   }
   shareReady()
-  if (!interfaces.length) window.coveShareError('Сеть недоступна. Проверь подключение.')
+  if (!interfaces.length) window.coveShareError(tr("Сеть недоступна. Проверь подключение."))
 }
 window.coveFolderPicked = (label) => {
   if (sharing.page !== 'setup' || !label) return
@@ -140,8 +140,26 @@ window.coveFolderPicked = (label) => {
   field.title = label
   shareReady()
 }
+window.coveInvitePending = () => {
+  shareDialog(
+    tr('Подключить устройство'),
+    'pending',
+    `<div class="share-invite"><div class="share-ticket">
+      <div class="share-qr-status" role="status">${icon('qr-code', 34)}<b>${tr('Создаю QR-код…')}</b></div>
+    </div><footer>${shareButton(tr('Отмена'), 'close')}</footer></div>`,
+  )
+}
 window.coveShareError = (message) => {
   sharing.busy = false
+  if (sharing.page === 'pending') {
+    shareDialog(
+      tr('Подключить устройство'),
+      'error',
+      `<p class="share-issue" role="alert">${esc(message)}</p>
+      <footer>${shareButton(tr('Закрыть'), 'close')}${shareButton(tr('Повторить'), 'refresh', 'share-main')}</footer>`,
+    )
+    return
+  }
   if ($('#sharing[open] .share-issue')) {
     $('#sharing .share-issue').textContent = message
     shareReady()
@@ -151,6 +169,9 @@ window.coveShareError = (message) => {
 function shareAction(key) {
   if (sharing.busy) return
   if (key === 'close') return closeShare()
+  if (key === 'refresh' && sharing.page === 'error') {
+    return window.webkit.messageHandlers.host.postMessage('host')
+  }
   if (key === 'refresh') {
     sharing.busy = true
     $('#sharing [data-sharing="refresh"]').disabled = true
@@ -166,17 +187,17 @@ function alignShareQR() {
 }
 window.coveInvite = ({ name, seconds }) => {
   const dlg = shareDialog(
-    'Подключить устройство',
+    tr("Подключить устройство"),
     'invite',
     `<div class="share-invite">
     <div class="share-ticket">
-      <div class="share-qr-space" role="img" aria-label="Одноразовый QR-код"></div>
+      <div class="share-qr-space" role="img" aria-label="${tr("Одноразовый QR-код")}"></div>
       <div class="share-qr-status" hidden></div>
     </div>
     <div class="share-caption">${icon('monitor', 15)}<b>${esc(name)}</b><span>·</span><time></time></div>
-    <p>Открой Riff на телефоне и отсканируй код. На другом Маке нажми <kbd>⌘N</kbd> и вставь приглашение.</p>
+    <p>${tr("Открой Riff на телефоне и отсканируй код. На другом Маке нажми")} <kbd>⌘N</kbd> ${tr("и вставь приглашение.")}</p>
     <p class="share-issue" role="alert"></p>
-    <footer>${shareButton(icon('refresh-cw', 14) + 'Новый QR', 'refresh')}${shareButton(icon('copy', 14) + 'Скопировать код', 'copy')}${shareButton('Готово', 'close', 'share-main')}</footer>
+    <footer>${shareButton(icon('refresh-cw', 14) + tr("Новый QR"), 'refresh')}${shareButton(icon('copy', 14) + tr("Скопировать код"), 'copy')}${shareButton(tr("Готово"), 'close', 'share-main')}</footer>
   </div>`,
   )
   sharing.observer = new ResizeObserver(alignShareQR)
@@ -203,18 +224,18 @@ window.coveInviteEnd = (redeemed) => {
   box.innerHTML =
     icon(redeemed ? 'circle-check' : 'clock', 34) +
     '<b>' +
-    (redeemed ? 'Устройство подключено' : 'Срок кода истёк') +
+    (redeemed ? tr("Устройство подключено") : tr("Срок кода истёк")) +
     '</b>'
   box.hidden = false
-  $('#sharing time').textContent = redeemed ? 'Готово' : '0:00'
+  $('#sharing time').textContent = redeemed ? tr("Готово") : '0:00'
   $('#sharing [data-sharing="copy"]').disabled = true
 }
 window.coveInviteCopied = () => {
   const b = $('#sharing [data-sharing="copy"]')
   if (!b) return
-  b.innerHTML = icon('check', 14) + 'Скопировано'
+  b.innerHTML = icon('check', 14) + tr("Скопировано")
   setTimeout(() => {
-    if (b.isConnected) b.innerHTML = icon('copy', 14) + 'Скопировать код'
+    if (b.isConnected) b.innerHTML = icon('copy', 14) + tr("Скопировать код")
   }, 1800)
 }
 window.coveLocalReady = () => {

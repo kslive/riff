@@ -11,6 +11,8 @@ function client() {
     edition: 'native',
     s: { live: true },
     desktop: () => true,
+    tr: String,
+    appLanguage: 'ru',
     esc: String,
     icon: () => '',
     window: {},

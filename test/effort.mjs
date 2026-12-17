@@ -8,7 +8,7 @@ await pilot(process.argv[2] || 'webkit', async ({ page, goto, click }) => {
   const slider = page.locator('#effort-range')
   assert.equal(await slider.inputValue(), '6')
   await slider.press('Home')
-  assert.equal(await slider.getAttribute('aria-valuetext'), 'Low')
+  assert.equal(await slider.getAttribute('aria-valuetext'), 'Низкая')
   await slider.press('End')
   await click('model-fast')
   assert.deepEqual(await page.evaluate(() => turnSettings(current())), {

@@ -1,8 +1,8 @@
 // Use the original panel reducer so the small ring and the open panel agree.
 function runSignal(p = activeMac()) {
   const c = current()
-  if (!c || p?.host !== c.hostId || c.local) return { state: 'empty', text: 'Нет активного плана' }
-  if (p?.offline) return { state: 'empty', text: 'Нет связи' }
+  if (!c || p?.host !== c.hostId || c.local) return { state: 'empty', text: tr("Нет активного плана") }
+  if (p?.offline) return { state: 'empty', text: tr("Нет связи") }
   const hasPlan = c.hasProgress ?? Boolean(c.tickets?.length)
   let summary
   if (hasPlan)
@@ -26,14 +26,14 @@ function runSignal(p = activeMac()) {
             ? 'paused'
             : 'empty'
   const word = {
-    ask: 'Ждёт ответа',
-    error: c.failed ? 'Ошибка' : 'Застряло',
-    check: 'Готово',
-    busy: 'В работе',
-    paused: 'Приостановлено',
-    empty: 'Нет активного плана',
+    ask: tr("Ждёт ответа"),
+    error: c.failed ? tr("Ошибка") : tr("Застряло"),
+    check: tr("Готово"),
+    busy: tr("В работе"),
+    paused: tr("Приостановлено"),
+    empty: tr("Нет активного плана"),
   }[state]
-  const text = [value, word, ...(ask && stuck ? ['Застряло'] : [])].filter(Boolean).join(' · ')
+  const text = [value, word, ...(ask && stuck ? [tr("Застряло")] : [])].filter(Boolean).join(' · ')
   return { state, pct, value, text, stuck }
 }
 function taskSignal() {
@@ -47,27 +47,27 @@ function taskSignal() {
           : c.status
       if (lane < 3 || c.failed) total[lane]++
     }
-  const words = ['Ждут ответа', 'В работе', 'Проверить', 'Ошибки']
+  const words = [tr("Ждут ответа"), tr("В работе"), tr("К проверке"), tr("Ошибки")]
   const text = words
     .map((w, i) => (total[i] ? w + ' · ' + total[i] : ''))
     .filter(Boolean)
     .join(', ')
-  return { total, text: text || 'Активных задач нет' }
+  return { total, text: text || tr("Активных задач нет") }
 }
 function simulatorSignal(p) {
-  if (!p || p.offline) return { amount: null, text: 'Нет связи' }
+  if (!p || p.offline) return { amount: null, text: tr("Нет связи") }
   const list = s.live ? p.snapshot?.simulators : demoDevices[macs().indexOf(p)]
   const amount = Array.isArray(list) ? list.length : null
   return {
     amount,
     text:
       s.panel === 'myness' && s.preview
-        ? 'Смотрю экран'
+        ? tr("Смотрю экран")
         : amount === null
-          ? 'Доступ к устройствам выключен'
+          ? tr("Доступ к устройствам выключен")
           : amount
-            ? 'Активных симуляторов · ' + amount
-            : 'Нет открытых симуляторов',
+            ? tr("Активных симуляторов · ") + amount
+            : tr("Нет открытых симуляторов"),
   }
 }
 const signalHint = (k, p = activeMac()) =>
@@ -123,11 +123,11 @@ function boardGlyph(svg) {
   )
 }
 const motionOptions = {
-  signature: 'Фирменная',
-  float: 'Парение',
-  pulse: 'Пульс',
-  spin: 'Орбита',
-  none: 'Без движения',
+  get signature(){return tr("Фирменная")},
+  get float(){return tr("Парение")},
+  get pulse(){return tr("Пульс")},
+  get spin(){return tr("Орбита")},
+  get none(){return tr("Без движения")},
 }
 function iconMotion() {
   return Object.hasOwn(motionOptions, s.motion) ? s.motion : 'signature'
@@ -149,13 +149,13 @@ function taskCounters() {
     text,
   } = taskSignal()
   const status = err
-    ? err + ' с ошибкой'
+    ? err + tr(" с ошибкой")
     : ask
-      ? ask + ' ' + (ask % 10 === 1 && ask % 100 !== 11 ? 'ждёт' : 'ждут')
+      ? ask + ' ' + (ask % 10 === 1 && ask % 100 !== 11 ? tr("ждёт") : tr("ждут"))
       : busy
-        ? busy + ' в работе'
+        ? busy + tr(" в работе")
         : review
-          ? review + ' проверить'
+          ? review + tr(" проверить")
           : ''
   return status
     ? `<span class="task-status" title="${esc(text)}">${busy ? '<i></i>' : ''}${esc(status)}</span>`
@@ -175,7 +175,7 @@ function signalTail(k, p = activeMac()) {
 }
 function panelButton() {
   const v = runSignal()
-  const text = 'Плагины' + (!s.panel && v.state !== 'empty' ? '. Прогресс · ' + v.text : '')
+  const text = tr("Плагины") + (!s.panel && v.state !== 'empty' ? tr(". Прогресс · ") + v.text : '')
   const pip =
     s.panel !== 'progress' && ['ask', 'busy', 'error'].includes(v.state)
       ? `<i class="panel-light state-${v.state}"></i>`

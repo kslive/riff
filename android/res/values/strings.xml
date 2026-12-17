@@ -1,0 +1,22 @@
+<resources>
+    <string name="camera_error">Camera unavailable. Paste the code instead.</string>
+    <string name="choose_folder">Choose a folder for the previous file</string>
+    <string name="dictate">Riff · Dictate a draft</string>
+    <string name="file_receive_error">Couldn’t receive the file</string>
+    <string name="install_denied">Android didn’t allow installation from Riff</string>
+    <string name="install_error">Android rejected the update. Check the signature and available space.</string>
+    <string name="install_permission">Allow Riff to install apps in Android settings</string>
+    <string name="link_error">Couldn’t open the link</string>
+    <string name="open_failed">No app can open this file. You can save it to Downloads.</string>
+    <string name="pairing_qr">Pair your Mac again using a QR code</string>
+    <string name="pairing_save_error">Couldn’t save access on this device</string>
+    <string name="picker_missing">No app can select files</string>
+    <string name="save_failed">Couldn’t save the file</string>
+    <string name="scan">Scan a Riff QR code · Cancel</string>
+    <string name="speech_missing">Install a speech recognition service</string>
+    <string name="transfer_incomplete">Couldn’t write the entire file</string>
+    <string name="update_failed">Android couldn’t install the Riff update</string>
+    <string name="update_foreground">Open Riff to continue the installation</string>
+    <string name="update_verify_error">Couldn’t verify the package</string>
+    <string name="updated">Riff updated</string>
+</resources>

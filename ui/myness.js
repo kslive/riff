@@ -4,19 +4,19 @@ function myState(p) {
   if (!mynessStates.has(p.host)) mynessStates.set(p.host, { query: '', selected: '', scroll: 0 })
   return mynessStates.get(p.host)
 }
-const sampleApps = [
+const sampleApps = () => [
   ['Aurora', 'audio-lines', '#8456fc'],
   ['Safari', 'compass', '#2384f6'],
   ['Xcode', 'hammer', '#297bec'],
-  ['Заметки', 'notebook-pen', '#d29922'],
-  ['Терминал', 'square-terminal', '#30313a'],
+  [tr("Заметки"), 'notebook-pen', '#d29922'],
+  [tr("Терминал"), 'square-terminal', '#30313a'],
   ['Finder', 'folders', '#178eec'],
-  ['Фото', 'images', '#b34dc3'],
-  ['Музыка', 'music-2', '#ff375a'],
-  ['Календарь', 'calendar-check', '#db454c'],
-  ['Системные настройки', 'settings', '#707887'],
-  ['Редактор', 'file-code', '#1b9591'],
-  ['Просмотр', 'image', '#3a76bd'],
+  [tr("Фото"), 'images', '#b34dc3'],
+  [tr("Музыка"), 'music-2', '#ff375a'],
+  [tr("Календарь"), 'calendar-check', '#db454c'],
+  [tr("Системные настройки"), 'settings', '#707887'],
+  [tr("Редактор"), 'file-code', '#1b9591'],
+  [tr("Просмотр"), 'image', '#3a76bd'],
 ]
 function localSimulatorsOnly(p) {
   return s.live && desktop() && !!p?.local
@@ -32,15 +32,16 @@ function desktopOn(p) {
       [4, 7, 6, 1, 3, 0, 9, 5],
       [2, 1, 3, 5, 9, 4],
     ][i] || []
+  const samples = sampleApps()
   const apps = ids.map((n, j) => {
-    const [name, ic, tone] = sampleApps[n]
+    const [name, ic, tone] = samples[n]
     const windows =
       n === 1 && i === 0
-        ? ['Aurora — Эфир', 'Документация'].map((name, k) => ({ id: 'w' + k, name }))
+        ? [tr("Aurora — Эфир"), tr("Документация")].map((name, k) => ({ id: 'w' + k, name }))
         : []
     return { id: 'a' + n, name, ic, tone, windows, running: j < 3 }
   })
-  return { capture: true, screens: [{ id: 'd0', name: 'Весь экран', detail: '2560 × 1600' }], apps }
+  return { capture: true, screens: [{ id: 'd0', name: tr("Весь экран"), detail: '2560 × 1600' }], apps }
 }
 function macAppIcon(a) {
   if (a?.icon && /^[a-z0-9+/=]+$/i.test(a.icon))
@@ -64,7 +65,7 @@ function macApps(p) {
   const q = state.query.toLocaleLowerCase().trim()
   const app = d.apps.find((a) => a.id === state.selected)
   if (app && app.windows.length > 1) {
-    return `<div class="my-windows"><header>${btn('my-close', 'chevron-left', 'Все приложения')}${macAppIcon(app)}<b>${esc(app.name)}</b></header>${app.windows.map((w) => line('my-window:' + w.id, 'app-window', w.name, icon('chevron-right', 14))).join('')}</div>`
+    return `<div class="my-windows"><header>${btn('my-close', 'chevron-left', tr("Все приложения"))}${macAppIcon(app)}<b>${esc(app.name)}</b></header>${app.windows.map((w) => line('my-window:' + w.id, 'app-window', w.name, icon('chevron-right', 14))).join('')}</div>`
   }
   const list = d.apps
     .filter((a) => a.name.toLocaleLowerCase().includes(q))
@@ -77,25 +78,25 @@ function macApps(p) {
           '<span>' +
           esc(a.name) +
           '</span>' +
-          (a.running ? '<i class="app-running" title="Открыто"></i>' : '') +
+          (a.running ? `<i class="app-running" title="${tr("Открыто")}"></i>` : '') +
           icon('chevron-right', 13),
         'app-tile',
-        a.name + (a.windows.length > 1 ? ' · Выбрать окно' : a.running ? ' · Открыто' : ' · Открыть'),
+        a.name + (a.windows.length > 1 ? tr(" · Выбрать окно") : a.running ? tr(" · Открыто") : tr(" · Открыть")),
       ),
     )
-    .join('')}</div>${list.length ? '' : '<p class="my-empty">Ничего не найдено</p>'}`
+    .join('')}</div>${list.length ? '' : `<p class="my-empty">${tr("Ничего не найдено")}</p>`}`
 }
 function surfaceSection(p) {
   if (localSimulatorsOnly(p)) return ''
   const d = desktopOn(p)
   if (!d)
     return p.snapshot?.desktop?.unavailable
-      ? '<small>Не удалось загрузить приложения</small>'
+      ? `<small>${tr("Не удалось загрузить приложения")}</small>`
       : p.snapshot?.desktop?.available
-        ? '<small>Загружаю приложения…</small>'
+        ? `<small>${tr("Загружаю приложения…")}</small>`
         : ''
   const st = myState(p)
-  return `<section class="app-section"><div class="find app-filter">${icon('search', 15)}<input type="search" value="${esc(st.query)}" id="app-filter" spellcheck="false" aria-label="Поиск приложений" placeholder="Поиск приложений"><div id="clear-apps">${st.query ? btn('my-clear', 'x', 'Очистить поиск', '', 14) : ''}</div></div>
+  return `<section class="app-section"><div class="find app-filter">${icon('search', 15)}<input type="search" value="${esc(st.query)}" id="app-filter" spellcheck="false" aria-label="${tr("Поиск приложений")}" placeholder="${tr("Поиск приложений")}"><div id="clear-apps">${st.query ? btn('my-clear', 'x', tr("Очистить поиск"), '', 14) : ''}</div></div>
  <div id="mac-apps">${macApps(p)}</div></section>`
 }
 function showScreens(p) {
@@ -105,7 +106,7 @@ function showScreens(p) {
     .map((v, i) =>
       act(
         'my-screen:' + v.id,
-        icon('monitor', 16) + (d.screens.length > 1 ? esc(v.name) : 'Весь экран'),
+        icon('monitor', 16) + (d.screens.length > 1 ? esc(v.name) : tr("Весь экран")),
         'show-screen',
         v.name + ' · ' + v.detail,
       ),
@@ -120,11 +121,11 @@ function myness() {
     d = desktopOn(p)
   const devices = demoDevices[macs().indexOf(p)] || []
   return `<article class="myness ${st.query ? 'app-searching' : ''}" data-host="${esc(p.host)}"><div class="my-inner">
-    <div class="my-host">${macGlyph(p, 23)}<b class="grow">${esc(p.name)}</b>${p.offline ? hint('Нет связи') : d?.screens.length === 1 ? showScreens(p) : ''}</div>
+    <div class="my-host">${macGlyph(p, 23)}<b class="grow">${esc(p.name)}</b>${p.offline ? hint(tr("Нет связи")) : d?.screens.length === 1 ? showScreens(p) : ''}</div>
     ${d?.screens.length > 1 ? '<div class="my-screens">' + showScreens(p) + '</div>' : ''}
     <section class="my-sims">
-    <h4>Симуляторы<span class="my-count">${s.live ? p.snapshot?.simulators?.length || 0 : devices.length}</span></h4>
-    <div id="devices" class="device-grid" ${s.live ? 'data-independent' : ''}>${s.live ? '<small>Проверяю устройства…</small>' : devices.map(([name, size, ico], i) => deviceRow(name, size, ico, i)).join('') || '<small>Запущенные симуляторы появятся здесь</small>'}</div>
+    <h4>${tr("Симуляторы")}<span class="my-count">${s.live ? p.snapshot?.simulators?.length || 0 : devices.length}</span></h4>
+    <div id="devices" class="device-grid" ${s.live ? 'data-independent' : ''}>${s.live ? `<small>${tr("Проверяю устройства…")}</small>` : devices.map(([name, size, ico], i) => deviceRow(name, size, ico, i)).join('') || `<small>${tr("Запущенные симуляторы появятся здесь")}</small>`}</div>
     </section>
     ${!p.offline ? surfaceSection(p) : ''}
   </div></article>`
@@ -135,7 +136,7 @@ function myInput(value) {
   Object.assign(myState(p), { query: value, selected: '', scroll: 0 })
   $('.myness').classList.toggle('app-searching', !!value)
   $('#mac-apps').innerHTML = macApps(p)
-  $('#clear-apps').innerHTML = value ? btn('my-clear', 'x', 'Очистить поиск', '', 14) : ''
+  $('#clear-apps').innerHTML = value ? btn('my-clear', 'x', tr("Очистить поиск"), '', 14) : ''
 }
 async function myAction(k, id) {
   const p = peer(),
@@ -188,7 +189,7 @@ async function myAction(k, id) {
       : { id: target.id, name: target.name, example: kind, app: a }
     if (!view.isConnected || peer() !== p || s.preview) return
     if (live.permission) {
-      toast('Разреши Riff запись экрана на ' + p.name)
+      toast(tr("Разреши Riff запись экрана на ") + p.name)
       return
     }
     if (live.choose && a) {
@@ -199,7 +200,7 @@ async function myAction(k, id) {
       return
     }
     if (live.launched) {
-      toast('Открыто на ' + p.name + ' · ' + target.name)
+      toast(tr("Открыто на ") + p.name + ' · ' + target.name)
       return
     }
     if (!live.id) throw Error('missing source')
@@ -209,9 +210,9 @@ async function myAction(k, id) {
   } catch (e) {
     if (view.isConnected)
       toast(
-        /permission/i.test(e.message)
-          ? 'Разреши Riff запись экрана на ' + p.name
-          : 'Окно недоступно. Обнови список.',
+        /permission/i.test(e.cause || e.message)
+          ? tr("Разреши Riff запись экрана на ") + p.name
+          : tr("Окно недоступно. Обнови список."),
       )
   } finally {
     st.opening = false
@@ -228,7 +229,7 @@ function desktopExample(dev, p) {
       ? `<div class="demo-window">${recordArt(true)}</div>`
       : `<div class="app-sample">${macAppIcon(item)}<b>${esc(dev.name)}</b></div>`
   if (!isScreen) return `<div class="screen-sample one">${pic}</div>`
-  return `<div class="screen-sample wallpaper"><div class="example-menubar"><b>${esc(item.name)}</b><span>Файл</span><span>Вид</span><div class="spacer"></div>14:38</div>
+  return `<div class="screen-sample wallpaper"><div class="example-menubar"><b>${esc(item.name)}</b><span>${tr("Файл")}</span><span>${tr("Вид")}</span><div class="spacer"></div>14:38</div>
  ${pic}<div class="example-dock">${d.apps
    .slice(0, 6)
    .map((a) => macAppIcon(a))
@@ -256,11 +257,11 @@ function panelLink(c, m, key, position) {
   const { key: name, platform, target } = m.panel
   const isMyness = name === 'myness'
   const title = isMyness ? 'Myness' : customPlugin(name, p)?.title
-  if (!title) return `<span class="action-note" data-msg="${key}">${esc(m.text)} · Плагин удалён</span>`
+  if (!title) return `<span class="action-note" data-msg="${key}">${esc(m.text)} · ${tr("Плагин удалён")}</span>`
   const subtitle = isMyness
-    ? target || { ios: 'iOS', android: 'Android' }[platform] || 'Симуляторы'
+    ? target || { ios: 'iOS', android: 'Android' }[platform] || tr("Симуляторы")
     : p.name
-  return `<div class="panel-jump" data-msg="${key}">${act('panel-link:' + position, toolMark(name, 18, p) + '<b>' + esc(title) + '</b><span>' + esc(subtitle) + '</span>' + icon('arrow-up-right', 14), 'panel-ref', 'Открыть ' + title + ' · ' + subtitle)}</div>`
+  return `<div class="panel-jump" data-msg="${key}">${act('panel-link:' + position, toolMark(name, 18, p) + '<b>' + esc(title) + '</b><span>' + esc(subtitle) + '</span>' + icon('arrow-up-right', 14), 'panel-ref', tr("Открыть ") + title + ' · ' + subtitle)}</div>`
 }
 let panelRequest = 0
 async function followPanel(c, index, link) {
@@ -315,11 +316,11 @@ async function followPanel(c, index, link) {
     }
     draw()
     if (!rows.length && list.length && (ref.target || (ref.platform && ref.platform !== 'any')))
-      toast('Выбранный симулятор не запущен')
+      toast(tr("Выбранный симулятор не запущен"))
   } else if (customPlugin(ref.key, p)) {
     openPanel(ref.key, !!placement(ref.key, p)?.full)
     draw()
-  } else toast('Плагин недоступен на этом Маке')
+  } else toast(tr("Плагин недоступен на этом Маке"))
 }
 function acceptPanel(c) {
   const intent = panelIntents.get(c.id)

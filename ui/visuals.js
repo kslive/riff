@@ -8,7 +8,7 @@ function visualMarkup(host, chat, m) {
   const key = esc('figure-' + host + '/' + chat + '/' + m.visual)
   return `<article class="chat-visual" data-independent data-msg="${key}" data-host="${esc(host)}" data-chat="${esc(chat)}" data-visual="${m.visual}">
     <dialog open aria-label="${esc(m.text)}">
-      <header><span class="grow">${esc(m.text)}</span>${btn('figure-zoom', 'maximize-2', 'Развернуть', '', 15)}</header>
+      <header><span class="grow">${esc(m.text)}</span>${btn('figure-zoom', 'maximize-2', tr("Развернуть"), '', 15)}</header>
       <div class="visual-canvas"></div>
     </dialog>
   </article>`
@@ -34,7 +34,7 @@ function visualZoom(el) {
   if (show) card.style.height = card.offsetHeight + 'px'
   dlg.close()
   dlg.classList.toggle('large', show)
-  button.title = show ? 'Свернуть' : 'Развернуть'
+  button.title = show ? tr("Свернуть") : tr("Развернуть")
   button.setAttribute('aria-label', button.title)
   button.innerHTML = icon(show ? 'minimize-2' : 'maximize-2', 15)
   if (show) dlg.showModal()
@@ -47,13 +47,15 @@ function visualZoom(el) {
 }
 function postVisual(x, first = false) {
   if (!x.ready || !x.frame?.isConnected || !x.view) return
-  if (!first && x.dark === s.dark && !x.resend) return
+  if (!first && x.dark === s.dark && x.language === appLanguage && !x.resend) return
   x.resend = false
   x.dark = s.dark
+  x.language = appLanguage
   x.frame.contentWindow.postMessage(
     {
       coveExtension: 1,
       inline: true,
+      language: appLanguage,
       theme: s.dark ? 'dark' : 'light',
       value: x.local.value,
       ...(first ? { view: x.view, api: extensionApi } : {}),
@@ -90,7 +92,7 @@ async function mountVisual(x) {
   } catch {
     if (x.frame !== frame || !x.card.isConnected) return
     slot.removeAttribute('aria-busy')
-    slot.innerHTML = act('figure-retry', icon('rotate-ccw', 14) + ' Повторить загрузку', 'visual-retry')
+    slot.innerHTML = act('figure-retry', icon('rotate-ccw', 14) + tr(" Повторить загрузку"), 'visual-retry')
     x.frame = null
   }
 }

@@ -9,7 +9,7 @@ const docSource = (d) =>
     (d.mime === 'text/html' && d.blob.size <= textLimit) ||
     (d.blob.size <= 192 * 1024 && ['md', 'markdown', 'csv', 'tsv', 'json'].includes(docExt(d))))
 const docSourceLabel = (d) =>
-  d.source ? (d.mime === 'text/html' ? 'Просмотр страницы' : 'Просмотр') : 'Исходный код'
+  d.source ? (d.mime === 'text/html' ? tr("Просмотр страницы") : tr("Просмотр")) : tr("Исходный код")
 function docNote(n, text) {
   const note = document.createElement('div')
   note.className = 'doc-note'
@@ -22,7 +22,7 @@ function textPreview(n, d) {
       case 'md':
       case 'markdown': {
         if (d.text.length > 100000) {
-          docNote(n, 'Большой документ показан без форматирования')
+          docNote(n, tr("Большой документ показан без форматирования"))
           break
         }
         const article = document.createElement('article')
@@ -42,7 +42,7 @@ function textPreview(n, d) {
         if (cut)
           docNote(
             n,
-            'Показано строк · ' + rows.length + '   /   Полная таблица доступна при скачивании',
+            tr("Показано строк · ") + rows.length + tr("   /   Полная таблица доступна при скачивании"),
           )
         return
       }
@@ -136,9 +136,9 @@ function docTable(rows, headers = true) {
 async function stageNativeBlob(blob, name, key, alive = () => true) {
   await bridge({ op: 'file_begin', key, size: blob.size, name, mime: blob.type })
   for (let i = 0; i < blob.size; i += 262144) {
-    if (!alive()) throw Error('Загрузка отменена')
+    if (!alive()) throw Error(tr("Загрузка отменена"))
     const bytes = new Uint8Array(await blob.slice(i, i + 262144).arrayBuffer())
-    if (!alive()) throw Error('Загрузка отменена')
+    if (!alive()) throw Error(tr("Загрузка отменена"))
     await bridge({ op: 'file_append', key, offset: i, body: fileBytes(bytes) })
   }
 }
@@ -151,17 +151,17 @@ function releaseNativeDoc(d) {
 function pdfControls(d) {
   const { bar, busy } = d.pdf
   bar.innerHTML =
-    btn('doc-prev:' + d.ref, 'chevron-left', 'Предыдущая страница', '', 15) +
+    btn('doc-prev:' + d.ref, 'chevron-left', tr("Предыдущая страница"), '', 15) +
     '<span aria-live="polite">' +
     d.page +
     ' / ' +
     (d.pages || '…') +
     '</span>' +
-    btn('doc-next:' + d.ref, 'chevron-right', 'Следующая страница', '', 15) +
+    btn('doc-next:' + d.ref, 'chevron-right', tr("Следующая страница"), '', 15) +
     btn(
       'doc-zoom:' + d.ref,
       d.zoom ? 'minus' : 'plus',
-      d.zoom ? 'По размеру окна' : 'По ширине',
+      d.zoom ? tr("По размеру окна") : tr("По ширине"),
       '',
       15,
     )
@@ -200,7 +200,7 @@ async function showPdfPage(d, step = 0) {
   } catch {
     if (!alive()) return
     releaseNativeDoc(d)
-    n.innerHTML = docFallback(d, 'Не удалось показать PDF. Файл может быть защищён паролем.')
+    n.innerHTML = docFallback(d, tr("Не удалось показать PDF. Файл может быть защищён паролем."))
   }
 }
 function startPDF(n, d) {
@@ -255,15 +255,15 @@ async function renderTextPage(d, ctx, page) {
   pre.scrollTop = page === d.textPage ? d.scroll || 0 : 0
   d.textPage = page
   bar.innerHTML =
-    btn('doc-text-first:' + d.ref, 'skip-back', 'В начало', '', 14) +
-    btn('doc-text-prev:' + d.ref, 'chevron-left', 'Предыдущая часть', '', 15) +
+    btn('doc-text-first:' + d.ref, 'skip-back', tr("В начало"), '', 14) +
+    btn('doc-text-prev:' + d.ref, 'chevron-left', tr("Предыдущая часть"), '', 15) +
     '<span aria-live="polite">' +
     page +
     ' / ' +
     ctx.pages +
     '</span>' +
-    btn('doc-text-next:' + d.ref, 'chevron-right', 'Следующая часть', '', 15) +
-    btn('doc-text-last:' + d.ref, 'skip-forward', 'В конец', '', 14)
+    btn('doc-text-next:' + d.ref, 'chevron-right', tr("Следующая часть"), '', 15) +
+    btn('doc-text-last:' + d.ref, 'skip-forward', tr("В конец"), '', 14)
   bar.children[0].disabled = bar.children[1].disabled = page === 1
   bar.children[3].disabled = bar.children[4].disabled = page === ctx.pages
 }
@@ -275,17 +275,17 @@ function textStep(d, k) {
     'doc-text-prev': d.textPage - 1,
     'doc-text-next': d.textPage + 1,
   }
-  renderTextPage(d, d.chunk, next[k]).catch(() => toast('Не удалось открыть часть файла'))
+  renderTextPage(d, d.chunk, next[k]).catch(() => toast(tr("Не удалось открыть часть файла")))
 }
 function startTextPages(n, d) {
   const bar = document.createElement('div'),
     pre = document.createElement('pre')
   pre.className = 'preview-scroll'
   bar.className = 'doc-pages'
-  if (!d.source && docSource(d)) docNote(n, 'Большой файл · исходный текст по частям')
+  if (!d.source && docSource(d)) docNote(n, tr("Большой файл · исходный текст по частям"))
   n.append(bar, pre)
   d.chunk = { blob: d.blob, pages: Math.ceil(d.blob.size / textStepBytes), serial: 0, bar, pre }
   renderTextPage(d, d.chunk, d.textPage || 1).catch(() => {
-    n.innerHTML = docFallback(d, 'Не удалось показать файл')
+    n.innerHTML = docFallback(d, tr("Не удалось показать файл"))
   })
 }

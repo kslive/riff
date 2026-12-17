@@ -1,0 +1,22 @@
+<resources>
+    <string name="camera_error">Камера недоступна. Вставь код вручную.</string>
+    <string name="choose_folder">Выбери папку для предыдущего файла</string>
+    <string name="dictate">Riff · Диктовка в черновик</string>
+    <string name="file_receive_error">Не удалось принять файл</string>
+    <string name="install_denied">Android не разрешил установку из Riff</string>
+    <string name="install_error">Android не принял пакет. Проверь подпись и свободное место</string>
+    <string name="install_permission">Разреши установку приложений из Riff в настройках Android</string>
+    <string name="link_error">Не удалось открыть ссылку</string>
+    <string name="open_failed">Не нашлось приложения для файла. Можно сохранить его в Загрузки.</string>
+    <string name="pairing_qr">Подключи Mac заново по QR</string>
+    <string name="pairing_save_error">Не удалось сохранить доступ на этом устройстве</string>
+    <string name="picker_missing">Нет приложения для выбора файлов</string>
+    <string name="save_failed">Не удалось сохранить файл</string>
+    <string name="scan">Наведи на QR Riff   ·   Отмена</string>
+    <string name="speech_missing">Установи системный сервис распознавания речи</string>
+    <string name="transfer_incomplete">Не удалось записать файл целиком</string>
+    <string name="update_failed">Android не установил обновление Riff</string>
+    <string name="update_foreground">Открой Riff, чтобы продолжить установку</string>
+    <string name="update_verify_error">Не удалось проверить пакет</string>
+    <string name="updated">Riff обновлён</string>
+</resources>

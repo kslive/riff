@@ -60,7 +60,7 @@ function folderRows(p, i, matches) {
       ? act(
           'lib-more:' + i + ':' + id,
           icon(more ? 'chevron-up' : 'chevron-down', 13) +
-            (more ? 'Свернуть' : 'Больше') +
+            (more ? tr("Свернуть") : tr("Больше")) +
             (more ? '' : hint(hidden)),
           'list-more',
         )
@@ -68,7 +68,7 @@ function folderRows(p, i, matches) {
     function groupRow(f) {
       const key = i + ':' + f.id,
         open = !closedFolders.has(p.host + '/' + f.id)
-      const face = act('lib-add:' + key, folderGlyph(f), 'folder-face', 'Настроить · ' + f.name)
+      const face = act('lib-add:' + key, folderGlyph(f), 'folder-face', tr("Настроить · ") + f.name)
       const title = act(
         'lib-fold:' + key,
         `<span class="grow">${esc(f.name)}</span>${f.pinned ? icon('pin', 12) : ''}${icon(open ? 'chevron-down' : 'chevron-right', 13)}`,
@@ -76,7 +76,7 @@ function folderRows(p, i, matches) {
         f.name,
       )
       const subtree = branch(f.id, depth + 1)
-      const add = act('lib-add:' + key, icon('plus', 14) + 'Добавить', 'in-folder-add')
+      const add = act('lib-add:' + key, icon('plus', 14) + tr("Добавить"), 'in-folder-add')
       return `<section class="subject"><div class="group-top" data-folder="${esc(key)}">${face}${title}</div>${open ? '<div class="inside-folder">' + (subtree || add) + '</div>' : ''}</section>`
     }
     const pinned =
@@ -99,7 +99,7 @@ function chatEntry(c) {
   const control = btn(
     'lib-chat:' + c.id,
     macLayout() ? 'ellipsis' : 'settings-2',
-    'Действия с чатом',
+    tr("Действия с чатом"),
     'chat-options',
     15,
   )
@@ -136,21 +136,21 @@ function folderEditor() {
     ? `<div class="folder-style">
     <div class="folder-grid">${folderIcons.map((key) => act('lib-glyph:' + key, icon(key, 16), 'btn' + (key === form.icon && !form.emoji ? ' current-choice' : ''), key)).join('')}</div>
     <div class="folder-tints">${swatches.map((color) => act('lib-tint:' + color, `<i style="background:${color}">${form.color === color ? icon('check', 11) : ''}</i>`, 'color-choice', color)).join('')}</div>
-    <label class="emoji-field">Свой эмодзи<input id="folder-emoji" maxlength="16" value="${esc(form.emoji || '')}" autocomplete="off" placeholder="＋"></label>
+    <label class="emoji-field">${tr("Свой эмодзи")}<input id="folder-emoji" maxlength="16" value="${esc(form.emoji || '')}" autocomplete="off" placeholder="＋"></label>
   </div>`
     : ''
   return `<div class="group-form">
     <div class="folder-edit-title">
-      <button class="folder-style-button" data-a="lib-style" aria-label="Значок и цвет" title="Значок и цвет" aria-expanded="${!!s.folderStyle}">
+      <button class="folder-style-button" data-a="lib-style" aria-label="${tr("Значок и цвет")}" title="${tr("Значок и цвет")}" aria-expanded="${!!s.folderStyle}">
         ${folderGlyph(form, 16)}${icon(s.folderStyle ? 'chevron-up' : 'chevron-down', 10)}
       </button>
-      <input id="folder-name" value="${esc(s.folderDraft)}" maxlength="48" autocomplete="off" placeholder="Название" aria-label="Название">
+      <input id="folder-name" value="${esc(s.folderDraft)}" maxlength="48" autocomplete="off" placeholder="${tr("Название")}" aria-label="${tr("Название")}">
     </div>
     ${picker}
     <div class="pref-commit">
-      <button class="folder-pin" data-a="lib-pin-form" aria-pressed="${!!form.pinned}">${icon('pin', 13)}Закрепить</button>
+      <button class="folder-pin" data-a="lib-pin-form" aria-pressed="${!!form.pinned}">${icon('pin', 13)}${tr("Закрепить")}</button>
       <div class="spacer"></div>
-      ${act('lib-save', s.renaming ? 'Сохранить' : 'Создать', 'save-agent')}
+      ${act('lib-save', s.renaming ? tr("Сохранить") : tr("Создать"), 'save-agent')}
     </div>
   </div>`
 }
@@ -160,27 +160,27 @@ function libraryMenu(which) {
   const group = seenFolder(p, s.folderId)
   const c = chats().find((m) => m.id === s.organizingChat)
   const header = (t) =>
-    `<header><b class="grow">${esc(t)}</b>${btn('dismiss', 'x', 'Закрыть', '', 15)}</header>`
+    `<header><b class="grow">${esc(t)}</b>${btn('dismiss', 'x', tr("Закрыть"), '', 15)}</header>`
   if (which === 'chatMenu') {
     if (!c) return ''
     return (
       header(c.title) +
-      line('lib-title', 'pencil', 'Переименовать') +
-      line('lib-pin', pinnedChat(c) ? 'pin-off' : 'pin', pinnedChat(c) ? 'Открепить' : 'Закрепить') +
-      line('lib-move', 'folder-open', 'Переместить', icon('chevron-right', 14))
+      line('lib-title', 'pencil', tr("Переименовать")) +
+      line('lib-pin', pinnedChat(c) ? 'pin-off' : 'pin', pinnedChat(c) ? tr("Открепить") : tr("Закрепить")) +
+      line('lib-move', 'folder-open', tr("Переместить"), icon('chevron-right', 14))
     )
   }
   if (which === 'chatName' && c) {
     return (
-      header('Переименовать чат') +
+      header(tr("Переименовать чат")) +
       '<div class="group-form"><label class="folder-edit-title">' +
       agentIcon(c.provider, 16) +
-      '<input id="chat-name" maxlength="80" aria-label="Имя чата" autocomplete="off" placeholder="Имя агента или тема" value="' +
+      `<input id="chat-name" maxlength="80" aria-label="${tr("Имя чата")}" autocomplete="off" placeholder="${tr("Имя агента или тема")}" value="` +
       esc(s.chatName) +
       '"></label><div class="pref-commit">' +
-      (s.originalAlias ? act('lib-name-default', 'Сбросить', 'cancel-agent') : '') +
+      (s.originalAlias ? act('lib-name-default', tr("Сбросить"), 'cancel-agent') : '') +
       '<div class="spacer"></div>' +
-      act('lib-name-save', 'Сохранить', 'save-agent') +
+      act('lib-name-save', tr("Сохранить"), 'save-agent') +
       '</div></div>'
     )
   }
@@ -197,44 +197,44 @@ function libraryMenu(which) {
             )
             .join('')
     return (
-      header('Переместить') +
+      header(tr("Переместить")) +
       line('lib-into:', 'monitor', p.name, dest ? '' : icon('check', 15)) +
       tree('', 0) +
-      line('lib-new:folder', 'folder-plus', 'Создать папку')
+      line('lib-new:folder', 'folder-plus', tr("Создать папку"))
     )
   }
   if (which === 'folderForm') {
     const title = s.renaming
       ? group.kind === 'project'
-        ? 'Изменить проект'
-        : 'Изменить папку'
+        ? tr("Изменить проект")
+        : tr("Изменить папку")
       : s.folderKind === 'project'
-        ? 'Новый проект'
-        : 'Новая папка'
+        ? tr("Новый проект")
+        : tr("Новая папка")
     return header(title) + folderEditor()
   }
   const edit = group
-    ? line('lib-rename', 'pencil', 'Название и значок') +
+    ? line('lib-rename', 'pencil', tr("Название и значок")) +
       line(
         'lib-pin-group',
         group.pinned ? 'pin-off' : 'pin',
-        group.pinned ? 'Открепить' : 'Закрепить',
+        group.pinned ? tr("Открепить") : tr("Закрепить"),
       ) +
       '<hr>'
     : ''
   return (
     (group ? '' : header(p.name)) +
     edit +
-    line('lib-session', 'square-pen', 'Новая сессия') +
-    line('lib-new:folder', 'folder-plus', 'Новая папка') +
-    line('lib-new:project', 'folder-git-2', 'Новый проект') +
+    line('lib-session', 'square-pen', tr("Новая сессия")) +
+    line('lib-new:folder', 'folder-plus', tr("Новая папка")) +
+    line('lib-new:project', 'folder-git-2', tr("Новый проект")) +
     (group
       ? line(
           'lib-dissolve',
           'archive',
-          s.confirmGroup ? 'Оставить чаты и убрать группу' : 'Разгруппировать',
+          s.confirmGroup ? tr("Оставить чаты и убрать группу") : tr("Разгруппировать"),
         )
-      : line('lib-custom:' + macs().indexOf(p), 'pencil', 'Оформление Мака'))
+      : line('lib-custom:' + macs().indexOf(p), 'pencil', tr("Оформление Мака")))
   )
 }
 async function storeOrg(p, req) {
@@ -274,23 +274,23 @@ async function storeOrg(p, req) {
 function macForm(p) {
   const f = s.macEdit
   const sample = { name: f.name || p.name, defaultName: p.defaultName, identity: f }
-  return `<section class="preferences" role="dialog" aria-label="Оформление Мака"><header>${btn('back', 'arrow-left', 'Назад')}<b>Оформление Мака</b></header>
+  return `<section class="preferences" role="dialog" aria-label="${tr("Оформление Мака")}"><header>${btn('back', 'arrow-left', tr("Назад"))}<b>${tr("Оформление Мака")}</b></header>
  <div class="preferences-body"><div class="pref-content mac-config">
  <div class="mac-form-preview">${macGlyph(sample, 72)}<strong id="mac-preview">${esc(sample.name)}</strong></div>
- <div class="pref-items"><label class="pref-field"><span>Имя в Riff</span><input id="mac-name" maxlength="42" autocomplete="off" value="${esc(f.name)}" aria-label="Имя Мака"></label>
+ <div class="pref-items"><label class="pref-field"><span>${tr("Имя в Riff")}</span><input id="mac-name" maxlength="42" autocomplete="off" value="${esc(f.name)}" aria-label="${tr("Имя Мака")}"></label>
  <div class="color-picks">${swatches.map((color) => act('lib-color:' + color, `<i style="background:${color}">${f.color === color ? icon('check', 14) : ''}</i>`, 'color-choice', color)).join('')}</div></div>
- <section><div class="pref-caption"><h2>Значок</h2></div>
+ <section><div class="pref-caption"><h2>${tr("Значок")}</h2></div>
  <div class="pref-items"><div class="avatar-list">${['studio', 'mini', 'notebook'].map((key) => act('lib-symbol:' + key, macGlyph({ name: p.name, identity: { kind: key } }, 29), 'avatar-choice' + (key === f.kind ? ' selected' : ''), key)).join('')}${emojiSet.map((x, i) => act('lib-emoji:' + i, x, 'avatar-choice' + (x === f.emoji && f.kind === 'emoji' ? ' selected' : ''))).join('')}</div>
- <label class="pref-field"><span>Свой эмодзи</span><input id="emoji-text" maxlength="16" autocomplete="off" value="${esc(f.kind === 'emoji' ? f.emoji : '')}" placeholder="🙂"></label>
- <label class="image-select">${icon('image', 17)}Выбрать изображение<input type="file" id="mac-file" accept="image/png,image/jpeg,image/webp"></label></div></section>
- <div class="pref-commit">${act('lib-reset', 'Сбросить', 'pref-link')}<span class="spacer"></span>${act('lib-apply', 'Сохранить', 'save-agent')}</div>
+ <label class="pref-field"><span>${tr("Свой эмодзи")}</span><input id="emoji-text" maxlength="16" autocomplete="off" value="${esc(f.kind === 'emoji' ? f.emoji : '')}" placeholder="🙂"></label>
+ <label class="image-select">${icon('image', 17)}${tr("Выбрать изображение")}<input type="file" id="mac-file" accept="image/png,image/jpeg,image/webp"></label></div></section>
+ <div class="pref-commit">${act('lib-reset', tr("Сбросить"), 'pref-link')}<span class="spacer"></span>${act('lib-apply', tr("Сохранить"), 'save-agent')}</div>
  </div></div></section>`
 }
 async function pickMacImage(file) {
   const f = s.macEdit
   if (!file || !f) return
   if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 12 * 1024 * 1024)
-    return toast('Выбери PNG, JPEG или WebP до 12 МБ')
+    return toast(tr("Выбери PNG, JPEG или WebP до 12 МБ"))
   try {
     const img = await createImageBitmap(file)
     const side = Math.min(img.width, img.height)
@@ -310,7 +310,7 @@ async function pickMacImage(file) {
       overlay()
     }
   } catch {
-    toast('Не удалось открыть изображение')
+    toast(tr("Не удалось открыть изображение"))
   }
 }
 async function libraryAction(a, node) {
@@ -476,7 +476,7 @@ async function libraryAction(a, node) {
       $('#chat-name')?.select()
     }
   } catch (e) {
-    toast(e.message || 'Не удалось сохранить изменения')
+    toast(e.message || tr("Не удалось сохранить изменения"))
   }
 }
 function oneEmoji(value) {
@@ -594,7 +594,7 @@ function libraryEvents() {
       closedFolders.delete(host.host + '/' + folder)
       draw()
     } catch {
-      toast('Не удалось переместить чат')
+      toast(tr("Не удалось переместить чат"))
     }
   })
   document.addEventListener('input', (e) => {

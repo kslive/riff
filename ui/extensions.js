@@ -3,12 +3,13 @@
 let attachedExtension
 function postExtension(x) {
   if (x !== attachedExtension || !x.ready || !x.data) return
-  if (x.sent === x.data.state.revision && x.dark === s.dark && !x.resend) return
+  if (x.sent === x.data.state.revision && x.dark === s.dark && x.language === appLanguage && !x.resend) return
   x.resend = false
   prepareFrame(x.frame)
   x.frame.contentWindow.postMessage(
     {
       coveExtension: 1,
+      language: appLanguage,
       theme: s.dark ? 'dark' : 'light',
       value: x.data.state.value,
       ...(x.sent == null ? { view: x.data.view, api: extensionApi } : {}),
@@ -16,6 +17,7 @@ function postExtension(x) {
     '*',
   )
   x.dark = s.dark
+  x.language = appLanguage
   x.sent = x.data.state.revision
 }
 async function loadExtension(x) {
@@ -23,13 +25,13 @@ async function loadExtension(x) {
   x.loading = true
   try {
     const data = s.live ? await rpc(x.p, { type: 'panel', id: x.id, version: x.version }) : x.sample
-    if (!data || data.version !== x.version) throw Error('Плагин изменился')
+    if (!data || data.version !== x.version) throw Error(tr("Плагин изменился"))
     x.data = data
     postExtension(x)
   } catch (e) {
     if (x === attachedExtension) {
       x.frame.remove()
-      $('#plugslot').innerHTML = '<p class="my-empty">Плагин недоступен. Обнови список.</p>'
+      $('#plugslot').innerHTML = `<p class="my-empty">${tr("Плагин недоступен. Обнови список.")}</p>`
       attachedExtension = null
     }
   } finally {
@@ -81,7 +83,7 @@ window.addEventListener('message', async (event) => {
   x.busy = true
   try {
     const value = event.data.value
-    if (JSON.stringify(value).length > 16384) throw Error('Данные плагина слишком большие')
+    if (JSON.stringify(value).length > 16384) throw Error(tr("Данные плагина слишком большие"))
     const revision = x.data.state.revision
     const state = s.live
       ? await rpc(x.p, { type: 'panel_action', id: x.id, version: x.version, revision, value })

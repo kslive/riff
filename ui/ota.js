@@ -23,40 +23,44 @@ function appUpdateRow() {
       }
     : u.info
   const next = info?.available
-  let label = 'Проверить',
-    note = info ? `Версия ${info.version} · ${info.current}` : '',
+  let label = tr("Проверить"),
+    note = info ? `${tr("Версия")} ${info.version} · ${info.current}` : '',
     job = 'ota-check',
     disabled = false
   if (u.install && next) {
     const percent = Math.max(0, Math.min(100, Math.trunc((100 * u.bytes) / next.size)))
-    label = percent === 100 ? 'Установка…' : percent + '%'
-    note = percent === 100 ? 'Пакет загружен' : 'Загружаю обновление'
+    label = percent === 100 ? tr("Установка…") : percent + '%'
+    note = percent < 100
+      ? tr('Загружаю обновление')
+      : desktop()
+        ? tr('Проверяю пакет и готовлю перезапуск…')
+        : tr('Пакет загружен')
     disabled = true
   } else if (u.busy) {
-    label = 'Проверяю…'
+    label = tr("Проверяю…")
     disabled = true
   } else if (next) {
     note = `${next.version} · ${next.build} · ${Number(next.size / 1048576)
       .toFixed(1)
-      .replace('.', ',')} МБ`
-    label = desktop() ? 'Обновить и перезапустить' : 'Обновить'
+      .replace('.', appLanguage === 'ru' ? ',' : '.')} ${tr("МБ")}`
+    label = desktop() ? tr("Обновить и перезапустить") : tr("Обновить")
     job = 'ota-install'
   } else if (info?.disabled) {
-    note = 'Сборка без канала обновлений'
+    note = tr("Сборка без канала обновлений")
     label = ''
   } else if (info?.source === 'unavailable') {
-    note = `${info.version} · Не удалось проверить GitHub. Повтори позже или загрузи обновление из папки через меню Riff.`
-    label = 'Повторить'
+    note = `${info.version} · ${tr("Не удалось проверить GitHub. Повтори позже или загрузи обновление из папки через меню Riff.")}`
+    label = tr("Повторить")
   } else if (info?.source === 'local') {
-    note = `${info.version} · Обновления из локальной папки`
+    note = `${info.version} · ${tr("Обновления из локальной папки")}`
   } else if (info?.source === 'empty') {
-    note = 'На основном Маке ещё нет пакета'
+    note = tr("На основном Маке ещё нет пакета")
   } else if (u.stamp && !mock) {
-    note = `${info?.version || ''} · ${info?.current || ''} · актуальная`
+    note = `${info?.version || ''} · ${info?.current || ''} · ${tr("актуальная")}`
   }
   if (u.error && !u.busy) {
     note = u.error
-    label = next ? 'Повторить' : 'Проверить'
+    label = next ? tr("Повторить") : tr("Проверить")
   }
   const button = label
     ? `<button data-a="${job}" ${disabled ? 'disabled' : ''} class="ota-action ${next ? 'new' : ''}">${esc(label)}</button>`
@@ -85,7 +89,7 @@ async function checkAppUpdate(explicit = false, localOnly = false) {
   const host = updateSource()
   if (!host) {
     if (explicit) {
-      u.error = 'Подключи основной Mac'
+      u.error = tr("Подключи основной Mac")
       showUpdates()
     }
     return
@@ -111,7 +115,7 @@ async function checkAppUpdate(explicit = false, localOnly = false) {
     else if (desktop() && !result.source) result.source = u.info?.source
     u.info = result
   } catch {
-    u.error = 'Проверка недоступна'
+    u.error = tr("Проверка недоступна")
   } finally {
     u.busy = false
     u.stamp = Date.now()
@@ -122,7 +126,7 @@ async function installAppUpdate() {
   const u = appUpdate
   if (u.busy) return
   if (edition !== 'native' || !s.live) {
-    u.error = 'Установка доступна в приложении'
+    u.error = tr("Установка доступна в приложении")
     showUpdates()
     return
   }
@@ -145,7 +149,7 @@ async function installAppUpdate() {
   try {
     await bridge({ op: 'ota_prepare', host, build: next.build, sha256: next.sha256 })
   } catch (e) {
-    u.error = e.message || 'Не удалось обновить приложение'
+    u.error = e.message || tr("Не удалось обновить приложение")
   } finally {
     clearInterval(timer)
     u.busy = u.install = false

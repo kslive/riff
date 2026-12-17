@@ -64,13 +64,13 @@ final class Transfers {
         }catch(Exception e){
             Entry item=active.remove(key);
             if(item!=null)item.remove();
-            return "{\"error\":\"Не удалось записать файл целиком\"}";
+            return "{\"error\":"+JSONObject.quote(RiffLanguage.text(owner, R.string.transfer_incomplete))+"}";
         }
     }
     private void present(Entry entry,boolean save){
         try {
             if(save){
-                if(pending!=null){entry.remove();owner.notice("Выбери папку для предыдущего файла");return;}
+                if(pending!=null){entry.remove();owner.notice(RiffLanguage.text(owner, R.string.choose_folder));return;}
                 pending=entry;
                 Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE);
                 // The host previews Markdown, tables and code as text/plain. DocumentsUI
@@ -88,7 +88,7 @@ final class Transfers {
         }catch(Exception e){
             if(pending==entry)pending=null;
             entry.remove();
-            owner.notice("Не нашлось приложения для файла. Можно сохранить его в Загрузки.");
+            owner.notice(RiffLanguage.text(owner, R.string.open_failed));
         }
     }
     void complete(Uri uri){
@@ -102,7 +102,7 @@ final class Transfers {
                 byte[] buf=new byte[32768];
                 for(int n;(n=in.read(buf))!=-1;)out.write(buf,0,n);
                 out.flush();
-            } catch(Exception e){owner.notice("Не удалось сохранить файл");}
+            } catch(Exception e){owner.notice(RiffLanguage.text(owner, R.string.save_failed));}
             finally{item.remove();}
         },"Riff export").start();
     }

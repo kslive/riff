@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import assert from 'node:assert/strict'
 
-export async function pilot(name, test) {
+export async function pilot(name, test, { locale = 'ru-RU' } = {}) {
   const sources = {
     native: await readFile('out/native.html'),
     demo: await readFile('out/demo.html'),
@@ -32,7 +32,7 @@ export async function pilot(name, test) {
     const errors = []
     const page = await browser.newPage({
       viewport: { width: 1440, height: 920 },
-      locale: 'ru-RU',
+      locale,
       reducedMotion: 'reduce',
     })
     page.on('pageerror', (ex) => errors.push(ex.message))

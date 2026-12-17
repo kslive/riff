@@ -93,11 +93,11 @@ function assistantShortcut() {
   const todo = assistantHistory(p)?.jobs?.filter((j) =>
     ['proposal', 'waiting', 'error'].includes(j.status),
   ).length
-  return `<div class="assistant-shortcut${s.assistant && !s.full ? ' active' : ''}">${act('hub-open', assistantMark() + '<span class="grow">Ассистент</span>' + (todo ? badge(todo, 'hub-news') : ''), 'hub-button', 'Ассистент Riff')}${btn('hub-listen', 'mic', 'Продиктовать поручение', '', 15)}</div>`
+  return `<div class="assistant-shortcut${s.assistant && !s.full ? ' active' : ''}">${act('hub-open', assistantMark() + `<span class="grow">${tr("Ассистент")}</span>` + (todo ? badge(todo, 'hub-news') : ''), 'hub-button', tr("Ассистент Riff"))}${btn('hub-listen', 'mic', tr("Продиктовать поручение"), '', 15)}</div>`
 }
 function openAssistant(text = '') {
   const p = assistantMac()
-  if (!p) return toast('Основной Mac недоступен')
+  if (!p) return toast(tr("Основной Mac недоступен"))
   if (!s.assistant) {
     assistantState.previous = current()?.id || ''
     rememberThread(current())
@@ -143,11 +143,11 @@ function hubIcon() {
   </svg>`
 }
 const targetStatus = {
-  waiting: 'Ждёт ответа',
-  working: 'В работе',
-  queued: 'В очереди',
-  offline: 'Нет связи',
-  error: 'Ошибка',
+  get waiting(){return tr("Ждёт ответа")},
+  get working(){return tr("В работе")},
+  get queued(){return tr("В очереди")},
+  get offline(){return tr("Нет связи")},
+  get error(){return tr("Ошибка")},
 }
 function hubSummary(p) {
   const list = assistantTargets(p)
@@ -156,14 +156,14 @@ function hubSummary(p) {
   const working = list.filter((t) => t.status === 'working').length
   const counts =
     [
-      waiting ? `<span class="hub-waiting">Ждут ответа · ${waiting}</span>` : '',
-      working ? `<span>В работе · ${working}</span>` : '',
-    ].join('') || `<span>Чаты · ${list.length}</span>`
+      waiting ? `<span class="hub-waiting">${tr("Ждут ответа")} · ${waiting}</span>` : '',
+      working ? `<span>${tr("В работе")} · ${working}</span>` : '',
+    ].join('') || `<span>${tr("Чаты")} · ${list.length}</span>`
   return act(
     'menu:hubTargets',
     counts + icon('chevron-down', 13),
     'hub-overview',
-    'Выбрать чат для поручения',
+    tr("Выбрать чат для поручения"),
   )
 }
 function hubWelcome(p, room) {
@@ -181,13 +181,13 @@ function hubWelcome(p, room) {
             agentIcon(t.provider, 14) +
               `<span class="grow">${esc(t.title)}</span><small>${esc(t.mac)}</small><span class="hub-state ${t.status}">${targetStatus[t.status]}</span>`,
             'hub-live',
-            'Выбрать чат «' + t.title + '» на ' + t.mac,
+            tr("Выбрать чат «{0}» на {1}", t.title, t.mac),
           )
         })
         .join('')
-  const prompt = room.target ? 'Что передать в чат?' : 'Что поручить?'
+  const prompt = room.target ? tr("Что передать в чат?") : tr("Что поручить?")
   return `<section class="assistant-empty">
-    <h1>${act('hub-record', hubIcon() + '<b>' + prompt + '</b>' + `<span>${icon('mic', 14)}Нажми и говори</span>`, 'hub-record', 'Начать диктовку')}</h1>
+    <h1>${act('hub-record', hubIcon() + '<b>' + prompt + '</b>' + `<span>${icon('mic', 14)}${tr("Нажми и говори")}</span>`, 'hub-record', tr("Начать диктовку"))}</h1>
     ${active ? `<div class="hub-now">${active}</div>` : ''}
   </section>`
 }
@@ -205,7 +205,7 @@ function hubTargetButton(t, i, key = 'hub-target') {
 }
 const sameTarget = (a, b) => a?.host === b?.host && a?.chat === b?.chat
 function targetOptions(list, q) {
-  if (!list.length) return '<p class="mode-note">На подключённых Маках пока нет чатов.</p>'
+  if (!list.length) return `<p class="mode-note">${tr("На подключённых Маках пока нет чатов.")}</p>`
   const tokens = q.toLowerCase().trim().split(/\s+/)
   return (
     list
@@ -214,7 +214,7 @@ function targetOptions(list, q) {
           ? hubTargetButton(t, i)
           : '',
       )
-      .join('') || '<p class="mode-note">Нет совпадений</p>'
+      .join('') || `<p class="mode-note">${tr("Нет совпадений")}</p>`
   )
 }
 function hubMenu(which) {
@@ -223,7 +223,7 @@ function hubMenu(which) {
   if (which === 'hubTargets') {
     const targets = assistantTargets(p)
     s.routeList = targets
-    return `<div class="find">${icon('search', 15)}<input id="hub-search" type="search" autocomplete="off" placeholder="Мак или чат" aria-label="Найти чат"></div><section class="hub-results">${targetOptions(targets, '')}</section>`
+    return `<div class="find">${icon('search', 15)}<input id="hub-search" type="search" autocomplete="off" placeholder="${tr("Мак или чат")}" aria-label="${tr("Найти чат")}"></div><section class="hub-results">${targetOptions(targets, '')}</section>`
   }
   return agentPicker(p, 'assistant')
 }
@@ -245,17 +245,17 @@ function assistantJob(j, index) {
   index = j.id || String(index)
   const label =
     {
-      working: 'Выполняется',
-      waiting: 'Ждёт ответа',
-      proposal: 'Отправить поручение?',
-      queued: 'В очереди',
-      done: 'Готово',
-      sent: 'Отправлено',
-      offline: 'Нет связи',
-      error: 'Ошибка',
-      stopped: 'Остановлено',
-      denied: 'Отменено',
-    }[j.status] || 'Выполняется'
+      working: tr("Выполняется"),
+      waiting: tr("Ждёт ответа"),
+      proposal: tr("Отправить поручение?"),
+      queued: tr("В очереди"),
+      done: tr("Готово"),
+      sent: tr("Отправлено"),
+      offline: tr("Нет связи"),
+      error: tr("Ошибка"),
+      stopped: tr("Остановлено"),
+      denied: tr("Отменено"),
+    }[j.status] || tr("Выполняется")
   const symbol =
     {
       done: 'check',
@@ -274,14 +274,14 @@ function assistantJob(j, index) {
         'hub-visit:' + index,
         target + icon('arrow-up-right', 14),
         'route-head',
-        'Открыть исходный чат · ' + j.title,
+        tr("Открыть исходный чат · ") + j.title,
       )
     : '<div class="route-head">' + target + '</div>'
   const actions =
     j.status === 'proposal'
-      ? `<aside>${act('hub-decline:' + index, 'Отменить', 'cancel-agent')}${act('hub-approve:' + index, 'Отправить', 'save-agent')}</aside>`
+      ? `<aside>${act('hub-decline:' + index, tr("Отменить"), 'cancel-agent')}${act('hub-approve:' + index, tr("Отправить"), 'save-agent')}</aside>`
       : ''
-  const note = j.status === 'proposal' ? j.prompt : j.result || j.note
+  const note = j.status === 'proposal' ? j.prompt : j.result || (j.status === "done" ? j.note : hostLabel(j.note))
   return `<article class="hub-job">${lead}<div class="route-state ${esc(j.status)}">${icon(symbol, 15)}<span>${label}</span></div>${note ? '<p>' + esc(note) + '</p>' : ''}${actions}</article>`
 }
 function assistantPermission() {
@@ -293,7 +293,7 @@ function assistantPermission() {
     ? {
         id: h.id,
         remote: h.id,
-        provider: f?.label || 'Ассистент',
+        provider: f?.label || tr("Ассистент"),
         live: true,
         hostId: p.host,
         hostLabel: p.name,
@@ -333,17 +333,17 @@ function assistantTimeline(p, r, h) {
   if (r.ambiguous)
     content +=
       (s.live ? '<div class="bubble">' + esc(r.ambiguous.text) + '</div>' : '') +
-      `<section class="hub-choices"><header><b>Какой чат выбрать?</b>${btn('hub-dismiss', 'x', 'Отменить поручение', '', 16)}</header>${r.ambiguous.matches.map((t, i) => hubTargetButton(t, i, 'hub-pick')).join('')}</section>`
+      `<section class="hub-choices"><header><b>${tr("Какой чат выбрать?")}</b>${btn('hub-dismiss', 'x', tr("Отменить поручение"), '', 16)}</header>${r.ambiguous.matches.map((t, i) => hubTargetButton(t, i, 'hub-pick')).join('')}</section>`
   if (h.permission) content += permissionCard(assistantPermission())
   else if (h.status === 'working' || r.pending)
-    content += '<div class="working-note hub-busy" role="status">' + assistantMark(17) + 'Работаю</div>'
+    content += '<div class="working-note hub-busy" role="status">' + assistantMark(17) + `${tr("Работаю")}</div>`
   if (!content) return hubWelcome(p, r)
   return '<div class="thread hub-thread">' + content + '</div>'
 }
 function assistantButton(r, h) {
   if (h.status === 'working' && !r.text.trim())
-    return btn('hub-stop', 'square', 'Остановить ответ ассистента', 'send', 16)
-  return btn('hub-send', 'arrow-up', 'Отправить', 'send', 18)
+    return btn('hub-stop', 'square', tr("Остановить ответ ассистента"), 'send', 16)
+  return btn('hub-send', 'arrow-up', tr("Отправить"), 'send', 18)
 }
 function updateHubButton(el) {
   if (!el) return
@@ -360,18 +360,18 @@ function updateHubButton(el) {
 }
 function assistantScreen(layout) {
   const p = assistantMac()
-  if (!p) return '<div class="welcome">' + line('hub-back', 'arrow-left', 'К диалогам') + '</div>'
+  if (!p) return '<div class="welcome">' + line('hub-back', 'arrow-left', tr("К диалогам")) + '</div>'
   const f = assistantProfile(p),
     room = assistantRoom(p),
     h = assistantHistory(p, room)
   const left =
     layout.left || layout.rail
-      ? btn('hub-back', 'arrow-left', 'К диалогу')
-      : btn('left', 'panel-left', 'Маки')
-  const title = `<header class="topbar hub-top">${left}<div class="chat-info"><b class="title">Ассистент</b><span class="host-caption">${esc(p.name)}</span></div><div class="spacer"></div><div class="hub-summary">${hubSummary(p)}</div>${btn('hub-settings', 'settings', 'Настройки голоса', '', 17)}</header>`
+      ? btn('hub-back', 'arrow-left', tr("К диалогу"))
+      : btn('left', 'panel-left', tr("Маки"))
+  const title = `<header class="topbar hub-top">${left}<div class="chat-info"><b class="title">${tr("Ассистент")}</b><span class="host-caption">${esc(p.name)}</span></div><div class="spacer"></div><div class="hub-summary">${hubSummary(p)}</div>${btn('hub-settings', 'settings', tr("Настройки голоса"), '', 17)}</header>`
   if (!f)
-    return title + '<div class="welcome">' + line('hub-agents', 'plus', 'Добавить агента') + '</div>'
-  if (p.offline) return title + '<div class="welcome">' + esc(p.name) + ' недоступен</div>'
+    return title + '<div class="welcome">' + line('hub-agents', 'plus', tr("Добавить агента")) + '</div>'
+  if (p.offline) return title + '<div class="welcome">' + esc(p.name) + ` ${tr("недоступен")}</div>`
   if (assistantState.listening)
     return title + voiceStage(true, room.target ? [room.target.mac, room.target.title].join(' · ') : '')
   const agent =
@@ -386,12 +386,12 @@ function assistantScreen(layout) {
           esc(room.target.title) +
           icon('x', 13),
         'delegate-chip route-chip',
-        'Убрать адресата',
+        tr("Убрать адресата"),
       )
     : ''
-  const input = `<textarea id="assistant-note" rows="1" autocomplete="off" placeholder="${room.target ? 'Поручение для чата…' : 'Спроси или дай поручение…'}" aria-label="Поручение">${esc(room.text)}</textarea>
- <div class="compose-tools">${btn('menu:hubTargets', 'at-sign', 'Выбрать чат', '', 18)}<div class="spacer"></div>${act('menu:hubProfiles', agentIcon(profileLogo(f), 16) + '<span>' + esc(agent) + '</span>' + icon('chevron-down', 13), 'model-choice', 'Агент ассистента · ' + f.label)}
- ${btn('hub-listen', 'audio-lines', 'Продиктовать поручение', 'hub-mic', 18)}${assistantButton(room, h)}</div>`
+  const input = `<textarea id="assistant-note" rows="1" autocomplete="off" placeholder="${room.target ? tr("Поручение для чата…") : tr("Спроси или дай поручение…")}" aria-label="${tr("Поручение")}">${esc(room.text)}</textarea>
+ <div class="compose-tools">${btn('menu:hubTargets', 'at-sign', tr("Выбрать чат"), '', 18)}<div class="spacer"></div>${act('menu:hubProfiles', agentIcon(profileLogo(f), 16) + '<span>' + esc(agent) + '</span>' + icon('chevron-down', 13), 'model-choice', tr("Агент ассистента · ") + f.label)}
+ ${btn('hub-listen', 'audio-lines', tr("Продиктовать поручение"), 'hub-mic', 18)}${assistantButton(room, h)}</div>`
   return (
     title +
     `<div class="transcript assistant-feed">${assistantTimeline(p, room, h)}</div><div class="compose-wrap assistant-entry">${jumpButton()}<div class="composer">${caption}${input}</div></div>`
@@ -433,9 +433,9 @@ function sampleAssignments(r, text, target, nonce) {
   const say = (msg) => h.messages.push({ role: 'assistant', text: msg })
   h.messages.push({ role: 'user', text, nonce })
   const q = text.toLowerCase()
-  if (!target && /где нужен|жд[еуё]т|статус|что происходит/.test(q)) {
+  if (!target && /где нужен|жд[еуё]т|статус|что происходит|\b(?:needs? (?:my |an? )?(?:input|reply|answer)|waiting|status|what.s happening)\b/.test(q)) {
     const pending = list.filter((t) => t.status === 'waiting')
-    if (!pending.length) return say('Открытых вопросов нет.')
+    if (!pending.length) return say(tr("Открытых вопросов нет."))
     for (const t of pending)
       h.jobs.push({
         ...t,
@@ -452,15 +452,15 @@ function sampleAssignments(r, text, target, nonce) {
   const tokens = q.split(/[^\p{L}\d]+/u).filter((w) => w.length >= 4)
   const hits = subset.filter((t) => tokens.some((w) => t.title.toLowerCase().includes(w.slice(0, 5))))
   const matches = target ? [target] : explicit.length ? explicit : hits
-  if (!matches.length) return say('Не нашёл чат. Уточни название или выбери его через @.')
+  if (!matches.length) return say(tr("Не нашёл чат. Уточни название или выбери его через @."))
   if (matches.length > 1) {
     r.ambiguous = { matches, text }
     return
   }
   const t = matches[0]
   if (
-    /^(?:покажи|найди|где|открой|что (?:с|в))(?:\s|$)/iu.test(q) &&
-    !/проверь|запусти|сделай|передай|напиши|отправь/.test(q)
+    /^(?:покажи|найди|где|открой|что (?:с|в)|show|find|where|open|what.s (?:in|on))(?:\s|$)/iu.test(q) &&
+    !/проверь|запусти|сделай|передай|напиши|отправь|\b(?:check|run|make|ask|write|send)\b/.test(q)
   ) {
     h.jobs.push({ ...t, id: randomId(), nonce, note: t.summary })
     return
@@ -471,7 +471,7 @@ function sampleAssignments(r, text, target, nonce) {
   if (c) c.messages.push(text)
   setTimeout(() => {
     j.status = 'done'
-    j.result = /тест/i.test(text) ? 'Все 18 тестов прошли.' : 'Проверка завершена. ' + t.summary
+    j.result = /тест|test/i.test(text) ? tr("Все 18 тестов прошли.") : tr("Проверка завершена. ") + t.summary
     if (!s.live && assistantRoom() === r) updateAssistant()
   }, 3200)
 }
@@ -552,7 +552,7 @@ async function hubAction(k, v, anchor) {
   }
   if (edition === 'native' && (k === 'hub-cancel' || k === 'hub-transcript'))
     return endDictation(k === 'hub-cancel')
-  if (k === 'hub-transcript') return receiveAssignment('Где нужен мой ответ?')
+  if (k === 'hub-transcript') return receiveAssignment(tr("Где нужен мой ответ?"))
   if (k === 'hub-cancel') {
     assistantState.listening = false
     draw()
@@ -575,9 +575,9 @@ async function hubAction(k, v, anchor) {
     const sample = assistantTargets(p).find((t) => t.status === 'done')
     r.text = i
       ? sample
-        ? 'На ' + sample.mac + ' найди чат «' + sample.title + '» и проверь тесты'
-        : 'Найди последний активный чат'
-      : 'Где нужен мой ответ?'
+        ? tr("На {0} найди чат «{1}» и проверь тесты", sample.mac, sample.title)
+        : tr("Найди последний активный чат")
+      : tr("Где нужен мой ответ?")
     if (!i) return sendAssistant()
     draw()
     $('#assistant-note')?.focus()
@@ -586,7 +586,7 @@ async function hubAction(k, v, anchor) {
   if (k === 'hub-address') {
     const [host, chat] = JSON.parse(decodeURIComponent(v))
     const target = assistantTargets(p).find((t) => sameTarget(t, { host, chat }))
-    if (!target) return toast('Этот чат больше недоступен')
+    if (!target) return toast(tr("Этот чат больше недоступен"))
     r.target = target
     r.ambiguous = null
   }

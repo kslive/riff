@@ -43,7 +43,7 @@ async function browseFolders(c, base) {
     const items = s.live ? await rpc(p, { type: 'folders', base }) : sampleFolders(p, base)
     Object.assign(d, items)
   } catch (e) {
-    d.error = p.offline ? 'Мак не в сети' : 'Папка недоступна на этом Маке'
+    d.error = p.offline ? tr("Мак не в сети") : tr("Папка недоступна на этом Маке")
   }
   if (s.popup === 'cwd' && s.pathView === d && current()?.id === d.chat) overlay()
 }
@@ -55,32 +55,32 @@ function directoryMenu(c) {
     target = d.path + (here ? '/' + here : ''),
     root = d.path?.split('/').at(-1) || p.project
   const folder = pathTitle(d.base, root)
-  const header = `<header><b class="grow">Рабочая папка</b>${hint(p.name)}</header>`
+  const header = `<header><b class="grow">${tr("Рабочая папка")}</b>${hint(p.name)}</header>`
   if (!d.folders)
     return (
       header +
-      `<p>${esc(d.error || 'Читаю папки…')}</p>` +
-      (d.error && d.base ? line('cwd-root', 'folder-open', 'К общей папке') : '')
+      `<p>${esc(d.error || tr("Читаю папки…"))}</p>` +
+      (d.error && d.base ? line('cwd-root', 'folder-open', tr("К общей папке")) : '')
     )
-  const title = `<div class="cwd-copy"><span title="${esc(target)}">${esc(target)}</span>${btn('cwd-copy', 'copy', 'Скопировать путь', '', 16)}</div>`
-  const crumb = `<div class="cwd-location">${d.base ? btn('cwd-up', 'arrow-left', 'На уровень выше', '', 15) : ''}
- ${act('cwd-here', icon('folder-open', 16) + '<span class="grow">' + esc(folder) + '</span>' + (here === d.base ? icon('check', 15) : hint('Выбрать')), 'line', 'Выбрать папку ' + folder)}</div>`
+  const title = `<div class="cwd-copy"><span title="${esc(target)}">${esc(target)}</span>${btn('cwd-copy', 'copy', tr("Скопировать путь"), '', 16)}</div>`
+  const crumb = `<div class="cwd-location">${d.base ? btn('cwd-up', 'arrow-left', tr("На уровень выше"), '', 15) : ''}
+ ${act('cwd-here', icon('folder-open', 16) + '<span class="grow">' + esc(folder) + '</span>' + (here === d.base ? icon('check', 15) : hint(tr("Выбрать"))), 'line', tr("Выбрать папку ") + folder)}</div>`
   return (
     header +
     title +
     (d.folders.length > 6
-      ? `<div class="find">${icon('search', 15)}<input id="find-directory" type="search" autocomplete="off" placeholder="Поиск папки"></div>`
+      ? `<div class="find">${icon('search', 15)}<input id="find-directory" type="search" autocomplete="off" placeholder="${tr("Поиск папки")}"></div>`
       : '') +
     crumb +
     `<div class="cwd-list">${d.folders
       .map(
         (v, i) =>
           `<div class="cwd-line">${line('cwd-choose:' + i, 'folder', v.name, here === v.path ? icon('check', 15) : '', here === v.path ? 'selected' : '')}
-   ${v.child ? btn('cwd-browse:' + i, 'chevron-right', 'Вложенные папки · ' + v.name, '', 15) : ''}</div>`,
+   ${v.child ? btn('cwd-browse:' + i, 'chevron-right', tr("Вложенные папки · ") + v.name, '', 15) : ''}</div>`,
       )
       .join(
         '',
-      )}<small class="cwd-empty">${d.folders.length ? 'Папка не найдена' : 'Нет вложенных папок'}</small></div>`
+      )}<small class="cwd-empty">${d.folders.length ? tr("Папка не найдена") : tr("Нет вложенных папок")}</small></div>`
   )
 }
 async function directoryAction(k, v, c) {
@@ -98,7 +98,7 @@ async function directoryAction(k, v, c) {
   if (typeof path !== 'string') return
   if (k === 'cwd-browse') return browseFolders(c, path)
   if (here === path) return hidePopup()
-  if (c.files?.some((f) => f.path)) return toast('Сначала убери вложения из прежней папки')
+  if (c.files?.some((f) => f.path)) return toast(tr("Сначала убери вложения из прежней папки"))
   d.saving = true
   try {
     if (s.live) {
@@ -131,7 +131,7 @@ async function directoryAction(k, v, c) {
       draw()
     }
   } catch (e) {
-    toast(/active|pending|busy/i.test(e.message) ? 'Дождись завершения текущего запроса' : e.message)
+    toast(/active|pending|busy/i.test(e.cause || e.message) ? tr("Дождись завершения текущего запроса") : e.message)
   } finally {
     d.saving = false
   }

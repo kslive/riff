@@ -8,6 +8,7 @@ export MACOSX_DEPLOYMENT_TARGET=14.0
 cargo build --locked --release
 npm run build
 cp mac/Info.plist "$app/Contents/"
+cp -R mac/{en,ru}.lproj "$app/Contents/Resources/"
 python3 scripts/tinyasr.py "$app"
 codesign --verify --strict "$app/Contents/Helpers/cove-tinyasr"
 plutil -replace CFBundleShortVersionString -string "${COVE_VERSION%%-*}" "$app/Contents/Info.plist"
@@ -26,7 +27,7 @@ cp out/aarch64-apple-darwin-NOTICE.txt "$app/Contents/Resources/NOTICE.txt"
 cp target/release/cove "$app/Contents/MacOS/riff-host"
 swift mac/icon.swift
 iconutil -c icns out/Riff.iconset -o "$app/Contents/Resources/Riff.icns"
-swiftc -swift-version 5 -O -file-prefix-map "$HOME=/home/build" -import-objc-header mac/bridge.h mac/main.swift mac/Transfers.swift mac/WorkspaceFiles.swift mac/Surfaces.swift mac/Dictation.swift mac/TinyASR.swift mac/WorkspaceVault.swift mac/Sharing.swift mac/Wake.swift mac/Updates.swift target/release/libcove_core.a -framework IOKit -framework AppKit -framework WebKit -framework Security -framework CoreImage -framework AVFoundation -framework ScreenCaptureKit -liconv -o "$app/Contents/MacOS/Riff"
+swiftc -swift-version 5 -O -file-prefix-map "$HOME=/home/build" -import-objc-header mac/bridge.h mac/main.swift mac/Language.swift mac/Transfers.swift mac/WorkspaceFiles.swift mac/Surfaces.swift mac/Dictation.swift mac/TinyASR.swift mac/WorkspaceVault.swift mac/Sharing.swift mac/HostReplies.swift mac/Wake.swift mac/Updates.swift target/release/libcove_core.a -framework IOKit -framework AppKit -framework WebKit -framework Security -framework CoreImage -framework AVFoundation -framework ScreenCaptureKit -liconv -o "$app/Contents/MacOS/Riff"
 # Strip linker maps for static Rust archives before signing.
 strip -S -x "$app/Contents/MacOS/Riff"
 codesign --force -s - "$app/Contents/MacOS/riff-host"
@@ -35,7 +36,7 @@ server="$PWD/out/Riff-Server"
 mkdir -p "$server"
 cp "$app/Contents/MacOS/riff-host" "$server/"
 cp "$app/Contents/Resources/NOTICE.txt" "$server/"
-swiftc -parse-as-library -D RIFF_SERVER -swift-version 5 -O -file-prefix-map "$HOME=/home/build" mac/Surfaces.swift -framework AppKit -framework ScreenCaptureKit -o "$server/riff-surfaces"
+swiftc -parse-as-library -D RIFF_SERVER -swift-version 5 -O -file-prefix-map "$HOME=/home/build" mac/Surfaces.swift mac/Language.swift -framework AppKit -framework ScreenCaptureKit -o "$server/riff-surfaces"
 strip -S -x "$server/riff-surfaces"
 codesign --force -s - "$server/riff-surfaces"
 cp scripts/install-server.sh "$server/"

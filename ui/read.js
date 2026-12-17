@@ -25,28 +25,28 @@ async function readURL(anchor) {
     try {
       await bridge({ op: 'open_url', url })
     } catch {
-      toast('Не удалось открыть ссылку в браузере')
+      toast(tr("Не удалось открыть ссылку в браузере"))
     }
   } else window.open(url, '_blank', 'noopener,noreferrer')
 }
 function exampleAnswer() {
   return agentText(
     [
-      '**Воспроизведение продолжается** при переходе с внешнего экрана на внутренний. Проблема была в том, что плеер создавался заново при каждом изменении ширины.',
+      tr("**Воспроизведение продолжается** при переходе с внешнего экрана на внутренний. Проблема была в том, что плеер создавался заново при каждом изменении ширины."),
       '',
-      'Сохранил сессию в `PlayerViewModel`. Теперь при раскрытии Fold меняется только расположение элементов.',
+      tr("Сохранил сессию в `PlayerViewModel`. Теперь при раскрытии Fold меняется только расположение элементов."),
       '',
       '```kotlin',
       'val state = player.state.collectAsStateWithLifecycle()',
       'PlayerScreen(state.value, onAction = player::dispatch)',
       '```',
       '',
-      '| Экран | Проверки | Результат |',
+      tr("| Экран | Проверки | Результат |"),
       '|---|---|---|',
-      '| Внешний | 8 из 8 | Без пауз |',
-      '| Внутренний | 10 из 10 | Без пауз |',
+      tr("| Внешний | 8 из 8 | Без пауз |"),
+      tr("| Внутренний | 10 из 10 | Без пауз |"),
       '',
-      'Поворот во время звонка стоит проверить на устройстве. В эмуляторе доступны только [сценарии смены экрана](https://developer.android.com/develop/ui/compose/layouts/adaptive/foldables/learn-about-foldables).',
+      tr("Поворот во время звонка стоит проверить на устройстве. В эмуляторе доступны только [сценарии смены экрана](https://developer.android.com/develop/ui/compose/layouts/adaptive/foldables/learn-about-foldables)."),
     ].join('\n'),
   )
 }

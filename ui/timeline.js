@@ -89,7 +89,7 @@ function jumpLatest() {
 }
 function jumpButton() {
   return (
-    '<button class="jump-latest" data-a="latest" hidden aria-label="К последнему сообщению" title="К последнему сообщению">' +
+    `<button class="jump-latest" data-a="latest" hidden aria-label="${tr("К последнему сообщению")}" title="${tr("К последнему сообщению")}">` +
     icon('arrow-down', 16) +
     '</button>'
   )
@@ -104,30 +104,30 @@ function durationText(ms) {
   return ms == null
     ? ''
     : ms < 1000
-      ? ms + ' мс'
+      ? ms + tr(" мс")
       : ms < 60000
-        ? (ms / 1000).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' с'
-        : Math.floor(ms / 60000) + ' мин ' + Math.floor((ms % 60000) / 1000) + ' с'
+        ? (ms / 1000).toLocaleString(appLocale(), { maximumFractionDigits: 1 }) + tr(" с")
+        : Math.floor(ms / 60000) + tr(" мин ") + Math.floor((ms % 60000) / 1000) + tr(" с")
 }
 function traceHTML(d) {
   const block = (name, body, kind) =>
     !body
       ? ''
-      : `<section class="trace-part ${kind}"><header><span>${name}</span>${btn('copy-trace', 'copy', 'Скопировать · ' + name, '', 13)}</header><pre tabindex="0">${esc(body)}</pre></section>`
+      : `<section class="trace-part ${kind}"><header><span>${name}</span>${btn('copy-trace', 'copy', tr("Скопировать · ") + name, '', 13)}</header><pre tabindex="0">${esc(body)}</pre></section>`
   const tone = d.exitCode == null ? '' : d.exitCode === 0 ? 'ok' : 'fail'
   const state = d.done
     ? d.exitCode == null
-      ? 'Завершено'
-      : 'Код выхода ' + Number(d.exitCode)
-    : 'В работе'
+      ? tr("Завершено")
+      : tr("Код выхода ") + Number(d.exitCode)
+    : tr("В работе")
   const meta = [
     durationText(d.durationMs),
-    d.redacted ? 'Часть данных скрыта' : '',
-    d.truncated ? 'Вывод сокращён' : '',
+    d.redacted ? tr("Часть данных скрыта") : '',
+    d.truncated ? tr("Вывод сокращён") : '',
   ]
     .filter(Boolean)
     .join(' · ')
-  return `<div class="trace-content">${block('Команда', d.command, 'trace-command')}${block('Вывод', d.output, 'trace-output')}
+  return `<div class="trace-content">${block(tr("Команда"), d.command, 'trace-command')}${block(tr("Вывод"), d.output, 'trace-output')}
     <footer><span class="${tone}">${esc(state)}</span>${hint(meta)}</footer></div>`
 }
 async function loadTrace(el) {
@@ -143,7 +143,7 @@ async function loadTrace(el) {
   const chat = current(),
     p = hostOf(chat)
   if (!chat || !p || !el.isConnected) return
-  if (!box.firstChild) uiTree.patch(box, '<div class="trace-loading">Загружаю…</div>')
+  if (!box.firstChild) uiTree.patch(box, `<div class="trace-loading">${tr("Загружаю…")}</div>`)
   const alive = () => el.isConnected && el.open && ticket === box._serial && current()?.id === chat.id
   try {
     const d = await rpc(p, { type: 'chat', id: chat.remote, command: Number(el.dataset.trace) })
@@ -161,8 +161,8 @@ async function loadTrace(el) {
     if (alive())
       uiTree.patch(
         box,
-        '<div class="trace-loading">Не удалось загрузить команду. ' +
-          act('retry-trace', 'Повторить') +
+        `<div class="trace-loading">${tr("Не удалось загрузить команду.")} ` +
+          act('retry-trace', tr("Повторить")) +
           '</div>',
       )
   }
@@ -200,8 +200,8 @@ function stepLine(list, key, groups) {
   const notes = new Map()
   let failed = 0
   for (const step of list) {
-    const title = step.text === 'Выполнена команда на Маке' ? 'Команда в терминале' : step.text
-    const error = /не выполнена|не внесены|отклонен|^ошибка|^сбой|^failed/i.test(title)
+    const title = step.text === 'Выполнена команда на Маке' ? tr("Команда в терминале") : toolLabel(step.text)
+    const error = /не выполнена|не внесены|отклонен|^ошибка|^сбой|^failed/i.test(step.text)
     if (error) failed++
     const last = !step.command && notes.get(title)
     if (last) last.count++
@@ -212,7 +212,7 @@ function stepLine(list, key, groups) {
     }
   }
   const n = list.length
-  const summary = n === 1 ? lines[0].title : 'Действия агента'
+  const summary = n === 1 ? lines[0].title : tr("Действия агента")
   const badge =
     failed > 0 && n > 1 ? `<span class="step-failed">${icon('circle-alert', 13)} ${failed}</span>` : ''
   const lead = `${icon('terminal', 14)}<span>${esc(summary)}</span>`
@@ -282,7 +282,7 @@ function messageHistory(c, groups) {
       html += assistantMessage(m.text, c.id + '-' + (start + i))
     } else if (m.role === 'user') {
       html += `<div data-msg="${key}" class="bubble">${esc(m.text)}</div>`
-    } else html += `<div data-msg="${key}" class="action-note">${icon('info', 14)}${esc(m.text)}</div>`
+    } else html += `<div data-msg="${key}" class="action-note">${icon('info', 14)}${esc(m.role === 'notice' ? hostNotice(m.text) : m.text)}</div>`
   }
   return html
 }

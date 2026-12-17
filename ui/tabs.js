@@ -73,21 +73,21 @@ function tabSwitcher(c, p) {
     d = selectedDoc(c),
     t = terminalIn(c)
   const row = (id, ic, name, on) =>
-    `<div class="result-line">${line('doc-focus:' + id, ic, name, on ? icon('check', 16) : '')}${id === 'chat' ? '' : btn('doc-close:' + id, 'x', id === 'term' ? 'Скрыть терминал' : 'Закрыть ' + name, '', 16)}</div>`
+    `<div class="result-line">${line('doc-focus:' + id, ic, name, on ? icon('check', 16) : '')}${id === 'chat' ? '' : btn('doc-close:' + id, 'x', id === 'term' ? tr("Скрыть терминал") : tr("Закрыть ") + name, '', 16)}</div>`
   const active = d?.blob
-    ? line('doc-save:' + d.ref, 'download', 'Скачать файл') +
-      (browserFile(d) ? line('doc-external:' + d.ref, 'external-link', 'Открыть в браузере') : '') +
+    ? line('doc-save:' + d.ref, 'download', tr("Скачать файл")) +
+      (browserFile(d) ? line('doc-external:' + d.ref, 'external-link', tr("Открыть в браузере")) : '') +
       (docSource(d) ? line('doc-code:' + d.ref, 'file-code', docSourceLabel(d)) : '')
     : s.terminal
-      ? line('end', 'power', 'Завершить процесс')
+      ? line('end', 'power', tr("Завершить процесс"))
       : ''
   const additions =
     !t && p?.profiles?.some((v) => v.id === 'shell')
-      ? line('terminal', 'square-terminal', 'Терминал')
+      ? line('terminal', 'square-terminal', tr("Терминал"))
       : ''
   return (
     row('chat', 'message-square', c.title, !d && !s.terminal) +
-    (t ? row('term', 'square-terminal', 'Терминал', !!s.terminal) : '') +
+    (t ? row('term', 'square-terminal', tr("Терминал"), !!s.terminal) : '') +
     w.items.map((i) => row(i.ref, tabIcon(i.name), docLabel(w, i), i === d)).join('') +
     (active || additions ? '<hr>' + active + additions : '')
   )
@@ -102,7 +102,7 @@ function headContent(c, p, t, layout) {
     return `<div class="chat-info" title="${esc([c?.provider, p?.name].filter(Boolean).join(' · '))}"><b class="title">${esc(name)}</b>${desc}</div>`
   if (compactTabs(layout)) {
     const d = selectedDoc(c)
-    const trigger = d ? docLabel(w, d) : t ? 'Терминал' : name
+    const trigger = d ? docLabel(w, d) : t ? tr("Терминал") : name
     return act(
       'menu:tabSwitcher',
       (d ? icon(tabIcon(d.name), 16) : t ? icon('square-terminal', 17) : '') +
@@ -111,19 +111,19 @@ function headContent(c, p, t, layout) {
         '</span>' +
         icon('chevron-down', 14),
       'compact-tabs',
-      'Вкладки · ' + trigger,
+      tr("Вкладки · ") + trigger,
     )
   }
   const tab = (ref, label, glyph, selected, detail, tag = '') => {
     const main = ref === 'chat'
     return `<div class="work-tab${main ? ' tab-chat' : ''}${selected ? ' current-tab' : ''}">
     <button class="choose-tab" data-a="doc-focus:${esc(ref)}" role="tab" aria-selected="${selected}" title="${esc(detail || label)}" aria-label="${esc(label)}">${icon(glyph, 16)}<span>${esc(label)}</span>${tag ? '<small class="result-ref">' + esc(tag) + '</small>' : ''}</button>
-    ${main ? '' : btn('doc-close:' + ref, 'x', ref === 'term' ? 'Скрыть терминал и оставить процесс' : 'Закрыть ' + label, 'close-work-tab', 14)}
+    ${main ? '' : btn('doc-close:' + ref, 'x', ref === 'term' ? tr("Скрыть терминал и оставить процесс") : tr("Закрыть ") + label, 'close-work-tab', 14)}
    </div>`
   }
-  return `<div class="work-tabs" role="tablist" aria-label="Вкладки чата">
+  return `<div class="work-tabs" role="tablist" aria-label="${tr("Вкладки чата")}">
  ${tab('chat', name, 'message-square', !t && !w.active, p?.name + ' · ' + name)}
- ${terminal ? tab('term', 'Терминал', 'square-terminal', !!t, terminal.profile.label + ' · ' + p.name) : ''}
+ ${terminal ? tab('term', tr("Терминал"), 'square-terminal', !!t, terminal.profile.label + ' · ' + p.name) : ''}
  ${w.items.map((d) => tab(d.ref, d.name, tabIcon(d.name), !t && w.active === d.ref, [p?.name, d.ref, d.title || d.name].filter(Boolean).join(' · '), docTag(w, d))).join('')}</div>`
 }
 const browserFile = (d) =>
@@ -134,7 +134,7 @@ function headActions(c, p, t) {
   const external = browserFile(d)
   return (
     (t
-      ? btn('end', 'power', 'Завершить процесс', '', 16)
+      ? btn('end', 'power', tr("Завершить процесс"), '', 16)
       : !terminalIn(c) && p
         ? terminalActions(c, p, null)
         : '') +
@@ -143,8 +143,8 @@ function headActions(c, p, t) {
       : '') +
     (d && d.blob
       ? (external
-          ? btn('doc-external:' + d.ref, 'external-link', 'Открыть в браузере', 'doc-external', 16)
-          : '') + btn('doc-save:' + d.ref, 'download', 'Скачать ' + d.name, 'doc-save', 17)
+          ? btn('doc-external:' + d.ref, 'external-link', tr("Открыть в браузере"), 'doc-external', 16)
+          : '') + btn('doc-save:' + d.ref, 'download', tr("Скачать ") + d.name, 'doc-save', 17)
       : '')
   )
 }
@@ -166,22 +166,22 @@ function sampleResultBlob(ref) {
   if (ref === 'D3')
     return new Blob(
       [
-        'Aurora  /  Проверка Fold\n\n18 из 18 тестов пройдены.\n\n✓ При сгибе сохраняется трек\n✓ Громкость не меняется\n✓ Воспроизведение продолжается в фоне\n',
+        tr("Aurora  /  Проверка Fold\n\n18 из 18 тестов пройдены.\n\n✓ При сгибе сохраняется трек\n✓ Громкость не меняется\n✓ Воспроизведение продолжается в фоне\n"),
       ],
       { type: 'text/plain' },
     )
-  throw Error('Нет такого файла')
+  throw Error(tr("Нет такого файла"))
 }
 async function loadPublished(c, e, info) {
   if (!c.live) return sampleResultBlob(e.id)
   const p = hostOf(c)
-  if (!p || p.host !== c.hostId || p.offline) throw Error('Мак недоступен')
+  if (!p || p.host !== c.hostId || p.offline) throw Error(tr("Мак недоступен"))
   let offset = 0,
     mime = '',
     size = -1
   const parts = []
   do {
-    if (info.disposed) throw Error('Загрузка отменена')
+    if (info.disposed) throw Error(tr("Загрузка отменена"))
     const block = await rpc(p, { type: 'artifact', id: c.remote, ref: e.id, offset })
     if (offset === 0) {
       mime = block.mime
@@ -196,10 +196,10 @@ async function loadPublished(c, e, info) {
       size > 128 * 1024 * 1024 ||
       size < 0
     )
-      throw Error('Неверный размер файла')
+      throw Error(tr("Неверный размер файла"))
     const part = baseBytes(block.body)
     if ((!part.length && size) || offset + part.length > size)
-      throw Error('Получена только часть файла')
+      throw Error(tr("Получена только часть файла"))
     parts.push(part)
     offset += part.length
     if (size > 0) {
@@ -242,7 +242,7 @@ function docNode(d) {
   else if (/^image\/(png|jpeg|gif|webp)$/.test(d.mime) || docExt(d) === 'svg') {
     const img = media('img')
     img.addEventListener('error', () => {
-      n.innerHTML = docFallback(d, 'Не удалось показать изображение')
+      n.innerHTML = docFallback(d, tr("Не удалось показать изображение"))
     })
   } else if (/^(video|audio)\//.test(d.mime)) {
     const movie = media(d.mime.startsWith('video/') ? 'video' : 'audio')
@@ -253,7 +253,7 @@ function docNode(d) {
       if (d.time) movie.currentTime = d.time
     })
     movie.addEventListener('error', () => {
-      n.innerHTML = docFallback(d, 'Не удалось воспроизвести на этом устройстве')
+      n.innerHTML = docFallback(d, tr("Не удалось воспроизвести на этом устройстве"))
     })
   } else if (d.mime === 'application/pdf' && desktop() && appleClient()) startPDF(n, d)
   else if (archiveTypes.has(docExt(d))) openArchive(n, d)
@@ -261,7 +261,7 @@ function docNode(d) {
   return n
 }
 function docFallback(d, text) {
-  return `<div class="file-message">${icon(tabIcon(d.name), 30)}<strong>${esc(text)}</strong>${act('doc-save:' + d.ref, icon('download', 16) + 'Скачать', 'save-agent')}</div>`
+  return `<div class="file-message">${icon(tabIcon(d.name), 30)}<strong>${esc(text)}</strong>${act('doc-save:' + d.ref, icon('download', 16) + tr("Скачать"), 'save-agent')}</div>`
 }
 let onScreenDoc
 function syncDoc() {
@@ -307,10 +307,10 @@ function fileSurface(d) {
     const c = current(),
       record = resultList(c).find((v) => v.id === d.ref)
     if (record) fetchDoc(c, d, record)
-    else d.error = 'Результат недоступен'
+    else d.error = tr("Результат недоступен")
   }
   if (d.error)
-    return `<div class="file-message"><p>${esc(d.error)}</p>${act('doc-show:' + d.ref, 'Загрузить ещё раз', 'update-cta')}</div>`
+    return `<div class="file-message"><p>${esc(d.error)}</p>${act('doc-show:' + d.ref, tr("Загрузить ещё раз"), 'update-cta')}</div>`
   if (!d.blob)
     return `<div class="file-message"><p>${esc(d.name)}</p><progress id="file-progress" value="${d.pct || 0}" max="100"></progress></div>`
   return '<div id="doc-rect"></div>'
@@ -346,7 +346,7 @@ function clearBlob(d) {
 }
 function presentDoc(c, ref, source) {
   const record = resultList(c).find((v) => v.id === ref)
-  if (!record) throw Error('Результат недоступен')
+  if (!record) throw Error(tr("Результат недоступен"))
   if (current()?.id !== c.id) switchChat(c.id)
   const w = workspaceFor(c)
   let d = w.items.find((v) => v.ref === ref)
@@ -483,10 +483,10 @@ function samplePage() {
     const y = 25 + Math.cos(k / 17) * 83 + k * 0.3
     return `<path d="M -60 ${180 - k * 0.5} C 186 ${y}, 260 ${396 - k * 5}, 477 ${178 - 2 * k} S 766 ${k * 6 - 92}, 970 ${118 + k * 3}" stroke="hsl(${240 + k * 1.6} 86% 74%/.48)"/>`
   }).join('')
-  return `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Aurora · Эфир</title>
+  return `<!doctype html><html lang="${appLanguage}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${tr("Aurora · Эфир")}</title>
  <style>*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#100f1a;color:#fff;font:15px -apple-system,system-ui,sans-serif;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:clamp(20px,5.5vw,55px)}main{width:min(100%,760px)}header,footer,.row{display:flex;align-items:center;justify-content:space-between}header{font-weight:620;font-size:23px;margin-bottom:32px;letter-spacing:-.7px}small{letter-spacing:1px;font-size:11px;color:#b1aabd}article{position:relative;overflow:hidden;background:radial-gradient(ellipse at 75% 4%,#713755,transparent 58%),linear-gradient(124deg,#161833,#262443);border-radius:24px;padding:clamp(22px,6vw,48px);isolation:isolate}svg{position:absolute;width:135%;height:100%;inset:0 auto 0 -12%;z-index:-1}h1{font-size:clamp(36px,8vw,78px);margin:clamp(58px,16vw,160px) 0 0;letter-spacing:-.061em;line-height:1.04}p{color:#d8d2e8;margin:10px 0 0}.row{padding:21px 0;border-bottom:1px solid #ffffff20}.row:last-child{border:0}.row span{font-variant-numeric:tabular-nums;color:#b087fc}footer{margin:31px 0 4px;color:#a099b0}footer strong{color:#fff;font-weight:555}b{color:#b281ff;font-size:15px;font-weight:500;letter-spacing:1.6px}</style>
- <main><header>aurora<small>FM &nbsp; / &nbsp; 01</small></header><article><b>● &nbsp; В ЭФИРЕ</b><svg viewBox="0 0 900 304" preserveAspectRatio="xMidYMid slice" fill="none">${waves}</svg><h1>Afterglow</h1><p>Solstice &nbsp; · &nbsp; Ambient</p></article>
- <footer><strong>Дальше в эфире</strong><small>МОСКВА</small></footer><div class="row">Ultraviolet &nbsp;·&nbsp; Blue Hour<span>18:30</span></div><div class="row">Daybreak &nbsp;·&nbsp; Low Tide<span>19:00</span></div></main></html>`
+ <main><header>aurora<small>FM &nbsp; / &nbsp; 01</small></header><article><b>${tr("● &nbsp; В ЭФИРЕ")}</b><svg viewBox="0 0 900 304" preserveAspectRatio="xMidYMid slice" fill="none">${waves}</svg><h1>Afterglow</h1><p>Solstice &nbsp; · &nbsp; Ambient</p></article>
+ <footer><strong>${tr("Дальше в эфире")}</strong><small>${tr("МОСКВА")}</small></footer><div class="row">Ultraviolet &nbsp;·&nbsp; Blue Hour<span>18:30</span></div><div class="row">Daybreak &nbsp;·&nbsp; Low Tide<span>19:00</span></div></main></html>`
 }
 // An explicit presentation from the agent adds a tab once, without changing focus,
 // playing media, opening an external app or loading the file over the network.

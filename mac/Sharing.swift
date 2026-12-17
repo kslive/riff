@@ -19,6 +19,8 @@ final class SharePanel {
 extension Workspace {
   func closeSharing() {
     sharing.generation = UUID()
+    sharing.issuing = false
+    sharing.reading = false
     sharing.code = nil
     sharing.expires = .distantPast
     sharing.qr?.removeFromSuperview()
@@ -64,7 +66,7 @@ extension Workspace {
         let chooser = NSOpenPanel()
         chooser.canChooseFiles = false
         chooser.canChooseDirectories = true
-        chooser.prompt = "Выбрать папку"
+        chooser.prompt = riffText("Выбрать папку", "Choose Folder")
         chooser.directoryURL = sharing.folder
         let generation = sharing.generation
         chooser.beginSheetModal(for: window) { [weak self] result in
@@ -82,14 +84,16 @@ extension Workspace {
           let primary = args["primary"] as? Bool, let agents = args["agents"] as? Bool,
           let devices = args["devices"] as? Bool
         else {
-          shareError("Выбери рабочую папку и подключение.")
+          shareError(
+            riffText(
+              "Выбери рабочую папку и подключение.", "Choose a working folder and a connection."))
           return
         }
         let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, name.count <= 54,
           name.rangeOfCharacter(from: .controlCharacters) == nil
         else {
-          shareError("Проверь имя Мака.")
+          shareError(riffText("Проверь имя Мака.", "Check the Mac name."))
           return
         }
         let local = sharing.interfaces[index]["kind"] == "local"
@@ -116,17 +120,29 @@ extension Workspace {
     }
   }
   @objc func share() {
-    if startingHost || sharing.issuing { return }
+    if startingHost {
+      shareError(
+        riffText(
+          "Сервер запускается. Попробуй через пару секунд.",
+          "The server is starting. Try again in a few seconds."))
+      return
+    }
+    if sharing.issuing { return }
     if !window.isKeyWindow { reopenWindow() }
     if process?.isRunning == true {
+      closeSharing()
       sharing.issuing = true
+      web.evaluateJavaScript("window.coveInvitePending()")
       let generation = sharing.generation
       requestInvitationState("invite") { [weak self] reply in
         guard let self else { return }
-        self.sharing.issuing = false
         guard self.sharing.generation == generation else { return }
+        self.sharing.issuing = false
         guard let code = reply?["code"] as? String else {
-          self.shareError("Не удалось создать QR. Проверь состояние хоста.")
+          self.shareError(
+            riffText(
+              "Не удалось создать QR. Проверь состояние хоста.",
+              "Couldn’t create a QR code. Check the host status."))
           return
         }
         self.showCode(code)
@@ -153,21 +169,13 @@ extension Workspace {
       return
     }
     controlQueue.async { [weak self] in
-      let data: Data? = {
-        do { try requests.write(contentsOf: Data((command + "\n").utf8)) } catch { return nil }
-        var bytes = Data()
-        while !bytes.contains(10) && bytes.count < 4096 {
-          guard let part = try? replies.read(upToCount: 4096), !part.isEmpty else { return nil }
-          bytes.append(part)
-        }
-        return bytes
-      }()
+      let result = try? replies.request(command, on: requests)
       DispatchQueue.main.async {
-        guard self?.process === running, running.isRunning, let data else {
+        guard self?.process === running, running.isRunning else {
           done(nil)
           return
         }
-        done((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])
+        done(result)
       }
     }
   }
@@ -179,7 +187,7 @@ extension Workspace {
     guard let source = qr.outputImage?.transformed(by: CGAffineTransform(scaleX: 8, y: 8)),
       let image = CIContext().createCGImage(source, from: source.extent)
     else {
-      shareError("Не удалось отобразить код.")
+      shareError(riffText("Не удалось отобразить код.", "Couldn’t display the code."))
       return
     }
     let view = NSImageView(frame: .zero)
@@ -207,8 +215,9 @@ extension Workspace {
       self.sharing.reading = true
       self.requestInvitationState("invite_status") { [weak self] reply in
         guard let self else { return }
+        guard self.sharing.generation == generation else { return }
         self.sharing.reading = false
-        guard self.sharing.generation == generation, reply?["pending"] as? Bool == false else {
+        guard reply?["pending"] as? Bool == false else {
           return
         }
         let used = reply?["redeemed"] as? Bool == true

@@ -166,7 +166,10 @@ final class Surfaces {
       let list = windows(sc, instances)
       let titles: [Info] = list.prefix(32).enumerated().map { i, w in
         let t = w.title ?? ""
-        return ["id": windowID(w), "name": t.isEmpty ? "Окно \(i+1)" : String(t.prefix(130))]
+        return [
+          "id": windowID(w),
+          "name": t.isEmpty ? riffText("Окно \(i+1)", "Window \(i+1)") : String(t.prefix(130)),
+        ]
       }
       var row: Info = [
         "id": id, "name": instances.first?.localizedName ?? name(url),
@@ -215,12 +218,14 @@ final class Surfaces {
     }
     let sc = try await shareable(force: true)
     if kind == "display", let display = sc.displays.first(where: { "d\($0.displayID)" == id }) {
-      return ["id": "d\(display.displayID)", "name": "Весь экран"]
+      return ["id": "d\(display.displayID)", "name": riffText("Весь экран", "Entire Screen")]
     }
     if kind == "window", let w = sc.windows.first(where: { suitable($0) && windowID($0) == id }) {
       return [
         "id": windowID(w),
-        "name": String((w.title ?? w.owningApplication?.applicationName ?? "Окно").prefix(130)),
+        "name": String(
+          (w.title ?? w.owningApplication?.applicationName ?? riffText("Окно", "Window")).prefix(
+            130)),
       ]
     }
     throw ShareFailure.closed

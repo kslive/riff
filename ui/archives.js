@@ -11,7 +11,7 @@ async function boundedInflate(blob, format, limit) {
       const { value, done } = await reader.read()
       if (done) break
       total += value.byteLength
-      if (total > limit) throw Error('Слишком большой документ')
+      if (total > limit) throw Error(tr("Слишком большой документ"))
       blocks.push(value)
     }
   } finally {
@@ -142,7 +142,7 @@ async function officePreview(z, ext, container) {
     let count = 0
     for (const [i, name] of list.slice(0, 100).entries()) {
       const doc = await z.xml(name)
-      if (slides) heading('Слайд ' + (i + 1))
+      if (slides) heading(tr("Слайд ") + (i + 1))
       for (const para of tagNodes(doc, 'p')) {
         const line = documentText(para)
         if (++count > 5000) throw Error()
@@ -155,9 +155,9 @@ async function officePreview(z, ext, container) {
 function fileSizeLabel(n) {
   const unit = Math.min(3, Math.floor(Math.log(Math.max(n, 1)) / Math.log(1024)))
   return (
-    (n / 1024 ** unit).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) +
+    (n / 1024 ** unit).toLocaleString(appLocale(), { maximumFractionDigits: 1 }) +
     ' ' +
-    ['Б', 'КБ', 'МБ', 'ГБ'][unit]
+    [tr("Б"), tr("КБ"), tr("МБ"), tr("ГБ")][unit]
   )
 }
 async function tarIndex(blob) {
@@ -202,8 +202,8 @@ async function openArchive(n, d) {
         docNote(
           n,
           ext === 'xlsx'
-            ? 'Предпросмотр значений ячеек · оригинал доступен при скачивании'
-            : 'Текст документа · оригинал с оформлением доступен при скачивании',
+            ? tr("Предпросмотр значений ячеек · оригинал доступен при скачивании")
+            : tr("Текст документа · оригинал с оформлением доступен при скачивании"),
         )
         n.append(body)
         return
@@ -217,19 +217,19 @@ async function openArchive(n, d) {
       const img = new Image()
       img.alt = d.name
       img.src = 'data:image/jpeg;base64,' + fileBytes(new Uint8Array(await jpg.arrayBuffer()))
-      docNote(n, 'Миниатюра документа · оригинал доступен при скачивании')
+      docNote(n, tr("Миниатюра документа · оригинал доступен при скачивании"))
       n.append(img)
       return
     }
     if (!rows.length) throw Error()
     docNote(
       n,
-      (['zip', 'apk', 'gz', 'tar'].includes(ext) ? 'Содержимое архива' : 'Файлы документа') +
-        (rows.length >= 1000 ? ' · первые 1 000 записей' : ''),
+      (['zip', 'apk', 'gz', 'tar'].includes(ext) ? tr("Содержимое архива") : tr("Файлы документа")) +
+        (rows.length >= 1000 ? tr(" · первые 1 000 записей") : ''),
     )
-    body.append(docTable([['Имя', 'Размер'], ...rows]))
+    body.append(docTable([[tr("Имя"), tr("Размер")], ...rows]))
     n.append(body)
   } catch {
-    if (!d.disposed) n.innerHTML = docFallback(d, 'Предпросмотр недоступен. Можно скачать оригинал.')
+    if (!d.disposed) n.innerHTML = docFallback(d, tr("Предпросмотр недоступен. Можно скачать оригинал."))
   }
 }

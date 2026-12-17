@@ -67,8 +67,11 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
       if !savedWarning {
         savedWarning = true
         alert(
-          "Не удалось запомнить привязки",
-          "Проверь доступ Riff к Связке ключей. Для подключения после перезапуска может понадобиться QR."
+          riffText("Не удалось запомнить привязки", "Couldn’t save paired devices"),
+          riffText(
+            "Проверь доступ Riff к Связке ключей. Для подключения после перезапуска может понадобиться QR.",
+            "Check Keychain access for Riff. You may need to scan a QR code again after restarting."
+          )
         )
       }
     }
@@ -78,12 +81,75 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
   var process: Process?
   let sharing = SharePanel()
   var requests: FileHandle?
-  var replies: FileHandle?
+  var replies: HostReplies?
   let controlQueue = DispatchQueue(label: "Riff local host")
   var primaryHost = false
   var startingHost = false
   let bridgeQueue = DispatchQueue(
     label: "Riff client", qos: .userInitiated, attributes: .concurrent)
+
+  private func configureMenus() {
+    let main = NSMenu()
+    let actions = NSMenu()
+    actions.addItem(
+      withTitle: riffText("Показать Riff", "Show Riff"), action: #selector(reopenWindow),
+      keyEquivalent: "0"
+    )
+    .target = self
+    actions.addItem(
+      withTitle: riffText("Закрыть окно", "Close Window"),
+      action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+    actions.addItem(.separator())
+    actions.addItem(
+      withTitle: riffText("Подключить Mac…", "Connect a Mac…"), action: #selector(pair),
+      keyEquivalent: "n"
+    )
+    .target = self
+    actions.addItem(
+      withTitle: riffText("Приглашение с этого Mac…", "Invite from This Mac…"),
+      action: #selector(share), keyEquivalent: "i"
+    ).target = self
+    actions.addItem(
+      withTitle: riffText("Остановить хост…", "Stop Host…"), action: #selector(stop),
+      keyEquivalent: ""
+    )
+    .target = self
+    actions.addItem(.separator())
+    actions.addItem(
+      withTitle: riffText("Загрузить обновление из папки…", "Load Update from Folder…"),
+      action: #selector(selectRelease),
+      keyEquivalent: ""
+    ).target = self
+    actions.addItem(
+      withTitle: riffText("Выйти из Riff", "Quit Riff"),
+      action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"
+    )
+    let root = NSMenuItem()
+    main.addItem(root)
+    root.submenu = actions
+    let edit = NSMenu(title: riffText("Правка", "Edit"))
+    for (t, a, k) in [
+      (riffText("Отменить", "Undo"), "undo:", "z"), (riffText("Вырезать", "Cut"), "cut:", "x"),
+      (riffText("Копировать", "Copy"), "copy:", "c"),
+      (riffText("Вставить", "Paste"), "paste:", "v"),
+      (riffText("Выделить всё", "Select All"), "selectAll:", "a"),
+    ] {
+      edit.addItem(withTitle: t, action: NSSelectorFromString(a), keyEquivalent: k)
+    }
+    let item = NSMenuItem()
+    main.addItem(item)
+    item.submenu = edit
+    NSApp.mainMenu = main
+  }
+
+  @objc private func systemLanguageChanged() {
+    DispatchQueue.main.async { [weak self] in
+      guard let self else { return }
+      if RiffLanguage.choice == .auto { self.configureMenus() }
+      self.web.evaluateJavaScript(
+        "window.riffSystemLanguage?.(\(jsonString(RiffLanguage.system.rawValue)))")
+    }
+  }
 
   func applicationDidFinishLaunching(_ n: Notification) {
     let config = WKWebViewConfiguration()
@@ -111,42 +177,10 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
     web.uiDelegate = self
     window.contentView = web
     window.center()
-    let main = NSMenu()
-    let actions = NSMenu()
-    actions.addItem(withTitle: "Показать Riff", action: #selector(reopenWindow), keyEquivalent: "0")
-      .target = self
-    actions.addItem(
-      withTitle: "Закрыть окно", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-    actions.addItem(.separator())
-    actions.addItem(withTitle: "Подключить Mac…", action: #selector(pair), keyEquivalent: "n")
-      .target = self
-    actions.addItem(
-      withTitle: "Приглашение с этого Mac…", action: #selector(share), keyEquivalent: "i"
-    ).target = self
-    actions.addItem(withTitle: "Остановить хост…", action: #selector(stop), keyEquivalent: "")
-      .target = self
-    actions.addItem(.separator())
-    actions.addItem(
-      withTitle: "Загрузить обновление из папки…", action: #selector(selectRelease),
-      keyEquivalent: ""
-    ).target = self
-    actions.addItem(
-      withTitle: "Выйти из Riff", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"
-    )
-    let root = NSMenuItem()
-    main.addItem(root)
-    root.submenu = actions
-    let edit = NSMenu(title: "Правка")
-    for (t, a, k) in [
-      ("Отменить", "undo:", "z"), ("Вырезать", "cut:", "x"), ("Копировать", "copy:", "c"),
-      ("Вставить", "paste:", "v"), ("Выделить всё", "selectAll:", "a"),
-    ] {
-      edit.addItem(withTitle: t, action: NSSelectorFromString(a), keyEquivalent: k)
-    }
-    let item = NSMenuItem()
-    main.addItem(item)
-    item.submenu = edit
-    NSApp.mainMenu = main
+    configureMenus()
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(systemLanguageChanged),
+      name: NSLocale.currentLocaleDidChangeNotification, object: nil)
     guard let path = Bundle.main.url(forResource: "cove", withExtension: "html"),
       let page = try? String(contentsOf: path, encoding: .utf8)
     else { exit(2) }
@@ -156,12 +190,14 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
       do { resume = try vault.restore() } catch {
         savedWarning = true
         alert(
-          "Привязки недоступны",
-          "Не удалось прочитать данные Riff из Связки ключей. Сохранённые данные оставлены без изменений."
+          riffText("Привязки недоступны", "Paired devices unavailable"),
+          riffText(
+            "Не удалось прочитать данные Riff из Связки ключей. Сохранённые данные оставлены без изменений.",
+            "Riff couldn’t read the saved devices from Keychain. Your saved data is unchanged.")
         )
       }
     }
-    web.loadHTMLString(page, baseURL: URL(string: "https://cove.invalid/"))
+    web.loadHTMLString(RiffLanguage.localize(page), baseURL: URL(string: "https://cove.invalid/"))
     if smoke {
       DispatchQueue.main.asyncAfter(deadline: .now() + 20) {
         fputs("WebKit smoke timeout\n", stderr)
@@ -247,6 +283,12 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
       if op == "dark" || op == "light" {
         setAppearance(op == "dark")
         if !smoke { UserDefaults.standard.set(op == "dark", forKey: "coveDark") }
+      } else if op.hasPrefix("language:"),
+        let value = RiffLanguage(rawValue: String(op.dropFirst("language:".count))),
+        value != RiffLanguage.choice
+      {
+        RiffLanguage.select(value, persist: !smoke)
+        configureMenus()
       } else if op.hasPrefix("wake:"), NSApp.isActive, window.isKeyWindow,
         window.attachedSheet == nil,
         let mode = WakePolicy.Mode(rawValue: String(op.dropFirst(5)))
@@ -281,7 +323,10 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
         url.user == nil, url.password == nil, let host = url.host, !host.isEmpty,
         NSWorkspace.shared.open(url)
       else {
-        reply(id, "{\"error\":\"Не удалось открыть ссылку\"}")
+        reply(
+          id,
+          "{\"error\":\(jsonString(riffText("Не удалось открыть ссылку", "Couldn’t open the link")))}"
+        )
         return
       }
       reply(id, "{\"data\":true}")
@@ -358,11 +403,13 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
   @objc func stop() {
     guard let p = process, p.isRunning else { return }
     let a = NSAlert()
-    a.messageText = "Остановить хост?"
+    a.messageText = riffText("Остановить хост?", "Stop the host?")
     a.informativeText =
-      "Все подключения и удалённые терминалы закроются. Чтобы подключиться снова, понадобится новый QR."
-    a.addButton(withTitle: "Отмена")
-    a.addButton(withTitle: "Остановить")
+      riffText(
+        "Все подключения и удалённые терминалы закроются. Чтобы подключиться снова, понадобится новый QR.",
+        "All connections and remote terminals will close. You’ll need a new QR code to reconnect.")
+    a.addButton(withTitle: riffText("Отмена", "Cancel"))
+    a.addButton(withTitle: riffText("Остановить", "Stop"))
     if a.runModal() == .alertSecondButtonReturn {
       let channel = requests
       controlQueue.sync {
@@ -451,23 +498,13 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
         }
       }
       requests = control.fileHandleForWriting
-      replies = pipe.fileHandleForReading
+      let reader = HostReplies(pipe.fileHandleForReading)
+      replies = reader
       startingHost = true
-      let file = pipe.fileHandleForReading
       let localOnly = addr.hasPrefix("127.") || addr.hasPrefix("[::1]")
       controlQueue.async { [weak self] in
         let connected: (String, String, String)? = {
-          var data = Data()
-          while data.filter({ $0 == 10 }).count < 2 && data.count < 2_000_000 {
-            let bytes = file.availableData
-            if bytes.isEmpty { break }
-            data.append(bytes)
-          }
-          let codes = data.split(separator: 10).compactMap { chunk in
-            (try? JSONSerialization.jsonObject(with: Data(chunk)) as? [String: Any])?["code"]
-              as? String
-          }
-          guard codes.count == 2 else { return nil }
+          guard let codes = try? reader.initialCodes() else { return nil }
           let parts = codes[0].split(separator: "/")
           guard parts.count == 4 else { return nil }
           let owner = String(parts[2])
@@ -514,7 +551,10 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
       wake?.work(false)
     }
     if quiet { web.evaluateJavaScript("window.coveHostStarted()") }
-    shareError("Не удалось запустить хост. Проверь выбранную сеть, папку и доступ к Связке ключей.")
+    shareError(
+      riffText(
+        "Не удалось запустить хост. Проверь выбранную сеть, папку и доступ к Связке ключей.",
+        "Couldn’t start the host. Check the network, folder and Keychain access."))
   }
   // Closing a workspace window must not interrupt a phone's turn or remote PTY.
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -528,12 +568,21 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
   func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
     guard process?.isRunning == true else { return nil }
     let menu = NSMenu()
-    menu.addItem(withTitle: "Показать Riff", action: #selector(reopenWindow), keyEquivalent: "")
-      .target = self
-    menu.addItem(withTitle: "Пригласить устройство…", action: #selector(share), keyEquivalent: "")
-      .target = self
+    menu.addItem(
+      withTitle: riffText("Показать Riff", "Show Riff"), action: #selector(reopenWindow),
+      keyEquivalent: ""
+    )
+    .target = self
+    menu.addItem(
+      withTitle: riffText("Пригласить устройство…", "Invite a Device…"), action: #selector(share),
+      keyEquivalent: ""
+    )
+    .target = self
     menu.addItem(.separator())
-    menu.addItem(withTitle: "Остановить хост…", action: #selector(stop), keyEquivalent: "").target =
+    menu.addItem(
+      withTitle: riffText("Остановить хост…", "Stop Host…"), action: #selector(stop),
+      keyEquivalent: ""
+    ).target =
       self
     return menu
   }

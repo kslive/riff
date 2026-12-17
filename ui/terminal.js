@@ -78,18 +78,18 @@ function terminalFor(c) {
 function terminalActions(c, p, t) {
   if (!t)
     return p.profiles?.some((v) => v.id === 'shell')
-      ? btn('terminal', 'square-terminal', 'Показать терминал · ' + p.name, '', 18)
+      ? btn('terminal', 'square-terminal', tr("Показать терминал · ") + p.name, '', 18)
       : ''
   return (
-    (c ? act('term-hide', icon('message-square', 15) + 'К чату', 'return-chat', 'К чату') : '') +
-    btn('end', 'power', 'Завершить процесс', '', 16)
+    (c ? act('term-hide', icon('message-square', 15) + tr("К чату"), 'return-chat', tr("К чату")) : '') +
+    btn('end', 'power', tr("Завершить процесс"), '', 16)
   )
 }
 function workArea(c) {
   const t = s.terminal
   if (selectedDoc(c) && !t) return fileSurface(selectedDoc(c))
   if (!t) return conversation(c)
-  return `<section class="terminal-panel max-tty" aria-label="Терминал чата"><div id="term-rect"></div></section>`
+  return `<section class="terminal-panel max-tty" aria-label="${tr("Терминал чата")}"><div id="term-rect"></div></section>`
 }
 function demoSend(t, input) {
   const term = t.view
@@ -112,9 +112,9 @@ function demoSend(t, input) {
     term.writeln('running 18 tests')
     term.writeln('\x1b[32m..................\x1b[0m')
     term.writeln('test result: \x1b[32mok\x1b[0m. 18 passed; 0 failed')
-    if (t.profile.offer) term.writeln('Пример · ' + t.profile.label + ' · интерактивная сессия')
+    if (t.profile.offer) term.writeln(tr("Пример · ") + t.profile.label + tr(" · интерактивная сессия"))
     if (t.profile.id !== 'shell')
-      term.writeln('Профиль ' + t.profile.label + ' · пример без вызова модели')
+      term.writeln(tr("Профиль ") + t.profile.label + tr(" · пример без вызова модели"))
     prompt()
     t.text = ''
     return
@@ -145,7 +145,7 @@ function demoSend(t, input) {
             whoami: 'demo',
             help: 'pwd  ls  echo  clear  whoami  stty size',
             'stty size': term.rows + ' ' + term.cols,
-          }[cmd] || 'Учебный терминал · help',
+          }[cmd] || tr("Учебный терминал · help"),
         )
       t.text = ''
       prompt()
@@ -184,7 +184,7 @@ function drawDock(t) {
   const extra = t.more
     ? `<div class="extra-keys"><div class="ctrl-keys">${[...'CDZRAEWUL'].map((k) => button('ctrl' + k, '⌃' + k)).join('')}</div>
  <div class="edit-keys">${['esc', 'tab', 'ctrl', 'alt', 'left', 'right', 'home', 'end', 'pgup', 'pgdn', 'insert', 'delete'].map((k, i) => button(k, ['Esc', 'Tab', 'Ctrl', 'Alt', '←', '→', 'Home', 'End', 'PgUp', 'PgDn', 'Ins', '⌫'][i], t[k] ? 'latched' : '')).join('')}</div>
- <div class="ctrl-keys">${Array.from({ length: 12 }, (_, i) => button('f' + i, 'F' + (i + 1))).join('')}</div>${line('end', 'power', 'Завершить сессию')}</div>`
+ <div class="ctrl-keys">${Array.from({ length: 12 }, (_, i) => button('f' + i, 'F' + (i + 1))).join('')}</div>${line('end', 'power', tr("Завершить сессию"))}</div>`
     : ''
   $('#term-dock').innerHTML = `<div class="keys">${row}</div>${extra}`
   sizeTerminal()
@@ -212,11 +212,11 @@ function keyTerminal(k) {
       navigator.clipboard
         ?.readText()
         .then((txt) => {
-          if (/[\r\n\x1b]/.test(txt)) return toast('Вставляй по одной строке')
+          if (/[\r\n\x1b]/.test(txt)) return toast(tr("Вставляй по одной строке"))
           t.send(txt)
           t.focus()
         })
-        .catch(() => toast('Используй системную вставку')) || toast('Используй системную вставку')
+        .catch(() => toast(tr("Используй системную вставку"))) || toast(tr("Используй системную вставку"))
     )
   if (['more', 'ctrl', 'alt'].includes(k)) {
     t[k] = !t[k]
@@ -285,9 +285,16 @@ function syncTerminal() {
   if (!t.node) {
     t.node = document.createElement('div')
     t.node.className = 'tty-area'
-    t.node.innerHTML = `<div id="xterm"></div><textarea id="ttyIme" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Ввод в терминал"></textarea><div id="term-dock"></div>`
+    t.node.innerHTML = `<div id="xterm"></div><textarea id="ttyIme" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="${tr("Ввод в терминал")}"></textarea><div id="term-dock"></div>`
   }
   if (!t.node.isConnected) slot.append(t.node)
+  if (t.language !== appLanguage) {
+    t.language = appLanguage
+    const inputLabel = tr("Ввод в терминал")
+    Terminal.strings.promptLabel = inputLabel
+    Terminal.strings.tooMuchOutput = tr("Слишком много строк. Прокрути терминал, чтобы прочитать вывод.")
+    for (const field of t.node.querySelectorAll('textarea')) field.setAttribute('aria-label',inputLabel)
+  }
   if (!t.view) mountTerminal(t)
   if (t.night !== s.dark) {
     t.night = s.dark
@@ -323,9 +330,9 @@ function mountTerminal(t) {
       t.ctrl = t.alt = false
       drawDock(t)
     }
-    if (data.length > 4096) return toast('Вставь текст частями')
+    if (data.length > 4096) return toast(tr("Вставь текст частями"))
     if (!t.live) return demoSend(t, data)
-    if (t.err) return toast('Дождись восстановления связи')
+    if (t.err) return toast(tr("Дождись восстановления связи"))
     t.queue += data
     pump(t)
   }
@@ -421,11 +428,11 @@ async function pump(t) {
     if (t.closed || t.ending) return
     t.ack = out.ack
     t.idle = input || out.output || out.job ? 0 : (t.idle || 0) + 1
-    if (out.gap) term.writeln('\r\n[Часть истории вытеснена]\r\n')
+    if (out.gap) term.writeln(tr("\r\n[Часть истории вытеснена]\r\n"))
     if (out.output) term.write(Uint8Array.from(atob(out.output), (c) => c.charCodeAt(0)))
     t.cursor = out.cursor
     if (out.closed) {
-      term.writeln('\r\n[Процесс завершён]')
+      term.writeln(tr("\r\n[Процесс завершён]"))
       t.closed = true
       return
     }
@@ -436,7 +443,7 @@ async function pump(t) {
       term.writeln('\r\n[' + String(e.message).replace(/[\x00-\x1f]/g, ' ') + ']')
       return
     }
-    if (!t.err) term.writeln('\r\n[Связь прервана. Неподтверждённый ввод не повторяется.]\r\n')
+    if (!t.err) term.writeln(tr("\r\n[Связь прервана. Неподтверждённый ввод не повторяется.]\r\n"))
     t.err = true
     t.queue = ''
   } finally {
@@ -455,28 +462,28 @@ function terminalProposal(c) {
   const busy = waiting && o.resume && c.working
   const state =
     o.status === 'failed'
-      ? 'Не удалось запустить'
+      ? tr("Не удалось запустить")
       : busy
-        ? 'Доступно после ответа Claude'
+        ? tr("Доступно после ответа Claude")
         : session
           ? ''
           : o.status === 'running'
-            ? 'Открыто на другом устройстве'
+            ? tr("Открыто на другом устройстве")
             : ''
   if (session && !session.detached) return ''
   const command = o.resume
-    ? 'Claude Code · продолжить эту сессию'
+    ? tr("Claude Code · продолжить эту сессию")
     : o.argv.map((a) => (/^[A-Za-z0-9._+/@:-]+$/.test(a) ? a : JSON.stringify(a))).join(' ')
   return `<section class="worker-question permission-request terminal-proposal"><header>${icon('square-terminal', 15)}<span>${esc(c.hostLabel)} · ${esc(o.label)}</span></header>
    <pre dir="ltr">${esc(command)}</pre>
    ${state ? hint(state) : ''}
-   ${waiting || session ? `<footer>${!session ? act('offer-decline:' + o.id, 'Отклонить', 'worker-choice') : ''}${!busy ? act('offer-open:' + o.id, session ? 'Вернуться в терминал' : o.resume ? 'Продолжить в терминале' : 'Запустить в терминале', 'worker-choice allow-once') : ''}</footer>` : ''}
+   ${waiting || session ? `<footer>${!session ? act('offer-decline:' + o.id, tr("Отклонить"), 'worker-choice') : ''}${!busy ? act('offer-open:' + o.id, session ? tr("Вернуться в терминал") : o.resume ? tr("Продолжить в терминале") : tr("Запустить в терминале"), 'worker-choice allow-once') : ''}</footer>` : ''}
  </section>`
 }
 async function terminalDecision(c, id, launch) {
   const p = hostOf(c)
   if (!c || !p || c.offer?.id !== id || p.host !== c.hostId) return
-  if (p.offline) return toast('Мак не в сети')
+  if (p.offline) return toast(tr("Мак не в сети"))
   if (!launch) {
     try {
       if (c.live) {
@@ -492,7 +499,7 @@ async function terminalDecision(c, id, launch) {
     return
   }
   const shell = p.profiles.find((v) => v.id === 'shell')
-  if (!shell) return toast('Терминал отключён')
+  if (!shell) return toast(tr("Терминал отключён"))
   if (!c.live) c.offer.status = 'running'
   openTerminal(p, { ...shell, offer: id, label: c.offer.resume ? 'Claude Code' : c.offer.argv[0] }, c)
   draw()

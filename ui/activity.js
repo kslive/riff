@@ -19,7 +19,7 @@ function chatJobs(c) {
       title: t.profile.offer
         ? t.profile.label
         : t.profile.id === 'shell'
-          ? 'Терминал'
+          ? tr("Терминал")
           : t.profile.label,
       sid: t.sid,
     })
@@ -40,10 +40,10 @@ function jobSummary(n) {
     n +
     ' ' +
     (!many && end === 1
-      ? 'фоновая команда'
+      ? tr("фоновая команда")
       : !many && end > 1 && end < 5
-        ? 'фоновые команды'
-        : 'фоновых команд')
+        ? tr("фоновые команды")
+        : tr("фоновых команд"))
   )
 }
 function jobDock(c) {
@@ -51,13 +51,13 @@ function jobDock(c) {
   if (!jobs.length) return ''
   return `<details data-keep="jobs-${esc(c.id)}" class="job-list">
     <summary>${icon('square-terminal', 14)}<span>${jobSummary(jobs.length)}</span>${icon('chevron-up', 13)}</summary>
-    <div class="job-pop" aria-label="Выполняющиеся команды">
+    <div class="job-pop" aria-label="${tr("Выполняющиеся команды")}">
       ${jobs
         .map(
           (j) => `<div class="job-row" data-keep="job-${esc(c.id)}-${esc(j.id)}">
-        <i></i>${j.sid ? act('job-open:' + j.sid, esc(j.title) + icon('arrow-up-right', 13), 'job-title', 'Открыть в терминале') : `<div class="job-title">${commandRow(j.title, j.id, 'job-' + esc(c.id) + '-' + j.id)}</div>`}
+        <i></i>${j.sid ? act('job-open:' + j.sid, esc(j.title) + icon('arrow-up-right', 13), 'job-title', tr("Открыть в терминале")) : `<div class="job-title">${commandRow(j.title, j.id, 'job-' + esc(c.id) + '-' + j.id)}</div>`}
         ${j.provider ? hint(j.provider) : ''}<time data-started="${Number(j.started) || Date.now()}">${jobElapsed(j.started)}</time>
-        ${j.sid ? btn('job-interrupt:' + j.sid + ':' + j.id, 'square', 'Прервать команду в терминале · Ctrl+C', 'job-interrupt', 12) : ''}</div>`,
+        ${j.sid ? btn('job-interrupt:' + j.sid + ':' + j.id, 'square', tr("Прервать команду в терминале · Ctrl+C"), 'job-interrupt', 12) : ''}</div>`,
         )
         .join('')}
     </div>

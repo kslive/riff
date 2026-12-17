@@ -27,7 +27,7 @@ function cliBadge() {
     'menu:updates',
     icon(busy ? 'loader-circle' : 'download', 16) + (n ? '<small>' + n + '</small>' : ''),
     'cli-badge btn' + (busy ? ' installing' : ''),
-    'Обновления CLI' + (n ? ' · ' + n : ''),
+    tr("Обновления CLI") + (n ? ' · ' + n : ''),
   )
 }
 function cliRow(p, i, r) {
@@ -38,13 +38,13 @@ function cliRow(p, i, r) {
   const version =
     r.current && r.latest && r.latest !== r.current
       ? esc(r.current) + icon('arrow-right', 11) + esc(r.latest)
-      : esc(r.current || (r.status === 'disabled' ? '' : 'Неизвестно'))
-  const status = failed ? 'Ошибка' : installing ? 'Установка…' : checking ? 'Проверка…' : version
+      : esc(r.current || (r.status === 'disabled' ? '' : tr("Неизвестно")))
+  const status = failed ? tr("Ошибка") : installing ? tr("Установка…") : checking ? tr("Проверка…") : version
   let control = ''
   if (!p.offline) {
     if (checking || installing) control = icon('loader-circle', 13)
     else if (needsUpdate(r)) {
-      const title = (failed ? 'Повторить обновление ' : 'Обновить ') + name + ' · ' + p.name
+      const title = (failed ? tr("Повторить обновление ") : tr("Обновить ")) + name + ' · ' + p.name
       control = btn(
         'cli-run:' + i + ':' + r.id,
         failed ? 'refresh-cw' : 'arrow-down-to-line',
@@ -53,12 +53,12 @@ function cliRow(p, i, r) {
         14,
       )
     } else if (r.status === 'current') control = icon('check', 13)
-    else if (r.status === 'disabled') control = hint('Вручную')
+    else if (r.status === 'disabled') control = hint(tr("Вручную"))
     else
       control = btn(
         'cli-check:' + i,
         'refresh-cw',
-        'Проверить версии · ' + p.name,
+        tr("Проверить версии · ") + p.name,
         'cli-action',
         13,
       )
@@ -84,18 +84,18 @@ function versions() {
       visible += focus.length
       const list = s.cliAll ? tools : focus
       if (!list.length) return ''
-      return `<section><div class="cli-machine">${macGlyph(p, 16)}<span class="grow">${esc(p.name)}</span>${p.offline ? hint('Нет связи') : ''}</div>
+      return `<section><div class="cli-machine">${macGlyph(p, 16)}<span class="grow">${esc(p.name)}</span>${p.offline ? hint(tr("Нет связи")) : ''}</div>
       ${list.map((r) => cliRow(p, index, r)).join('')}</section>`
     })
     .join('')
   const head = s.cliConfirm?.length
-    ? `<b>Обновить все · ${s.cliConfirm.length}</b><span class="spacer"></span>${act('cli-cancel', 'Отмена', 'cli-text')}${act('cli-install', 'Обновить', 'cli-text save-agent')}`
-    : `<b>Обновления CLI</b>${btn('cli-check', 'refresh-cw', 'Проверить версии', '', 13)}<span class="spacer"></span>${ready.length ? act('cli-run:all', 'Обновить все', 'cli-text') : ''}`
+    ? `<b>${tr("Обновить все")} · ${s.cliConfirm.length}</b><span class="spacer"></span>${act('cli-cancel', tr("Отмена"), 'cli-text')}${act('cli-install', tr("Обновить"), 'cli-text save-agent')}`
+    : `<b>${tr("Обновления CLI")}</b>${btn('cli-check', 'refresh-cw', tr("Проверить версии"), '', 13)}<span class="spacer"></span>${ready.length ? act('cli-run:all', tr("Обновить все"), 'cli-text') : ''}`
   const toggle =
     visible < all.length
-      ? `<button class="cli-more" data-a="cli-all" aria-expanded="${!!s.cliAll}">${s.cliAll ? 'Свернуть' : 'Все версии'}${s.cliAll ? '' : hint(all.length)}<span class="spacer"></span>${icon(s.cliAll ? 'chevron-up' : 'chevron-down', 13)}</button>`
+      ? `<button class="cli-more" data-a="cli-all" aria-expanded="${!!s.cliAll}">${s.cliAll ? tr("Свернуть") : tr("Все версии")}${s.cliAll ? '' : hint(all.length)}<span class="spacer"></span>${icon(s.cliAll ? 'chevron-up' : 'chevron-down', 13)}</button>`
       : ''
-  const empty = all.length ? 'Нет доступных обновлений' : 'Инструменты не найдены'
+  const empty = all.length ? tr("Нет доступных обновлений") : tr("Инструменты не найдены")
   return `<header>${head}</header><div class="cli-list">${rows || '<p>' + empty + '</p>'}</div>${toggle}`
 }
 function refreshCliMenu() {
@@ -146,7 +146,7 @@ async function cliAction(k, v, id) {
               r.status = 'current'
             }
           } catch {
-            toast('Не удалось запустить обновление на ' + p.name)
+            toast(tr("Не удалось запустить обновление на ") + p.name)
           }
           refreshCliMenu()
         }
@@ -167,7 +167,7 @@ async function cliAction(k, v, id) {
             await rpc(p, { type: 'cli_check' })
             await refreshOne(p)
           } catch {
-            toast('Обновления выключены на ' + p.name)
+            toast(tr("Обновления выключены на ") + p.name)
           }
         }),
     )

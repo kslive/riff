@@ -27,7 +27,10 @@ final class Dictation {
       DispatchQueue.main.async {
         guard let self, self.current == slot else { return }
         guard granted else {
-          self.complete("Разреши Riff доступ к микрофону в настройках macOS")
+          self.complete(
+            riffText(
+              "Разреши Riff доступ к микрофону в настройках macOS",
+              "Allow Riff to use the microphone in System Settings"))
           return
         }
         guard NSApp.isActive else {
@@ -44,12 +47,15 @@ final class Dictation {
     let input = capture.inputNode
     let format = input.outputFormat(forBus: 0)
     guard format.channelCount > 0, format.sampleRate > 0 else {
-      complete("Не выбран микрофон")
+      complete(riffText("Не выбран микрофон", "No microphone selected"))
       return
     }
     let stream: TinyASR
     do { stream = try TinyASR(input: format, language: language) } catch {
-      complete("Не удалось запустить TinyASR. Проверь установку Riff.")
+      complete(
+        riffText(
+          "Не удалось запустить TinyASR. Проверь установку Riff.",
+          "Couldn’t start TinyASR. Check your Riff installation."))
       return
     }
     decoder = stream
@@ -66,7 +72,10 @@ final class Dictation {
       else {
         DispatchQueue.main.async {
           guard let self, self.current == slot else { return }
-          self.complete("TinyASR не успевает обработать звук. Попробуй ещё раз.")
+          self.complete(
+            riffText(
+              "TinyASR не успевает обработать звук. Попробуй ещё раз.",
+              "TinyASR couldn’t process audio fast enough. Try again."))
         }
         return
       }
@@ -88,7 +97,8 @@ final class Dictation {
         } catch {
           DispatchQueue.main.async {
             guard let self, self.current == slot else { return }
-            self.complete("TinyASR не смог обработать звук")
+            self.complete(
+              riffText("TinyASR не смог обработать звук", "TinyASR couldn’t process the audio"))
           }
         }
       }
@@ -101,7 +111,7 @@ final class Dictation {
       DispatchQueue.main.asyncAfter(deadline: .now() + 180) { [weak self] in
         if let self, self.current == slot { self.finish() }
       }
-    } catch { complete("Не удалось включить микрофон") }
+    } catch { complete(riffText("Не удалось включить микрофон", "Couldn’t start the microphone")) }
   }
 
   private var audioQueue: DispatchQueue?
@@ -127,12 +137,17 @@ final class Dictation {
       DispatchQueue.main.async {
         guard let self, self.current == slot else { return }
         if let final, !final.isEmpty { self.latest = final }
-        self.complete(self.latest.isEmpty ? "Не слышно речи. Проверь выбранный микрофон." : "")
+        self.complete(
+          self.latest.isEmpty
+            ? riffText(
+              "Не слышно речи. Проверь выбранный микрофон.",
+              "No speech detected. Check the selected microphone.") : "")
       }
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
       guard let self, self.current == slot else { return }
-      self.complete(self.latest.isEmpty ? "TinyASR не ответил" : "")
+      self.complete(
+        self.latest.isEmpty ? riffText("TinyASR не ответил", "TinyASR didn’t respond") : "")
     }
   }
   func cancel() {

@@ -4,15 +4,17 @@
 
 ## Update the app
 
-Open **Settings → Management → Riff** (Настройки → Управление → Riff). Choose **Check** (Проверить). The download button in the Mac sidebar updates agent CLIs separately.
+Open **Settings → Management → Riff**. Choose **Check**. The download button in the Mac sidebar updates agent CLIs separately.
 
 - **Main Mac** · From 0.1.9, Riff reads the public GitHub release list over HTTPS without a login. If the public list is unavailable, the Mac can try an existing GitHub CLI session. This also supports private forks. Riff never switches accounts. It checks the local folder every 90 seconds and normally checks GitHub every six hours. An unavailable source is retried after about five minutes. Check manually to retry immediately.
 - **Android** · Checks the main Mac over its existing paired connection about every five minutes while the app is active. The phone needs no GitHub credentials. When you tap Update, Riff downloads the APK. Android may ask you to allow installations from Riff. Confirm the system dialog. If Android closes the app, reopen it. Do not uninstall first, since that deletes the pairing keys.
 - **Additional Macs** · A paired Mac with the graphical app can receive a signed archive. Installation still requires local confirmation. A Mac running only **Riff Server** uses the separate server package.
 
+If a QR request stopped responding in 0.1.9 or earlier, save any drafts, wait for active tasks to finish, quit Riff with **⌘Q** and reopen it. Start the update before requesting another QR code. Version 0.1.10 fixes this issue.
+
 ### If the release is unavailable
 
-Check your connection and try again. Older builds use an authorized GitHub CLI session. You can also download the app package and matching JSON from the **same release**. On the Mac choose **Riff → Загрузить обновление из папки…** and select that folder.
+Check your connection and try again. Older builds use an authorized GitHub CLI session. You can also download the app package and matching JSON from the **same release**. On the Mac choose **Riff → Load Update from Folder…** and select that folder.
 
 | Platform | Signed pair |
 | --- | --- |

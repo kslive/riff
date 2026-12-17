@@ -10,9 +10,9 @@ const teamCandidates = (p, c) =>
     ? ompProfiles(p, c.group)
     : orderedProfiles(p).filter((v) => v.id !== 'shell' && driverFor(v))
 function workerStatus(m) {
-  if (m.failed) return 'Ошибка'
-  if (m.permission || m.status === 0) return 'Ждёт ответа'
-  return ['', 'В работе', 'Проверить', 'Готово'][m.status] || 'Открыть'
+  if (m.failed) return tr("Ошибка")
+  if (m.permission || m.status === 0) return tr("Ждёт ответа")
+  return ['', tr("В работе"), tr("К проверке"), tr("Готово")][m.status] || tr("Открыть")
 }
 function activeWorkers(c) {
   return [...workersOf(c), ...(c?.nativeWorkers || [])].filter(
@@ -25,9 +25,9 @@ function teamControl(c) {
   const waiting = list.some((m) => m.status === 0 || m.permission)
   return act(
     'menu:workers',
-    workerGlyph(list) + 'Субагенты <span>' + list.length + '</span>',
+    workerGlyph(list) + `${tr("Субагенты")} <span>` + list.length + '</span>',
     'worker-pill ' + (waiting ? 'ask' : 'working'),
-    'Активные субагенты · ' + list.length,
+    tr("Активные субагенты · ") + list.length,
   )
 }
 function workerGlyph(list) {
@@ -49,8 +49,8 @@ function workerDock(c) {
       .join('')
     const own = s.workerReply === m.id || !options
     const other = own
-      ? `<div class="worker-reply"><input id="worker-answer" type="text" autocomplete="off" placeholder="Ответить" aria-label="Свой ответ" value="${esc(m.replyDraft || '')}">${btn('team-answer:own', 'arrow-up', 'Отправить ответ', 'send', 16)}</div>`
-      : act('team-write', 'Свой ответ', 'worker-write')
+      ? `<div class="worker-reply"><input id="worker-answer" type="text" autocomplete="off" placeholder="${tr("Ответить")}" aria-label="${tr("Свой ответ")}" value="${esc(m.replyDraft || '')}">${btn('team-answer:own', 'arrow-up', tr("Отправить ответ"), 'send', 16)}</div>`
+      : act('team-write', tr("Свой ответ"), 'worker-write')
     ask = `<div class="worker-question"><header>${agentIcon(m.provider, 15)}<span>${esc(m.provider)} · ${esc(m.title)}</span>${waiting.length > 1 ? hint('1 / ' + waiting.length) : ''}</header><div>${esc(m.question)}</div><footer>${options}${other}</footer></div>`
   }
   return card || ask ? `<div class="worker-dock">${card || ask}</div>` : ''
@@ -60,15 +60,17 @@ function workersMenu(c) {
   const row = (m) => {
     const busy = m.status === 1 && !m.failed && !m.native
     const detail = m.permission
-      ? 'Ждёт разрешения'
+      ? tr("Ждёт разрешения")
       : m.status === 0
-        ? 'Ждёт ответа'
-        : m.note || m.lastPublic || workerStatus(m)
+        ? tr("Ждёт ответа")
+        : (m.native ? hostLabel(m.note) : m.note) || m.lastPublic || workerStatus(m)
+    const index = m.native && /^Субагент (\d+)$/.exec(m.title)
+    const title = index ? tr("Субагент {0}",index[1]) : m.title
     const result = m.lastPublic && m.lastPublic !== detail ? `<p>${esc(m.lastPublic)}</p>` : ''
-    return `<div class="worker-row">${agentIcon(m.provider, 17)}<div><div class="worker-title"><b>${esc(m.title)}</b>${chatMark(m)}</div>
-   <span>${esc(m.provider)} · ${esc(detail)}</span>${result}</div>${busy ? btn('team-stop:' + m.id, 'circle-stop', 'Остановить · ' + m.title, 'worker-stop', 17) : ''}</div>`
+    return `<div class="worker-row">${agentIcon(m.provider, 17)}<div><div class="worker-title"><b>${esc(title)}</b>${chatMark(m)}</div>
+   <span>${esc(m.provider)} · ${esc(detail)}</span>${result}</div>${busy ? btn('team-stop:' + m.id, 'circle-stop', tr("Остановить · ") + m.title, 'worker-stop', 17) : ''}</div>`
   }
-  return `<header><b class="grow">Субагенты</b></header>${list.map(row).join('')}`
+  return `<header><b class="grow">${tr("Субагенты")}</b></header>${list.map(row).join('')}`
 }
 function refreshWorkers(c) {
   const dock = $('#worker-area')
@@ -93,7 +95,7 @@ function teamChange(k, v, c, anchor) {
     if (s.live) return stopAgent(m)
     m.failed = true
     m.status = 2
-    m.note = 'Остановлен вручную'
+    m.note = tr("Остановлен вручную")
   } else if (k === 'team-answer' || k === 'team-write') {
     const m = workersOf(c).find((m) => m.status === 0 && m.question && !m.permission)
     if (!m) return
@@ -192,9 +194,9 @@ function teamExample(c = demos[0], profiles = null, fixture = true) {
   c.teamExample = fixture
   if (!workersOf(c).length) {
     const items = [
-      ['Аудио в фоне', 'При сворачивании звук сохраняется. Все 18 тестов прошли.', 3],
-      ['Переход между экранами', 'Проверяю поворот и смену окна на Fold.', 1],
-      ['Внешний экран', 'При складывании есть два варианта.', 0],
+      [tr("Аудио в фоне"), tr("При сворачивании звук сохраняется. Все 18 тестов прошли."), 3],
+      [tr("Переход между экранами"), tr("Проверяю поворот и смену окна на Fold."), 1],
+      [tr("Внешний экран"), tr("При складывании есть два варианта."), 0],
     ]
     ids.slice(0, 3).forEach((key, i) => {
       const v = choices.find((v) => v.id === key)
@@ -202,7 +204,7 @@ function teamExample(c = demos[0], profiles = null, fixture = true) {
       let [title, note, status] = items[i]
       if (!fixture) {
         status = 1
-        note = 'В работе'
+        note = tr("В работе")
         title = c.draft.slice(0, 55)
       }
       const child = {
@@ -225,17 +227,17 @@ function teamExample(c = demos[0], profiles = null, fixture = true) {
         delegate: false,
         messages: [],
         draft: '',
-        prompt: 'Проверь «' + title + '» и верни краткий результат в «' + c.title + '».',
+        prompt: tr("Проверь «{0}» и верни краткий результат в «{1}».", title, c.title),
         tickets: [
-          { title: 'Проверить сборку', status: 'done', minutes: 4 },
+          { title: tr("Проверить сборку"), status: 'done', minutes: 4 },
           { title, status: status === 3 ? 'done' : 'working', minutes: 6 },
         ],
       }
       if (status === 0)
         Object.assign(child, {
-          question: 'Нужно ли сохранять кнопки плеера на внешнем экране?',
-          options: ['Оставить кнопки', 'Только обложка'],
-          consequences: ['Можно управлять эфиром без раскрытия.', 'Максимальный размер обложки.'],
+          question: tr("Нужно ли сохранять кнопки плеера на внешнем экране?"),
+          options: [tr("Оставить кнопки"), tr("Только обложка")],
+          consequences: [tr("Можно управлять эфиром без раскрытия."), tr("Максимальный размер обложки.")],
           recommend: 'A',
         })
       demos.push(child)
@@ -246,8 +248,8 @@ function teamExample(c = demos[0], profiles = null, fixture = true) {
   if (fixture && c === demos[0]) {
     c.status = 1
     c.question = ''
-    c.note = 'Проверяю поведение плеера на Fold.'
-    c.prompt = 'Запусти субагентов. Проверь фоновый звук, поворот и внешний экран Fold.'
+    c.note = tr("Проверяю поведение плеера на Fold.")
+    c.prompt = tr("Запусти субагентов. Проверь фоновый звук, поворот и внешний экран Fold.")
   }
   closePanel()
 }
@@ -255,32 +257,32 @@ function teamExample(c = demos[0], profiles = null, fixture = true) {
 // This is display code only. Only an explicit click answers the bound request.
 function scopeFields(value) {
   if (typeof value !== 'object' || value == null)
-    return esc(value === true ? 'Да' : value === false ? 'Нет' : String(value ?? ''))
+    return esc(value === true ? tr("Да") : value === false ? tr("Нет") : String(value ?? ''))
   if (Array.isArray(value)) return value.map((v) => `<div>${scopeFields(v)}</div>`).join('')
   const labels = new Map(
     Object.entries({
-      command: 'Команда',
-      cwd: 'Папка',
-      reason: 'Причина',
-      grantRoot: 'Доступ к папке',
-      changes: 'Изменения',
-      path: 'Путь',
-      diff: 'Правка',
-      permissions: 'Доступ',
-      network: 'Сеть',
-      enabled: 'Включено',
-      kind: 'Тип',
-      host: 'Хост',
-      port: 'Порт',
-      protocol: 'Протокол',
-      fileSystem: 'Файлы',
-      read: 'Чтение',
-      write: 'Запись',
-      server: 'Сервер',
-      message: 'Запрос',
-      input: 'Параметры',
-      description: 'Описание',
-      file_path: 'Файл',
+      command: tr("Команда"),
+      cwd: tr("Папка"),
+      reason: tr("Причина"),
+      grantRoot: tr("Доступ к папке"),
+      changes: tr("Изменения"),
+      path: tr("Путь"),
+      diff: tr("Правка"),
+      permissions: tr("Доступ"),
+      network: tr("Сеть"),
+      enabled: tr("Включено"),
+      kind: tr("Тип"),
+      host: tr("Хост"),
+      port: tr("Порт"),
+      protocol: tr("Протокол"),
+      fileSystem: tr("Файлы"),
+      read: tr("Чтение"),
+      write: tr("Запись"),
+      server: tr("Сервер"),
+      message: tr("Запрос"),
+      input: tr("Параметры"),
+      description: tr("Описание"),
+      file_path: tr("Файл"),
     }),
   )
   return Object.entries(value)
@@ -315,23 +317,23 @@ function permissionDetails(r) {
       builtIn &&
       new Map(
         Object.entries({
-          macs_list: 'Найти Маки в локальной сети',
-          progress_read: 'Прочитать прогресс этого чата',
-          progress_report: 'Обновить шаги задачи',
-          progress_start: 'Создать план в этом чате',
-          progress_finish: 'Завершить задачу',
-          progress_attach: 'Добавить файл к результатам чата',
-          plugin_publish: 'Установить или обновить плагин',
-          workspace_prompt: 'Передать поручение в другой чат',
-          workspace_sessions: 'Найти чаты на подключённых Маках',
-          worker_start: 'Запустить субагента',
-          worker_stop: 'Остановить субагента',
-          terminal_request: 'Предложить команду для терминала',
+          macs_list: tr("Найти Маки в локальной сети"),
+          progress_read: tr("Прочитать прогресс этого чата"),
+          progress_report: tr("Обновить шаги задачи"),
+          progress_start: tr("Создать план в этом чате"),
+          progress_finish: tr("Завершить задачу"),
+          progress_attach: tr("Добавить файл к результатам чата"),
+          plugin_publish: tr("Установить или обновить плагин"),
+          workspace_prompt: tr("Передать поручение в другой чат"),
+          workspace_sessions: tr("Найти чаты на подключённых Маках"),
+          worker_start: tr("Запустить субагента"),
+          worker_stop: tr("Остановить субагента"),
+          terminal_request: tr("Предложить команду для терминала"),
         }),
       ).get(name)
-    return `<b>${esc(action || (name ? 'Вызвать инструмент «' + name + '»' : 'Запрос сервера'))}</b><small>${esc(server)}${name ? ' · ' + esc(name) : ''}</small>${name ? '' : `<div>${esc(payload.message)}</div>`}`
+    return `<b>${esc(action || (name ? tr("Вызвать инструмент «{0}»", name) : tr("Запрос сервера")))}</b><small>${esc(server)}${name ? ' · ' + esc(name) : ''}</small>${name ? '' : `<div>${esc(payload.message)}</div>`}`
   }
-  return `<b>${esc(r.tool)}</b>${scopeFields(payload)}`
+  return `<b>${esc(hostLabel(r.tool))}</b>${scopeFields(payload)}`
 }
 function permissionCard(c) {
   const pending = [c, ...workersOf(c)].find((v) => v?.permission)
@@ -340,9 +342,9 @@ function permissionCard(c) {
   const origin = pending === c ? pending.provider : pending.provider + ' · ' + pending.title
   const label = origin + ' · ' + pending.hostLabel
   if (r.question) return providerQuestion(pending, r, label)
-  return `<section class="worker-question permission-request decision" data-request="${esc(r.id)}" aria-label="Запрос разрешения"><header>${agentIcon(pending.provider, 15)}<span>${esc(label)}</span></header>
+  return `<section class="worker-question permission-request decision" data-request="${esc(r.id)}" aria-label="${tr("Запрос разрешения")}"><header>${agentIcon(pending.provider, 15)}<span>${esc(label)}</span></header>
    <div class="scope">${permissionDetails(r)}</div>
-   <footer>${act('decision:no:' + r.id, 'Отклонить', 'worker-choice')}${act('decision:yes:' + r.id, 'Разрешить один раз', 'worker-choice allow-once')}</footer>
+   <footer>${act('decision:no:' + r.id, tr("Отклонить"), 'worker-choice')}${act('decision:yes:' + r.id, tr("Разрешить один раз"), 'worker-choice allow-once')}</footer>
  </section>`
 }
 async function resolvePermission(c, request, approve, response) {
@@ -353,13 +355,13 @@ async function resolvePermission(c, request, approve, response) {
   try {
     if (item.live) {
       const p = hostOf(item)
-      if (!p || p.host !== item.hostId || p.offline) throw Error('Мак не в сети')
+      if (!p || p.host !== item.hostId || p.offline) throw Error(tr("Мак не в сети"))
       await rpc(p, { type: 'decision', id: item.remote, request, approve, response })
       if (p.loading) await p.loading
       await refreshOne(p)
     } else {
       item.permission = null
-      item.note = response || (approve ? 'Запрос разрешён' : 'Запрос отклонён')
+      item.note = response || (approve ? tr("Запрос разрешён") : tr("Запрос отклонён"))
       if (response) {
         item.question = ''
         item.status = 1
@@ -367,7 +369,7 @@ async function resolvePermission(c, request, approve, response) {
       draw()
     }
   } catch (e) {
-    toast(e.message || 'Запрос уже закрыт')
+    toast(e.message || tr("Запрос уже закрыт"))
   } finally {
     providerDrafts.delete(request)
     item.deciding = false
@@ -383,7 +385,7 @@ function providerQuestion(item, r, origin) {
       ? btn(
           speaking ? 'finish-reply' : 'dictate-reply:' + r.id,
           speaking ? 'square' : 'mic',
-          speaking ? 'Закончить диктовку' : 'Продиктовать ответ',
+          speaking ? tr("Закончить диктовку") : tr("Продиктовать ответ"),
           '',
           16,
         )
@@ -400,9 +402,9 @@ function providerQuestion(item, r, origin) {
       ),
     )
     .join('')
-  return `<section class="worker-question permission-request input-request" aria-label="Вопрос агента">
- <header><span class="source" title="${esc(origin)}">${agentIcon(item.provider, 16)}</span><b>${esc(q.text)}</b>${btn('decision:no:' + r.id, 'x', 'Пропустить вопрос', '', 14)}</header><div class="agent-options">${options}</div>
- <div class="worker-reply"><input id="provider-reply" type="text" autocomplete="off" data-request="${esc(r.id)}" value="${esc(providerDrafts.get(r.id) || '')}" placeholder="${speaking ? 'Слушаю…' : 'Свой ответ'}" aria-label="Свой ответ" maxlength="2000">${voice}${btn('respond:own:' + r.id, 'arrow-up', 'Отправить ответ', 'send', 16)}</div>
+  return `<section class="worker-question permission-request input-request" aria-label="${tr("Вопрос агента")}">
+ <header><span class="source" title="${esc(origin)}">${agentIcon(item.provider, 16)}</span><b>${esc(q.text)}</b>${btn('decision:no:' + r.id, 'x', tr("Пропустить вопрос"), '', 14)}</header><div class="agent-options">${options}</div>
+ <div class="worker-reply"><input id="provider-reply" type="text" autocomplete="off" data-request="${esc(r.id)}" value="${esc(providerDrafts.get(r.id) || '')}" placeholder="${speaking ? tr("Слушаю…") : tr("Свой ответ")}" aria-label="${tr("Свой ответ")}" maxlength="2000">${voice}${btn('respond:own:' + r.id, 'arrow-up', tr("Отправить ответ"), 'send', 16)}</div>
  </section>`
 }
 function respondToQuestion(c, key, id) {

@@ -3,11 +3,11 @@ const activeMac = () => s.terminal?.p || hostOf(current())
 const popupMac = () =>
   s.prefs && s.popup ? macs().find((m) => m.host === s.prefHost) || activeMac() : activeMac()
 const locations = {
-  left: ['panel-left', 'Слева'],
-  top: ['panel-top', 'В шапке'],
-  right: ['panel-right', 'Справа'],
-  bottom: ['panel-bottom', 'Снизу'],
-  drawer: ['panels-top-left', 'Только в шторке'],
+  get left(){return ['panel-left', tr("Слева")]},
+  get top(){return ['panel-top', tr("В шапке")]},
+  get right(){return ['panel-right', tr("Справа")]},
+  get bottom(){return ['panel-bottom', tr("Снизу")]},
+  get drawer(){return ['panels-top-left', tr("Только в шторке")]},
 }
 function ownPlugins(p = activeMac()) {
   if (!p) return []
@@ -21,7 +21,7 @@ function customPlugin(key, p = activeMac()) {
   return ownPlugins(p).find((x) => 'ext.' + x.id === key)
 }
 function pluginTitle(key, p = activeMac()) {
-  return panels[key]?.[1] || customPlugin(key, p)?.title || 'Плагин'
+  return panels[key]?.[1] || customPlugin(key, p)?.title || tr("Плагин")
 }
 function placement(key, p = activeMac()) {
   if (key === 'tasks') return { place: 'left', full: true }
@@ -48,14 +48,14 @@ function extensions() {
   const p = activeMac(),
     v = customPlugin(s.panel, p)
   if (v?.interactive) return '<div id="plugin-rect"></div>'
-  if (!v) return '<article class="extra"><p>На этом Маке плагин недоступен.</p></article>'
-  return `<article class="extra"><section><div class="extension-origin">${macGlyph(p, 21)}${esc(p.name)} ${hint('v' + v.version)}</div>${v.rows.map((t) => `<div class="stat"><strong>${esc(t.label)}</strong><span>${esc(t.value)}</span></div>`).join('') || '<p>Здесь пока нет данных.</p>'}</section></article>`
+  if (!v) return `<article class="extra"><p>${tr("На этом Маке плагин недоступен.")}</p></article>`
+  return `<article class="extra"><section><div class="extension-origin">${macGlyph(p, 21)}${esc(p.name)} ${hint('v' + v.version)}</div>${v.rows.map((t) => `<div class="stat"><strong>${esc(t.label)}</strong><span>${esc(t.value)}</span></div>`).join('') || `<p>${tr("Здесь пока нет данных.")}</p>`}</section></article>`
 }
 function themeSample(dark) {
   const active = s.dark === dark
   return act(
     'theme:' + (dark ? 1 : 0),
-    `<span class="theme-sample ${dark ? 'night' : ''}"><i></i><i></i><i></i></span>${dark ? 'Тёмная' : 'Светлая'}<span class="spacer"></span>${active ? icon('check', 16) : ''}`,
+    `<span class="theme-sample ${dark ? 'night' : ''}"><i></i><i></i><i></i></span>${dark ? tr("Тёмная") : tr("Светлая")}<span class="spacer"></span>${active ? icon('check', 16) : ''}`,
     'theme-option' + (active ? ' selected' : ''),
   )
 }
@@ -76,44 +76,44 @@ function settingsScreen() {
         'host-option' + (m === p ? ' selected' : ''),
       ),
     )
-    .join('')}${mobilePrimary() ? '' : btn('pair', 'plus', 'Подключить Mac')}</div>`
-  const textSize = `<div class="pref-static">${icon('type', 18)}<span class="grow">Текст в чате</span><div class="text-scale">${btn('font:-1', 'minus', 'Меньше', '', 15)}<span>${macLayout() ? Math.round(12 * s.scale) + ' px' : Math.round(100 * s.scale) + '%'}</span>${btn('font:1', 'plus', 'Больше', '', 15)}</div></div>`
-  return `<section class="preferences" role="dialog" aria-modal="true" aria-label="Настройки">
- <header>${btn('back', 'arrow-left', 'Назад')}<b>Настройки</b></header>
+    .join('')}${mobilePrimary() ? '' : btn('pair', 'plus', tr("Подключить Mac"))}</div>`
+  const textSize = `<div class="pref-static">${icon('type', 18)}<span class="grow">${tr("Текст в чате")}</span><div class="text-scale">${btn('font:-1', 'minus', tr("Уменьшить текст"), '', 15)}<span>${macLayout() ? Math.round(12 * s.scale) + ' px' : Math.round(100 * s.scale) + '%'}</span>${btn('font:1', 'plus', tr("Увеличить текст"), '', 15)}</div></div>`
+  return `<section class="preferences" role="dialog" aria-modal="true" aria-label="${tr("Настройки")}">
+ <header>${btn('back', 'arrow-left', tr("Назад"))}<b>${tr("Настройки")}</b></header>
  <div class="preferences-body"><div class="pref-content">
- ${group('Оформление', '<div class="theme-options">' + themeSample(false) + themeSample(true) + '</div>' + textSize)}
+ ${group(tr("Оформление"), '<div class="theme-options">' + themeSample(false) + themeSample(true) + '</div>' + textSize + languageRow())}
  ${group(
-   'Маки',
+   tr("Маки"),
    (p ? macPicker : '') +
      (p
-       ? entry('lib-custom:' + macs().indexOf(p), 'pencil', 'Оформление Мака') +
+       ? entry('lib-custom:' + macs().indexOf(p), 'pencil', tr("Оформление Мака")) +
          entry(
            'prefs:agents',
            'bot',
-           'Агенты',
+           tr("Агенты"),
            preview(pickerFamilies(orderedProfiles(p)).map((m) => agentIcon(m.name, 14))),
          ) +
          entry(
            'menu:plugins',
            'panels-top-left',
-           'Плагины',
+           tr("Плагины"),
            preview(
              pluginKeys(p)
                .filter((k) => k !== 'tasks')
                .map((k) => toolMark(k, 16, p)),
            ),
          ) +
-         entry('usage', 'chart-no-axes-column', 'Лимиты', hint('Закреплено · ' + usagePins(p).length))
-       : entry('pair', 'qr-code', 'Подключить Mac')),
-   act('menu:connections', 'Подключения' + arrow, 'pref-link'),
+         entry('usage', 'chart-no-axes-column', tr("Лимиты"), hint(tr("Закреплено · ") + usagePins(p).length))
+       : entry('pair', 'qr-code', tr("Подключить Mac"))),
+   act('menu:connections', tr("Подключения") + arrow, 'pref-link'),
  )}
- ${group('Управление', entry('prefs:voice', 'mic', 'Голосовое управление') + appUpdateRow())}
+ ${group(tr("Управление"), entry('prefs:voice', 'mic', tr("Голосовое управление")) + appUpdateRow())}
  </div></div></section>`
 }
 function pluginMenu(which) {
   const p = popupMac()
   const top = (title, back = false, right = '') =>
-    `<header>${back ? btn('plugin-back', 'chevron-left', 'Все плагины', '', 17) : ''}<b class="grow">${esc(title)}</b>${right}</header>`
+    `<header>${back ? btn('plugin-back', 'chevron-left', tr("Все плагины"), '', 17) : ''}<b class="grow">${esc(title)}</b>${right}</header>`
   if (which === 'placement') {
     const k = s.editingPlugin,
       { place, full } = placement(k, p)
@@ -121,17 +121,17 @@ function pluginMenu(which) {
       line(key, ic, label, yes ? icon('check', 15) : '', yes ? 'current-choice' : '')
     return (
       top(pluginTitle(k, p), true) +
-      `<div class="picker-caption">Закрепить · ${esc(p?.name || 'Riff')}</div>${Object.entries(
+      `<div class="picker-caption">${tr("Закрепить")} · ${esc(p?.name || 'Riff')}</div>${Object.entries(
         locations,
       )
         .map(([v, [ic, t]]) => opt('place:' + v, t, ic, place === v))
         .join(
           '',
-        )}<div class="picker-caption">Открывать</div>${opt('expand:0', 'Рядом с чатом', 'columns-3', !full)}${opt('expand:1', 'На весь экран', 'maximize-2', full)}`
+        )}<div class="picker-caption">${tr("Открывать")}</div>${opt('expand:0', tr("Рядом с чатом"), 'columns-3', !full)}${opt('expand:1', tr("На весь экран"), 'maximize-2', full)}`
     )
   }
   return (
-    top('Плагины', false, p ? hint(p.name) : '') +
+    top(tr("Плагины"), false, p ? hint(p.name) : '') +
     '<div class="plugin-rows">' +
     pluginKeys(p)
       .filter((k) => k !== 'tasks')
@@ -153,7 +153,7 @@ function pluginMenu(which) {
           'plugin-item',
           signalTitle(k, p),
         )
-        return `<div class="plugin-row${active ? ' active' : ''}${i === 2 ? ' first-custom' : ''}">${control}${btn('place-plugin:' + k, place === 'drawer' ? 'pin' : locations[place][0], label + ' · ' + locations[place][1] + ' · Изменить расположение', 'pin-place' + (place === 'drawer' ? '' : ' is-pinned'), 17)}</div>`
+        return `<div class="plugin-row${active ? ' active' : ''}${i === 2 ? ' first-custom' : ''}">${control}${btn('place-plugin:' + k, place === 'drawer' ? 'pin' : locations[place][0], label + ' · ' + locations[place][1] + tr(" · Изменить расположение"), 'pin-place' + (place === 'drawer' ? '' : ' is-pinned'), 17)}</div>`
       })
       .join('') +
     '</div>'
@@ -347,7 +347,7 @@ function hidePopup() {
 async function setPlacement(delta) {
   const p = popupMac(),
     key = s.editingPlugin
-  if (!p || !pluginKeys(p).includes(key)) return toast('Плагин недоступен')
+  if (!p || !pluginKeys(p).includes(key)) return toast(tr("Плагин недоступен"))
   const value = { ...placement(key, p), ...delta }
   try {
     if (!s.live) {
@@ -362,7 +362,7 @@ async function setPlacement(delta) {
       draw()
     }
   } catch {
-    toast('Не удалось сохранить расположение на ' + p.name)
+    toast(tr("Не удалось сохранить расположение на ") + p.name)
   }
 }
 function macPins(p, key, fallback = []) {
@@ -382,7 +382,7 @@ function pinnedChat(c) {
 function pinChatEntry(c) {
   const pinned = pinnedChat(c)
   return c && !c.parent
-    ? line('chat-pin', pinned ? 'pin-off' : 'pin', pinned ? 'Открепить чат' : 'Закрепить чат')
+    ? line('chat-pin', pinned ? 'pin-off' : 'pin', pinned ? tr("Открепить чат") : tr("Закрепить чат"))
     : ''
 }
 async function togglePin(p, key, item, initial = []) {
@@ -393,14 +393,14 @@ async function togglePin(p, key, item, initial = []) {
   if (!s.live) {
     remember((key === 'limits' ? 'pins' : key) + '.' + p.host, next)
   } else {
-    if (!p.snapshot || p.offline) return toast('Мак не в сети')
+    if (!p.snapshot || p.offline) return toast(tr("Мак не в сети"))
     const update = async () => {
       const pins = await rpc(p, { type: 'pin', key, item, initial, on })
       if (p.snapshot) p.snapshot.pins = pins
     }
     p.savingPins = (p.savingPins || Promise.resolve())
       .then(update)
-      .catch(() => toast('Не удалось изменить закрепление на ' + p.name))
+      .catch(() => toast(tr("Не удалось изменить закрепление на ") + p.name))
     await p.savingPins
   }
   draw()

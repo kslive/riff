@@ -20,11 +20,11 @@ function pickerGroupBar(state) {
     (v) => `<option value="${esc(v.id)}" ${g?.id === v.id ? 'selected' : ''}>${esc(v.label)}</option>`,
   )
   if (g && !groups.some((v) => v.id === g.id))
-    items.push(`<option value="${esc(g.id)}" selected disabled>${esc(g.label)} · удалена</option>`)
+    items.push(`<option value="${esc(g.id)}" selected disabled>${esc(g.label)} · ${tr("удалена")}</option>`)
   return `<div class="catalog-groups">${icon('layers', 13)}
-  <select id="omp-group" aria-label="Группа OMP"><option value="">Все профили</option>${items.join('')}</select>
-  ${canEdit && g ? btn('catalog-group-edit', 'pencil', 'Изменить группу', '', 13) : ''}
-  ${canEdit ? act('catalog-group-new', icon('plus', 13) + 'Группа', 'catalog-group-new', 'Создать группу') : ''}</div>`
+  <select id="omp-group" aria-label="${tr("Группа OMP")}"><option value="">${tr("Все профили")}</option>${items.join('')}</select>
+  ${canEdit && g ? btn('catalog-group-edit', 'pencil', tr("Изменить группу"), '', 13) : ''}
+  ${canEdit ? act('catalog-group-new', icon('plus', 13) + tr("Группа"), 'catalog-group-new', tr("Создать группу")) : ''}</div>`
 }
 function chooseGroup(id) {
   const state = catalogUI
@@ -32,7 +32,7 @@ function chooseGroup(id) {
   const g = macGroups(state.p).find((v) => v.id === id)
   const f = g ? ompProfiles(state.p, g)[0] : state.family.profiles[0]
   if (!f && state.mode !== 'settings') {
-    toast('Профили этой группы сейчас недоступны')
+    toast(tr("Профили этой группы сейчас недоступны"))
     overlay()
     return
   }
@@ -51,12 +51,12 @@ function groupEditor(state) {
       return `<button data-a="catalog-group-member:${esc(f.id)}" aria-pressed="${checked}" class="catalog-model${checked ? ' selected' : ''}">${agentIcon(profileLogo(f), 14)}<span class="grow">${esc(f.label)}</span>${icon(checked ? 'circle-check' : 'circle', 15)}</button>`
     })
     .join('')
-  return `<div class="catalog-detail group-edit"><div class="catalog-head">${icon('layers', 15)}<b class="grow">${draft.id ? 'Группа OMP' : 'Новая группа OMP'}</b>${btn('catalog-group-cancel', 'x', 'Закрыть', '', 15)}</div>
-  <input id="omp-group-label" maxlength="48" placeholder="Название группы" aria-label="Название группы" value="${esc(draft.label)}">
+  return `<div class="catalog-detail group-edit"><div class="catalog-head">${icon('layers', 15)}<b class="grow">${draft.id ? tr("Группа OMP") : tr("Новая группа OMP")}</b>${btn('catalog-group-cancel', 'x', tr("Закрыть"), '', 15)}</div>
+  <input id="omp-group-label" maxlength="48" placeholder="${tr("Название группы")}" aria-label="${tr("Название группы")}" value="${esc(draft.label)}">
   <div class="catalog-models" data-keep="group-members">${lines}</div>
-  <p>${profiles.length < 2 ? 'Нужно хотя бы два профиля OMP на этом Маке.' : 'Выбери от двух профилей. В существующих чатах состав сохранится.'}</p>
-  <div class="catalog-foot">${draft.id ? act('catalog-group-remove', draft.confirm ? 'Подтвердить удаление' : 'Удалить', 'group-remove') : ''}
-    <button class="catalog-apply" data-a="catalog-group-save" ${!draft.label.trim() || draft.profiles.length < 2 ? 'disabled' : ''}>${draft.id ? 'Сохранить' : 'Создать'}</button>
+  <p>${profiles.length < 2 ? tr("Нужно хотя бы два профиля OMP на этом Маке.") : tr("Выбери от двух профилей. В существующих чатах состав сохранится.")}</p>
+  <div class="catalog-foot">${draft.id ? act('catalog-group-remove', draft.confirm ? tr("Подтвердить удаление") : tr("Удалить"), 'group-remove') : ''}
+    <button class="catalog-apply" data-a="catalog-group-save" ${!draft.label.trim() || draft.profiles.length < 2 ? 'disabled' : ''}>${draft.id ? tr("Сохранить") : tr("Создать")}</button>
   </div></div>`
 }
 async function groupAction(state, k, v) {
@@ -102,7 +102,7 @@ async function groupAction(state, k, v) {
   state.saving = true
   try {
     const g = s.live ? await rpc(p, body) : { ...body, id: body.id || randomId() }
-    if (!remove && !g?.id) throw Error('Обнови Riff на этом Маке')
+    if (!remove && !g?.id) throw Error(tr("Обнови Riff на этом Маке"))
     const groups = macGroups(p).filter((t) => t.id !== draft.id && t.id !== g?.id)
     if (!remove) groups.push(g)
     if (s.live) p.snapshot.groups = groups
@@ -110,10 +110,10 @@ async function groupAction(state, k, v) {
     if (state === catalogUI) {
       state.edit = null
       chooseGroup(remove ? '' : g.id)
-      toast(remove ? 'Группа удалена' : 'Группа сохранена')
+      toast(remove ? tr("Группа удалена") : tr("Группа сохранена"))
     }
   } catch (e) {
-    toast(e.message || 'Не удалось сохранить группу')
+    toast(e.message || tr("Не удалось сохранить группу"))
   } finally {
     state.saving = false
   }
@@ -133,8 +133,8 @@ function groupMembers(c, p) {
     (f) =>
       `<button data-a="group-switch:${esc(f.id)}" class="catalog-account${selected === f.id ? ' selected' : ''}" aria-pressed="${selected === f.id}" title="${esc(f.label)}">${agentIcon(profileLogo(f), 12)}<span>${esc(pickerAccount(f, 'OMP'))}</span></button>`,
   )
-  return `<div class="chat-group">${icon('layers', 13)}<b class="grow">${esc(c.group.label)}</b>${c.nextProfile ? '<span>Со следующего сообщения</span>' : ''}</div>
-    <div class="catalog-accounts" aria-label="Участники группы">${accounts.join('') || 'Нет доступных профилей'}</div>`
+  return `<div class="chat-group">${icon('layers', 13)}<b class="grow">${esc(c.group.label)}</b>${c.nextProfile ? `<span>${tr("Со следующего сообщения")}</span>` : ''}</div>
+    <div class="catalog-accounts" aria-label="${tr("Участники группы")}">${accounts.join('') || tr("Нет доступных профилей")}</div>`
 }
 function switchGroupMember(c, id) {
   if (!c?.group || c.parent || s.popup !== 'models') return
@@ -148,7 +148,7 @@ function switchGroupMember(c, id) {
     workersOf(c).some((w) => w.working) ||
     ['offered', 'running'].includes(c.offer?.status)
   )
-    return toast('Дождись завершения текущего задания')
+    return toast(tr("Дождись завершения текущего задания"))
   if (c.live && !c.local) {
     c.nextProfile = c.profile === id ? null : id
   } else {

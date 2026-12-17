@@ -5,7 +5,7 @@ const Cove = (() => {
   let state, action
   const post = self.postMessage.bind(self)
   self.onmessage = ({ data }) => {
-    if (data.op === 'state') state?.(data.value, data.theme)
+    if (data.op === 'state') state?.(data.value, data.theme, data.language)
     if (data.op === 'action') action?.(data.name, data.fields)
     post({ op: 'ok', seq: data.seq })
   }

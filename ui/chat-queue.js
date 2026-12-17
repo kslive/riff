@@ -21,11 +21,11 @@ function queueShortcut() {
   return desktop() || /Mac/.test(navigator.platform) ? '⌘Enter' : 'Ctrl+Enter'
 }
 function immediateButton(action, steer, key, disabled = false) {
-  const text = steer ? 'Отправить сейчас' : 'Прервать и отправить'
+  const text = steer ? tr("Отправить сейчас") : tr("Прервать и отправить")
   const touch = android()
   const title = text + (key && !touch ? ' · ' + key : '')
   const label = touch
-    ? `<span>${steer ? 'Сразу' : 'Прервать'}</span>`
+    ? `<span>${steer ? tr("Сразу") : tr("Прервать")}</span>`
     : key
       ? `<span>${text}</span><kbd>${key}</kbd>`
       : ''
@@ -33,11 +33,11 @@ function immediateButton(action, steer, key, disabled = false) {
     ${icon(steer ? 'corner-down-right' : 'circle-stop', 13)}${label}</button>`
 }
 function queueEditor(edit, stale, busy) {
-  const label = stale ? 'В черновик' : 'Сохранить'
+  const label = stale ? tr("В черновик") : tr("Сохранить")
   return `<div class="queue-editor" data-keep="edit-${esc(edit.nonce)}">
-    ${stale ? '<small>Очередь изменилась. Можно сохранить правку в черновик.</small>' : ''}
-    <textarea id="queue-text" aria-label="Изменить сообщение в очереди" rows="2">${esc(edit.text)}</textarea>
-    <div>${act('queue-cancel', 'Отмена')}<button data-a="queue-save" ${busy ? 'disabled' : ''}>${label}</button></div>
+    ${stale ? `<small>${tr("Очередь изменилась. Можно сохранить правку в черновик.")}</small>` : ''}
+    <textarea id="queue-text" aria-label="${tr("Изменить сообщение в очереди")}" rows="2">${esc(edit.text)}</textarea>
+    <div>${act('queue-cancel', tr("Отмена"))}<button data-a="queue-save" ${busy ? 'disabled' : ''}>${label}</button></div>
   </div>`
 }
 function queueList(c) {
@@ -55,14 +55,14 @@ function queueList(c) {
       const files = item.files || []
       const title = [item.text, files.join(' · ')].filter(Boolean).join('\n')
       return `<div class="queue-row" data-keep="queued-${esc(c.id)}-${esc(id)}">
-      <span class="queue-state">${icon('list-end', 14)}<span>${sending ? 'Отправляю…' : 'В очереди'}</span>${rows.length > 1 ? `<b>${i + 1}</b>` : ''}</span>
+      <span class="queue-state">${icon('list-end', 14)}<span>${sending ? tr("Отправляю…") : tr("В очереди")}</span>${rows.length > 1 ? `<b>${i + 1}</b>` : ''}</span>
       <button class="queue-preview" title="${esc(title)}" aria-expanded="${c.queueExpanded === id}" data-a="queue-expand:${esc(id)}">${esc(item.text)}${files.length ? `<span>${icon('paperclip', 11)} ${esc(files.join(' · '))}</span>` : ''}</button>
       ${
         sending || item.managed
           ? ''
           : `<div class="queue-tools">
-        ${btn('queue-edit:' + id, 'pencil', 'Изменить сообщение', '', 13)}
-        ${btn('queue-remove:' + id, 'trash-2', 'Убрать из очереди', '', 13)}
+        ${btn('queue-edit:' + id, 'pencil', tr("Изменить сообщение"), '', 13)}
+        ${btn('queue-remove:' + id, 'trash-2', tr("Убрать из очереди"), '', 13)}
       </div>${c.permission || !c.delivery?.active ? '' : immediateButton('queue-send:' + id, item.steer, key, !!busy)}`
       }
     </div>`
@@ -70,10 +70,10 @@ function queueList(c) {
     .join('')
   if (!items && !orphan) {
     return c.working && c.queued && !c.delivery
-      ? `<div class="queue-count">${icon('list-end', 14)} В очереди · ${Number(c.queued)}</div>`
+      ? `<div class="queue-count">${icon('list-end', 14)} ${tr("В очереди")} · ${Number(c.queued)}</div>`
       : ''
   }
-  return `<section aria-label="Очередь сообщений" class="queue-list">${orphan ? queueEditor(edit, true, busy) : ''}${items}</section>`
+  return `<section aria-label="${tr("Очередь сообщений")}" class="queue-list">${orphan ? queueEditor(edit, true, busy) : ''}${items}</section>`
 }
 function syncQueue(c) {
   const box = $('#chat-queue')
@@ -92,16 +92,16 @@ function syncQueue(c) {
     !s.voice &&
     !/^\/[\w-]+(?:\s|$)/.test(c.draft)
   const steer = now && draftCanSteer(c)
-  const hint = steer ? 'Без очереди' : 'С прерыванием'
-  const help = now ? ` · ${queueShortcut()} — ${steer ? 'сразу' : 'прервать и отправить'}` : ''
-  const label = working ? (android() ? 'В очередь' : 'В очередь · Enter' + help) : 'Отправить'
+  const hint = steer ? tr("Без очереди") : tr("С прерыванием")
+  const help = now ? ` · ${queueShortcut()} — ${steer ? tr("сразу") : tr("прервать и отправить")}` : ''
+  const label = working ? (android() ? tr("В очередь") : tr("В очередь · Enter") + help) : tr("Отправить")
   if (send && send.title !== label) {
     send.title = label
     send.setAttribute('aria-label', label)
     send.innerHTML = icon(working ? 'list-end' : 'arrow-up', 18)
   }
   if (input) {
-    const placeholder = working ? 'Написать в очередь…' : 'Написать сообщение…'
+    const placeholder = working ? tr("Написать в очередь…") : tr("Написать сообщение…")
     if (input.placeholder !== placeholder) input.placeholder = placeholder
   }
   const key = [
@@ -132,18 +132,18 @@ function busySending(c) {
 }
 function sendImmediate(c) {
   if (!c?.agentChat || c.submitting || c.queuePending) return
-  if (c.delivery?.busy) return toast('Сообщение уже отправляется')
+  if (c.delivery?.busy) return toast(tr("Сообщение уже отправляется"))
   // The keyboard always invokes the visible queue action, even with a draft.
   if (c.queued || c.queueItems?.length) {
     const first = c.queueItems?.[0]
     if (first) return changeQueue(c, 'send', first.nonce)
-    if (c.queued) toast('Список очереди пока недоступен на этом Маке')
+    if (c.queued) toast(tr("Список очереди пока недоступен на этом Маке"))
     return
   }
   if (!c.draft.trim() && !c.files?.length) return
   if (!c.working) return action('send')
-  if (c.permission) return toast('Сначала ответь на запрос агента')
-  if (!c.delivery?.active) return toast('Отправка сейчас недоступна на этом Маке')
+  if (c.permission) return toast(tr("Сначала ответь на запрос агента"))
+  if (!c.delivery?.active) return toast(tr("Отправка сейчас недоступна на этом Маке"))
   if (submitCommand(c)) return
   return sendTurn(c, { now: c.delivery.active, interrupt: !draftCanSteer(c) })
 }
@@ -170,7 +170,7 @@ async function changeQueue(c, action, nonce) {
     c.queueExpanded = c.queueExpanded === nonce ? null : nonce
     return syncQueue(c)
   }
-  if (row.managed) return toast('Это поручение ассистента')
+  if (row.managed) return toast(tr("Это поручение ассистента"))
   if (action === 'edit') {
     if (edit) return $('#queue-text')?.focus()
     c.queueEdit = { nonce, original: row.text, text: row.text }
@@ -179,13 +179,13 @@ async function changeQueue(c, action, nonce) {
   }
   if (!['save', 'remove', 'send'].includes(action)) return
   if (action === 'send') {
-    if (c.permission) return toast('Сначала ответь на запрос агента')
+    if (c.permission) return toast(tr("Сначала ответь на запрос агента"))
     if (!c.delivery?.active || c.delivery.busy || c.submitting) return
-    if (edit?.nonce === nonce) return toast('Сохрани правку перед отправкой')
+    if (edit?.nonce === nonce) return toast(tr("Сохрани правку перед отправкой"))
   }
-  if (action === 'save' && !edit.text.trim() && !row.files?.length) return toast('Введи сообщение')
+  if (action === 'save' && !edit.text.trim() && !row.files?.length) return toast(tr("Введи сообщение"))
   const p = hostOf(c)
-  if (!p || p.host !== c.hostId || p.offline) return toast('Мак не в сети')
+  if (!p || p.host !== c.hostId || p.offline) return toast(tr("Мак не в сети"))
   c.queuePending = action + ':' + nonce
   syncQueue(c)
   const latest = () => ls.runs.find((r) => r.id === c.id)
@@ -201,7 +201,7 @@ async function changeQueue(c, action, nonce) {
     })
     if (action === 'save' && latest()?.queueEdit === edit) latest().queueEdit = null
   } catch (e) {
-    toast(e.message || 'Не удалось изменить очередь')
+    toast(e.message || tr("Не удалось изменить очередь"))
   } finally {
     if (latest()) await loadBody(latest(), true)
     const updated = latest()

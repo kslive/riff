@@ -37,10 +37,10 @@ final class TinyASR {
     converter = codec
     let assets = contents.appendingPathComponent("Resources/TinyASR")
     let language = String(language.prefix(2))
-    let selected = ["ru", "uk", "en"].contains(language) ? language : "auto"
+    let selected = ["ru", "en"].contains(language) ? language : "auto"
     let primary = String((Locale.preferredLanguages.first ?? "ru").prefix(2))
     let initial =
-      selected == "auto" ? (["en", "ru", "uk"].contains(primary) ? primary : "ru") : selected
+      selected == "auto" ? (["en", "ru"].contains(primary) ? primary : "ru") : selected
     process.executableURL = contents.appendingPathComponent("Helpers/cove-tinyasr")
     process.arguments = [
       "--model", assets.appendingPathComponent("en-ru-uk.tzf").path,

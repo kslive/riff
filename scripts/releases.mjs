@@ -76,7 +76,7 @@ const text = {
       'Ask Assistant by voice or text. It can look up a task by title, project or agent. A status question leaves running jobs alone.',
     assistantPrompt: '“Ask @Track export to save the tracks as WAV and attach the report.”',
     assistantResult:
-      'The original chat keeps its agent and history. Open the assignment card to review the result or a permission request. Dictation runs on your Mac in English, Russian and Ukrainian.',
+      'The original chat keeps its agent and history. Open the assignment card to review the result or a permission request. Dictation runs on your Mac in English and Russian.',
     features: 'Features',
     tour: 'Explore Riff',
     open: 'Enlarge screenshot',
@@ -90,8 +90,16 @@ const text = {
       'The task board grouped by status.',
       'A chat list, a player and a pending question on Android.',
     ],
-    slides: 'Localized illustrations use fictional projects. The app interface is in Russian.',
+    slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      20: [
+        'QR invitations, updates and language settings',
+        [
+          'Open a QR invitation on a running Mac. A short reply from the local server no longer leaves the invitation waiting or blocks the next app update.',
+          'If a QR request is stuck in 0.1.9, save drafts, let tasks finish, quit with ⌘Q and reopen Riff. Install this update before requesting another code.',
+          'Riff follows your device language. Choose English or Russian in Settings → Appearance → Language on Mac or Android. Chats, file names and agent replies stay as written.',
+        ],
+      ],
       19: [
         'Open source and automatic updates',
         [
@@ -196,7 +204,7 @@ const text = {
       'Спроси Ассистента голосом или текстом. Он найдёт задачу по названию, проекту или агенту. Запрос о статусе не запускает работу заново.',
     assistantPrompt: '«Попроси @Экспорт дорожек сохранить звук в WAV и приложить отчёт».',
     assistantResult:
-      'В исходном чате сохраняются агент и история. Открой карточку поручения, чтобы проверить результат или запрос прав. Диктовка работает на Маке на русском, английском и украинском языках.',
+      'В исходном чате сохраняются агент и история. Открой карточку поручения, чтобы проверить результат или запрос прав. Диктовка работает на Маке на русском и английском языках.',
     features: 'Возможности',
     tour: 'Знакомство с Riff',
     open: 'Увеличить изображение',
@@ -210,8 +218,16 @@ const text = {
       'Доска задач с группировкой по статусу.',
       'Список чатов, плеер и вопрос агента на Android.',
     ],
-    slides: 'На иллюстрациях показаны вымышленные проекты. Интерфейс приложения на русском языке.',
+    slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      20: [
+        'Приглашения по QR, обновления и язык интерфейса',
+        [
+          'Кнопка «Показать QR этого Мака» работает и при запущенном сервере. Короткий ответ сервера больше не задерживает показ кода и установку обновлений.',
+          'Если в 0.1.9 завис запрос QR, сохрани черновики, дождись завершения задач и выйди через ⌘Q. Снова открой Riff и установи обновление до следующего запроса QR.',
+          'Riff учитывает язык устройства. На Mac и Android можно выбрать русский или английский в разделе «Настройки → Оформление → Язык». Текст чатов, имена файлов и ответы агентов сохраняются в исходном виде.',
+        ],
+      ],
       19: [
         'Открытый код и обновления',
         [

@@ -8,103 +8,6 @@ mkdirSync(dir, { recursive: true })
 mkdirSync('out/release-art', { recursive: true })
 const data = (file, type) => 'data:' + type + ';base64,' + readFileSync(file).toString('base64')
 const icon = data('ui/mark.svg', 'image/svg+xml')
-const en = {
-  'Ждут ответа · 2': '2 waiting',
-  'В работе · 3': '3 running',
-  'Что поручить?': 'What should I do?',
-  'Нажми и говори': 'Tap to speak',
-  'Ждёт ответа': 'Waiting',
-  'В работе': 'Running',
-  'Спроси или дай поручение…': 'Ask a question or assign a task…',
-  'Где нужен мой ответ?': 'Which chats need my input?',
-  'В каком формате сохранить дорожки?': 'Which format should I use for the tracks?',
-  'Оставь мини-плеер и проверь звук при сгибе экрана.':
-    'Keep the mini player and check audio when the screen folds.',
-  'Проверка воспроизведения завершена.': 'Playback check complete.',
-  'Все 18 тестов прошли. При сгибе экрана музыка продолжает играть.':
-    'All 18 tests passed. Music keeps playing when you fold the screen.',
-  'Studio · Экспорт дорожек': 'Studio · Track export',
-  'Поручение для чата…': 'Task for this chat…',
-  'Сохрани дорожки в WAV и приложи отчёт.': 'Export the tracks as WAV and attach the report.',
-  '● \u00a0 В ЭФИРЕ': '● \u00a0 ON AIR',
-  'Дальше в эфире': 'Up next',
-  МОСКВА: 'MOSCOW',
-  Добавить: 'Add',
-  'Начать чат': 'Start chat',
-  'Запусти субагентов. Проверь фоновый звук, поворот и внешний экран Fold.':
-    'Have subagents check background audio, rotation and the Fold cover screen.',
-  'Звук в фоне проверен. Идёт проверка поворота и внешнего экрана.':
-    'Background audio passed. Rotation and cover screen tests are running.',
-  'GLM · Внешний экран': 'GLM · Cover screen',
-  'Нужно ли сохранять кнопки плеера на внешнем экране?':
-    'Should the cover screen keep the player controls?',
-  'Оставить кнопки': 'Keep controls',
-  'Только обложка': 'Artwork only',
-  'Свой ответ': 'Other',
-  Субагенты: 'Subagents',
-  'Kimi · Проверяю поворот и смену окна на Fold.':
-    'Kimi · Testing rotation and window changes on the Fold.',
-  'Внешний экран': 'Cover screen',
-  'GLM · Ждёт ответа': 'GLM · Waiting for input',
-  Больше: 'More',
-  'Результаты тестов плеера': 'Player test results',
-  'Страница эфира': 'Player page',
-  Ассистент: 'Assistant',
-  Задачи: 'Tasks',
-  '2 ждут': '2 waiting',
-  Маки: 'Macs',
-  'Эфир на Fold': 'Fold player',
-  'Поиск по транскриптам': 'Transcript search',
-  'Сборка для macOS': 'macOS build',
-  'Синхронизация заметок': 'Note sync',
-  'Виджет на экран': 'Home widget',
-  'Экспорт дорожек': 'Track export',
-  'Сжатие обложек': 'Cover compression',
-  'Подписи в плеере': 'Player labels',
-  'Горячие клавиши': 'Shortcuts',
-  'Собери экран эфира для Fold. Хочу живую обложку в цвет звука. Покажи, как выглядит на раскрытом экране.':
-    'Build a radio player for the Fold. Let the cover move with the music and show me the unfolded layout.',
-  'Работал 2 мин 18 с': 'Worked for 2m 18s',
-  'Собрал плеер. Обложка движется в ритм эфира, а при сгибе звук продолжает играть.':
-    'The cover follows the beat. Playback continues when you fold the screen.',
-  'Открыть в Myness': 'Open in Myness',
-  Прогресс: 'Progress',
-  Поиск: 'Search',
-  'Написать сообщение…': 'Message…',
-  'ждёт ответа': 'waiting',
-  'Адаптировать плеер к сгибу экрана': 'Adapt the player to the Fold',
-  готово: 'complete',
-  '14 мин из 22 мин · осталось ~8 мин': '14 of 22 min · ~8 min left',
-  'Проверяю переход между экранами Fold.': 'Testing screen transitions.',
-  Вопросы: 'Questions',
-  'Как продолжать эфир на внешнем экране?': 'Which player should the cover screen show?',
-  'Ждёт вас · 1 мин': 'Waiting for you · 1 min',
-  'Оставить мини-плеер': 'Keep the mini player',
-  'Открывать на весь экран': 'Open full screen',
-  Шаги: 'Steps',
-  'Готово 3': '3 complete',
-  'Переход между экранами': 'Screen transitions',
-  'T04 · Проверка · 4 мин из 5 мин': 'T04 · Testing · 4 of 5 min',
-  'Проверка на планшете': 'Tablet layout',
-  'T05 · не начат': 'T05 · Not started',
-  Активность: 'Activity',
-  Ответы: 'Answers',
-  Результаты: 'Files',
-  'Проверил раскладку на внутреннем экране.': 'Checked the inner screen layout.',
-  'Прошли все 18 тестов плеера.': 'All 18 player tests passed.',
-  'Открыл приложение на эмуляторе Fold.': 'Opened the app on the Fold emulator.',
-  'Обновлено 1 мин назад': 'Updated 1 min ago',
-  'Все Маки': 'All Macs',
-  Агент: 'Agent',
-  Пространство: 'Workspace',
-  Вид: 'View',
-  'Ждут ответа': 'Waiting',
-  Идут: 'In progress',
-  Проверить: 'In review',
-  Готово: 'Done',
-  '7 дн': '7 days',
-  Терминал: 'Terminal',
-}
 const fonts = ['latin', 'cyrillic']
   .map(
     (lang, i) =>
@@ -115,7 +18,6 @@ const browser = await chromium.launch({ executablePath: process.env.COVE_BROWSER
 const context = await browser.newContext({
   deviceScaleFactor: 2,
   reducedMotion: 'reduce',
-  locale: 'ru-RU',
   timezoneId: 'UTC',
 })
 await context.route(/^https?:/, (r) => r.abort())
@@ -129,24 +31,24 @@ async function scenario(page, shot) {
         list = assistantTargets(),
         r = assistantRoom()
       const [player] = list,
-        tracks = list.find((t) => t.title === 'Экспорт дорожек')
+        tracks = list.find((t) => t.title === tr('Экспорт дорожек'))
       a.messages = [
-        { role: 'user', text: 'Где нужен мой ответ?', nonce: 'overview' },
-        { role: 'user', text: 'Оставь мини-плеер и проверь звук при сгибе экрана.', nonce: 'testing' },
-        { role: 'assistant', text: 'Все 18 тестов прошли. При сгибе экрана музыка продолжает играть.' },
+        { role: 'user', text: tr('Где нужен мой ответ?'), nonce: 'overview' },
+        { role: 'user', text: appLanguage === 'ru' ? 'Оставь мини-плеер и проверь звук при сгибе экрана.' : 'Keep the mini player and check audio when the screen folds.', nonce: 'testing' },
+        { role: 'assistant', text: appLanguage === 'ru' ? 'Все 18 тестов прошли. При сгибе экрана музыка продолжает играть.' : 'All 18 tests passed. Music keeps playing when you fold the screen.' },
       ]
       a.jobs = [
         {
           ...player,
           nonce: 'overview',
           status: 'waiting',
-          note: 'Как продолжать эфир на внешнем экране?',
+          note: tr('Как продолжать эфир на внешнем экране?'),
         },
-        { ...tracks, nonce: 'overview', status: 'waiting', note: 'В каком формате сохранить дорожки?' },
-        { ...player, nonce: 'testing', status: 'done', result: 'Проверка воспроизведения завершена.' },
+        { ...tracks, nonce: 'overview', status: 'waiting', note: tr('В каком формате сохранить дорожки?') },
+        { ...player, nonce: 'testing', status: 'done', result: appLanguage === 'ru' ? 'Проверка воспроизведения завершена.' : 'Playback check complete.' },
       ]
       r.target = tracks
-      r.text = 'Сохрани дорожки в WAV и приложи отчёт.'
+      r.text = appLanguage === 'ru' ? 'Сохрани дорожки в WAV и приложи отчёт.' : 'Export the tracks as WAV and attach the report.'
       draw()
     }
     if (variant === 'tabs') {
@@ -175,43 +77,10 @@ async function screen(page, lang, hash, width, height, mac = false, feature = ''
   if (feature) await scenario(page, feature)
   await page.evaluate(() => document.fonts.ready)
   await page.waitForTimeout(650)
+  assert.equal(await page.locator('html').getAttribute('lang'), lang)
   for (const frame of page.frames()) {
     if (frame.parentFrame() && !(await (await frame.frameElement()).isVisible())) continue
-    await frame.evaluate(
-      async ({ lang, dict }) => {
-        const translate = (s) => {
-          let q = s.trim()
-          if (!/[а-яё]/i.test(q)) return s
-          const alt =
-            dict[q] ||
-            q
-              .replace(/^(\d+)м$/, '$1m')
-              .replace(/^(\d+) мин назад/, '$1 min ago')
-              .replace(/^(\d+) мин$/, '$1 min')
-          return s.replace(q, alt)
-        }
-        document.documentElement.lang = lang
-        if (lang === 'en') {
-          const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
-          while (w.nextNode()) {
-            const t = w.currentNode
-            if (t.parentElement?.getClientRects().length && t.textContent.length < 500) {
-              const alt = translate(t.textContent)
-              if (t.textContent !== alt) t.textContent = alt
-            }
-          }
-          for (const el of document.querySelectorAll('[placeholder]'))
-            el.placeholder = translate(el.placeholder)
-          for (const el of document.querySelectorAll('textarea,input')) el.value = translate(el.value)
-        }
-        await document.fonts.ready
-      },
-      { lang, dict: en },
-    )
-  }
-  await page.waitForTimeout(80)
-  for (const frame of page.frames()) {
-    if (frame.parentFrame() && !(await (await frame.frameElement()).isVisible())) continue
+    await frame.evaluate(() => document.fonts.ready)
     const words = await frame.evaluate(
       () =>
         document.body.innerText +
@@ -307,7 +176,6 @@ async function art(page, file, html, width, height) {
     })
 }
 try {
-  const c = await context.newPage()
   const layout = await context.newPage()
   await art(
     layout,
@@ -318,6 +186,8 @@ try {
   )
   for (const lang of ['en', 'ru']) {
     const ru = lang === 'ru'
+    const c = await context.newPage()
+    await c.addInitScript((value) => localStorage.setItem('cove.language', JSON.stringify(value)), lang)
     const chat = await screen(c, lang, 'assistant&dark', 1000, 790, true, 'conversation')
     const home = await screen(c, lang, 'assistant&dark', 372, 790)
     const tabs = await screen(c, lang, 'tabs&files', 1320, 890, true, 'tabs')
@@ -407,6 +277,7 @@ try {
       1320,
       760,
     )
+    await c.close()
     console.log(lang + ' · desktop, phones, tasks')
   }
 } finally {

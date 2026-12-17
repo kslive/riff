@@ -75,7 +75,7 @@ public final class AppUpdate extends BroadcastReceiver {
             }
         }
         if(status==PackageInstaller.STATUS_FAILURE_ABORTED)return;
-        String text=status==PackageInstaller.STATUS_SUCCESS?"Riff обновлён":"Android не установил обновление Riff";
+        String text=status==PackageInstaller.STATUS_SUCCESS?RiffLanguage.text(ctx, R.string.updated):RiffLanguage.text(ctx, R.string.update_failed);
         Toast.makeText(ctx,text,Toast.LENGTH_LONG).show();
     }
 }

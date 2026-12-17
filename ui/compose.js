@@ -8,10 +8,10 @@ const demoFamilies = {
   OMP: ['OMP'],
 }
 const choiceName = {
-  ask: 'Спрашивать',
-  auto: 'Автопроверка',
-  'accept-edits': 'Разрешать правки',
-  'full-access': 'Полный доступ',
+  get ask(){return tr("Спрашивать")},
+  get auto(){return tr("Автопроверка")},
+  get 'accept-edits'(){return tr("Разрешать правки")},
+  get 'full-access'(){return tr("Полный доступ")},
 }
 const choiceIcon = {
   ask: 'hand',
@@ -20,10 +20,10 @@ const choiceIcon = {
   'full-access': 'shield-alert',
 }
 const choiceDesc = {
-  ask: 'Запрашивать разрешение на действия',
-  auto: 'Агент проверяет запросы сам',
-  'accept-edits': 'Спрашивать о действиях кроме правок',
-  'full-access': 'Доступ к файлам и сети без запросов',
+  get ask(){return tr("Запрашивать разрешение на действия")},
+  get auto(){return tr("Агент проверяет запросы сам")},
+  get 'accept-edits'(){return tr("Спрашивать о действиях кроме правок")},
+  get 'full-access'(){return tr("Доступ к файлам и сети без запросов")},
 }
 function modelChoices(c) {
   const f = profileOf(c)
@@ -51,7 +51,7 @@ function modelCaps(c) {
   return { efforts: [], fast: false }
 }
 function displayModel(name, profile) {
-  if (!name) return 'По умолчанию'
+  if (!name) return tr("По умолчанию")
   const title = profile?.capabilities?.[name]?.title
   const label = (title && title !== name ? title : name.split('/').pop())
     .replace(/\s+\(Retiring .+\)$/, '')
@@ -91,21 +91,21 @@ function turnSettings(c) {
 }
 const effortLabel = (level) =>
   ({
-    low: 'Low',
-    medium: 'Medium',
-    high: 'High',
-    xhigh: 'Extra high',
-    minimal: 'Minimal',
-    none: 'Off',
-    off: 'Off',
-    on: 'On',
-    auto: 'Авто',
-    max: 'Max',
-    ultra: 'Ultra',
-    persistent: 'Persistent',
+    low: tr('Низкая'),
+    medium: tr('Средняя'),
+    high: tr('Высокая'),
+    xhigh: tr('Очень высокая'),
+    minimal: tr('Минимальная'),
+    none: tr('Выкл.'),
+    off: tr('Выкл.'),
+    on: tr('Вкл.'),
+    auto: tr("Авто"),
+    max: tr('Максимальная'),
+    ultra: tr('Ультра'),
+    persistent: tr('Постоянная'),
   })[level] ||
   level ||
-  'Авто'
+  tr("Авто")
 function effortControl(c) {
   const { efforts, fast, defaultEffort } = modelCaps(c)
   if (!fast && !efforts.length) return ''
@@ -117,12 +117,12 @@ function effortControl(c) {
     efforts.length > 1
       ? `<div class="effort-range" style="--slot:${ratio}">
       <div class="effort-track">${efforts.map((x, i) => `<i class="${i <= idx ? 'filled' : ''}" title="${esc(effortLabel(x))}"></i>`).join('')}</div>
-      <input id="effort-range" type="range" min="0" max="${efforts.length - 1}" step="1" value="${idx}" aria-label="Глубина рассуждения" aria-valuetext="${esc(effortLabel(selected))}">
+      <input id="effort-range" type="range" min="0" max="${efforts.length - 1}" step="1" value="${idx}" aria-label="${tr("Глубина рассуждения")}" aria-valuetext="${esc(effortLabel(selected))}">
     </div>`
       : '<div class="grow"></div>'
   return `<section class="effort-control"><div class="effort-strip">
-    <output for="effort-range" title="Глубина рассуждения">${esc(effortLabel(selected))}</output>${slider}
-    ${fast ? `<button data-a="model-fast" class="fast-mode" aria-pressed="${serviceTier === 'priority'}" title="Ускоренный ответ расходует больше лимита">${icon('zap', 13)}Fast</button>` : ''}
+    <output for="effort-range" title="${tr("Глубина рассуждения")}">${esc(effortLabel(selected))}</output>${slider}
+    ${fast ? `<button data-a="model-fast" class="fast-mode" aria-pressed="${serviceTier === 'priority'}" title="${tr("Ускоренный ответ расходует больше лимита")}">${icon('zap', 13)}${tr('Быстро')}</button>` : ''}
     </div></section>`
 }
 function changeEffort(el) {
@@ -176,14 +176,14 @@ function permissionButton(c) {
   return btn(
     'menu:access',
     choiceIcon[mode],
-    'Разрешения · ' + choiceName[mode],
+    tr("Разрешения · ") + choiceName[mode],
     mode === 'full-access' ? 'danger-mode' : '',
     17,
   )
 }
 function permissionChoices(c) {
   return (
-    `<header><b class="grow">Разрешения</b>${hint(c.provider)}</header>` +
+    `<header><b class="grow">${tr("Разрешения")}</b>${hint(c.provider)}</header>` +
     permissionModes(c)
       .map((k) =>
         act(
@@ -201,12 +201,12 @@ function contextCard(c) {
   if (pct == null) return ''
   const usage = c.context ?? (c.live ? {} : { used: pct * 2000, window: 200000 })
   const valid = Number.isFinite(usage.used) && Number.isFinite(usage.window) && usage.window > 0
-  const n = (v) => Number(v).toLocaleString('ru-RU')
+  const n = (v) => Number(v).toLocaleString(appLocale())
   const ratio = valid ? (usage.used / usage.window) * 100 : pct
   const fill = Math.max(0, Math.min(100, ratio))
   const value = fill > 0 && fill < 1 ? '<1%' : fill > 99 && fill < 100 ? '>99%' : Math.round(fill) + '%'
   const tokens = valid
-    ? `<div><span>Занято</span><strong>${n(usage.used)}<span> из ${n(usage.window)}</span></strong></div><div><span>Свободно</span><strong>${n(Math.max(usage.window - usage.used, 0))}</strong></div>`
+    ? `<div><span>${tr("Занято")}</span><strong>${n(usage.used)}<span> ${tr("из")} ${n(usage.window)}</span></strong></div><div><span>${tr("Свободно")}</span><strong>${n(Math.max(usage.window - usage.used, 0))}</strong></div>`
     : ''
   const details = (usage.rows || [])
     .map(
@@ -215,10 +215,10 @@ function contextCard(c) {
     )
     .join('')
   return `<section class="context-detail${fill >= 90 ? ' near-limit' : fill >= 75 ? ' filling' : ''}">
-    <header><b>Контекст</b><strong>${esc(value)}</strong></header>
-    <div class="context-line" role="progressbar" aria-valuenow="${fill.toFixed(1)}" aria-label="Заполнение окна контекста"><i style="width:${fill}%"></i></div>
+    <header><b>${tr("Контекст")}</b><strong>${esc(value)}</strong></header>
+    <div class="context-line" role="progressbar" aria-valuenow="${fill.toFixed(1)}" aria-label="${tr("Заполнение окна контекста")}"><i style="width:${fill}%"></i></div>
     ${tokens}${details}
-    ${valid ? `<small>Токены${usage.estimated ? ' · по последнему ответу' : ''}</small>` : ''}
+    ${valid ? `<small>${tr("Токены")}${usage.estimated ? tr(" · по последнему ответу") : ''}</small>` : ''}
    </section>`
 }
 function checkoutControls(c) {
@@ -226,12 +226,12 @@ function checkoutControls(c) {
   return (
     act(
       'menu:cwd',
-      icon('folder', 13) + '<span class="grow">' + esc(c.project || 'Папка') + '</span>',
+      icon('folder', 13) + '<span class="grow">' + esc(c.project || tr("Папка")) + '</span>',
       'inline',
-      'Рабочая папка · ' + (c.project || 'Выбрать'),
+      tr("Рабочая папка · ") + (c.project || tr("Выбрать")),
     ) +
     (branch
-      ? act('menu:branch', icon('git-branch', 13) + esc(branch), 'inline', 'Ветки Git · ' + branch)
+      ? act('menu:branch', icon('git-branch', 13) + esc(branch), 'inline', tr("Ветки Git · ") + branch)
       : '')
   )
 }
@@ -257,18 +257,18 @@ function branchMenu(c) {
       'line branch-row',
     )
   return (
-    `<header><b class="grow">Ветки Git</b>${hint(c.project)}</header>` +
+    `<header><b class="grow">${tr("Ветки Git")}</b>${hint(c.project)}</header>` +
     (s.askBranch
-      ? `<p>Переключить ${esc(c.project)} с ${esc(chosen)} на ${esc(s.askBranch)}?</p><div class="team-go">${act('dismiss', 'Отмена')}${act('branch-ok', 'Переключить', 'team-start')}</div>`
+      ? `<p>${tr("Переключить")} ${esc(c.project)} ${tr("с")} ${esc(chosen)} ${tr("на")} ${esc(s.askBranch)}?</p><div class="team-go">${act('dismiss', tr("Отмена"))}${act('branch-ok', tr("Переключить"), 'team-start')}</div>`
       : (list.length > 4
-          ? `<div class="find">${icon('search', 15)}<input id="find-branch" type="search" autocomplete="off" placeholder="Поиск ветки"></div>`
+          ? `<div class="find">${icon('search', 15)}<input id="find-branch" type="search" autocomplete="off" placeholder="${tr("Поиск ветки")}"></div>`
           : '') +
         '<div class="branch-list">' +
         list.map(row).join('') +
         '</div>' +
-        line('copy-branch', 'copy', 'Скопировать имя ветки') +
+        line('copy-branch', 'copy', tr("Скопировать имя ветки")) +
         (git?.busy
-          ? '<p class="mode-note">В рабочей копии есть изменения или идёт работа агента.</p>'
+          ? `<p class="mode-note">${tr("В рабочей копии есть изменения или идёт работа агента.")}</p>`
           : ''))
   )
 }
@@ -285,24 +285,24 @@ async function clipboardPut(text, done) {
       box.remove()
       if (!ok) throw Error()
     }
-    toast(done || 'Скопировано · ' + text)
+    toast(done || tr("Скопировано · ") + text)
   } catch {
-    toast('Не удалось скопировать')
+    toast(tr("Не удалось скопировать"))
   }
 }
 function attachMenu(c) {
   return (
-    '<header><b>Добавить к сообщению</b></header>' +
-    line('file-gallery', 'images', 'Фото') +
-    line('file-open', 'file', 'Файлы') +
+    `<header><b>${tr("Добавить к сообщению")}</b></header>` +
+    line('file-gallery', 'images', tr("Фото")) +
+    line('file-open', 'file', tr("Файлы")) +
     (c && c.project
-      ? line('file-project', 'folder-open', 'Файл из проекта', icon('chevron-right', 15))
+      ? line('file-project', 'folder-open', tr("Файл из проекта"), icon('chevron-right', 15))
       : '')
   )
 }
 function projectFilesMenu(c) {
   const list = s.projectItems || []
-  return `<header>${btn('menu:add', 'chevron-left', 'Вернуться к вложениям')}<b class="grow">${esc(c.project)}</b></header>${list.length ? '<div class="find">' + icon('search', 15) + '<input id="find-project" type="search" autocomplete="off" placeholder="Поиск файла"></div>' : ''}${list.map((path, i) => line('file-local:' + i, 'file-text', path, '', 'project-item')).join('') || '<p class="mode-note">Нет доступных файлов.</p>'}`
+  return `<header>${btn('menu:add', 'chevron-left', tr("Вернуться к вложениям"))}<b class="grow">${esc(c.project)}</b></header>${list.length ? '<div class="find">' + icon('search', 15) + `<input id="find-project" type="search" autocomplete="off" placeholder="${tr("Поиск файла")}"></div>` : ''}${list.map((path, i) => line('file-local:' + i, 'file-text', path, '', 'project-item')).join('') || `<p class="mode-note">${tr("Нет доступных файлов.")}</p>`}`
 }
 function attachments(c) {
   return c.files?.length
@@ -317,7 +317,7 @@ function attachments(c) {
                 '</span>' +
                 icon('x', 14),
               'draft-file',
-              'Убрать ' + file.name,
+              tr("Убрать ") + file.name,
             ),
           )
           .join('') +
@@ -329,11 +329,11 @@ async function attachFiles(c, files) {
   c.files ||= []
   for (const file of files) {
     if (c.files.length >= 6) {
-      toast('До шести файлов за один запрос')
+      toast(tr("До шести файлов за один запрос"))
       break
     }
     if (file.size + c.files.reduce((sum, v) => sum + (v.size || 0), 0) > 2200000) {
-      toast('На один запрос доступно 2,2 МБ')
+      toast(tr("На один запрос доступно 2,2 МБ"))
       continue
     }
     const data = await new Promise((resolve) => {
@@ -390,7 +390,7 @@ async function fieldAction(k, v, c, anchor) {
             'tests/PlayerTest.kt',
           ]
     } catch {
-      return toast('Не удалось открыть список файлов')
+      return toast(tr("Не удалось открыть список файлов"))
     }
     if (current()?.id !== c.id || s.popup !== 'add') return
     s.popup = 'projectFiles'
@@ -401,7 +401,7 @@ async function fieldAction(k, v, c, anchor) {
     const path = s.projectItems?.[i]
     if (!path) return
     c.files ||= []
-    if (c.files.length >= 6) return toast('До шести вложений')
+    if (c.files.length >= 6) return toast(tr("До шести вложений"))
     c.files.push({ name: path.split('/').pop(), path })
   }
   if (k === 'file-remove') c.files?.splice(i, 1)
@@ -425,7 +425,7 @@ async function fieldAction(k, v, c, anchor) {
     const target = branchList(c)[i]
     if (!target) return
     if (target !== (c.branch || gitOf(c)?.current)) {
-      if (gitOf(c)?.busy) return toast('Сначала дождись агента и заверши терминал')
+      if (gitOf(c)?.busy) return toast(tr("Сначала дождись агента и заверши терминал"))
       s.askBranch = target
       if (s.live) {
         overlay()
@@ -451,7 +451,7 @@ async function fieldAction(k, v, c, anchor) {
       } catch (e) {
         s.askBranch = null
         overlay()
-        return toast(e.message || 'Не удалось переключить ветку')
+        return toast(e.message || tr("Не удалось переключить ветку"))
       }
   }
   s.popup = ''

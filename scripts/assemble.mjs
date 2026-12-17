@@ -149,7 +149,13 @@ const markdown = buildSync({
   write: false,
   minify: true,
 }).outputFiles[0].text.replaceAll('</script', '<\\/script')
+const englishStrings = JSON.parse(read('ui/en.json'))
+const hostStrings = {
+  en: JSON.parse(read('ui/host.en.json')),
+  ru: JSON.parse(read('ui/host.ru.json')),
+}
 const source = [
+  'i18n',
   'model',
   'read',
   'host-form',
@@ -208,7 +214,7 @@ for (const d of ['progress', 'tasks', 'oled']) {
 }
 const license = [read('LICENSE').trim(), ...licenses].join('\n\n')
 function render(kind) {
-  const js = `'use strict';\nconst sampleClip=${json(kind === 'native' ? '' : fs.readFileSync('ui/demo-transition.mp4').toString('base64'))}; const edition='${kind}', originalPanels=${json(panels)}, extensionFrame=${json(extensionFrame)}, extensionApi=${json(extensionApi)}, termThemes=${json(termThemes)};\n${reconcile}\n${panelMetrics}\n${markdown}\n${source}\nstart();`
+  const js = `'use strict';\nconst englishStrings=${json(englishStrings)}, hostStrings=${json(hostStrings)}; const sampleClip=${json(kind === 'native' ? '' : fs.readFileSync('ui/demo-transition.mp4').toString('base64'))}; const edition='${kind}', originalPanels=${json(panels)}, extensionFrame=${json(extensionFrame)}, extensionApi=${json(extensionApi)}, termThemes=${json(termThemes)};\n${reconcile}\n${panelMetrics}\n${markdown}\n${source}\nstart();`
   new Script(js)
   const term = ['xterm/lib/xterm', 'addon-fit/lib/addon-fit'].map((n) =>
     read('node_modules/@xterm/' + n + '.js').replace(/^\/\/# sourceMappingURL=.*/gm, ''),

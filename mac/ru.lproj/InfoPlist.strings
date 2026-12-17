@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "Riff распознаёт речь на этом Маке с помощью TinyASR. Запись начинается по нажатию на микрофон.";
+"NSLocalNetworkUsageDescription" = "Riff подключается только к тем Макам, которые ты выбираешь для работы.";

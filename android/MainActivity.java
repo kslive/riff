@@ -79,7 +79,7 @@ public final class MainActivity extends Activity {
                 pick.setType(types.length==1 && types[0].startsWith("image/")?"image/*":"*/*");
                 pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,params.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE);
                 try{startActivityForResult(pick,PICK_FILE);}
-                catch(ActivityNotFoundException e){chooser=null;callback.onReceiveValue(null);notice("Нет приложения для выбора файлов");}
+                catch(ActivityNotFoundException e){chooser=null;callback.onReceiveValue(null);notice(localized(R.string.picker_missing));}
                 return true;
             }
         });
@@ -88,9 +88,12 @@ public final class MainActivity extends Activity {
             ByteArrayOutputStream data=new ByteArrayOutputStream();
             byte[] buf=new byte[16384];
             for(int n;(n=in.read(buf))!=-1;) data.write(buf,0,n);
-            String html = data.toString("UTF-8").replaceFirst("<head>", "<head><meta name=\"cove-native\" content=\""+ticket+"\">");
+            String html = data.toString("UTF-8").replaceFirst("<head>", "<head><meta name=\"cove-native\" content=\""+ticket+"\">"+RiffLanguage.metadata(this));
             web.loadDataWithBaseURL(ORIGIN,html,"text/html",null,ORIGIN);
         } catch(IOException e) { throw new IllegalStateException("Missing local assets"); }
+    }
+    private String localized(int id) {
+        return RiffLanguage.text(this, id);
     }
     private void applyColors(boolean dark) {
         int color=dark?0xff000000:0xffffffff;
@@ -117,7 +120,7 @@ public final class MainActivity extends Activity {
         evaluate("window.toast("+JSONObject.quote(t)+")");
     }
     private void openWebLink(int id, String request) {
-        String reply="{\"error\":\"Не удалось открыть ссылку\"}";
+        String reply="{\"error\":"+JSONObject.quote(localized(R.string.link_error))+"}";
         try {
             String link = new JSONObject(request).getString("url");
             java.net.URI address = new java.net.URI(link);
@@ -143,10 +146,10 @@ public final class MainActivity extends Activity {
                     try{
                         String response=exports.process(new JSONObject(message));
                         evaluate("window.coveReply("+id+","+JSONObject.quote(response)+")");
-                    }catch(org.json.JSONException e){notice("Не удалось принять файл");}
+                    }catch(org.json.JSONException e){notice(localized(R.string.file_receive_error));}
                     return;
                 }
-                if(!PairingStore.restore(MainActivity.this)) notice("Подключи Mac заново по QR");
+                if(!PairingStore.restore(MainActivity.this)) notice(localized(R.string.pairing_qr));
                 if(message.startsWith("{\"op\":\"ota_")){
                     try {
                         String reply=updateNative(message,AppUpdate.folder(MainActivity.this).getAbsolutePath());
@@ -157,14 +160,14 @@ public final class MainActivity extends Activity {
                             return;
                         }
                         evaluate("window.coveReply("+id+","+JSONObject.quote(reply)+")");
-                    }catch(Exception e){updateError(id,"Не удалось проверить пакет");}
+                    }catch(Exception e){updateError(id,localized(R.string.update_verify_error));}
                     return;
                 }
                 String res="{\"op\":\"peers\"}".equals(message)?nearby.result():call(message);
                 try {
                     String op=new JSONObject(message).optString("op");
                     if(("join".equals(op)||"forget".equals(op)) && res!=null && new JSONObject(res).has("data")
-                        && !PairingStore.save(MainActivity.this)) notice("Не удалось сохранить доступ на этом устройстве");
+                        && !PairingStore.save(MainActivity.this)) notice(localized(R.string.pairing_save_error));
                 } catch(org.json.JSONException ignored) {}
                 if(res!=null)evaluate("window.coveReply("+id+","+JSONObject.quote(res)+")");
             });
@@ -172,6 +175,9 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void scan(String auth) {
             if(!ticket.equals(auth)) return;
             runOnUiThread(()->startActivityForResult(new Intent(MainActivity.this,ScanActivity.class),SCAN));
+        }
+        @JavascriptInterface public void language(String auth, String value) {
+            if (ticket.equals(auth)) RiffLanguage.select(MainActivity.this, value);
         }
         @JavascriptInterface public void appearance(String auth,boolean dark) {
             if(!ticket.equals(auth)) return;
@@ -196,9 +202,9 @@ public final class MainActivity extends Activity {
                 i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
                 if("ru-RU".equals(language)||"en-US".equals(language))i.putExtra(RecognizerIntent.EXTRA_LANGUAGE,language);
                 i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true);
-                i.putExtra(RecognizerIntent.EXTRA_PROMPT,"Riff · Диктовка в черновик");
+                i.putExtra(RecognizerIntent.EXTRA_PROMPT,localized(R.string.dictate));
                 try { startActivityForResult(i,DICTATE); }
-                catch(ActivityNotFoundException e) { evaluate("window.coveVoice('')"); notice("Установи системный сервис распознавания речи"); }
+                catch(ActivityNotFoundException e) { evaluate("window.coveVoice('')"); notice(localized(R.string.speech_missing)); }
             });
         }
     }
@@ -207,20 +213,20 @@ public final class MainActivity extends Activity {
         evaluate("window.coveReply("+id+","+JSONObject.quote(error)+")");
     }
     private void installPackage(int id,JSONObject info){
-        if(isFinishing()||isDestroyed()||pendingPackage!=null){updateError(id,"Открой Riff, чтобы продолжить установку");return;}
+        if(isFinishing()||isDestroyed()||pendingPackage!=null){updateError(id,localized(R.string.update_foreground));return;}
         if(!getPackageManager().canRequestPackageInstalls()){
             Intent settings=new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,android.net.Uri.parse("package:"+getPackageName()));
             pendingPackage=info;
             installReply=id;
             try{startActivityForResult(settings,INSTALL_ACCESS);}
-            catch(RuntimeException e){pendingPackage=null;updateError(id,"Разреши установку приложений из Riff в настройках Android");}
+            catch(RuntimeException e){pendingPackage=null;updateError(id,localized(R.string.install_permission));}
             return;
         }
         background.submit(()->{
             try{
                 AppUpdate.submit(this,info);
                 evaluate("window.coveReply("+id+",'{\"data\":true}')");
-            }catch(Exception error){updateError(id,"Android не принял пакет. Проверь подпись и свободное место");}
+            }catch(Exception error){updateError(id,localized(R.string.install_error));}
         });
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
@@ -229,7 +235,7 @@ public final class MainActivity extends Activity {
             JSONObject meta=pendingPackage;
             pendingPackage=null;
             if(meta!=null && getPackageManager().canRequestPackageInstalls())installPackage(installReply,meta);
-            else updateError(installReply,"Android не разрешил установку из Riff");
+            else updateError(installReply,localized(R.string.install_denied));
             return;
         }
         if(request==SAVE_FILE){exports.complete(result==RESULT_OK&&data!=null?data.getData():null);return;}
@@ -266,6 +272,7 @@ public final class MainActivity extends Activity {
         super.onConfigurationChanged(config);
         if(web==null)return;
         final WebView view=web;
+        evaluate("window.riffSystemLanguage?.("+JSONObject.quote(RiffLanguage.system(this))+")");
         view.requestApplyInsets();
         view.postDelayed(()->{
             if(view!=web||!view.isAttachedToWindow())return;

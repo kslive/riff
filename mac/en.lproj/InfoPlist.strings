@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "Riff uses TinyASR on this Mac to transcribe your speech. Recording starts when you click the microphone.";
+"NSLocalNetworkUsageDescription" = "Riff connects only to Macs you select for your workspace.";
