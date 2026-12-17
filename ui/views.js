@@ -158,7 +158,7 @@ function panelHead(layout) {
 }
 function pluginBox(l) {
   return `<section class="toolpane ${l.full ? 'whole' : ''}">
- ${panelHead(l)}
+ ${panelHead(l)}${l.full ? updateSlot : ''}
  <div class="panel-body">${Object.hasOwn(originalPanels, s.panel) ? '<div id="plugin-rect"></div>' : s.panel === 'myness' ? myness() : extensions()}</div>
  </section>`
 }
@@ -290,11 +290,12 @@ function draw() {
   uiTree.patch(
     $('#shell'),
     s.live && !ls.peers.length && !s.assistant && !s.terminal && !s.panel
-      ? welcomeStart()
+      ? welcomeStart(updateSlot)
       : `${l.left ? sidebar() + '<div class="resize l-grip" data-drag="left" role="separator"></div>' : l.rail ? focusRail() : ''}
- ${!l.full ? `<section class="main">${s.assistant ? assistantScreen(l) : head(c, l) + workArea(c) + shelf('bottom')}</section>` : ''}
+ ${!l.full ? `<section class="main">${s.assistant ? assistantScreen(l) : head(c, l) + updateSlot + workArea(c) + shelf('bottom')}</section>` : ''}
  ${l.right ? (!l.full ? '<div class="resize r-grip" data-drag="right" role="separator"></div>' : '') + pluginBox(l) : ''}${shelf('right')}`,
   )
+  paintUpdateBanner()
   if (s.voice || assistantState.listening) animateVoice()
   const real = $('.real-thread')
   if (real && c) {

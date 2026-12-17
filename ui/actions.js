@@ -100,6 +100,8 @@ function action(a, anchor) {
   if (k === 'retry-trace') return loadTrace(anchor.closest('details[data-trace]'))
   if (k === 'ota-check') return checkAppUpdate(true)
   if (k === 'ota-install') return installAppUpdate()
+  if (k === 'ota-apply') return offeredUpdate()?.build === n ? installAppUpdate() : checkAppUpdate(true)
+  if (k === 'ota-later') return dismissUpdate(n)
   if (k === 'retry-body' && c?.bodyRetryAt) {
     c.bodyRetryAt = null
     liveMessages(c)

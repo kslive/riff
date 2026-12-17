@@ -92,6 +92,13 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      30: [
+        'See new versions right in Riff',
+        [
+          'A small banner on Mac and Android shows the new version and lets you start the update. Watch the download progress without leaving your chat.',
+          'Close the banner to hide it until the next version. You can still update in Settings at any time.',
+        ],
+      ],
       29: [
         'Open chats on another Mac without a blank screen',
         [
@@ -297,6 +304,13 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      30: [
+        'Обновления прямо в Riff',
+        [
+          'На Mac и Android под заголовком появляется плашка с номером новой версии. Начни обновление и следи за загрузкой прямо в чате.',
+          'Закрой плашку, чтобы скрыть её до следующей версии. Установить обновление по-прежнему можно в настройках.',
+        ],
+      ],
       29: [
         'Чаты с других Маков открываются без пустого экрана',
         [

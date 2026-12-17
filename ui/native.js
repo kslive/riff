@@ -368,7 +368,7 @@ function welcome() {
 }
 // New installations have one decision to make. Keep empty navigation and
 // workspace tools out of the way until a host has been selected.
-function welcomeStart() {
+function welcomeStart(notice = '') {
   const local = desktop() || (edition !== 'native' && (s.device === 'mac' || width() >= 1080)),
     scan = android() || edition !== 'native'
   const symbol = `<div class="welcome-art" aria-hidden="true"><div class="waves"></div><span class="logo"></span></div>`
@@ -378,7 +378,7 @@ function welcomeStart() {
     ? tr("Выбери рабочую папку, чтобы начать на этом Маке и подключить другие устройства.")
     : `${tr("На основном Маке открой Riff и нажми")} <kbd>⌘I</kbd>${tr(". Один QR подключит все твои Маки.")}`
   return `<div class="welcome intro"><nav>${btn('dark', s.dark ? 'sun' : 'moon', tr("Сменить тему")) + btn('menu:settings', 'settings', tr("Настройки"))}</nav>
-  <section class="connect-card">${symbol}<h1>${local ? tr("Начать в Riff") : tr("Подключить Mac")}</h1>
+  ${notice}<section class="connect-card">${symbol}<h1>${local ? tr("Начать в Riff") : tr("Подключить Mac")}</h1>
   <p>${details}</p>
   ${local ? act('host', icon('monitor') + tr("Настроить этот Mac"), 'cta primary') : act(scan ? 'scan' : 'pair', icon('qr-code') + tr("Сканировать QR"), 'cta primary')}
   ${act('pair', icon('link-2') + (local ? tr("Подключить другой Mac") : tr("Ввести код приглашения")), 'cta flat')}

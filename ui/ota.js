@@ -4,16 +4,17 @@ const appUpdate = {
   install: false,
   info: null,
   error: '',
+  installError: '',
   bytes: 0,
   stamp: 0,
   source: '',
   preview: false,
   nextOnlineCheck: 0,
 }
-function appUpdateRow() {
+function updateInfo() {
   const u = appUpdate,
     mock = edition !== 'native' || !s.live
-  const info = mock
+  return mock
     ? {
         version: '0.1.0-preview',
         current: 2,
@@ -21,14 +22,19 @@ function appUpdateRow() {
           ? { version: '0.1.1-preview', build: 3, size: android() ? 2540000 : 9770000 }
           : null,
       }
-    : u.info
-  const next = info?.available
+    : u.source && u.source === updateSource() ? u.info : null
+}
+function appUpdateRow() {
+  const u = appUpdate
+  const mock = edition !== 'native' || !s.live
+  const info = updateInfo()
+  const next = offeredUpdate(info)
   let label = tr("Проверить"),
     note = info ? `${tr("Версия")} ${info.version} · ${info.current}` : '',
     job = 'ota-check',
     disabled = false
   if (u.install && next) {
-    const percent = Math.max(0, Math.min(100, Math.trunc((100 * u.bytes) / next.size)))
+    const percent = appUpdatePercent()
     label = percent === 100 ? tr("Установка…") : percent + '%'
     note = percent < 100
       ? tr('Загружаю обновление')
@@ -40,9 +46,7 @@ function appUpdateRow() {
     label = tr("Проверяю…")
     disabled = true
   } else if (next) {
-    note = `${next.version} · ${next.build} · ${Number(next.size / 1048576)
-      .toFixed(1)
-      .replace('.', appLanguage === 'ru' ? ',' : '.')} ${tr("МБ")}`
+    note = `${next.version} · ${next.build} · ${appUpdateSize(next)}`
     label = desktop() ? tr("Обновить и перезапустить") : tr("Обновить")
     job = 'ota-install'
   } else if (info?.disabled) {
@@ -55,7 +59,7 @@ function appUpdateRow() {
     note = `${info.version} · ${tr("Обновления из локальной папки")}`
   } else if (info?.source === 'empty') {
     note = tr("На основном Маке ещё нет пакета")
-  } else if (u.stamp && !mock) {
+  } else if (info && u.stamp && !mock) {
     note = `${info?.version || ''} · ${info?.current || ''} · ${tr("актуальная")}`
   }
   if (u.error && !u.busy) {
@@ -67,10 +71,87 @@ function appUpdateRow() {
     : ''
   return `<div class="pref-static ota-line">${icon('download', 18)}<div class="grow">Riff<small aria-live="polite">${esc(note)}</small></div>${button}</div>`
 }
+// The same slot is used below the title in chat, Assistant and full-screen
+// panels. It owns its own DOM so a download never redraws a conversation.
+const updateSlot = '<div id="update-slot" data-independent></div>'
+
+function appUpdateSize(next) {
+  return Number(next.size / 1048576).toFixed(1).replace('.', appLanguage === 'ru' ? ',' : '.') + ' ' + tr("МБ")
+}
+function appUpdatePercent() {
+  const size = updateInfo()?.available?.size
+  return size > 0 ? Math.max(0, Math.min(100, Math.trunc((100 * appUpdate.bytes) / size))) : 0
+}
+function offeredUpdate(info = updateInfo()) {
+  const next = info?.available
+  if (!next || info.disabled || !Number.isSafeInteger(next.build) || next.build <= info.current) return null
+  return next
+}
+function dismissUpdate(build) {
+  const next = offeredUpdate()
+  if (!next || next.build !== build || appUpdate.install) return
+  appUpdate.dismissed = build
+  if (edition === 'native' && !(android() && window.CoveAndroid.dismissUpdate?.(nativeTicket, build)))
+    remember('update.dismissed', build)
+  showUpdates()
+}
+function updateBanner(next = offeredUpdate()) {
+  if (!next) return ''
+  const u = appUpdate
+  if (u.dismissed === undefined) {
+    const saved = android() && window.CoveAndroid.dismissedUpdate?.(nativeTicket)
+    u.dismissed = saved || (edition === 'native' ? fromStore('update.dismissed', 0) : 0)
+  }
+  if (next.build === u.dismissed && !u.install) return ''
+  const later = tr("Скрыть до следующей версии")
+  const install = desktop() ? tr("Обновить и перезапустить") : tr("Обновить")
+  const name = 'Riff ' + esc(next.version)
+  const percent = appUpdatePercent()
+  const failure = !u.install && u.installError
+  const note = u.install
+    ? percent === 100 ? tr("Установка…") : tr("Загружаю обновление")
+    : failure || tr("Доступно обновление")
+  const smallNote = desktop() ? tr("С перезапуском") : tr("Новая версия")
+  const detail = u.install || failure
+    ? esc(note)
+    : `<span class="update-wide">${esc(note)}</span><span class="update-short">${esc(smallNote)}</span><span class="update-size"> · ${appUpdateSize(next)}</span>`
+  const action = u.install
+    ? `<span class="update-amount">${percent}%</span><div class="update-track" role="progressbar" aria-label="${tr("Загружаю обновление")}" aria-valuenow="${percent}"><i style="width:${percent}%"></i></div>`
+    : `<button type="button" class="update-now" data-a="ota-apply:${next.build}" title="${esc(install)}" ${u.busy ? 'disabled' : ''}>
+        <span class="update-wide">${failure ? tr("Повторить") : esc(install)}</span><span class="update-short">${failure ? tr("Повторить") : tr("Обновить")}</span>
+      </button>
+      <button type="button" class="update-later" data-a="ota-later:${next.build}" aria-label="${later}" title="${later}">${icon('x', 15)}</button>`
+  return `<div class="update-banner${failure ? ' update-warning' : ''}" role="group" aria-label="${name}">
+    <span class="logo" aria-hidden="true"></span>
+    <div class="update-copy" role="status"><strong title="${name}">${name}</strong><div class="update-note">${detail}</div></div>
+    <svg class="update-wave" aria-hidden="true" viewBox="0 0 170 56" fill="none" stroke="currentColor">
+      <path d="M0 29 C36 29 47 5 80 27 S122 36 170 23"/>
+      <path d="M0 29 C34 33 53 -9 83 26 S126 28 170 25"/>
+      <path d="M0 29 C39 35 56 -19 87 25 S136 19 170 27"/>
+      <path d="M0 29 C39 39 61 -26 90 24 S137 14 170 29"/>
+    </svg>
+    ${action}
+  </div>`
+}
+function paintUpdateBanner(adjust = false) {
+  const el = $('#update-slot')
+  if (!el) return
+  const next = offeredUpdate()
+  document.body.classList.toggle('has-update', !!next)
+  if (!next && !el.firstChild) return
+  const banner = updateBanner(next)
+  if (!banner && !el.firstChild) return
+  const thread = adjust && $('.transcript')
+  const pos = thread && savePosition(thread)
+  if (uiTree.patch(el, banner) && adjust) {
+    if (thread) restorePosition(thread, pos, s.assistant ? null : current())
+    geometry()
+  }
+}
 function showUpdates() {
   const row = $('.ota-line')
   if (row) row.outerHTML = appUpdateRow()
-  document.body.classList.toggle('has-update', !!appUpdate.info?.available)
+  paintUpdateBanner(true)
 }
 function updateSource() {
   return desktop() ? 'local' : mobilePrimary()?.host || ls.peers.find((p) => !p.via)?.host || ''
@@ -100,7 +181,10 @@ async function checkAppUpdate(explicit = false, localOnly = false) {
     Date.now() - u.stamp < (u.error ? 60000 : desktop() ? 90000 : 300000)
   )
     return
-  if (u.source !== host) u.info = null
+  if (u.source !== host) {
+    u.info = null
+    u.installError = ''
+  }
   u.source = host
   u.busy = true
   u.error = ''
@@ -113,6 +197,8 @@ async function checkAppUpdate(explicit = false, localOnly = false) {
     if (refresh)
       u.nextOnlineCheck = Date.now() + (result.source === 'unavailable' ? 5 * 60 : 6 * 3600) * 1000
     else if (desktop() && !result.source) result.source = u.info?.source
+    if (host !== updateSource()) return
+    if (result.available?.build !== u.info?.available?.build || explicit) u.installError = ''
     u.info = result
   } catch {
     u.error = tr("Проверка недоступна")
@@ -126,31 +212,40 @@ async function installAppUpdate() {
   const u = appUpdate
   if (u.busy) return
   if (edition !== 'native' || !s.live) {
-    u.error = tr("Установка доступна в приложении")
+    u.installError = u.error = tr("Установка доступна в приложении")
     showUpdates()
     return
   }
-  const next = u.info?.available,
+  const next = offeredUpdate(),
     host = updateSource()
   if (!next || !host || host !== u.source) return checkAppUpdate(true)
   u.error = ''
+  u.installError = ''
   u.bytes = 0
   u.busy = u.install = true
   showUpdates()
+  let reading = false, active = true
   const timer = setInterval(async () => {
+    if (reading) return
+    reading = true
     try {
       const b = await bridge({ op: 'ota_progress' })
-      if (u.install && b !== u.bytes) {
+      if (active && b !== u.bytes) {
         u.bytes = b
         showUpdates()
       }
-    } catch {}
+    } catch {
+      // A missed progress sample does not cancel the download.
+    } finally {
+      reading = false
+    }
   }, 450)
   try {
     await bridge({ op: 'ota_prepare', host, build: next.build, sha256: next.sha256 })
   } catch (e) {
-    u.error = e.message || tr("Не удалось обновить приложение")
+    u.installError = u.error = e.message || tr("Не удалось обновить приложение")
   } finally {
+    active = false
     clearInterval(timer)
     u.busy = u.install = false
     showUpdates()

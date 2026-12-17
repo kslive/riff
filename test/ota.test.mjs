@@ -52,3 +52,18 @@ test('a local feed without a remote cannot claim to be up to date', async () => 
   assert.match(env.appUpdateRow(), /локальной папки/)
   assert.doesNotMatch(env.appUpdateRow(), /актуальная/)
 })
+
+test('ignore disabled, current and invalid update offers in both views', async () => {
+  const { env } = client()
+  for (const [build, disabled] of [[17, false], [16, false], [18, true], ['18', false]]) {
+    env.bridge = async () => ({
+      current: 17,
+      version: '0.1.7',
+      disabled,
+      available: { version: '0.1.8', build, size: 4194304 },
+    })
+    await env.checkAppUpdate(true)
+    assert.equal(env.updateBanner(), '')
+    assert.doesNotMatch(env.appUpdateRow(), /ota-install/)
+  }
+})

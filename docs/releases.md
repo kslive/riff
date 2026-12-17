@@ -4,22 +4,22 @@
 
 Open source · MIT · Apple Silicon and ARM64
 
-## [0.1.19 · Open chats on another Mac without a blank screen](https://github.com/kslive/riff/releases/tag/v0.1.19)
+## [0.1.20 · See new versions right in Riff](https://github.com/kslive/riff/releases/tag/v0.1.20)
 
-**17 December 2026** · Build 29 · Release
+**17 December 2026** · Build 30 · Release
 
 **A lightweight Orca clone with a Rust core.** Chat with coding agents, run commands and review the result in one window.
 
 ![A chat, a radio player preview, terminal test results and a Progress panel.](release/hero.en.png)
 
-- While a chat opens, Riff shows the selected Mac and a short excerpt of the last reply when available. You can retry a failed request without losing your draft.
-- On Mac and Android, recent messages appear first. Older messages load in the background without moving your place in the conversation.
+- A small banner on Mac and Android shows the new version and lets you start the update. Watch the download progress without leaving your chat.
+- Close the banner to hide it until the next version. You can still update in Settings at any time.
 
 | Package | Download | Size |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.19/Riff-macOS.zip) | 48.0 MB |
-| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.19/Riff-arm64.apk) | 38.7 MB |
-| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.19/Riff-Server.zip) | 2.8 MB |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.20/Riff-macOS.zip) | 48.0 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.20/Riff-arm64.apk) | 38.7 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.20/Riff-Server.zip) | 2.8 MB |
 
 ### Assistant · What needs my input?
 
@@ -46,7 +46,22 @@ Check for updates in Settings → Management → Riff. The Mac can fetch public 
 
 These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.
 
-[Checksums](https://github.com/kslive/riff/releases/download/v0.1.19/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.19/Riff-Releases.html) · [Explore Riff](../README.md)
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.20/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.20/Riff-Releases.html) · [Explore Riff](../README.md)
+
+## [0.1.19 · Open chats on another Mac without a blank screen](https://github.com/kslive/riff/releases/tag/v0.1.19)
+
+**17 December 2026** · Build 29 · Release
+
+- While a chat opens, Riff shows the selected Mac and a short excerpt of the last reply when available. You can retry a failed request without losing your draft.
+- On Mac and Android, recent messages appear first. Older messages load in the background without moving your place in the conversation.
+
+| Package | Download | Size |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.19/Riff-macOS.zip) | 48.0 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.19/Riff-arm64.apk) | 38.7 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.19/Riff-Server.zip) | 2.8 MB |
+
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.19/SHA256SUMS)
 
 ## [0.1.18 · Keep sidebar readings together as you resize](https://github.com/kslive/riff/releases/tag/v0.1.18)
 

@@ -1664,6 +1664,211 @@
   color: var(--soft);
   line-height: 1.5;
 }
+/* This strip participates in the layout. Keep the transcript and any
+   independently positioned native terminal or document below it. */
+#update-slot {
+  container: offer / inline-size;
+  flex: none;
+  min-width: 0;
+  text-align: left;
+}
+#update-slot:empty {
+  display: none;
+}
+.update-banner {
+  --accent: #315ed0;
+  --edge: #ceddfa;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  width: min(728px, calc(100% - 28px));
+  margin: 10px auto 4px;
+  padding: 9px 8px 9px 13px;
+  min-height: 56px;
+  border-radius: 15px;
+  border: 1px solid var(--edge);
+  background: linear-gradient(110deg, #e1edff, #f8fbff 25%, #f1f5ff 75%, #f4f3ff);
+  color: #172447;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  font-size: 13px;
+  line-height: 17px;
+  user-select: none;
+}
+.dark .update-banner {
+  --accent: #bad1ff;
+  --edge: #2e4163;
+  color: #eef4ff;
+  background: linear-gradient(110deg, #1c3762, #121e33 26%, #131b30 72%, #1d1d39);
+}
+.update-banner .logo {
+  width: 34px;
+  height: 34px;
+  flex: none;
+}
+/* Keep the SVG on its own small layer. Some Android WebViews otherwise
+   repaint a copy of the header halfway down the transcript. */
+.android-mode .update-banner .logo {
+  transform: translateZ(0);
+}
+.update-wave {
+  display: none;
+  color: var(--accent);
+  pointer-events: none;
+}
+@container offer (min-width: 624px) {
+  .update-wave {
+    display: block;
+    opacity: .21;
+    position: absolute;
+    top: 50%;
+    left: 47%;
+    width: 23%;
+    transform: translate(-50%, -50%);
+    mask-image: linear-gradient(90deg, transparent, black 24%, black 76%, transparent);
+  }
+  .update-warning .update-wave {
+    display: none;
+  }
+}
+.update-copy {
+  flex: 1;
+  min-width: 0;
+}
+.update-copy strong {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 14px;
+  font-weight: 625;
+  letter-spacing: -.025em;
+}
+.update-note {
+  margin-top: 1px;
+  font-size: 12px;
+  line-height: 16px;
+  color: #4a5e82;
+  overflow-wrap: anywhere;
+}
+.dark .update-note {
+  color: #adbedf;
+}
+.update-banner button {
+  flex: none;
+  min-height: 32px;
+  border-radius: 10px;
+}
+.update-now {
+  background: var(--accent);
+  color: white;
+  padding: 0 14px;
+  font-size: 12.5px;
+  font-weight: 580;
+  white-space: nowrap;
+}
+.dark .update-now {
+  color: #0e2347;
+}
+.update-now:disabled {
+  cursor: progress;
+}
+.update-later {
+  margin-left: -6px;
+  width: 32px;
+  color: #465e83;
+}
+.dark .update-later {
+  color: #afc1e6;
+}
+@media (hover: hover) {
+  .update-later:hover {
+    background: #527bce20;
+  }
+  .update-now:hover {
+    filter: brightness(1.09);
+  }
+  .dark .update-now:hover {
+    filter: brightness(.91);
+  }
+}
+.update-banner button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.update-banner button:active {
+  opacity: .8;
+}
+.update-warning .update-note {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.update-amount {
+  color: var(--accent);
+  font-weight: 605;
+  font-variant-numeric: tabular-nums;
+  padding-right: 7px;
+}
+.update-track {
+  position: absolute;
+  height: 3px;
+  inset: auto 0 0;
+  background: var(--edge);
+}
+.update-track i {
+  display: block;
+  height: 100%;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
+}
+.update-short {
+  display: none;
+}
+@container offer (max-width: 532px) {
+  .update-banner {
+    width: calc(100% - 18px);
+    margin-block: 7px 2px;
+    padding: 7px 3px 7px 9px;
+    gap: 8px;
+    border-radius: 14px;
+  }
+  .update-banner .logo {
+    width: 30px;
+    height: 30px;
+  }
+  .update-now {
+    padding: 0 12px;
+  }
+  .update-later {
+    width: 36px;
+    margin-left: -5px;
+  }
+  .update-wide {
+    display: none;
+  }
+  .update-short {
+    display: inline;
+  }
+}
+@container offer (max-width: 365px) {
+  .update-size {
+    display: none;
+  }
+}
+@container offer (max-width: 310px) {
+  .update-banner .logo {
+    display: none;
+  }
+}
+.phone .update-banner button {
+  min-height: 42px;
+}
+.phone .update-later {
+  width: 42px;
+}
 .ota-line {
   min-height: 64px;
   height: auto;

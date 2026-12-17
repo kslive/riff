@@ -208,6 +208,16 @@ public final class MainActivity extends Activity {
             RiffLanguage.select(MainActivity.this, value);
             runOnUiThread(() -> alerts.refreshLanguage());
         }
+        @JavascriptInterface public int dismissedUpdate(String auth) {
+            if (!ticket.equals(auth)) return 0;
+            return getPreferences(MODE_PRIVATE).getInt("dismissedUpdate", 0);
+        }
+        @JavascriptInterface public boolean dismissUpdate(String auth, int build) {
+            if (!ticket.equals(auth) || build <= 0) return false;
+            // WebView can lose its pending writes if the app stops right after the tap.
+            // Commit this one preference on the bridge thread before hiding the banner.
+            return getPreferences(MODE_PRIVATE).edit().putInt("dismissedUpdate", build).commit();
+        }
         @JavascriptInterface public void appearance(String auth,boolean dark) {
             if(!ticket.equals(auth)) return;
             runOnUiThread(()->{

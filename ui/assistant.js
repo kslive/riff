@@ -361,7 +361,7 @@ function updateHubButton(el) {
 }
 function assistantScreen(layout) {
   const p = assistantMac()
-  if (!p) return '<div class="welcome">' + line('hub-back', 'arrow-left', tr("К диалогам")) + '</div>'
+  if (!p) return updateSlot + '<div class="welcome">' + line('hub-back', 'arrow-left', tr("К диалогам")) + '</div>'
   const f = assistantProfile(p),
     room = assistantRoom(p),
     h = assistantHistory(p, room)
@@ -369,7 +369,7 @@ function assistantScreen(layout) {
     layout.left || layout.rail
       ? btn('hub-back', 'arrow-left', tr("К диалогу"))
       : btn('left', 'panel-left', tr("Маки"))
-  const title = `<header class="topbar hub-top">${left}<div class="chat-info"><b class="title">${tr("Ассистент")}</b><span class="host-caption">${esc(p.name)}</span></div><div class="spacer"></div><div class="hub-summary">${hubSummary(p)}</div>${btn('hub-settings', 'settings', tr("Настройки голоса"), '', 17)}</header>`
+  const title = `<header class="topbar hub-top">${left}<div class="chat-info"><b class="title">${tr("Ассистент")}</b><span class="host-caption">${esc(p.name)}</span></div><div class="spacer"></div><div class="hub-summary">${hubSummary(p)}</div>${btn('hub-settings', 'settings', tr("Настройки голоса"), '', 17)}</header>${updateSlot}`
   if (!f)
     return title + '<div class="welcome">' + line('hub-agents', 'plus', tr("Добавить агента")) + '</div>'
   if (p.offline) return title + '<div class="welcome">' + esc(p.name) + ` ${tr("недоступен")}</div>`

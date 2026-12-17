@@ -22,6 +22,7 @@ const suites = [
   'streaming',
   'mac_stream',
   'chat_history',
+  'update_banner',
   'continuity',
   'extensions',
   'plugin_metrics',
