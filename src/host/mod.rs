@@ -104,6 +104,7 @@ pub struct Host {
     desktop: Option<desktop::Desktop>,
     simulators: devices::Catalog,
     checkout: workspace::Checkout,
+    browser: workspace::Browser,
     chats: chats::Chats,
     registry: Mutex<Registry>,
     terminals: Mutex<HashMap<String, Arc<Mutex<Terminal>>>>,
@@ -233,6 +234,7 @@ impl Host {
                 desktop: None,
                 simulators: Default::default(),
                 checkout: Default::default(),
+                browser: Default::default(),
                 chats: Default::default(),
                 registry,
                 terminals: Default::default(),
@@ -334,6 +336,19 @@ impl Host {
         } else {
             (device, req)
         };
+        // Browsing cannot change a checkout or start work. A slow volume must
+        // not block maintenance on either the primary or the serving Mac.
+        let operation = if req["type"] == "route" {
+            &req["request"]
+        } else {
+            req
+        };
+        if matches!(
+            operation["type"].as_str(),
+            Some("folders" | "project_files")
+        ) {
+            drop(guard);
+        }
         let out = match req["type"].as_str() {
             Some(
                 "appearance" | "folder_save" | "folder_remove" | "rename_chat" | "file_chat"
@@ -411,7 +426,7 @@ impl Host {
                 req["id"].as_str().context("missing session")?,
                 req["ref"].as_str().context("missing attachment")?,
             ),
-            Some("folders") => workspace::folders(&self.options, req),
+            Some("folders" | "project_files") => self.browser.browse(&self.options, req),
             Some("change_directory") => {
                 let _guard = self.checkout.switching.lock().unwrap();
                 let base = req["base"].as_str().context("missing folder")?;
@@ -420,10 +435,6 @@ impl Host {
                 self.chats.change_directory(req, base, &name)?;
                 Ok(json!({"git":self.checkout.snapshot(&next,self.busy()),"name":name}))
             }
-            Some("project_files") => workspace::list(&workspace::directory(
-                &self.options,
-                req["base"].as_str().unwrap_or_default(),
-            )?),
             Some("switch_branch") => {
                 let _guard = self.checkout.switching.lock().unwrap();
                 self.checkout.change(
@@ -499,10 +510,13 @@ impl Host {
         self.chats.busy()
             || self
                 .terminals
-                .lock()
-                .unwrap()
-                .values()
-                .any(|t| !t.lock().unwrap().closed())
+                .try_lock()
+                .map(|terms| {
+                    terms
+                        .values()
+                        .any(|t| t.try_lock().map(|term| !term.closed()).unwrap_or(true))
+                })
+                .unwrap_or(true)
     }
     fn terminal(&self, device: &str, req: &Value) -> Result<Value> {
         let effective = Preferences::load(&self.options)?.options(&self.options)?;
@@ -635,13 +649,28 @@ impl Host {
         self.serve(listener, false)
     }
     fn reserve_update(&self) -> bool {
-        let mut hold = self.maintenance.write().unwrap();
-        let available =
-            !*hold && !self.busy() && !self.updates.as_ref().is_some_and(updates::Cache::busy);
-        if available {
-            *hold = true;
+        // A queued writer can block later readers on macOS, including heartbeats.
+        // Tolerate a short concurrent request without ever queuing that writer.
+        let until = Instant::now() + Duration::from_millis(200);
+        loop {
+            if let Ok(mut hold) = self.maintenance.try_write() {
+                if *hold || self.busy() || self.updates.as_ref().is_some_and(updates::Cache::busy) {
+                    return false;
+                }
+                *hold = true;
+                return true;
+            }
+            if Instant::now() >= until {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(10));
         }
-        available
+    }
+    fn cancel_update(&self) {
+        // A cancelled or timed-out check need not wait for outstanding work.
+        if *self.maintenance.read().unwrap() {
+            *self.maintenance.write().unwrap() = false;
+        }
     }
     pub fn serve(self, listener: TcpListener, control: bool) -> Result<()> {
         self.serve_inner(listener, control, None)
@@ -705,7 +734,7 @@ impl Host {
                     } else if line == "prepare_update" {
                         json!({"ready":owner.reserve_update()})
                     } else if line == "cancel_update" {
-                        *owner.maintenance.write().unwrap() = false;
+                        owner.cancel_update();
                         continue;
                     } else if line == "revoke" {
                         owner
@@ -763,6 +792,44 @@ impl Host {
 mod tests {
     use super::*;
     use crate::wire::Client;
+    #[test]
+    fn update_check_cannot_wait_on_an_outstanding_request_or_block_new_clients() {
+        let tmp = tempfile::tempdir().unwrap();
+        let opt = Options {
+            root: tmp.path().into(),
+            state: tmp.path().into(),
+            panels: None,
+            name: "Test".into(),
+            profiles: vec![],
+            scanner: None,
+            devices: false,
+            quotas: false,
+        };
+        let (host, invites) = Host::create(opt, "127.0.0.1:8000".parse().unwrap(), 1).unwrap();
+        let host = Arc::new(host);
+        let auth = host
+            .handle(json!({"invite":URL.encode(invites[0].token)}))
+            .unwrap();
+        let heartbeat =
+            || host.handle(json!({"access":auth["access"],"request":{"type":"snapshot"}}));
+        let in_flight = host.maintenance.read().unwrap();
+        let (send, receive) = std::sync::mpsc::channel();
+        let owner = host.clone();
+        let worker = std::thread::spawn(move || {
+            let ready = owner.reserve_update();
+            owner.cancel_update();
+            let _ = send.send(ready);
+        });
+        assert!(!receive.recv_timeout(Duration::from_secs(2)).unwrap());
+        worker.join().unwrap();
+        assert!(heartbeat().is_ok());
+        drop(in_flight);
+        assert!(host.reserve_update());
+        assert!(!host.reserve_update());
+        assert!(heartbeat().is_err());
+        host.cancel_update();
+        assert!(heartbeat().is_ok());
+    }
     #[test]
     fn exchange_and_rotation() {
         let tmp = tempfile::tempdir().unwrap();

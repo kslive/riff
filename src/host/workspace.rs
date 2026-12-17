@@ -215,14 +215,14 @@ fn allowed(segment: &str) -> bool {
             "key" | "pem" | "p12" | "pfx" | "kdbx" | "keystore" | "jks" | "env"
         )
 }
-pub fn list(opt: &Options) -> Result<Value> {
+fn list(opt: &Options, deadline: Instant) -> Result<Value> {
     ensure!(can_work(opt), "Нет доступа к рабочей копии");
     let mut result = Vec::new();
     let mut stack = std::collections::VecDeque::from([PathBuf::new()]);
     let mut count = 0;
     while let Some(rel) = stack.pop_front() {
         count += 1;
-        if count > 350 || result.len() >= 600 {
+        if count > 350 || result.len() >= 600 || Instant::now() >= deadline {
             break;
         }
         let path = opt.root.join(&rel);
@@ -233,7 +233,7 @@ pub fn list(opt: &Options) -> Result<Value> {
             continue;
         };
         for entry in entries.take(2000).flatten() {
-            if result.len() >= 600 {
+            if result.len() >= 600 || Instant::now() >= deadline {
                 break;
             }
             let Some(name) = entry
@@ -383,25 +383,66 @@ pub fn directory(opt: &Options, base: &str) -> Result<Options> {
     }
     Ok(scoped)
 }
-fn directories(path: &Path, state: &Path) -> impl Iterator<Item = String> {
-    let state = state.to_owned();
-    fs::read_dir(path)
-        .into_iter()
+// read_dir on a network or privacy-protected volume can block in the kernel.
+// Limit both the reply time and the number of outstanding filesystem workers.
+// Workers own no Host, session, network socket or maintenance guard.
+#[derive(Default)]
+pub(super) struct Browser(Mutex<Vec<std::thread::JoinHandle<()>>>);
+impl Browser {
+    fn run(
+        &self,
+        timeout: Duration,
+        read: impl FnOnce() -> Result<Value> + Send + 'static,
+    ) -> Result<Value> {
+        let mut jobs = self.0.lock().unwrap();
+        jobs.retain(|job| !job.is_finished());
+        ensure!(jobs.len() < 4, "Недоступная папка");
+        let (send, receive) = std::sync::mpsc::channel();
+        jobs.push(
+            std::thread::Builder::new()
+                .name("riff-browse".into())
+                .spawn(move || {
+                    let _ = send.send(read());
+                })?,
+        );
+        drop(jobs);
+        receive.recv_timeout(timeout).context("Недоступная папка")?
+    }
+
+    pub(super) fn browse(&self, opt: &Options, req: &Value) -> Result<Value> {
+        ensure!(can_work(opt), "Нет доступа к рабочей папке");
+        let folders_only = req["type"] == "folders";
+        let base = req["base"].as_str();
+        ensure!(!folders_only || base.is_some(), "missing base directory");
+        let base = base.unwrap_or_default();
+        ensure!(base.len() <= 1024, "Недоступная папка");
+        let base = base.to_owned();
+        let opt = opt.clone();
+        let timeout = Duration::from_secs(4);
+        let deadline = Instant::now() + timeout;
+        self.run(timeout, move || {
+            let scoped = directory(&opt, &base)?;
+            if folders_only {
+                folders(&scoped, &base, &opt.root, deadline)
+            } else {
+                list(&scoped, deadline)
+            }
+        })
+    }
+}
+fn folders(scoped: &Options, base: &str, root: &Path, deadline: Instant) -> Result<Value> {
+    let dir = scoped.root.canonicalize()?;
+    let state = scoped.state.canonicalize()?;
+    let mut folders = fs::read_dir(&dir)?
+        .take_while(|_| Instant::now() < deadline)
         .flatten()
-        .flatten()
-        .filter_map(move |entry| {
+        .filter_map(|entry| {
             let name = entry.file_name().into_string().ok()?;
-            let ft = entry.file_type().ok()?;
-            (ft.is_dir() && allowed(&name) && entry.path().canonicalize().ok()? != state)
+            // Entries are direct children of the canonical directory. Exclude
+            // symlinks and private state without resolving or opening children.
+            (allowed(&name) && entry.file_type().ok()?.is_dir() && entry.path() != state)
                 .then_some(name)
         })
-}
-pub fn folders(opt: &Options, v: &Value) -> Result<Value> {
-    ensure!(can_work(opt), "Нет доступа к рабочей папке");
-    let base = v["base"].as_str().context("missing base directory")?;
-    let scoped = directory(opt, base)?;
-    let state = opt.state.canonicalize()?;
-    let mut folders = directories(&scoped.root, &state)
         .take(1000)
         .collect::<Vec<_>>();
     folders.sort_by_cached_key(|s| s.to_lowercase());
@@ -413,19 +454,88 @@ pub fn folders(opt: &Options, v: &Value) -> Result<Value> {
             } else {
                 format!("{base}/{name}")
             };
-            let child = directories(&scoped.root.join(&name), &state)
-                .next()
-                .is_some();
-            json!({"name":name,"path":rel,"child":child})
+            // Older clients need this navigation hint even for unvisited folders.
+            json!({"name":name,"path":rel,"child":true})
         })
         .collect::<Vec<_>>();
-    Ok(json!({"path":opt.root,"folders":folders}))
+    Ok(json!({"path":root,"folders":folders}))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::host::Profile;
+    #[test]
+    fn blocked_reads_time_out_and_do_not_queue_unlimited_workers() {
+        let browser = Browser::default();
+        let mut releases = Vec::new();
+        for _ in 0..4 {
+            let (send, receive) = std::sync::mpsc::channel();
+            releases.push(send);
+            let result = browser.run(Duration::from_millis(10), move || {
+                let _ = receive.recv();
+                Ok(json!("late"))
+            });
+            assert!(result.is_err());
+        }
+        assert!(browser
+            .run(Duration::from_secs(1), || Ok(json!("unexpected")))
+            .is_err());
+        for release in releases {
+            release.send(()).unwrap();
+        }
+        for job in browser.0.lock().unwrap().drain(..) {
+            job.join().unwrap();
+        }
+        assert_eq!(
+            browser
+                .run(Duration::from_secs(1), || Ok(json!("ready")))
+                .unwrap(),
+            "ready"
+        );
+    }
+
+    fn workspace(root: &Path) -> Options {
+        Options {
+            root: root.into(),
+            state: root.into(),
+            panels: None,
+            name: "Mac".into(),
+            devices: false,
+            quotas: false,
+            scanner: None,
+            profiles: vec![Profile {
+                id: "shell".into(),
+                label: "zsh".into(),
+                argv: vec!["zsh".into()],
+                tools: None,
+                model: None,
+                app_server: None,
+                models: vec![],
+                discovery: Default::default(),
+            }],
+        }
+    }
+
+    #[test]
+    fn lazy_navigation_keeps_state_and_links_private() {
+        let home = tempfile::tempdir().unwrap();
+        let mut opt = workspace(home.path());
+        opt.state = opt.root.join("state");
+        fs::create_dir(&opt.state).unwrap();
+        fs::create_dir(opt.root.join("empty")).unwrap();
+        std::os::unix::fs::symlink(&opt.state, opt.root.join("link")).unwrap();
+        let browser = Browser::default();
+        let open = |base: &str| browser.browse(&opt, &json!({"type":"folders","base":base}));
+        assert_eq!(
+            open("").unwrap()["folders"],
+            json!([{"name":"empty","path":"empty","child":true}])
+        );
+        assert_eq!(open("empty").unwrap()["folders"], json!([]));
+        assert!(open("state").is_err());
+        assert!(open("link").is_err());
+    }
+
     #[test]
     fn change_local_clean_checkout_only() {
         let dir = tempfile::tempdir().unwrap();
@@ -448,25 +558,7 @@ mod tests {
         )
         .unwrap();
         git(root, &["branch", "work"]).unwrap();
-        let opts = Options {
-            root: root.into(),
-            state: root.into(),
-            panels: None,
-            name: "Mac".into(),
-            devices: false,
-            quotas: false,
-            scanner: None,
-            profiles: vec![Profile {
-                id: "shell".into(),
-                label: "zsh".into(),
-                argv: vec!["zsh".into()],
-                tools: None,
-                model: None,
-                app_server: None,
-                models: vec![],
-                discovery: Default::default(),
-            }],
-        };
+        let opts = workspace(root);
         let repo = Checkout::default();
         let req = json!({"branch":"work","previous":"main"});
         let started = Instant::now();

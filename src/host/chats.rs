@@ -271,7 +271,12 @@ impl Chats {
         drop(retiring);
     }
     pub fn busy(&self) -> bool {
-        self.0.lock().unwrap().values().any(|t| t.running)
+        // An in-flight chat mutation also counts as busy. The updater checks
+        // this while holding exclusive admission to new requests.
+        self.0
+            .try_lock()
+            .map(|all| all.values().any(|t| t.running))
+            .unwrap_or(true)
     }
     pub fn stop(&self, id: &str) -> Result<Value> {
         let mut all = self.0.lock().unwrap();

@@ -452,6 +452,11 @@ def check_workspace(base, left, right):
         and {"name": "library", "path": "library", "child": True} in mapping["folders"]
     )
     assert not any(v["name"] in ["alias", ".hidden"] for v in mapping["folders"])
+    # The navigation hint is lazy. Even a leaf can be selected and opened.
+    assert request(left, type="folders", base="library")["folders"] == [
+        {"name": "books", "path": "library/books", "child": True}
+    ]
+    assert request(right, type="folders", base="library/books")["folders"] == []
     for directory in [
         "alias",
         "library/books/shortcut",

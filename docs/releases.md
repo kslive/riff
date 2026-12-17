@@ -4,24 +4,23 @@
 
 Open source · MIT · Apple Silicon and ARM64
 
-## [0.1.13 · Model settings follow the chat](https://github.com/kslive/riff/releases/tag/v0.1.13)
+## [0.1.14 · Browse folders without losing the connection](https://github.com/kslive/riff/releases/tag/v0.1.14)
 
-**17 December 2026** · Build 23 · Release
+**17 December 2026** · Build 24 · Release
 
 **A lightweight Orca clone with a Rust core.** Chat with coding agents, run commands and review the result in one window.
 
 ![A chat, a radio player preview, terminal test results and a Progress panel.](release/hero.en.png)
 
-- Choose a model, reasoning level or Fast mode. Other devices see the change before you send a message, including in Assistant.
-- A reconnect keeps the latest saved selection. Running and queued messages keep the settings you sent them with.
-- Expand Agent actions as commands arrive to inspect each command and its output.
-- Update the host and both clients to 0.1.13 for two-way sync.
+- Riff opens one folder at a time. A slow volume can time out while other devices keep using the same Mac.
+- An update check returns promptly when the host is busy. Active agents and terminals keep running.
+- Update Riff on the Mac that runs your chats. For a standalone host, install the new Riff Server package. Existing pairings stay in place.
 
 | Package | Download | Size |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.13/Riff-macOS.zip) | 47.8 MB |
-| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.13/Riff-arm64.apk) | 38.6 MB |
-| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.13/Riff-Server.zip) | 2.7 MB |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.14/Riff-macOS.zip) | 47.8 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.14/Riff-arm64.apk) | 38.6 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.14/Riff-Server.zip) | 2.7 MB |
 
 ### Assistant · What needs my input?
 
@@ -48,7 +47,24 @@ Check for updates in Settings → Management → Riff. The Mac can fetch public 
 
 These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.
 
-[Checksums](https://github.com/kslive/riff/releases/download/v0.1.13/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.13/Riff-Releases.html) · [Explore Riff](../README.md)
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.14/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.14/Riff-Releases.html) · [Explore Riff](../README.md)
+
+## [0.1.13 · Model settings follow the chat](https://github.com/kslive/riff/releases/tag/v0.1.13)
+
+**17 December 2026** · Build 23 · Release
+
+- Choose a model, reasoning level or Fast mode. Other devices see the change before you send a message, including in Assistant.
+- A reconnect keeps the latest saved selection. Running and queued messages keep the settings you sent them with.
+- Expand Agent actions as commands arrive to inspect each command and its output.
+- Update the host and both clients to 0.1.13 for two-way sync.
+
+| Package | Download | Size |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.13/Riff-macOS.zip) | 47.8 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.13/Riff-arm64.apk) | 38.6 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.13/Riff-Server.zip) | 2.7 MB |
+
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.13/SHA256SUMS)
 
 ## [0.1.12 · Agent notifications and offline dictation on Android](https://github.com/kslive/riff/releases/tag/v0.1.12)
 

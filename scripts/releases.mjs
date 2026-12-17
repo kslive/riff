@@ -92,6 +92,14 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      24: [
+        'Browse folders without losing the connection',
+        [
+          'Riff opens one folder at a time. A slow volume can time out while other devices keep using the same Mac.',
+          'An update check returns promptly when the host is busy. Active agents and terminals keep running.',
+          'Update Riff on the Mac that runs your chats. For a standalone host, install the new Riff Server package. Existing pairings stay in place.',
+        ],
+      ],
       23: [
         'Model settings follow the chat',
         [
@@ -247,6 +255,14 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      24: [
+        'Связь сохраняется при открытии папок',
+        [
+          'Riff читает только открытую папку. Если диск долго не отвечает, остальные устройства могут продолжать работу с этим Маком.',
+          'Если сервер занят, проверка обновления быстро завершается. Работающие агенты и терминалы остаются активными.',
+          'Обнови Riff на Маке, где работают чаты. Если на нём стоит только Riff Server, обнови серверный пакет. Повторно подключать устройства не нужно.',
+        ],
+      ],
       23: [
         'Общие настройки модели в чате',
         [

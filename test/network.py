@@ -147,6 +147,16 @@ def check():
         print(
             "PASS one direct pairing, live discovery on both clients, no nested route or credentials"
         )
+        sample = root / "Mini" / "sample"
+        sample.mkdir()
+        (sample / "check.txt").write_text("ok")
+        folders = route(phone, host, type="folders", base="")["folders"]
+        assert {"name": "sample", "path": "sample", "child": True} in folders
+        assert route(tablet, host, type="folders", base="sample")["folders"] == []
+        assert route(tablet, host, type="project_files", base="sample") == ["check.txt"]
+        local = request(phone, type="folders", base="")["folders"]
+        assert "sample" not in [f["name"] for f in local]
+        print("PASS lazy folder and file navigation through a paired host")
         sid = "chat-shared"
         route(
             phone, host, type="turn", id=sid, profile="codex", text="first", nonce="f1"

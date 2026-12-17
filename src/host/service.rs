@@ -134,7 +134,7 @@ impl Host {
             }
             "prepare_update" => json!({"ready":self.reserve_update()}),
             "cancel_update" => {
-                *self.maintenance.write().unwrap() = false;
+                self.cancel_update();
                 json!({"cancelled":true})
             }
             _ => bail!("unknown command"),
@@ -185,7 +185,10 @@ impl Owner {
                     let value = host
                         .local_action(op.trim())
                         .unwrap_or_else(|_| json!({"error":"rejected"}));
-                    let _ = writeln!(connection, "{value}");
+                    if writeln!(connection, "{value}").is_err() && value["ready"] == true {
+                        // The installer went away before receiving its reservation.
+                        host.cancel_update();
+                    }
                 }
             })?;
         Ok(())

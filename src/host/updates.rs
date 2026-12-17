@@ -350,11 +350,9 @@ impl Cache {
     pub fn busy(&self) -> bool {
         self.0
             .state
-            .lock()
-            .unwrap()
-            .rows
-            .iter()
-            .any(|r| r.status == "installing")
+            .try_lock()
+            .map(|state| state.rows.iter().any(|r| r.status == "installing"))
+            .unwrap_or(true)
     }
     pub fn update(&self, req: &Value) -> Result<Value> {
         let mut state = self.0.state.lock().unwrap();
