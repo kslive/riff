@@ -73,7 +73,7 @@ try {
     console.log(engine, '· first run, expired invitation, retry and code entry')
     await chat('chat-shared').click()
     await reply('ok-first')
-    await wait(() => peer().via && current()?.remote === 'chat-shared')
+    await wait(() => peer().via && current()?.remote === 'chat-shared' && current().loaded != null)
     await verifyStreamingSteps(page)
     if (process.env.RIFF_CHOICE_SYNC === '1') return verifyChoices({ page, click, bridge, engine })
     await chat('chat-shared').click({ button: 'right' })

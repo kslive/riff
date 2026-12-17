@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.1.19",
+    "build": 29,
+    "date": "2026-12-17",
+    "packages": {
+      "mac": {
+        "file": "Riff-macOS.zip",
+        "bytes": 48043360,
+        "sha256": "2494b5225089f37764f00e59ab5ecd4156f0c3efb24410e7d5aab76c965468a8"
+      },
+      "android": {
+        "file": "Riff-arm64.apk",
+        "bytes": 38659693,
+        "sha256": "1cef8a26d7d4d376317c78aafbd678861350217a3b32beeebb30aaf67b625c6f"
+      },
+      "server": {
+        "file": "Riff-Server.zip",
+        "bytes": 2833463,
+        "sha256": "ffea278f29c55c51f36074e92588da73939f6301c3a1058d31cc65794a5ebb84"
+      }
+    }
+  },
+  {
     "version": "0.1.18",
     "build": 28,
     "date": "2026-12-17",

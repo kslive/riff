@@ -4,22 +4,22 @@
 
 Open source · MIT · Apple Silicon and ARM64
 
-## [0.1.18 · Keep sidebar readings together as you resize](https://github.com/kslive/riff/releases/tag/v0.1.18)
+## [0.1.19 · Open chats on another Mac without a blank screen](https://github.com/kslive/riff/releases/tag/v0.1.19)
 
-**17 December 2026** · Build 28 · Release
+**17 December 2026** · Build 29 · Release
 
 **A lightweight Orca clone with a Rust core.** Chat with coding agents, run commands and review the result in one window.
 
 ![A chat, a radio player preview, terminal test results and a Progress panel.](release/hero.en.png)
 
-- Pinned limits and plugin readings share the same rows on Mac and Android. The last reading stays with a neighbor when space allows.
-- Riff fits the numbers and units first, then uses spare room for the bars. Widening the sidebar keeps readings on the same line until more can fit.
+- While a chat opens, Riff shows the selected Mac and a short excerpt of the last reply when available. You can retry a failed request without losing your draft.
+- On Mac and Android, recent messages appear first. Older messages load in the background without moving your place in the conversation.
 
 | Package | Download | Size |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.18/Riff-macOS.zip) | 48.0 MB |
-| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.18/Riff-arm64.apk) | 38.7 MB |
-| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.18/Riff-Server.zip) | 2.8 MB |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.19/Riff-macOS.zip) | 48.0 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.19/Riff-arm64.apk) | 38.7 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.19/Riff-Server.zip) | 2.8 MB |
 
 ### Assistant · What needs my input?
 
@@ -46,7 +46,22 @@ Check for updates in Settings → Management → Riff. The Mac can fetch public 
 
 These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.
 
-[Checksums](https://github.com/kslive/riff/releases/download/v0.1.18/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.18/Riff-Releases.html) · [Explore Riff](../README.md)
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.19/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.19/Riff-Releases.html) · [Explore Riff](../README.md)
+
+## [0.1.18 · Keep sidebar readings together as you resize](https://github.com/kslive/riff/releases/tag/v0.1.18)
+
+**17 December 2026** · Build 28 · Release
+
+- Pinned limits and plugin readings share the same rows on Mac and Android. The last reading stays with a neighbor when space allows.
+- Riff fits the numbers and units first, then uses spare room for the bars. Widening the sidebar keeps readings on the same line until more can fit.
+
+| Package | Download | Size |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.18/Riff-macOS.zip) | 48.0 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.18/Riff-arm64.apk) | 38.7 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.18/Riff-Server.zip) | 2.8 MB |
+
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.18/SHA256SUMS)
 
 ## [0.1.17 · Import and delete chats on Mac and Android](https://github.com/kslive/riff/releases/tag/v0.1.17)
 

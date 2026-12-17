@@ -181,3 +181,148 @@ await pilot(engine, async ({ page, goto, click }) => {
     'PASS full archive, legacy server, rotation, viewport, concurrent snapshots, edit focus, chat isolation, invalid range, retry',
   )
 })
+
+// The first read on another Mac may take much longer than a local redraw.
+// Hold both replies explicitly so even a fast runner sees the interim states.
+await pilot(engine, async ({ page, goto, click }) => {
+  await goto('dark')
+  await page.evaluate(() => {
+    closePanel()
+    s.popup = ''
+    const machines = macs().slice(0, 2)
+    const profile = { id: 'codex', label: 'Codex', tools: 'codex', models: ['demo'] }
+    const session = {
+      id: 'same-name',
+      profile: profile.id,
+      title: 'Notebook',
+      agent: 'Codex',
+      status: 'done',
+      rev: 1,
+    }
+    for (const [i, p] of machines.entries()) {
+      p.profiles = [profile]
+      p.offline = false
+      p.snapshot = {
+        runs: [],
+        chats: [{ ...session, lastPublic: i ? '**Reply** <b>Remote preview</b>' : 'Local preview' }],
+      }
+    }
+    ls.peers = machines
+    ls.runs = []
+    s.live = true
+    refreshAll = () => {}
+    rebuildRuns()
+    const [a, b] = chats()
+    a.messages = [{ role: 'user', text: 'Local only' }]
+    a.loaded = 1
+    window.qa = { left: a.id, right: b.id, calls: [] }
+    rpc = async (p, q) => {
+      if (p !== machines[1] || q.type !== 'chat' || q.id !== session.id) throw Error()
+      qa.calls.push([q.history, q.page || 0])
+      return new Promise((ok, fail) => {
+        qa.fail = fail
+        qa.respond = ok
+        qa.release = () =>
+          ok(
+            q.page
+              ? { page: q.page, messages: [{ role: 'assistant', text: 'Oldest' }] }
+              : {
+                  session: { ...session, pages: 1, archived: 1 },
+                  messages: Array.from({ length: 60 }, (_, i) => ({ role: 'user', text: 'Remote ' + i })),
+                },
+          )
+      })
+    }
+    qa.visit = (id) => {
+      switchChat(id)
+      draw()
+    }
+    qa.visit(qa.left)
+    qa.visit(qa.right)
+    rebuildRuns()
+    draw()
+  })
+  const view = page.locator('.real-thread')
+  await view.locator('.chat-opening').waitFor()
+  assert.match(await view.innerText(), /Reply <b>Remote preview<\/b>/)
+  assert.doesNotMatch(await view.innerText(), /Local only/)
+  assert.equal(await view.locator('b').count(), 0)
+  assert.deepEqual(await page.evaluate(() => qa.calls), [[false, 0]])
+  await page.evaluate(() => {
+    qa.visit(qa.left)
+    qa.release()
+  })
+  await page.waitForFunction(() => chats()[1].loaded === 1)
+  assert.equal(await view.innerText(), 'Local only')
+  await page.evaluate(() => qa.visit(qa.right))
+  await view.getByText('Remote 59').waitFor()
+  assert.deepEqual(await page.evaluate(() => qa.calls), [
+    [false, 0],
+    [true, 1],
+  ])
+  assert.ok(await page.evaluate(() => endDistance($('.transcript')) < 4))
+  await page.evaluate(() => qa.release())
+  await view.getByText('Oldest').waitFor({ state: 'attached' })
+  await page.evaluate(() => {
+    qa.visit(qa.left)
+    qa.visit(qa.right)
+  })
+  assert.equal(await view.locator('.chat-opening').count(), 0)
+  assert.equal(await page.evaluate(() => qa.calls.length), 2)
+  // Recreate a cold remote chat without an excerpt. Check a narrow viewport,
+  // offline state, retry, and a draft typed while history is on the wire.
+  await page.setViewportSize({ width: 360, height: 720 })
+  await page.evaluate(() => {
+    qa.visit(qa.left)
+    ls.runs.pop()
+    const remote = ls.peers[1]
+    remote.snapshot.chats[0].lastPublic = ''
+    remote.offline = true
+    rebuildRuns()
+    qa.visit(qa.right)
+  })
+  assert.match(await view.innerText(), /Мак не в сети/)
+  assert.equal(await view.locator('.opening-lines').count(), 0)
+  assert.equal(await page.evaluate(() => qa.calls.length), 2)
+  await page.evaluate(() => {
+    ls.peers[1].offline = false
+    draw()
+    qa.fail(Error('offline'))
+  })
+  await view.locator('[data-a="retry-body"]').waitFor()
+  await page.evaluate(() => {
+    rebuildRuns()
+    draw()
+  })
+  await click('retry-body')
+  await view.locator('.opening-lines').waitFor()
+  await page.locator('#draft').fill('Still writing')
+  await page.evaluate(() => qa.release())
+  await view.getByText('Remote 59').waitFor()
+  await page.evaluate(() => qa.release())
+  await view.getByText('Oldest').waitFor({ state: 'attached' })
+  assert.equal(await page.locator('#draft').inputValue(), 'Still writing')
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'draft')
+  assert.ok(await page.evaluate(() => endDistance($('.transcript')) < 4))
+  assert.equal(await view.locator('.chat-opening').count(), 0)
+  await page.evaluate(() => {
+    qa.visit(qa.left)
+    ls.runs.pop()
+    rebuildRuns()
+    qa.visit(qa.right)
+    qa.respond({ same: true })
+  })
+  await view.locator('[data-a="retry-body"]').waitFor()
+  await click('retry-body')
+  await page.evaluate(() =>
+    qa.respond({
+      session: { id: 'same-name', status: 'done', rev: 1 },
+      messages: [],
+    }),
+  )
+  await view.getByText('В чате пока нет сообщений').waitFor()
+  assert.equal(await view.locator('.chat-opening').count(), 0)
+  console.log(
+    'PASS delayed chat, duplicate IDs across Macs, warm switch, offline and retry, focused draft, invalid and empty replies',
+  )
+})

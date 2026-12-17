@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-const { render, web, visibleAnswer } = await import(
+const { render, web, visibleAnswer, preview } = await import(
   'data:text/javascript;base64,' +
     Buffer.from(
       (await readFile('ui/markdown.js', 'utf8')).replace(
@@ -26,6 +26,14 @@ test('Hide browser completion metadata only on standalone lines in replies', () 
     '    ' + marker,
   ])
     assert.equal(visibleAnswer(example), example)
+})
+test('Plain chat previews preserve code but have no link targets, controls or formatting markers', () => {
+  assert.equal(preview('**Ready.** [Open](https://example.com) or use `a ** b`.'), 'Ready. Open or use a ** b.')
+  assert.equal(preview('## Status\n\n- One\n- *Two*'), 'Status\nOne\nTwo')
+  assert.equal(preview('![Label](https://example.com/a.png)'), 'Label')
+  assert.equal(preview('::browser-complete{title="Checked the page"}\n**Done**'), 'Done')
+  assert.equal(preview('A | B\n--|--\n1 | 2'), 'A · B\n1 · 2')
+  assert.equal(preview(undefined), '')
 })
 test('Safe agent formatting and links in the shell', () => {
   const markdown =

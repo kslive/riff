@@ -299,13 +299,12 @@ function messageHistory(c, groups) {
   return html
 }
 function paintMessages(el, c) {
-  if (el.__chat !== c.id) {
-    el.replaceChildren()
-    uiTree.dirty(el)
-    el.__chat = c.id
-  }
-  el.__steps = new Map()
-  uiTree.patch(el, typedMessages(c, el.__steps))
+  // Prepare the next room before replacing any nodes. Even two chats
+  // with identical text must not share open details or command handlers.
+  const groups = new Map()
+  uiTree.patch(el, typedMessages(c, groups), el.__chat !== c.id)
+  el.__chat = c.id
+  el.__steps = groups
   for (const group of el.querySelectorAll('.tool-group[open]')) paintSteps(group)
   el.__tail = c.messages?.at(-1)?.text
 }
@@ -326,7 +325,9 @@ function liveMessages(c, appendOnly = false, delta) {
   const body = $('.real-thread')
   if (!body || body.__chat !== c.id || s.assistant) return
   const view = body.parentElement
-  const position = savePosition(view)
+  // A loading view has no reading position. A focused draft must not
+  // pin the first real page of a long conversation to its top.
+  const position = body.firstElementChild?.classList.contains('chat-opening') ? null : savePosition(view)
   if (!appendOnly || !paintAppend(body, c, delta)) {
     paintMessages(body, c)
     syncVisuals()

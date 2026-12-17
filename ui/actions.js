@@ -100,6 +100,11 @@ function action(a, anchor) {
   if (k === 'retry-trace') return loadTrace(anchor.closest('details[data-trace]'))
   if (k === 'ota-check') return checkAppUpdate(true)
   if (k === 'ota-install') return installAppUpdate()
+  if (k === 'retry-body' && c?.bodyRetryAt) {
+    c.bodyRetryAt = null
+    liveMessages(c)
+    return loadBody(c)
+  }
   if (k === 'retry-history') return loadHistory(c, true)
   if (k === 'read-url') return readURL(anchor)
   if (k === 'copy-snippet')

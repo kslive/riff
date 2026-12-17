@@ -92,6 +92,13 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      29: [
+        'Open chats on another Mac without a blank screen',
+        [
+          'While a chat opens, Riff shows the selected Mac and a short excerpt of the last reply when available. You can retry a failed request without losing your draft.',
+          'On Mac and Android, recent messages appear first. Older messages load in the background without moving your place in the conversation.',
+        ],
+      ],
       28: [
         'Keep sidebar readings together as you resize',
         [
@@ -290,6 +297,13 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      29: [
+        'Чаты с других Маков открываются без пустого экрана',
+        [
+          'Пока загружается переписка, Riff показывает имя выбранного Мака и фрагмент последнего ответа, если он доступен. При ошибке можно повторить загрузку, сохранив черновик.',
+          'На Mac и Android сначала появляются последние сообщения. Более ранняя переписка загружается в фоне, а место чтения сохраняется.',
+        ],
+      ],
       28: [
         'Лимиты и метрики при изменении ширины панели',
         [

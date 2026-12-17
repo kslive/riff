@@ -958,6 +958,7 @@ function liveChats(p, previous) {
       cursor: old?.cursor,
       older: old?.older || [],
       historyError: !p.offline && old?.historyError,
+      bodyRetryAt: !p.offline && old?.turnRev === t.rev ? old?.bodyRetryAt : null,
       firstPage: old?.firstPage,
       page: old?.page,
       archived: old?.archived || 0,
@@ -969,7 +970,10 @@ function typedMessages(c, groups) {
     return c.fromChat
       ? branchNote(c) + '<div class="agent-text">' + esc(c.inherited) + '</div>'
       : `<div class="new-agent">${agentIcon(c.provider, 36)}<h2>${esc(c.provider)}</h2><p>${esc(c.hostLabel)}${c.project ? ' · ' + esc(c.project) : ''}</p></div>`
-  const content = historyNotice(c) + messageHistory(c, groups)
+  const opening = c.loaded == null && !c.messages.length && !c.older?.length && !hasHistoryGap(c)
+  const content = opening ? openingHistory(c) : historyNotice(c) + messageHistory(c, groups)
+  if (!content && c.status === 3 && !c.fromChat && !c.permission && c.view !== 'myness')
+    return `<div class="history-status" role="status">${tr("В чате пока нет сообщений")}</div>`
   return (
     content +
     branchNote(c) +
@@ -994,7 +998,8 @@ function realConversation(c) {
 }
 async function loadBody(c, watch = false) {
   if (!s.live || !c?.agentChat || c.local) return
-  if (!watch && c.loaded === c.turnRev) return loadHistory(c)
+  if (c.loaded != null && !watch && c.loaded === c.turnRev) return loadHistory(c)
+  if (c.bodyRetryAt > Date.now()) return
   const p = ls.peers.find((p) => p.host === c.hostId)
   if (!p || p.offline) return
   const pending = (p.pendingBodies ??= new Set())
@@ -1008,16 +1013,20 @@ async function loadBody(c, watch = false) {
       id: c.remote,
       cursor,
       since: c.loaded,
-      history: true,
+      // Open on the recent window without waiting for archive I/O. Once
+      // visible, loadHistory fetches older pages and keeps the scroll anchor.
+      // Keep including rotations with deltas for an already open chat.
+      history: c.loaded != null,
       afterPage: c.lastSession?.pages,
       queueRev: c.delivery?.revision,
     })
-    if (r.same) return
+    if (r.same && c.loaded != null) return
     if (r.skip > 0 && (!before || r.skip !== before.length || r.skip !== cursor?.count))
       r = await rpc(p, { type: 'chat', id: c.remote })
     const active = ls.runs.find((a) => a.id === c.id)
     if (!active || !ls.peers.includes(p)) return
-    if (r.session.id !== c.remote || r.session.rev <= (active.loaded ?? -1)) return
+    if (r.session?.id !== c.remote || !Array.isArray(r.messages)) throw Error('Invalid chat reply')
+    if (r.session.rev <= (active.loaded ?? -1)) return
     const messages = messageDelta(before, cursor, r)
     if (!messages) return
     advanceArchive(active, r.session, r.firstPage, r.history)
@@ -1029,6 +1038,7 @@ async function loadBody(c, watch = false) {
       active.working &&
       !wasWaiting &&
       (active.queued || 0) === (r.session.queued || 0)
+    active.bodyRetryAt = null
     active.loaded = r.session.rev
     active.lastSession = r.session
     active.turnRev = Math.max(active.turnRev || 0, active.loaded)
@@ -1061,7 +1071,13 @@ async function loadBody(c, watch = false) {
       acceptPanel(active)
     }
   } catch {
-    if (!watch && current()?.id === c.id) toast(tr("Не удалось получить историю с Мака"))
+    const active = current()
+    if (!ls.peers.includes(p) || active?.id !== c.id) return
+    if (active.loaded == null && !active.messages.length) {
+      // The regular snapshot poll retries, or the reader can retry now.
+      active.bodyRetryAt = Date.now() + 5000
+      liveMessages(active)
+    } else if (!watch) toast(tr("Не удалось получить историю с Мака"))
   } finally {
     pending.delete(c.id)
     if (current()?.id === c.id) loadHistory(current())

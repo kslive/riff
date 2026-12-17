@@ -26,7 +26,8 @@ function terminalIn(c) {
 function rememberThread(c) {
   const thread = $('.transcript'),
     w = workspaceFor(c)
-  if (w && thread && $('#shell').dataset.current === c?.id) w.scroll = thread.scrollTop
+  if (w && thread && $('#shell').dataset.current === c?.id && !thread.querySelector('.chat-opening'))
+    w.scroll = thread.scrollTop
 }
 function returnToThread(c = current()) {
   const w = workspaceFor(c)

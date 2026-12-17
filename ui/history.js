@@ -3,6 +3,30 @@
 function hasHistoryGap(c) {
   return c?.page >= (c?.firstPage || 1)
 }
+// The selected Mac's snapshot is already local. Never borrow the previous
+// chat's messages, even while the first read is still in flight.
+function openingHistory(c) {
+  const host = ls.peers.find((p) => p.host === c.hostId)
+  const offline = !host || host.offline
+  const label = offline
+    ? tr("Мак не в сети")
+    : c.bodyRetryAt
+      ? tr("Не удалось получить историю с Мака")
+      : tr("Загружаю историю…")
+  const retry = !offline && c.bodyRetryAt
+    ? act('retry-body', icon('refresh-cw', 13) + tr("Повторить загрузку истории"), 'history-status')
+    : ''
+  const preview = c.status === 3 ? answers.preview(c.lastPublic) : ''
+  const excerpt = preview
+    ? '<div class="opening-preview">' + esc(preview) + '</div>'
+    : offline || c.bodyRetryAt
+      ? ''
+      : '<div class="opening-lines" aria-hidden="true"><i></i><i></i><i></i></div>'
+  return `<div class="chat-opening">
+    <div class="opening-state" role="status">${agentIcon(c.provider, 15)}<span>${esc(c.hostLabel)} · ${label}</span></div>
+    ${excerpt}${retry}
+  </div>`
+}
 function historyNotice(c) {
   if (!hasHistoryGap(c)) return ''
   return c.historyError

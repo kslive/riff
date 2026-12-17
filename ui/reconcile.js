@@ -70,10 +70,10 @@ export function dirty(el) {
     el = el.parentElement
   }
 }
-export function patch(el, html) {
-  if (!el || previous.get(el) === html) return false
+export function patch(el, html, reset = false) {
+  if (!el || (!reset && previous.get(el) === html)) return false
   if (!el.hasAttribute('data-independent')) dirty(el.parentElement)
-  if (!el.firstChild) el.innerHTML = html
+  if (reset || !el.firstChild) el.innerHTML = html
   else {
     const next = el.cloneNode(false)
     next.innerHTML = html

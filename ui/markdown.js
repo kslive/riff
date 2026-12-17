@@ -165,6 +165,25 @@ export function visibleAnswer(text) {
   const result = lines.join('\n')
   return result.trim() ? result : ''
 }
+// Small, untrusted snapshot excerpts need text only. Never insert links,
+// rendered HTML, code controls or external media into the loading view.
+export function preview(text) {
+  if (typeof text !== 'string' || !text) return ''
+  const source = visibleAnswer(text.slice(0, 700))
+  if (!source) return ''
+  const plain = (items, gap = '') =>
+    items.map((t) => {
+      if (t.type === 'list') return plain(t.items, '\n')
+      if (t.type === 'table') return [t.header, ...t.rows].map((row) => plain(row, ' · ')).join('\n')
+      if (t.type === 'br' || t.type === 'space' || t.type === 'hr') return '\n'
+      return t.tokens ? plain(t.tokens) : t.text || ''
+    }).join(gap)
+  try {
+    return plain(lexer(source, { gfm: true, breaks: true }), '\n').replace(/\n{2,}/g, '\n').trim()
+  } catch {
+    return source.trim()
+  }
+}
 export function render(text) {
   if (typeof text !== 'string' || !text) return ''
   if (text.length > 100000) return '<p>' + html(text) + '</p>'
