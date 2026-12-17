@@ -184,6 +184,30 @@ mod android {
         sys::jstring,
         JNIEnv,
     };
+    // Only DNS-SD from the native client can suggest a different LAN address.
+    // The Rust transport still authenticates the originally paired Mac.
+    #[no_mangle]
+    pub extern "system" fn Java_app_cove_workspace_Nearby_address(
+        mut env: JNIEnv,
+        _: JClass,
+        key: JString,
+        endpoint: JString,
+    ) {
+        let Ok(host) = env.get_string(&key).map(String::from) else {
+            return;
+        };
+        let Ok(addr) = env.get_string(&endpoint).map(String::from) else {
+            return;
+        };
+        let client = super::clients()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&host)
+            .cloned();
+        if let Some(client) = client {
+            client.discovered(addr.parse().ok());
+        }
+    }
     #[no_mangle]
     pub extern "system" fn Java_app_cove_workspace_MainActivity_updateNative(
         mut env: JNIEnv,

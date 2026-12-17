@@ -139,6 +139,16 @@ function action(a, anchor) {
   if (k === 'group-switch') return switchGroupMember(c, v)
   if (k === 'catalog-refresh') return rescanAgents(popupMac(), anchor)
   if (k.startsWith('catalog-')) return pickerAction(k, v, anchor)
+  if (k === 'model-reset') {
+    const target = effortTarget(anchor)
+    if (!target) return
+    const caps = modelCaps(target)
+    if (!caps.efforts.includes(target.effort)) target.effort = ''
+    if (!caps.fast) target.serviceTier = ''
+    target.overrides = { ...target.overrides, effort: target.effort, serviceTier: target.serviceTier }
+    changedEffort(target)
+    return overlay()
+  }
   if (k === 'model-fast') {
     const target = effortTarget(anchor)
     if (!target || !modelCaps(target).fast) return
@@ -154,7 +164,10 @@ function action(a, anchor) {
     if (k === 'mode') {
       c.plan = v === 'plan'
       if (c.plan) c.delegate = false
-    } else c.effort = v === 'auto' ? '' : v
+    } else {
+      c.effort = v === 'auto' ? '' : v
+      savePendingChoice(c)
+    }
     c.overrides = {
       ...c.overrides,
       [k === 'mode' ? 'plan' : 'effort']: k === 'mode' ? c.plan : c.effort,
@@ -446,7 +459,10 @@ function start() {
   document.addEventListener('change', (e) => {
     if (e.target.id === 'app-language') return changeLanguage(e.target.value)
     if (e.target.id === 'omp-group') return chooseGroup(e.target.value)
-    if (e.target.id === 'effort-range' && catalogUI?.mode === 'assistant') draw()
+    if (e.target.id === 'effort-range') {
+      if (e.target.tagName === 'SELECT') changeEffort(e.target)
+      if (catalogUI?.mode === 'assistant') draw()
+    }
   })
   document.addEventListener('pointerover', hoverCatalog)
   document.addEventListener('focusin', hoverCatalog)
@@ -462,7 +478,7 @@ function start() {
     const el = e.target
     uiTree.dirty(el)
     if (el.id === 'omp-group-label') return groupInput(el)
-    if (el.id === 'effort-range') return changeEffort(el)
+    if (el.id === 'effort-range' && el.tagName === 'INPUT') return changeEffort(el)
     if (el.id === 'assistant-note') {
       const r = assistantRoom()
       if (r) r.text = el.value

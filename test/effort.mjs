@@ -17,12 +17,15 @@ await pilot(process.argv[2] || 'webkit', async ({ page, goto, click }) => {
   })
   await page.evaluate(() => {
     const c = current()
-    c.model = 'other'
-    c.modelChoice = 'other'
+    chooseModel(c, 'other')
     overlay()
   })
   assert.equal(await page.locator('.fast-mode').count(), 0)
   assert.equal(await slider.getAttribute('max'), '1')
   assert.deepEqual(await page.evaluate(() => turnSettings(current())), { effort: '', serviceTier: '' })
+  await page.evaluate(() => chooseModel(current(), 'gpt-6.3-astra'))
+  assert.deepEqual(await page.evaluate(() => turnSettings(current())), {
+    effort: 'persistent', serviceTier: 'priority',
+  })
   console.log('PASS model effort, keyboard, Fast and model change')
 })

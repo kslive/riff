@@ -344,7 +344,7 @@ function commandSettings(what, c, p) {
           'menu:effort',
           'sparkles',
           tr("Рассуждение"),
-          hint(effortLabel(turnSettings(c).effort || modelCaps(c).defaultEffort)),
+          hint(missingSetting(c) || effortLabel(turnSettings(c).effort || modelCaps(c).defaultEffort)),
         )
       : '')
   )

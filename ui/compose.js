@@ -40,7 +40,7 @@ function modelChoices(c) {
 }
 function modelCaps(c) {
   const agent = profileOf(c)
-  const name = c?.modelChoice ?? c?.model ?? agent?.model ?? ''
+  const name = (c?.modelChoice ?? c?.model) || agent?.model || ''
   if (agent?.capabilities && Object.hasOwn(agent.capabilities, name)) return agent.capabilities[name]
   if (!s.live && ['claude', 'codex'].includes(driverFor(agent)))
     return {
@@ -89,6 +89,33 @@ function turnSettings(c) {
     serviceTier: caps.fast ? (c.serviceTier === 'priority' ? 'priority' : 'default') : '',
   }
 }
+// Remember explicit choices while switching models, never across profiles.
+function chooseModel(c, model) {
+  if (model === (c.modelChoice ?? c.model ?? '')) return
+  const settings = (c.modelSettings ||= new Map())
+  settings.set(c.modelChoice ?? c.model ?? '', { effort: c.effort, serviceTier: c.serviceTier })
+  c.model = model
+  if (!c.pickerProfile) c.modelChoice = model
+  const { effort, serviceTier } = settings.get(model) || c
+  const caps = modelCaps(c)
+  c.effort = caps.efforts.includes(effort) ? effort : ''
+  c.serviceTier = caps.fast ? serviceTier || '' : ''
+  if (!c.pickerProfile) {
+    c.overrides = { ...c.overrides, effort: c.effort, serviceTier: c.serviceTier }
+    savePendingChoice(c)
+  }
+}
+function missingSetting(c, caps = modelCaps(c)) {
+  if (!s.live) return ''
+  if (c.effort && !caps.efforts.includes(c.effort)) return effortLabel(c.effort)
+  if (c.serviceTier === 'priority' && !caps.fast) return tr('Быстро')
+  return ''
+}
+function readyToSend(c) {
+  if (!missingSetting(c)) return true
+  toast(tr("Выбранная настройка недоступна. Проверь меню модели."))
+  return false
+}
 const effortLabel = (level) =>
   ({
     low: tr('Низкая'),
@@ -107,21 +134,34 @@ const effortLabel = (level) =>
   level ||
   tr("Авто")
 function effortControl(c) {
-  const { efforts, fast, defaultEffort } = modelCaps(c)
-  if (!fast && !efforts.length) return ''
+  const caps = modelCaps(c)
+  const { efforts, fast, defaultEffort } = caps
+  const missing = missingSetting(c, caps)
+  if (!fast && !efforts.length && !missing) return ''
   const { effort, serviceTier } = turnSettings(c)
   const selected = effort || defaultEffort || efforts[Math.floor(efforts.length / 2)]
   const idx = Math.max(0, efforts.indexOf(selected))
   const ratio = efforts.length > 1 ? idx / (efforts.length - 1) : 0
+  // A range can put seven stops less than a finger-width apart on a phone.
+  // Native selection also keeps the exact level if the catalogue reorders.
+  const list = (android() || missing) && efforts.length
   const slider =
-    efforts.length > 1
+    list
+      ? `<label class="effort-select"><select id="effort-range" aria-label="${tr("Глубина рассуждения")}">
+        ${missing && !effort ? `<option selected disabled value="">${esc(missing)}</option>` : ''}
+        ${efforts.map((x) => `<option value="${esc(x)}" ${x === selected && (!missing || effort) ? 'selected' : ''}>${esc(effortLabel(x))}</option>`).join('')}
+        </select>${icon('chevron-down', 13)}</label>`
+      : efforts.length > 1
       ? `<div class="effort-range" style="--slot:${ratio}">
       <div class="effort-track">${efforts.map((x, i) => `<i class="${i <= idx ? 'filled' : ''}" title="${esc(effortLabel(x))}"></i>`).join('')}</div>
       <input id="effort-range" type="range" min="0" max="${efforts.length - 1}" step="1" value="${idx}" aria-label="${tr("Глубина рассуждения")}" aria-valuetext="${esc(effortLabel(selected))}">
     </div>`
       : '<div class="grow"></div>'
-  return `<section class="effort-control"><div class="effort-strip">
-    <output for="effort-range" title="${tr("Глубина рассуждения")}">${esc(effortLabel(selected))}</output>${slider}
+  const notice = missing
+    ? `<div class="effort-missing" role="status"><span>${esc(missing)} · ${tr("Недоступно")}</span>${act('model-reset', tr("Сбросить"))}</div>`
+    : ''
+  return `<section class="effort-control">${notice}<div class="effort-strip">
+    ${list || !efforts.length ? '' : `<output for="effort-range" title="${tr("Глубина рассуждения")}">${esc(effortLabel(selected))}</output>`}${slider}
     ${fast ? `<button data-a="model-fast" class="fast-mode" aria-pressed="${serviceTier === 'priority'}" title="${tr("Ускоренный ответ расходует больше лимита")}">${icon('zap', 13)}${tr('Быстро')}</button>` : ''}
     </div></section>`
 }
@@ -129,11 +169,12 @@ function changeEffort(el) {
   const c = effortTarget(el)
   if (!c) return
   const levels = modelCaps(c).efforts
-  const value = levels[el.valueAsNumber]
-  if (!value) return
+  const value = el.tagName === 'SELECT' ? el.value : levels[el.valueAsNumber]
+  if (!value || !levels.includes(value)) return
   c.effort = value
   c.overrides = { ...c.overrides, effort: value }
   changedEffort(c)
+  if (el.tagName === 'SELECT') return overlay()
   const strip = el.closest('.effort-strip')
   strip.querySelector('output').textContent = effortLabel(value)
   el.setAttribute('aria-valuetext', effortLabel(value))
@@ -408,12 +449,7 @@ async function fieldAction(k, v, c, anchor) {
   if (k === 'pick-model') {
     const choice = modelChoices(c)[i]
     if (choice === undefined) return
-    if (c.model !== choice) {
-      c.effort = ''
-      c.serviceTier = ''
-      c.overrides = { ...c.overrides, effort: '', serviceTier: '' }
-    }
-    c.modelChoice = c.model = choice
+    chooseModel(c, choice)
   }
   if (k === 'set-access') {
     if (!permissionModes(c).includes(v)) return

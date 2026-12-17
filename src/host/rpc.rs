@@ -3,6 +3,7 @@ use anyhow::{bail, ensure, Context, Result};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{sync_channel, Receiver};
 use std::time::{Duration, Instant};
 use wait_timeout::ChildExt;
@@ -188,14 +189,28 @@ impl StdioClient {
         self.send(json!({"jsonrpc":"2.0","method":method,"params":{}}))
     }
     pub fn call(&mut self, method: &str, params: Value, timeout: Duration) -> Result<Value> {
+        self.call_until(method, params, timeout, &AtomicBool::new(false))
+    }
+    // A cold resume can spend over a minute starting MCP servers. Let the
+    // user stop it promptly and never start a second request to recover.
+    pub(super) fn call_until(
+        &mut self,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+        stop: &AtomicBool,
+    ) -> Result<Value> {
+        ensure!(!stop.load(Ordering::Relaxed), "cancelled");
         let seq = self.start_request(method, params)?;
         let deadline = Instant::now() + timeout;
         loop {
-            let frame = self.replies.recv_timeout(
-                deadline
-                    .checked_duration_since(Instant::now())
-                    .context("service timeout")?,
-            )?;
+            ensure!(!stop.load(Ordering::Relaxed), "cancelled");
+            let Some(left) = deadline.checked_duration_since(Instant::now()) else {
+                return Err(std::io::Error::from(std::io::ErrorKind::TimedOut).into());
+            };
+            let Some(frame) = self.receive(left.min(Duration::from_millis(200)))? else {
+                continue;
+            };
             if !frame["method"].is_null() {
                 if let Some(id) = frame.get("id") {
                     self.send(json!({"jsonrpc":"2.0","id":id,"error":{"code":-32601,"message":"unsupported client request"}}))?

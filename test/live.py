@@ -43,6 +43,13 @@ def main():
             }
         )
         primary, env, codes = machine(stack, studio, True, profiles=profiles)
+        modeldir = root / "Mini" / ".codex"
+        modeldir.mkdir(parents=True)
+        (modeldir / "models_cache.json").write_text(json.dumps({"models": [{
+            "slug": "demo/codex",
+            "supported_reasoning_levels": ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"],
+            "default_reasoning_level": "medium",
+        }]}))
         secondary, leafenv, others = machine(stack, root / "Mini", remember=True)
         session, meta = link(stack, env, codes[0])
         monitor, description = link(stack, leafenv, others[0])

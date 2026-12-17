@@ -8,7 +8,7 @@ use std::io::{Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use wait_timeout::ChildExt;
 
@@ -79,30 +79,61 @@ fn can_work(opt: &Options) -> bool {
         .any(|p| p.adapter().is_some() || p.id == "shell")
 }
 #[derive(Default)]
+struct GitCache {
+    entries: std::collections::BTreeMap<PathBuf, (Instant, Value)>,
+    pending: std::collections::VecDeque<PathBuf>,
+    running: bool,
+    generation: u64,
+}
+#[derive(Default)]
 pub struct Checkout {
-    cache: Mutex<std::collections::BTreeMap<PathBuf, (Instant, Value)>>,
+    cache: Arc<Mutex<GitCache>>,
     // The local check and a competing turn or terminal launch must not interleave.
     pub switching: Mutex<()>,
 }
 impl Checkout {
+    // Listing a large checkout can take several seconds. Keep both the local
+    // and routed heartbeat independent of git, even with many chat folders.
     pub fn snapshot(&self, opt: &Options, busy: bool) -> Value {
         if !can_work(opt) {
             return Value::Null;
         }
-        let mut lock = self.cache.lock().unwrap();
-        if lock
-            .get(&opt.root)
-            .is_none_or(|(time, _)| time.elapsed() > Duration::from_secs(8))
+        let mut cache = self.cache.lock().unwrap();
+        let entry = cache.entries.get(&opt.root);
+        let mut state = entry.map(|(_, v)| v.clone()).unwrap_or_default();
+        if entry.is_none_or(|(time, _)| time.elapsed() > Duration::from_secs(8))
+            && cache.pending.len() < 128
+            && !cache.pending.contains(&opt.root)
         {
-            if lock.len() >= 64 {
-                lock.clear()
+            cache.pending.push_back(opt.root.clone());
+            if !cache.running {
+                cache.running = true;
+                let shared = self.cache.clone();
+                std::thread::spawn(move || loop {
+                    let (root, generation) = {
+                        let mut cache = shared.lock().unwrap();
+                        let Some(root) = cache.pending.front().cloned() else {
+                            cache.running = false;
+                            break;
+                        };
+                        (root, cache.generation)
+                    };
+                    let git = inspect(&root).unwrap_or_default();
+                    let mut cache = shared.lock().unwrap();
+                    cache.pending.pop_front();
+                    if cache.generation == generation {
+                        if cache.entries.len() >= 256 {
+                            cache
+                                .entries
+                                .retain(|_, (time, _)| time.elapsed() < Duration::from_secs(8));
+                        }
+                        if cache.entries.len() < 256 {
+                            cache.entries.insert(root, (Instant::now(), git));
+                        }
+                    }
+                });
             }
-            lock.insert(
-                opt.root.clone(),
-                (Instant::now(), inspect(&opt.root).unwrap_or_default()),
-            );
         }
-        let mut state = lock[&opt.root].1.clone();
         if !state.is_null() {
             state["busy"] = json!(busy)
         }
@@ -113,7 +144,6 @@ impl Checkout {
         ensure!(!busy, "На Маке работает агент или открыт терминал");
         let target = req["branch"].as_str().context("missing branch")?;
         let root = &opt.root;
-        let mut lock = self.cache.lock().unwrap();
         let status = inspect(root)?;
         ensure!(req["previous"] == status["current"], "Ветка уже изменилась");
         if status["current"] != target {
@@ -145,8 +175,12 @@ impl Checkout {
         }
         let result = inspect(root)?;
         ensure!(result["current"] == target, "Не удалось переключить ветку");
-        lock.clear();
-        lock.insert(root.clone(), (Instant::now(), result.clone()));
+        let mut cache = self.cache.lock().unwrap();
+        cache.generation += 1;
+        cache.entries.clear();
+        cache
+            .entries
+            .insert(root.clone(), (Instant::now(), result.clone()));
         Ok(result)
     }
 }
@@ -435,8 +469,12 @@ mod tests {
         };
         let repo = Checkout::default();
         let req = json!({"branch":"work","previous":"main"});
-        let before = repo.snapshot(&opts, false);
-        assert_eq!(before["current"], "main");
+        let started = Instant::now();
+        while repo.snapshot(&opts, false)["current"] != "main" {
+            assert!(started.elapsed() < Duration::from_secs(5));
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(repo.snapshot(&opts, true)["busy"], true);
         assert!(repo.change(&opts, &req, true).is_err());
         assert!(repo
             .change(&opts, &json!({"branch":"--force","previous":"main"}), false)

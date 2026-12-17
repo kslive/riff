@@ -51,6 +51,14 @@ fn user_input(turn: &Turn, steering: bool) -> Vec<Value> {
     items
 }
 
+#[derive(Debug)]
+pub(super) struct StartupFailure(pub &'static str);
+impl std::fmt::Display for StartupFailure {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str(self.0)
+    }
+}
+
 enum Delivery {
     Accepted,
     Rejected,
@@ -111,13 +119,14 @@ impl Launch {
         catalog: &Catalog,
         turn: &Turn,
         external: &mut Option<String>,
+        stop: &AtomicBool,
     ) -> Result<Acp> {
         let mut profile = self.profile.clone();
         profile.model = None;
         let argv = catalog.launch(&profile, &self.state, &self.id, self.slot)?;
         let mut cmd = self.command(&argv)?;
         let mut client = StdioClient::spawn(cmd.arg("app-server"))?;
-        client.call("initialize",json!({"clientInfo":{"name":"cove","title":"Riff","version":env!("CARGO_PKG_VERSION")}}),Duration::from_secs(30))?;
+        client.call_until("initialize",json!({"clientInfo":{"name":"cove","title":"Riff","version":env!("CARGO_PKG_VERSION")}}),Duration::from_secs(45),stop)?;
         client.notify("initialized")?;
         let (approval, reviewer, sandbox, _) = policy(turn);
         let mut params = json!({"cwd":self.root,"sandbox":sandbox,"approvalPolicy":approval,"approvalsReviewer":reviewer});
@@ -131,7 +140,7 @@ impl Launch {
         } else {
             "thread/start"
         };
-        let started = client.call(method, params, Duration::from_secs(60))?;
+        let started = client.call_until(method, params, Duration::from_secs(180), stop)?;
         let id = started["thread"]["id"]
             .as_str()
             .filter(|s| journal::id(s))
@@ -245,7 +254,21 @@ impl Launch {
             *slot = None
         }
         if slot.is_none() {
-            *slot = Some(self.connect_codex(catalog, turn, external)?)
+            let resuming = external.is_some();
+            let connection = self.connect_codex(catalog, turn, external, stop);
+            *slot = Some(connection.map_err(|error| {
+                let timed_out = error
+                    .downcast_ref::<std::io::Error>()
+                    .is_some_and(|e| e.kind() == std::io::ErrorKind::TimedOut);
+                let message = if timed_out {
+                    "Codex не успел открыть чат. Сообщение не отправлено. Повтори попытку."
+                } else if resuming {
+                    "Codex не смог восстановить чат. Сообщение не отправлено."
+                } else {
+                    "Не удалось запустить Codex на Маке. Сообщение не отправлено."
+                };
+                error.context(StartupFailure(message))
+            })?)
         }
         let link = slot.as_mut().unwrap();
         let thread = &link.id;

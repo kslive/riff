@@ -45,8 +45,60 @@ export async function verifyAndroid({ page, a, click, goto }) {
   await click('left')
   await page.locator('[data-a^="chat:"][data-a$=".chat-shared"]:visible').click()
   await wait(() => peer().via && current()?.remote === 'chat-shared')
+  await click('menu:models')
+  const effort = page.locator('select#effort-range')
+  assert.equal(await effort.locator('option').count(), 7)
+  await effort.selectOption('persistent')
+  await page.reload()
+  await wait(() => current()?.remote === 'chat-shared' && peer()?.via)
+  assert.equal(await page.evaluate(() => current().effort), 'persistent')
+  await draft.fill('attach')
+  // Drop only the routed snapshots. Neither client loses its pairing.
+  const recovery = await page.evaluate(async () => {
+    const p = peer()
+    if (p.loading) await p.loading
+    const saved = rpc
+    const states = []
+    let drops = 2
+    let reset = false
+    rpc = async (target, req) => {
+      if (target === p && req.type === 'snapshot') {
+        if (drops-- > 0) throw new Error('dropped')
+        reset = req.since == null && req.runsRevision == null
+      }
+      return saved(target, req)
+    }
+    try {
+      for (let i = 0; i < 3; i++) {
+        await refreshOne(p)
+        states.push([p.offline, p.retrying, current().effort, current().draft])
+      }
+    } finally {
+      rpc = saved
+    }
+    return { states, reset, ownerLive: !mobilePrimary().offline }
+  })
+  assert.deepEqual(recovery, {
+    states: [[false, true], [true, false], [false, false]].map((v) => [...v, 'persistent', 'attach']),
+    reset: true, ownerLive: true,
+  })
+  await page.evaluate(async () => {
+    const c = current()
+    const caps = modelCaps(c)
+    const levels = caps.efforts
+    caps.efforts = levels.slice(0, -1)
+    try {
+      await sendTurn(c)
+      if (!c.draft || !missingSetting(c)) throw Error('lost choice')
+    } finally {
+      caps.efforts = levels
+    }
+  })
   await send('attach')
   await page.locator('.real-thread').getByText('ok-attach').waitFor()
+  await wait(() => current().lastSession?.effort === 'persistent')
+  assert.equal(await page.evaluate(() => pendingChoices.has(current().id)), false)
+  console.log('Android · routed Persistent selection, relaunch, dropped polls, full recovery, exact effort')
   await draft.fill('Черновик телефона')
   await click('menu:plugins')
   await click('toggle:progress')

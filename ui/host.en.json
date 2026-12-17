@@ -1,4 +1,8 @@
 {
+  "Codex не успел открыть чат. Сообщение не отправлено. Повтори попытку.": "Codex timed out while opening this chat. Your message wasn’t sent. Try again.",
+  "Codex не смог восстановить чат. Сообщение не отправлено.": "Codex couldn’t resume the chat. Your message wasn’t sent.",
+  "Не удалось запустить Codex на Маке. Сообщение не отправлено.": "Codex couldn’t start on the Mac. Your message wasn’t sent.",
+  "Агент не завершил ход. Проверь последние действия перед повторной отправкой.": "The agent didn’t finish the turn. Check its last actions before sending again.",
   "Поиск файлов": "Find files",
   "Чтение файлов": "Read files",
   "Поиск по тексту": "Search text",

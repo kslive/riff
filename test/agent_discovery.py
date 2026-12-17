@@ -10,6 +10,24 @@ from shlex import quote
 
 
 def provider(driver, args):
+    if driver == "codex" and args == ["app-server"]:
+        for line in sys.stdin:
+            req = json.loads(line)
+            if req["method"] == "initialized":
+                continue
+            assert req["method"] in ("initialize", "model/list")
+            levels = ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"]
+            model = {
+                "model": "test-reasoning",
+                "supportedReasoningEfforts": [{"reasoningEffort": x} for x in levels],
+                "defaultReasoningEffort": "medium",
+                "serviceTiers": [{"id": "priority"}],
+                "isDefault": True,
+                "private": "do-not-serialize",
+            }
+            result = {} if req["method"] == "initialize" else {"data": [model]}
+            print(json.dumps({"id": req["id"], "result": result}), flush=True)
+        return
     if args == ["models", "--json", "--no-extensions"]:
         assert driver == "omp"
         models = [
@@ -196,7 +214,7 @@ api_key="do-not-serialize"
         end = time.monotonic() + 5
         while time.monotonic() < end:
             d = rows(request(b, type="snapshot")["profiles"])
-            if "omp-deepseek" in d:
+            if "omp-deepseek" in d and "persistent" in d["codex"]["capabilities"]["test-reasoning"]["efforts"]:
                 break
             time.sleep(0.02)
         assert set(d) == {
@@ -211,6 +229,15 @@ api_key="do-not-serialize"
         }, d.keys()
         assert d["codex"]["model"] == "test-reasoning"
         assert d["codex"]["capabilities"]["test-reasoning"]["defaultEffort"] == "high"
+        caps = d["codex"]["capabilities"]["test-reasoning"]
+        assert caps["fast"] and caps["efforts"][-2:] == ["ultra", "persistent"]
+        for raw in ["{", json.dumps({"models": [{"slug": "test-reasoning",
+                    "supported_reasoning_levels": ["medium", "high"]}]})]:
+            (folder / "models_cache.json").write_text(raw)
+            for client in (a, b):
+                current = rows(request(client, type="snapshot")["profiles"])
+                assert current["codex"]["capabilities"]["test-reasoning"] == caps
+        print("PASS live model list wins over partial or stale cache on both clients")
         assert d["kimi"]["capabilities"]["fast"]["efforts"] == []
         assert d["kimi"]["capabilities"]["pro"]["efforts"] == ["low", "high", "max"]
         assert len(d["omp-deepseek"]["models"]) == 2 and len(d["omp"]["models"]) == 7

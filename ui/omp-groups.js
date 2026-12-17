@@ -155,6 +155,7 @@ function switchGroupMember(c, id) {
     c.profile = id
     c.provider = target.label
   }
+  c.modelSettings = null
   c.modelChoice = c.model = target.model || ''
   c.effort = target.effort || ''
   c.serviceTier = target.serviceTier || ''

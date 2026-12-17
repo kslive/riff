@@ -370,6 +370,7 @@ impl Host {
                     .as_ref()
                     .context("На этом Маке поиск агентов выключен")?;
                 scan.rescan()?;
+                preferences::refresh_catalogues();
                 let prefs = Preferences::load(&self.options)?;
                 Ok(json!(prefs.public(&prefs.options(&self.options)?)))
             }

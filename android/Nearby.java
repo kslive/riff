@@ -107,11 +107,19 @@ final class Nearby {
         return value == null ? "" : new String(value, StandardCharsets.UTF_8);
     }
 
+    private static native void address(String host, String endpoint);
+
+    private void removeName(String id) {
+        JSONObject old = names.remove(id);
+        if (old != null && old.has("host")) address(old.optString("host"), "");
+    }
+
+    @SuppressWarnings("deprecation")
     private void update(NsdServiceInfo source, NsdServiceInfo info) {
         String id = source.getServiceName();
         if (seen.get(id) != source) return;
         synchronized (names) {
-            names.remove(id);
+            removeName(id);
             // Headless peers are managed from the primary Mac, which displays the QR.
             if (info == null || !"1".equals(text(info,"v")) || "server".equals(text(info,"mode"))) return;
             String name = text(info,"name").replace('\u00a0',' ')
@@ -120,7 +128,14 @@ final class Nearby {
             try {
                 JSONObject row = new JSONObject().put("name", name);
                 String key = text(info, "key");
-                if (key.matches("[A-Za-z0-9_-]{43}")) row.put("host", key);
+                if (key.matches("[A-Za-z0-9_-]{43}")) {
+                    row.put("host", key);
+                    String ip = text(info, "ip");
+                    boolean found = Build.VERSION.SDK_INT >= 34
+                            ? info.getHostAddresses().stream().anyMatch(a -> ip.equals(a.getHostAddress()))
+                            : info.getHost() != null && ip.equals(info.getHost().getHostAddress());
+                    if (found) address(key, ip + ":" + info.getPort());
+                }
                 names.put(id, row);
             } catch (org.json.JSONException ignored) {}
         }
@@ -128,7 +143,7 @@ final class Nearby {
 
     private void lost(String id) {
         seen.remove(id);
-        synchronized (names) { names.remove(id); }
+        synchronized (names) { removeName(id); }
         Runnable cancel = watches.remove(id);
         if (cancel != null) try { cancel.run(); } catch (RuntimeException ignored) {}
     }

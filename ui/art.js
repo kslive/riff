@@ -17,7 +17,7 @@ function macGlyph(p, n = 25) {
       : type === 'emoji'
         ? '<span>' + esc(f?.emoji) + '</span>'
         : '<i></i><b></b>'
-  return `<span class="hardware ${esc(type)}${tint}" style="--hardware:${n}px;--mac-color:${color}" aria-hidden="true">${content}<em class="${p.offline ? 'away' : ''}"></em></span>`
+  return `<span class="hardware ${esc(type)}${tint}" style="--hardware:${n}px;--mac-color:${color}" aria-hidden="true">${content}<em class="${p.offline ? 'away' : p.retrying ? 'reconnecting' : ''}"></em></span>`
 }
 function agentIcon(provider, n = 18) {
   const k = provider?.toLowerCase() || 'shell'

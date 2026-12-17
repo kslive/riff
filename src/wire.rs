@@ -127,6 +127,13 @@ impl Channel {
             crypto: handshake.into_transport_mode()?,
         })
     }
+    fn reusable(&self) -> bool {
+        if self.socket.set_nonblocking(true).is_err() {
+            return false;
+        }
+        let idle = matches!(self.socket.peek(&mut [0u8]), Err(e) if e.kind() == std::io::ErrorKind::WouldBlock);
+        self.socket.set_nonblocking(false).is_ok() && idle
+    }
     pub fn write(&mut self, v: &Value) -> Result<()> {
         let raw = serde_json::to_vec(v)?;
         ensure!(raw.len() <= CAP, "response too large");
@@ -170,6 +177,8 @@ pub struct Client {
     session: String,
     pub(crate) metadata: Value,
     idle: Mutex<Vec<(Instant, Channel)>>,
+    #[cfg(target_os = "android")]
+    lan_hint: Mutex<Option<SocketAddr>>,
 }
 impl Client {
     pub fn pair(raw: &str) -> Result<(Self, Value)> {
@@ -198,6 +207,8 @@ impl Client {
                 session,
                 metadata: reply.clone(),
                 idle: Default::default(),
+                #[cfg(target_os = "android")]
+                lan_hint: Default::default(),
             },
             reply,
         ))
@@ -232,13 +243,20 @@ impl Client {
             session,
             metadata,
             idle: Default::default(),
+            #[cfg(target_os = "android")]
+            lan_hint: Default::default(),
         })
     }
     fn connect(&self) -> Result<Channel> {
         #[cfg(target_os = "macos")]
-        if let Some(addr) =
-            crate::host::network::moved_lan(self.endpoint.addr, &self.endpoint.host_key())
-        {
+        let alternative =
+            crate::host::network::moved_lan(self.endpoint.addr, &self.endpoint.host_key());
+        #[cfg(target_os = "android")]
+        let alternative = *self.lan_hint.lock().unwrap();
+        #[cfg(any(target_os = "android", target_os = "macos"))]
+        if let Some(addr) = alternative {
+            // Discovery is an address hint only. Authenticate the original pin
+            // before sending the saved grant, and never replace the pairing.
             let moved = Invitation {
                 addr,
                 pin: self.endpoint.pin,
@@ -250,20 +268,59 @@ impl Client {
         }
         Channel::dial(&self.endpoint)
     }
+    #[cfg(target_os = "android")]
+    pub(crate) fn discovered(&self, address: Option<SocketAddr>) {
+        let next = address.filter(|addr| lan_change(self.endpoint.addr, *addr));
+        let mut hint = self.lan_hint.lock().unwrap();
+        if *hint != next {
+            *hint = next;
+            self.idle.lock().unwrap().clear();
+        }
+    }
     pub fn call(&self, request: Value) -> Result<Value> {
-        // A transport is checked out by a single request. Don't hold a lock
-        // during I/O or replay input if a response was lost on a stale connection.
+        let read = repeatable_read(&request);
+        let routed = request["type"] == "route";
+        let packet = json!({"access":self.session,"request":request,"keep":true});
+        let started = Instant::now();
+        // An idle socket can outlive a network change or a server update. Check
+        // for FIN before writes. Only a read may be sent again after a write.
         let warm = {
             let mut active = self.idle.lock().unwrap();
             active.retain(|(at, _)| at.elapsed() < Duration::from_secs(3));
-            active.pop()
+            active.pop().map(|(_, c)| c)
         };
-        let mut link = match warm {
-            Some((_, c)) => c,
+        let mut link = match warm.filter(|c| c.reusable()) {
+            Some(c) => c,
             None => self.connect()?,
         };
-        link.write(&json!({"access":self.session,"request":request,"keep":true}))?;
-        let mut msg = link.read(CAP)?;
+        let exchange = |channel: &mut Channel| -> Result<Value> {
+            // A routed reply has to cover both hops. Keep the server-side idle
+            // timeout short, independent of the client's response deadline.
+            let seconds = if routed {
+                18
+            } else if read {
+                12
+            } else {
+                8
+            };
+            channel
+                .socket
+                .set_read_timeout(Some(Duration::from_secs(seconds)))?;
+            channel.write(&packet)?;
+            channel.read(CAP)
+        };
+        let mut msg = match exchange(&mut link) {
+            Err(e)
+                if read
+                    && started.elapsed() < Duration::from_secs(2)
+                    && e.downcast_ref::<std::io::Error>().is_some() =>
+            {
+                self.idle.lock().unwrap().clear();
+                link = self.connect()?;
+                exchange(&mut link)?
+            }
+            result => result?,
+        };
         if msg["keep"] == true {
             let mut active = self.idle.lock().unwrap();
             if active.len() < 2 {
@@ -276,9 +333,108 @@ impl Client {
         Ok(msg["data"].take())
     }
 }
+fn repeatable_read(req: &Value) -> bool {
+    let inner = match req["type"].as_str() {
+        Some("route") => &req["request"],
+        Some("through") => &req["operation"],
+        _ => req,
+    };
+    matches!(inner["type"].as_str(), Some("snapshot" | "chat"))
+}
+#[cfg(any(test, target_os = "android"))]
+fn lan_change(saved: SocketAddr, new: SocketAddr) -> bool {
+    let private = |a: SocketAddr| matches!(a.ip(), std::net::IpAddr::V4(ip) if ip.is_private());
+    private(saved) && private(new) && saved != new && saved.port() != 0 && new.port() != 0
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn dropped_read_reconnects_but_an_unconfirmed_turn_never_replays() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let key = keypair().unwrap();
+        let endpoint = Invitation {
+            addr: listener.local_addr().unwrap(),
+            pin: key.public.try_into().unwrap(),
+            token: random().unwrap(),
+        };
+        let session = URL.encode(random().unwrap());
+        let client = Client {
+            endpoint,
+            session: session.clone(),
+            metadata: Value::Null,
+            idle: Default::default(),
+            #[cfg(target_os = "android")]
+            lan_hint: Default::default(),
+        };
+        let server = std::thread::spawn(move || {
+            let accept = || Channel::accept(listener.accept().unwrap().0, &key.private).unwrap();
+            let read = |s: &mut Channel| {
+                let v = s.read(CAP).unwrap();
+                assert_eq!(v["access"], session);
+                v["request"]["type"].as_str().unwrap().to_owned()
+            };
+            let mut first = accept();
+            assert_eq!(read(&mut first), "snapshot");
+            drop(first);
+            let mut second = accept();
+            assert_eq!(read(&mut second), "snapshot");
+            second
+                .write(&json!({"keep":true,"data":"recovered"}))
+                .unwrap();
+            assert_eq!(read(&mut second), "turn");
+            drop(second);
+            // The very next packet must be the new request.
+            let mut third = accept();
+            assert_eq!(read(&mut third), "chat");
+            third.write(&json!({"data":"ok"})).unwrap();
+        });
+        assert_eq!(
+            client.call(json!({"type":"snapshot"})).unwrap(),
+            "recovered"
+        );
+        assert!(client.call(json!({"type":"turn"})).is_err());
+        assert_eq!(client.call(json!({"type":"chat"})).unwrap(), "ok");
+        server.join().unwrap();
+    }
+    #[test]
+    fn discovery_stays_on_private_lan() {
+        let lan = "192.168.10.3:1234".parse().unwrap();
+        assert!(lan_change(lan, "10.1.1.9:4321".parse().unwrap()));
+        assert!(!lan_change(lan, lan));
+        for other in [
+            "192.168.10.5:0",
+            "100.65.0.4:10",
+            "127.0.0.1:42",
+            "8.8.8.8:53",
+        ] {
+            let other = other.parse().unwrap();
+            assert!(!lan_change(lan, other));
+            assert!(!lan_change(other, lan));
+        }
+    }
+    #[test]
+    fn only_snapshot_and_chat_can_replay() {
+        for (op, yes) in [
+            ("snapshot", true),
+            ("chat", true),
+            ("turn", false),
+            ("queue", false),
+            ("answer", false),
+            ("decision", false),
+            ("terminal", false),
+            ("panel_action", false),
+            ("forget", false),
+        ] {
+            let req = json!({"type":op});
+            assert_eq!(repeatable_read(&req), yes);
+            assert_eq!(
+                repeatable_read(&json!({"type":"through","operation":req})),
+                yes
+            );
+            assert_eq!(repeatable_read(&json!({"type":"route","request":req})), yes);
+        }
+    }
     #[test]
     fn invitation_only_private_numeric() {
         let v = Invitation {

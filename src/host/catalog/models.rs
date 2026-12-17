@@ -35,20 +35,20 @@ fn label(name: &str) -> Option<String> {
     (!s.is_empty() && s.len() <= 128 && !s.chars().any(char::is_control)).then(|| s.to_owned())
 }
 fn levels(values: &[String]) -> Vec<String> {
-    [
-        "minimal",
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max",
-        "ultra",
-        "persistent",
-    ]
-    .into_iter()
-    .filter(|v| values.iter().any(|e| e == v))
-    .map(str::to_owned)
-    .collect()
+    let mut levels = Vec::new();
+    for level in values.iter().take(24) {
+        if !level.is_empty()
+            && level.len() <= 32
+            && level
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+            && !matches!(level.as_str(), "auto" | "off")
+            && !levels.contains(level)
+        {
+            levels.push(level.clone());
+        }
+    }
+    levels
 }
 #[derive(Default, Deserialize)]
 #[serde(default)]
@@ -265,14 +265,14 @@ fn codex_default(home: &Path, p: &mut Profile) -> Option<()> {
         .read_to_string(&mut raw)
         .ok()?;
     let defaults = toml::from_str::<Defaults>(&raw).ok()?;
-    let mut caps = crate::host::preferences::codex_models(p).remove(&defaults.model)?;
-    if let Some(level) = defaults
-        .model_reasoning_effort
-        .filter(|v| caps.efforts.contains(v))
-    {
-        caps.default_effort = Some(level)
+    if !valid_model(&defaults.model) {
+        return None;
     }
-    caps.fast &= p.codex_server();
+    // Preserve only the explicit preference, never a frozen list of capabilities.
+    let caps = ModelCapabilities {
+        default_effort: defaults.model_reasoning_effort,
+        ..Default::default()
+    };
     p.discovery.local = Arc::new(Table::from([(defaults.model.clone(), caps)]));
     p.model = Some(defaults.model);
     Some(())

@@ -28,12 +28,7 @@ function assistantProfile(p = assistantMac()) {
 function savedAssistantChoice(p, f) {
   const recent = fromStore(hubProfileKey(p), {})
   const saved = recent.profile === f?.id ? recent : fromStore(hubProfileKey(p) + '.' + f?.id, {})
-  if (
-    f &&
-    saved.profile === f.id &&
-    (!s.live || !saved.model || f.models?.includes(saved.model) || f.model === saved.model)
-  )
-    return saved
+  if (f && saved.profile === f.id) return saved
   return f || {}
 }
 function assistantRoom(p = assistantMac()) {
@@ -479,11 +474,13 @@ async function sendAssistant() {
   const p = assistantMac(),
     r = assistantRoom(p)
   if (!r || !r.text.trim() || r.pending) return
+  const model = { ...r, pickerProfile: assistantProfile(p) }
+  if (!readyToSend(model)) return
   const text = r.text.trim(),
     target = r.target
   r.pending = true
   r.ambiguous = null
-  const settings = turnSettings({ ...r, pickerProfile: assistantProfile(p) })
+  const settings = turnSettings(model)
   const key = JSON.stringify([text, r.profile, r.model, settings, target?.host, target?.chat])
   const nonce = key === r.retry?.key ? r.retry.nonce : randomId()
   r.retry = { key, nonce }

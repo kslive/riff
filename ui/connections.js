@@ -58,6 +58,7 @@ function syncPeers(p, remotes) {
 }
 function peerRole(m) {
   if (m.offline) return tr("Нет связи")
+  if (m.retrying) return tr("Восстанавливаю связь…")
   if (m.via) return tr("Через ") + (ls.peers.find((p) => p.host === m.via)?.name || tr("основной Mac"))
   if (m.primary || (!s.live && m === demoMacs[0])) return tr("Основной")
   return m.local ? tr("Этот Mac") : tr("В сети")

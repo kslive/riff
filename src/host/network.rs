@@ -104,6 +104,7 @@ fn advertise(addr: SocketAddr, name: &str, key: &[u8], server_mode: bool) -> Res
         .collect::<String>();
     let server = daemon(Some(addr.ip()))?;
     let public = URL.encode(key);
+    let bound = addr.ip().to_string();
     let info = ServiceInfo::new(
         TYPE,
         &format!("{name} · {prefix}"),
@@ -114,6 +115,7 @@ fn advertise(addr: SocketAddr, name: &str, key: &[u8], server_mode: bool) -> Res
             ("v", "1"),
             ("name", name),
             ("key", public.as_str()),
+            ("ip", bound.as_str()),
             ("mode", if server_mode { "server" } else { "app" }),
         ]
         .as_slice(),

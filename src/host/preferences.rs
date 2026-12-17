@@ -311,58 +311,18 @@ pub(super) struct ModelCapabilities {
 }
 type Models = BTreeMap<String, ModelCapabilities>;
 
-fn advertised(item: &Value, app_server: bool) -> ModelCapabilities {
-    let mut efforts = Vec::new();
-    for level in item["supported_reasoning_levels"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .take(24)
-    {
-        if let Some(level) = level["effort"]
-            .as_str()
-            .or_else(|| level.as_str())
-            .filter(|s| {
-                !s.is_empty()
-                    && s.len() <= 32
-                    && s.bytes()
-                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
-            })
-        {
-            if !efforts.iter().any(|e| e == level) {
-                efforts.push(level.to_owned());
-            }
-        }
-    }
-    let default_effort = item["default_reasoning_level"]
-        .as_str()
-        .filter(|level| efforts.iter().any(|e| e == level))
-        .map(str::to_owned);
-    let fast = app_server
-        && ["service_tiers", "additional_speed_tiers"]
-            .iter()
-            .any(|key| {
-                item[*key].as_array().is_some_and(|tiers| {
-                    tiers
-                        .iter()
-                        .any(|v| v == "priority" || v["id"] == "priority")
-                })
-            });
-    ModelCapabilities {
-        title: None,
-        window: item["context_window"].as_u64().filter(|n| *n > 0),
-        efforts,
-        default_effort,
-        fast,
-    }
-}
+mod codex;
+use codex::codex_models;
+pub(super) use codex::refresh_catalogues;
 pub(super) fn capabilities(p: &Profile, model: Option<&str>) -> ModelCapabilities {
-    if let Some(caps) = model.and_then(|m| p.discovery.get(m)) {
-        return caps.clone();
+    if p.adapter() != Some("codex") {
+        if let Some(caps) = model.and_then(|m| p.discovery.get(m)) {
+            return caps.clone();
+        }
     }
     match p.adapter() {
         Some("codex") => {
-            if let Some(mut found) = model.and_then(|m| codex_models(p).remove(m)) {
+            if let Some(mut found) = codex_models(p).remove(model.unwrap_or_default()) {
                 found.fast &= p.codex_server();
                 return found;
             }
@@ -385,69 +345,6 @@ pub(super) fn capabilities(p: &Profile, model: Option<&str>) -> ModelCapabilitie
         _ => (),
     }
     ModelCapabilities::default()
-}
-struct KnownModels {
-    modified: std::time::SystemTime,
-    size: u64,
-    models: Models,
-}
-pub(super) fn codex_models(p: &Profile) -> Models {
-    use std::sync::{Mutex, OnceLock};
-    static CACHE: OnceLock<Mutex<BTreeMap<PathBuf, KnownModels>>> = OnceLock::new();
-    let home = p
-        .argv
-        .iter()
-        .find_map(|v| v.strip_prefix("CODEX_HOME=").map(PathBuf::from))
-        .or_else(|| std::env::var_os("CODEX_HOME").map(PathBuf::from))
-        .unwrap_or_else(|| {
-            PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".codex")
-        });
-    let file = home.join("models_cache.json");
-    let Ok(meta) = file.symlink_metadata() else {
-        return Models::new();
-    };
-    let Ok(modified) = meta.modified() else {
-        return Models::new();
-    };
-    if !home.is_absolute() || !meta.is_file() || meta.len() > 8_000_000 {
-        return Models::new();
-    }
-    let mut lock = CACHE.get_or_init(Default::default).lock().unwrap();
-    if let Some(record) = lock
-        .get(&file)
-        .filter(|r| r.modified == modified && r.size == meta.len())
-    {
-        return record.models.clone();
-    }
-    let mut models = Models::new();
-    if let Some(value) = fs::read(&file)
-        .ok()
-        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-    {
-        for item in value["models"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|v| v["visibility"] != "hide" && v["supported_in_api"] != false)
-            .take(96)
-        {
-            if let Some(slug) = item["slug"].as_str().filter(|name| valid_model(name)) {
-                models.insert(slug.to_owned(), advertised(item, true));
-            }
-        }
-    }
-    if lock.len() >= 32 {
-        lock.clear()
-    }
-    lock.insert(
-        file,
-        KnownModels {
-            modified,
-            size: meta.len(),
-            models: models.clone(),
-        },
-    );
-    models
 }
 pub(super) fn model_window(p: &Profile) -> Option<u64> {
     let model = p.model.as_ref()?;
@@ -492,7 +389,7 @@ pub fn choices(p: &Profile, profiles: &[Profile]) -> Vec<String> {
             models.extend(["opus", "sonnet", "haiku"].map(String::from));
         }
         Some("codex") => {
-            models.extend(codex_models(p).into_keys());
+            models.extend(codex_models(p).into_keys().filter(|v| !v.is_empty()));
         }
         _ => {}
     }
@@ -507,6 +404,10 @@ pub fn choices(p: &Profile, profiles: &[Profile]) -> Vec<String> {
         .filter(|v| v.adapter() == p.adapter())
         .filter_map(|v| v.model.as_ref())
     {
+        if p.adapter() == Some("codex") && !models.contains(model) {
+            // Different CODEX_HOME accounts can expose different catalogues.
+            continue;
+        }
         if p.adapter() == Some("omp")
             && !prefix.is_some_and(|s| model.starts_with(&format!("{s}/")))
         {
@@ -644,13 +545,6 @@ impl Preferences {
                     } else {
                         Models::new()
                     };
-                    if p.codex_server() {
-                        if let Some(model) = &p.model {
-                            if let Some(stored) = p.discovery.get(model) {
-                                caps.insert(model.clone(), stored.clone());
-                            }
-                        }
-                    }
                     if !p.codex_server() {
                         for name in &names {
                             let current = caps

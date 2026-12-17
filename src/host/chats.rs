@@ -680,8 +680,14 @@ impl Chats {
             if result.is_err() || stop.load(Ordering::Relaxed) {
                 let note = if stop.load(Ordering::Relaxed) {
                     "Остановлено"
+                } else if let Some(reason) = result
+                    .as_ref()
+                    .err()
+                    .and_then(|e| e.downcast_ref::<codex::StartupFailure>())
+                {
+                    reason.0
                 } else {
-                    "Не удалось завершить ход. Проверь вход и разрешения профиля на Маке."
+                    "Агент не завершил ход. Проверь последние действия перед повторной отправкой."
                 };
                 t.session.status = "error";
                 t.set_receipt(&turn.nonce, "error", note);

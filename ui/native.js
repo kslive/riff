@@ -76,9 +76,11 @@ function initNative() {
       }
     })
   }
-  setInterval(() => {
+  const refreshVisible = () => {
     if (!document.hidden && s.live && ls.peers.length) refreshAll()
-  }, 950)
+  }
+  window.addEventListener('online', refreshVisible)
+  setInterval(refreshVisible, 950)
   if (edition === 'native') {
     ls.starting = true
     watchUpdates()
@@ -479,6 +481,7 @@ async function refreshOne(p, scan = false) {
   if (p.loading) return p.loading
   const update = async () => {
     let changed = false
+    const began = Date.now()
     try {
       const surfaces = !localSimulatorsOnly(p) && s.panel === 'myness' && peer() === p && !s.preview
       let fresh = await rpc(p, {
@@ -489,7 +492,7 @@ async function refreshOne(p, scan = false) {
         desktopVersion: p.desktop?.version,
         scan: scan === true,
         since: scan ? null : p.since,
-        runsRevision: scan ? null : p.snapshot?.runsRevision,
+        runsRevision: scan || p.retrying || p.offline ? null : p.snapshot?.runsRevision,
       })
       if (!ls.peers.includes(p)) return
       if (fresh.same && p.snapshot) fresh = p.snapshot
@@ -511,14 +514,28 @@ async function refreshOne(p, scan = false) {
       }
       if (!surfaces) p.desktop = null
       else if (fresh.desktop === null || fresh.desktop?.apps) p.desktop = fresh.desktop
-      changed = !p.snapshot || p.snapshot.revision !== fresh.revision || p.offline
+      changed = !p.snapshot || p.snapshot.revision !== fresh.revision || p.offline || p.retrying
       p.snapshot = fresh
       if (fresh.organization) applyOrg(p, fresh.organization)
       if (Array.isArray(fresh.profiles)) p.profiles = fresh.profiles
-      p.offline = false
-    } catch {
-      changed = !p.offline
-      p.offline = true
+      p.offline = p.retrying = false
+      p.misses = 0
+    } catch (error) {
+      // A missed poll or an invalid delta does not invalidate a pairing.
+      // Keep the last complete view and refresh only the affected Mac.
+      if (!ls.peers.includes(p)) return
+      p.since = null
+      const denied = ['revoked session', 'not paired'].includes(error?.cause)
+      const misses = p.lastContact >= began ? 0 : (p.misses || 0) + 1
+      const offline = denied || misses >= 2
+      changed = p.offline !== offline || p.retrying !== !offline
+      p.misses = misses
+      p.retrying = !offline
+      p.offline = offline
+      if (misses === 1 && !denied)
+        setTimeout(() => {
+          if (p.retrying && ls.peers.includes(p) && s.live && !document.hidden) refreshOne(p)
+        }, 300)
     }
     if (!changed || !ls.peers.includes(p)) {
       if (s.live) loadBody(current())
@@ -750,10 +767,14 @@ async function frame() {
     if (next) queue(img.inputs.length ? 0 : next)
   }
 }
-function rpc(p, request) {
-  if (p.via)
-    return bridge({ op: 'call', host: p.via, request: { type: 'route', host: p.host, request } })
-  return bridge({ op: 'call', host: p.host, request })
+async function rpc(p, request) {
+  const result = await bridge({
+    op: 'call',
+    host: p.via || p.host,
+    request: p.via ? { type: 'route', host: p.host, request } : request,
+  })
+  if (request.type !== 'snapshot') p.lastContact = Date.now()
+  return result
 }
 function randomId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) =>
@@ -800,6 +821,26 @@ function startAgent(p, profile, selection = {}) {
   draw()
   $('#draft')?.focus()
 }
+// Only unsent model preferences belong here. Never persist a permission
+// override or draft content. A change from another device wins on reload.
+const pendingChoices = (() => {
+  const rows = fromStore('pending-choices', [])
+  return new Map(Array.isArray(rows) ? rows.filter((entry) => Array.isArray(entry) && entry.length === 2) : [])
+})()
+function savePendingChoice(c, clear = false) {
+  if (!c?.live || c.local || !c.profile || c.nextProfile) return
+  pendingChoices.delete(c.id)
+  if (!clear) {
+    pendingChoices.set(c.id, {
+      base: c.baseChoice,
+      model: c.modelChoice,
+      effort: c.effort || '',
+      serviceTier: c.serviceTier || '',
+    })
+    if (pendingChoices.size > 96) pendingChoices.delete(pendingChoices.keys().next().value)
+  }
+  remember('pending-choices', [...pendingChoices])
+}
 function liveChats(p, previous) {
   const reports = new Map((p.snapshot?.runs || []).map((r) => [r.id, r]))
   const threads = p.snapshot?.chats || []
@@ -811,7 +852,17 @@ function liveChats(p, previous) {
       time = Date.now(),
       hasProfile = !!t.profile
     if (hasProfile && old?.loaded > t.rev) t = { ...t, ...old.lastSession }
-    const preferences = !old || old.profile === t.profile ? old : null
+    const baseChoice = JSON.stringify([t.profile, t.model, t.effort, t.serviceTier])
+    let preferences = old?.profile === t.profile ? old : null
+    if (!old && hasProfile && pendingChoices.has(id)) {
+      const pending = pendingChoices.get(id)
+      if (pending?.base === baseChoice)
+        preferences = {
+          modelChoice: pending.model,
+          overrides: { effort: pending.effort, serviceTier: pending.serviceTier },
+        }
+      else savePendingChoice({ id, profile: t.profile, live: true }, true)
+    }
     const changed = old?.rev !== (r?.rev || 0)
     const askedAt = r?.asked || r?.updated || (changed ? time : old?.asked || time)
     return {
@@ -830,6 +881,8 @@ function liveChats(p, previous) {
       account: 0,
       group: t.group,
       nextProfile: preferences?.nextProfile,
+      baseChoice,
+      modelSettings: preferences?.modelSettings,
       model: preferences?.modelChoice ?? t.model ?? '',
       modelChoice: preferences?.modelChoice,
       overrides: preferences?.overrides,
@@ -998,7 +1051,7 @@ async function loadBody(c, watch = false) {
 async function sendTurn(c, immediate = {}) {
   const p = ls.peers.find((p) => p.host === c.hostId)
   if (!p || p.offline) return toast(tr("Мак не в сети"))
-  if (c.submitting) return
+  if (c.submitting || !readyToSend(c)) return
   const text = c.draft.trim()
   const files = [...(c.files || [])]
   const retry = c.retry
@@ -1041,10 +1094,6 @@ async function sendTurn(c, immediate = {}) {
     if (active) {
       active.delegate = false
       active.retry = null
-      if (!working && active.overrides === overrides && active.modelChoice === modelChoice) {
-        active.overrides = null
-        active.modelChoice = undefined
-      }
       if (active.nextProfile === nextProfile) active.nextProfile = null
       // Files and draft may change independently while waiting for the remote Mac.
       if (files.length && active.files)
@@ -1056,6 +1105,16 @@ async function sendTurn(c, immediate = {}) {
     }
     if (p.loading) await p.loading
     await refreshOne(p)
+    // An earlier snapshot may have finished while the turn was being sent.
+    // Keep local choices through that response and any failed refresh.
+    const updated = ls.runs.find((a) => a.id === c.id)
+    if (updated && updated.overrides === overrides && updated.modelChoice === modelChoice) {
+      savePendingChoice(updated, true)
+      if (!working && !p.retrying && !p.offline && updated.turnRev > c.turnRev) {
+        updated.overrides = null
+        updated.modelChoice = undefined
+      }
+    }
     if (s.id === c.id) {
       draw()
       $('#draft')?.focus({ preventScroll: true })
@@ -1108,10 +1167,14 @@ async function restoreMacs() {
       s.hostId = saved.host || ls.peers[0].host
       s.id = ''
     }
-    await refreshAll()
-    await Promise.all(
-      ls.peers.filter((m) => m.via && !m.snapshot).map((m) => m.loading || refreshOne(m)),
-    )
+    // A sleeping secondary must not hold up the last active chat on another Mac.
+    const all = Promise.allSettled(ls.peers.map((p) => refreshOne(p)))
+    const first = ls.peers.find((p) => p.host === saved.host) || ls.peers.find((p) => p.primary) || ls.peers[0]
+    const deadline = new Promise((ok) => setTimeout(ok, 2200))
+    await Promise.race([first.loading, deadline])
+    const routed = ls.peers.find((p) => p.host === saved.host && p.via)
+    if (routed?.loading) await Promise.race([routed.loading, deadline])
+    if (!ls.runs.length && !saved.host) await Promise.race([all, deadline])
     if (!s.live || !canRestore || s.assistant || s.popup || s.terminal || current()) return
     const savedMac = ls.peers.find((p) => p.host === saved.host)
     s.hostId = savedMac?.host || ls.peers[0]?.host || ''

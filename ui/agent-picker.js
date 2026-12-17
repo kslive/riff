@@ -24,12 +24,12 @@ function pickerChoice(state) {
   return {
     profile: d.pickerProfile.id,
     model: d.model,
-    ...turnSettings(d),
+    ...(missingSetting(d) ? { effort: d.effort, serviceTier: d.serviceTier } : turnSettings(d)),
     ...(pickerGroup(state) ? { group: state.group } : {}),
   }
 }
 function changedEffort(target) {
-  if (target !== catalogUI?.draft) return
+  if (target !== catalogUI?.draft) return savePendingChoice(target)
   const state = catalogUI
   if (state.mode === 'assistant') {
     setAssistantModel(state.p, pickerChoice(state))
@@ -57,11 +57,6 @@ function selectCatalogProfile(state, f) {
   d.provider = f.label
   state.draft = d
   state.choices = modelChoices(d)
-  if (s.live && d.model && !f.models?.includes(d.model) && f.model !== d.model) {
-    d.model = f.model || ''
-    d.effort = d.serviceTier = ''
-    state.choices = modelChoices(d)
-  }
 }
 function pickerAccount(f, name) {
   if (name === 'Kimi' && f.id === 'omp-kimi') return 'OMP'
@@ -222,18 +217,14 @@ function pickerAction(k, v, anchor) {
   if (k === 'catalog-model') {
     const choice = state.choices[Number(v)]
     if (choice === undefined) return
-    if (d.model !== choice) {
-      d.model = choice
-      d.effort = ''
-      d.serviceTier = ''
-    }
+    chooseModel(d, choice)
     if (mode === 'assistant') {
       setAssistantModel(p, pickerChoice(state))
       draw()
     } else overlay()
     return
   }
-  if (k !== 'catalog-apply') return
+  if (k !== 'catalog-apply' || !readyToSend(d)) return
   const f = d.pickerProfile
   const choice = pickerChoice(state)
   if (mode === 'assistant') {

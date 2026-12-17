@@ -47,7 +47,7 @@ function macList(p, i) {
   const hide = s.folded.has(p.host) && !s.search
   if (s.search && !entries.length && !terminals.length && !match(p.name)) return ''
   return `<section class="mac-group" data-mac="${esc(p.host)}">
- <div class="mac-row">${act('lib-custom:' + i, macGlyph(p, macLayout() ? 15 : 25), 'mac-avatar', tr("Оформление · ") + p.name)}${act('fold:' + i, `<span class="grow">${esc(p.name)}</span>` + icon(hide ? 'chevron-right' : 'chevron-down', 13), 'mac-label', p.name + (p.offline ? tr(" · Нет связи") : ''))}${btn('lib-add:' + i, 'plus', tr("Добавить на ") + p.name, 'new-here', 16)}</div>
+ <div class="mac-row">${act('lib-custom:' + i, macGlyph(p, macLayout() ? 15 : 25), 'mac-avatar', tr("Оформление · ") + p.name)}${act('fold:' + i, `<span class="grow">${esc(p.name)}</span>` + icon(hide ? 'chevron-right' : 'chevron-down', 13), 'mac-label', p.name + (p.offline ? tr(" · Нет связи") : p.retrying ? ' · ' + tr("Восстанавливаю связь…") : ''))}${btn('lib-add:' + i, 'plus', tr("Добавить на ") + p.name, 'new-here', 16)}</div>
  ${hide ? '' : entries + terminals.map((t) => act('resume:' + t.sid, icon('square-terminal', 16) + `<span class="grow">${esc(t.profile.label)}</span>` + (t.closed ? hint(tr("выход")) : ' '), 'chat-row ' + (t === s.terminal ? 'active' : ''))).join('') + (!entries.length && !terminals.length ? act('create:' + i, p.offline ? tr("Нет связи") : tr("Новая сессия"), 'empty-row') : '')}
  </section>`
 }

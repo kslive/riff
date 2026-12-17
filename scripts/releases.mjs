@@ -92,6 +92,15 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      21: [
+        'Reliable reconnection and reasoning levels',
+        [
+          'If a Mac stops responding, Riff keeps the current chat in view and reloads its state on reconnect. A network retry never sends a message or command twice.',
+          'Codex has more time to start tools when resuming a chat. You can cancel while it loads. Git branch checks run in the background.',
+          'On Android, pick a reasoning level by name. Chat and Assistant use the levels reported by the selected model. A temporary change in the model list no longer silently lowers your choice.',
+          'Update the main Mac before Android. If you run Riff Server separately, install its matching package after active jobs finish.',
+        ],
+      ],
       20: [
         'QR invitations, updates and language settings',
         [
@@ -220,6 +229,15 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      21: [
+        'Восстановление связи и уровни рассуждения',
+        [
+          'Если Mac перестал отвечать, Riff оставляет чат на экране и обновляет его при восстановлении связи. Повторный запрос состояния не дублирует сообщения и команды.',
+          'У Codex больше времени на запуск инструментов при открытии чата. Ожидание можно прервать. Проверка веток Git идёт в фоне.',
+          'На Android уровень рассуждения теперь можно выбрать по названию. Чаты и Ассистент учитывают возможности выбранной модели. При временном изменении списка Riff сохраняет выбор и предупреждает, если уровень недоступен.',
+          'Сначала обнови основной Mac, затем Android. Если используешь отдельный Riff Server, установи его пакет после завершения активных задач.',
+        ],
+      ],
       20: [
         'Приглашения по QR, обновления и язык интерфейса',
         [
