@@ -1,6 +1,7 @@
 // Render a GitHub archive, bilingual release notes and a portable page.
 // Only the demo artwork and the explicit package metadata go into the page.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { strict as assert } from 'node:assert'
 const read = (f) => readFileSync(f, 'utf8')
@@ -92,7 +93,7 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
-      37: [
+      38: [
         'Photo previews and more control over agent permissions',
         [
           'Use + on Mac or Android to attach up to six files. Photos appear in the draft as they load. Riff resizes large images on the device and keeps attachments in the right chat if you switch away.',
@@ -314,7 +315,7 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
-      37: [
+      38: [
         'Миниатюры фото и новые режимы доступа для агентов',
         [
           'На Mac и Android нажми «+» и выбери до шести файлов. В черновике появятся миниатюры. Riff уменьшит крупные фото на устройстве и сохранит вложения в исходном чате, если переключиться во время загрузки.',
@@ -557,7 +558,7 @@ for (const [i, r] of releases.entries()) {
   assert(['v' + r.version, 'v' + r.version + '-preview'].includes(tag(r)))
   assert.match(r.date, /^\d{4}-\d{2}-\d{2}$/)
   assert(Object.keys(r.packages).every((key) => Object.hasOwn(packageNames, key)))
-  for (const p of Object.values(r.packages)) {
+  for (const [key, p] of Object.entries(r.packages)) {
     assert.match(p.file, /^[a-zA-Z0-9][a-zA-Z0-9.-]+$/)
     assert(Number.isSafeInteger(p.bytes) && p.bytes > 0)
     assert.match(p.sha256, /^[a-f0-9]{64}$/)
@@ -565,6 +566,17 @@ for (const [i, r] of releases.entries()) {
       const bytes = readFileSync(process.argv[2] + '/' + p.file)
       assert.equal(bytes.length, p.bytes)
       assert.equal(hash(bytes), p.sha256)
+      const repo = new URL(url).pathname.slice(1)
+      const binaries = {
+        mac: ['Riff.app/Contents/MacOS/Riff', 'Riff.app/Contents/MacOS/riff-host'],
+        server: ['Riff-Server/riff-host'],
+      }
+      for (const binary of binaries[key] || []) {
+        const executable = execFileSync('unzip', ['-p', process.argv[2] + '/' + p.file, binary], {
+          maxBuffer: 64 * 1024 * 1024,
+        })
+        assert(executable.includes(repo), `Rebuild ${binary} with COVE_RELEASE_REPO=${repo}`)
+      }
     }
   }
 }

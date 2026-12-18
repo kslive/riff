@@ -4,9 +4,9 @@
 
 Open source · MIT · Apple Silicon and ARM64
 
-## [0.1.27 · Photo previews and more control over agent permissions](https://github.com/kslive/riff/releases/tag/v0.1.27)
+## [0.1.28 · Photo previews and more control over agent permissions](https://github.com/kslive/riff/releases/tag/v0.1.28)
 
-**18 December 2026** · Build 37 · Release
+**18 December 2026** · Build 38 · Release
 
 **A lightweight Orca clone with a Rust core.** Chat with coding agents, run commands and review the result in one window.
 
@@ -20,9 +20,9 @@ Open source · MIT · Apple Silicon and ARM64
 
 | Package | Download | Size |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.27/Riff-macOS.zip) | 46.0 MB |
-| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.27/Riff-arm64.apk) | 38.7 MB |
-| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.27/Riff-Server.zip) | 2.8 MB |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.28/Riff-macOS.zip) | 46.1 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.28/Riff-arm64.apk) | 38.7 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.28/Riff-Server.zip) | 2.9 MB |
 
 ### Assistant · What needs my input?
 
@@ -49,7 +49,7 @@ Check for updates in Settings → Management → Riff. The Mac can fetch public 
 
 These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.
 
-[Checksums](https://github.com/kslive/riff/releases/download/v0.1.27/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.27/Riff-Releases.html) · [Explore Riff](../README.md)
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.28/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.28/Riff-Releases.html) · [Explore Riff](../README.md)
 
 ## [0.1.20 · See new versions right in Riff](https://github.com/kslive/riff/releases/tag/v0.1.20)
 

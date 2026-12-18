@@ -75,6 +75,8 @@ python3 test/ota.py "$OLD_COVE" out
 
 ## Rebuild the release page
 
+For official releases, run `export COVE_RELEASE_REPO=kslive/riff` before building the Mac app and Riff Server. When given a package directory, the release page generator uses `unzip` to check that the Mac app and both copies of the host contain the public repository name. This keeps future updates available.
+
 The gallery uses the bundled fictional demo in an isolated browser. No device pairing or publisher credentials are needed. Install [the development dependencies](guide.md#build-from-source) and Playwright's Chromium and WebKit. When preparing a version, update [package metadata](release/versions.json) and both sets of [release notes](../scripts/releases.mjs), then run
 
 ```sh
