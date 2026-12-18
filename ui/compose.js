@@ -360,6 +360,12 @@ function projectFilesMenu(c) {
 }
 async function fieldAction(k, v, c, anchor) {
   if (!c) return
+  if (k === 'file-cancel') {
+    const transfer = attachmentTransfers.get(c.id)
+    if (transfer && !transfer.sent) transfer.cancelled = true
+    draw()
+    return
+  }
   const p = hostOf(c)
   const i = Number(v)
   if (k === 'file-choose') {

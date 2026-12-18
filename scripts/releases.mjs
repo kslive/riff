@@ -93,6 +93,14 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      39: [
+        'Send up to 100 MB of attachments per message',
+        [
+          'Attach one large file or up to six files totalling 100 MB on Mac and Android. Riff sends large files in chunks and gives the agent access to the completed files on the Mac that runs the chat.',
+          'Track the transfer in the message field. Cancel or retry a failed upload without losing your draft.',
+          'For large attachments, update the client, the primary Mac and the Mac running the chat.',
+        ],
+      ],
       38: [
         'Photo previews and more control over agent permissions',
         [
@@ -315,6 +323,14 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      39: [
+        'До 100 МБ вложений в одном сообщении',
+        [
+          'На Mac и Android можно прикрепить один большой файл или до шести файлов общим размером до 100 МБ. Riff передаёт их по частям. Агент получает доступ к файлам на Маке с чатом после завершения загрузки.',
+          'Ход передачи виден в поле сообщения. При отмене или сбое вложения остаются в черновике, и отправку можно повторить.',
+          'Для больших вложений обнови приложение, основной Мак и Мак с чатом.',
+        ],
+      ],
       38: [
         'Миниатюры фото и новые режимы доступа для агентов',
         [

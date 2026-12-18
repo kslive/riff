@@ -197,6 +197,7 @@ impl Host {
         reg.invites.clear();
         self.save_grants(&reg)?;
         drop(reg);
+        self.uploads.clear();
         self.terminals.lock().unwrap().clear();
         Ok(())
     }

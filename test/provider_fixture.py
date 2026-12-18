@@ -582,9 +582,23 @@ else:
         paths = json.loads(next(
             l.split(": ",1)[1] for l in full_input.splitlines() if l.startswith("Riff attachments")
         ))
-        assert [args[i+1] for i,v in enumerate(args) if v == "--image"] == paths
-        assert len(paths) == 3 and sum(os.stat(p).st_size for p in paths) <= 2200000
+        inline = [args[i+1] for i,v in enumerate(args) if v == "--image"]
+        assert len(paths) == len(inline) == 3
+        assert inline[0] == paths[0] and inline[2] == paths[2]
+        assert os.stat(paths[1]).st_size > 2500000 and inline[1] != paths[1]
+        assert sum(os.stat(p).st_size for p in inline) <= 2200000
         assert all(open(p,"rb").read(3) == b"\xff\xd8\xff" for p in paths)
+    if text == "before-upload":
+        time.sleep(1)
+    if text == "with-large":
+        paths = json.loads(next(
+            l.split(": ",1)[1] for l in full_input.splitlines() if l.startswith("Riff attachments")
+        ))
+        assert len(paths) == 1 and os.path.basename(paths[0]) == "100 MiB.bin"
+        with open(paths[0], "rb") as f:
+            for i in range(100):
+                assert f.read(1024 * 1024) == bytes([i]) * (1024 * 1024)
+            assert not f.read(1)
     if text == "with-files":
         input_files = json.loads(
             next(

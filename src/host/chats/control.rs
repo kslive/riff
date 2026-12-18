@@ -375,7 +375,7 @@ impl Chats {
             let request =
                 json!({"id":child_id,"profile":arg["profile"],"text":arg["task"],"nonce":nonce});
             drop(all);
-            return self.submit(options, &request, Some(parent.into()));
+            return self.submit(options, &request, Some(parent.into()), None);
         }
         let key = arg["id"].as_str().context("worker id required")?;
         let t = workers()

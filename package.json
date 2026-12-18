@@ -8,6 +8,7 @@
     "release:page": "node scripts/releases.mjs",
     "test:release": "node test/release-page.mjs",
     "test:photos": "npm run build && cargo build --locked && RIFF_PHOTO_CHECK=1 node test/live.mjs webkit && RIFF_PHOTO_CHECK=1 RIFF_ANDROID=1 node test/live.mjs chromium",
+    "test:uploads": "RIFF_LARGE_CHECK=1 npm run test:photos && python3 test/uploads.py target/debug/cove",
     "test": "npm run build && node --test test/*.test.mjs",
     "test:mac": "npm test && cargo build --locked && swiftc mac/HostReplies.swift test/HostRepliesTest.swift -o out/test-host-replies && out/test-host-replies && npm run test:mac-alerts && npm run test:myness && node test/mac_suite.mjs",
     "test:myness": "swiftc mac/Language.swift mac/Surfaces.swift test/ScreenAccessTest.swift -o out/test-screen-access && out/test-screen-access && python3 test/myness.py target/debug/cove",

@@ -102,6 +102,7 @@ pub struct Host {
     quotas: usage::Cache,
     maintenance: std::sync::RwLock<bool>,
     release_inbox: crate::ota::Inbox,
+    uploads: workspace::Uploads,
     releases: Option<std::path::PathBuf>,
     updates: Option<updates::Cache>,
     simulators: devices::Catalog,
@@ -231,6 +232,7 @@ impl Host {
                 quotas: Default::default(),
                 maintenance: std::sync::RwLock::new(false),
                 release_inbox: crate::ota::Inbox::default(),
+                uploads: Default::default(),
                 releases: None,
                 updates: None,
                 simulators: Default::default(),
@@ -303,6 +305,7 @@ impl Host {
                 let g = registry.grants.swap_remove(i);
                 self.save_grants(&registry)?;
                 drop(registry);
+                self.uploads.release(&g.device);
                 self.terminals.lock().unwrap().retain(|key, _| {
                     let owner = key.split(':').next().unwrap_or_default();
                     owner != g.device && !owner.starts_with(&format!("{}.", g.device))
@@ -362,6 +365,7 @@ impl Host {
                 .forward(&device, req),
             Some("release_view") => {
                 let endpoint = routes::endpoint_id(&device, req)?;
+                self.uploads.release(&endpoint);
                 if let Some(d) = &self.options.desktop {
                     d.release(&endpoint)
                 }
@@ -502,6 +506,16 @@ impl Host {
                     req,
                 )
             }
+            Some("upload_begin") => {
+                let id = req["id"].as_str().context("missing session")?;
+                ensure!(!chats::assistant::reserved(id), "reserved chat");
+                self.uploads.begin(
+                    &Preferences::load(&self.options)?.options(&self.options)?,
+                    &device,
+                    req,
+                )
+            }
+            Some("upload_chunk" | "upload_cancel") => self.uploads.write(&device, req),
             Some("turn") => {
                 ensure!(
                     !chats::assistant::reserved(req["id"].as_str().unwrap_or("")),
@@ -512,6 +526,7 @@ impl Host {
                     &Preferences::load(&self.options)?.options(&self.options)?,
                     req,
                     None,
+                    self.uploads.take(&device, req)?,
                 )
             }
             Some("chat") => self
@@ -543,7 +558,8 @@ impl Host {
         out.map(|r| json!({"data":r}))
     }
     fn busy(&self) -> bool {
-        self.chats.busy()
+        self.uploads.busy()
+            || self.chats.busy()
             || self
                 .terminals
                 .try_lock()
@@ -751,6 +767,7 @@ impl Host {
             let Some(host) = idle.upgrade() else {
                 break;
             };
+            host.uploads.expire();
             host.chats.clean_idle(usage::now());
         });
         let ended = Arc::new(std::sync::atomic::AtomicBool::new(false));

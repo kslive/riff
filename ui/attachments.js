@@ -1,9 +1,20 @@
-// The host and the older clients share a single limit on decoded bytes.
-// Keep file handles and pending work out of the peer snapshot and local storage.
-const inputBudget = 2200000
+// Only small turns travel inside a single RPC. Keep large files as Blobs in
+// the originating draft, never as a base64 string in WebView or local storage.
+const inputBudget = 100 * 1024 * 1024
+const inlineBudget = 2200000
 const attachmentJobs = new Map()
+const attachmentTransfers = new Map()
 const readingFiles = (c) => attachmentJobs.has(c?.id)
 function attachments(c) {
+  const transfer = attachmentTransfers.get(c.id)
+  if (transfer) {
+    const label = transfer.cancelled ? tr('Отмена') : transfer.name
+    return `<div class="draft-upload">
+      <div class="grow"><div><span>${esc(label)}</span><b>${transfer.percent}%</b></div>
+      <progress aria-label="${esc(tr('Отправка вложений'))}" max="100" value="${transfer.percent}"></progress></div>
+      ${transfer.sent ? '' : btn('file-cancel', 'x', tr('Отменить отправку вложений'), '', 16)}
+    </div>`
+  }
   const pending = attachmentJobs.get(c.id)
   if (!c.files?.length && !pending) return ''
   const ready = (c.files || []).map((file, i) =>
@@ -13,6 +24,7 @@ function attachments(c) {
         '<span class="grow">' +
         esc(file.name) +
         '</span>' +
+        (file.size ? '<small>' + esc(fileSizeLabel(file.size)) + '</small>' : '') +
         icon('x', 14),
       'draft-file',
       tr('Убрать ') + file.name,
@@ -33,7 +45,7 @@ function readUpload(blob) {
   return new Promise((resolve, reject) => {
     const r = new FileReader()
     r.onload = () => resolve(r.result)
-    r.onerror = r.onabort = () => reject(new Error())
+    r.onerror = r.onabort = () => reject(new Error(tr('Не удалось передать вложение')))
     r.readAsDataURL(blob)
   })
 }
@@ -59,9 +71,8 @@ async function uploadKind(file) {
 
 function uploadName(name, kind) {
   name = name.replace(/[\x00-\x1f\x7f-\x9f/\\]/g, '_').replace(/^\.+/, '') || 'image'
-  if (!kind) return name
   const matches = kind === 'jpeg' ? /\.jpe?g$/i.test(name) : name.toLowerCase().endsWith('.' + kind)
-  if (!matches)
+  if (kind && !matches)
     name =
       name.replace(/\.(?:jpe?g|png|webp|heic|heif|avif|bmp|tiff?)$/i, '') +
       '.' +
@@ -70,8 +81,8 @@ function uploadName(name, kind) {
   // supplies a long Unicode label or the conversion adds an extension.
   const encoder = new TextEncoder()
   if (encoder.encode(name).length <= 240) return name
-  const suffix = name.slice(name.lastIndexOf('.'))
-  const bytes = new Uint8Array(240 - suffix.length)
+  const suffix = name.match(/\.[a-z0-9]{1,16}$/i)?.[0] || ''
+  const bytes = new Uint8Array(240 - encoder.encode(suffix).length)
   const { read } = encoder.encodeInto(name, bytes)
   return name.slice(0, read) + suffix
 }
@@ -89,6 +100,7 @@ function drawPhoto(source, side) {
 }
 
 async function preparePhoto(file, kind, budget) {
+  const originalKind = kind
   const url = URL.createObjectURL(file)
   const image = new Image()
   try {
@@ -113,24 +125,24 @@ async function preparePhoto(file, kind, budget) {
       }
     }
     if (data.size > budget) throw new RangeError()
+    // Keep an original JPEG/PNG/WebP for the agent to work on. Only the
+    // inline vision copy needs to fit the model's small JSON envelope.
+    const convert = originalKind === 'convert'
+    const blob = convert ? new File([data], uploadName(file.name, kind), { type: data.type }) : file
     return {
-      name: uploadName(file.name, kind),
-      size: data.size,
+      name: uploadName(file.name, convert ? kind : originalKind),
+      size: blob.size,
+      blob,
+      reduced: blob !== data,
+      inlineSize: data.size,
       body: (await readUpload(data)).split(',')[1],
       preview,
-      kind,
+      kind: convert ? kind : originalKind,
     }
   } finally {
     image.removeAttribute('src')
     URL.revokeObjectURL(url)
   }
-}
-
-// A later selection may need some of the first image's allowance. Original
-// multi-megabyte camera files are released as soon as processing is done.
-function draftBlob(item) {
-  const bytes = Uint8Array.from(atob(item.body), (ch) => ch.charCodeAt(0))
-  return new File([bytes], item.name, { type: 'image/' + item.kind })
 }
 
 function imageBudgets(images, available) {
@@ -152,11 +164,11 @@ async function prepareBatch(id, selected, status) {
   if (!chat) return
   const original = [...(chat.files || [])]
   const items = [...original]
-  let room = inputBudget - original.reduce((n, v) => n + (v.kind ? 0 : v.size || 0), 0)
+  let room = inputBudget - original.reduce((n, v) => n + (v.size || 0), 0)
   let error = ''
   const problem = (e, name) =>
     e instanceof RangeError
-      ? tr('На один запрос доступно 2,2 МБ')
+      ? tr('До 100 МБ вложений на сообщение')
       : tr('Не удалось прочитать файл «{0}»', name)
   for (const file of selected) {
     if (items.length >= 6) {
@@ -164,9 +176,9 @@ async function prepareBatch(id, selected, status) {
       break
     }
     try {
+      if (file.size > room) throw new RangeError()
       const kind = await uploadKind(file)
-      if (!kind && file.size > room) throw new RangeError()
-      if (!kind) room -= file.size
+      room -= file.size
       items.push({ file, size: file.size, kind })
     } catch (e) {
       error = problem(e, file.name)
@@ -174,13 +186,13 @@ async function prepareBatch(id, selected, status) {
   }
   const limits = imageBudgets(
     items.filter((v) => v.kind),
-    room,
+    inlineBudget,
   )
   const result = []
   for (const item of items) {
     if (!active()) return
     const cap = limits.get(item)
-    if (!item.file && (!item.kind || item.size <= cap)) {
+    if (!item.file && (!item.kind || item.inlineSize <= cap)) {
       result.push(item)
       continue
     }
@@ -193,10 +205,12 @@ async function prepareBatch(id, selected, status) {
     try {
       if (item.kind) {
         if (!cap) throw new RangeError()
-        result.push(await preparePhoto(item.file || draftBlob(item), item.kind, cap))
+        const image = await preparePhoto(item.file || item.blob, item.kind, cap)
+        if (image.size > item.size + room) throw new RangeError()
+        room += item.size - image.size
+        result.push(image)
       } else {
-        const body = (await readUpload(item.file)).split(',')[1]
-        result.push({ name: uploadName(name, ''), size: item.size, body })
+        result.push({ name: uploadName(name, ''), size: item.size, blob: item.file })
       }
     } catch (e) {
       error = problem(e, name)
@@ -240,6 +254,95 @@ async function attachFiles(c, files) {
     }
   })()
   return job.done
+}
+
+// Send one bounded frame at a time so Android and WebKit never have to
+// serialize an entire large attachment or keep a queue of base64 copies.
+async function sendDraftFiles(p, c, files, request) {
+  const local = files.filter((f) => !f.path)
+  const total = local.reduce((n, f) => n + f.size, 0)
+  const send = () => sendWithChoice(p, choiceRow(p, request.id), c, request)
+  const old = tr('Для больших файлов обнови Riff на основном Маке и на Маке с этим чатом')
+  if (total > inputBudget) throw Error(tr('До 100 МБ вложений на сообщение'))
+  if (total <= inlineBudget) {
+    request.files = []
+    // Text, workspace paths and prepared photos are ready to dispatch immediately.
+    for (const { name, path, body, blob, reduced } of files) {
+      if (path) request.files.push({ name, path })
+      else {
+        const content = body && !reduced ? body : (await readUpload(blob)).split(',')[1]
+        request.files.push({ name, body: content })
+      }
+    }
+    return send()
+  }
+  if (!(p.snapshot?.attachmentLimit >= total)) throw Error(old)
+  const transfer = { name: local[0].name, percent: 0 }
+  attachmentTransfers.set(c.id, transfer)
+  const redraw = () => {
+    if (current()?.id === c.id && !s.assistant) draw()
+  }
+  const check = () => {
+    if (transfer.cancelled || !chats().some((m) => m.id === c.id))
+      throw new DOMException('Cancelled', 'AbortError')
+    if (!ls.peers.includes(p) || p.offline) throw Error(tr('Мак не в сети'))
+  }
+  let upload
+  let accepted = false
+  try {
+    redraw()
+    const begin = await rpc(p, {
+      type: 'upload_begin',
+      id: request.id,
+      nonce: request.nonce,
+      files: local.map(({ name, size }) => ({ name, size })),
+    })
+    upload = begin.upload
+    const part = begin.chunkSize
+    if (!upload || !Number.isSafeInteger(part) || part <= 0 || part > 1024 * 1024)
+      throw Error(tr('Не удалось передать вложение'))
+    let sent = 0
+    for (const [index, file] of local.entries()) {
+      transfer.name = file.name
+      for (let offset = 0; offset < file.size;) {
+        check()
+        const chunk = file.blob.slice(offset, offset + part)
+        if (!chunk.size) throw Error(tr('Не удалось прочитать файл «{0}»', file.name))
+        const body = (await readUpload(chunk)).split(',')[1]
+        check()
+        const ack = await rpc(p, { type: 'upload_chunk', upload, index, offset, body })
+        offset += chunk.size
+        if (ack.offset !== offset) throw Error(tr('Не удалось передать вложение'))
+        sent += chunk.size
+        transfer.percent = Math.floor((100 * sent) / total)
+        const bar = current()?.id === c.id && $('.draft-upload')
+        if (bar && !transfer.cancelled) {
+          bar.querySelector('span').textContent = file.name
+          bar.querySelector('b').textContent = transfer.percent + '%'
+          bar.querySelector('progress').value = transfer.percent
+        }
+      }
+    }
+    check()
+    transfer.sent = true
+    redraw()
+    request.upload = upload
+    request.files = files.map(({ name, path, reduced, body }) => ({
+      name,
+      path,
+      view: reduced ? body : undefined,
+    }))
+    await send()
+    accepted = true
+  } catch (e) {
+    if (['operation unavailable', 'operation unavailable through primary'].includes(e.cause))
+      throw Error(old)
+    throw e
+  } finally {
+    attachmentTransfers.delete(c.id)
+    if (upload && !accepted) rpc(p, { type: 'upload_cancel', upload }).catch(() => {})
+    if (!accepted) redraw()
+  }
 }
 
 function chooseFiles(c, photos) {

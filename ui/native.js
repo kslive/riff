@@ -1108,7 +1108,7 @@ async function sendTurn(c, immediate = {}) {
   c.retry = { text, files, nonce }
   rememberPanelIntent(c, nonce, text)
   try {
-    await sendWithChoice(p, choiceRow(p, c.remote), c, {
+    await sendDraftFiles(p, c, files, {
       type: 'turn',
       ...immediate,
       id: c.remote,
@@ -1118,7 +1118,6 @@ async function sendTurn(c, immediate = {}) {
       fromProfile: c.group && !c.local ? c.profile : undefined,
       nonce,
       text,
-      files: files.map(({ name, body, path }) => ({ name, body, path })),
       model: c.modelChoice ?? (c.model || undefined),
       permissionMode: activeMode(c),
       explicitAcpMode: true,
@@ -1164,6 +1163,7 @@ async function sendTurn(c, immediate = {}) {
       await loadBody(current())
     }
   } catch (e) {
+    if (e.name === 'AbortError') return toast(tr('Отправка отменена. Вложения остались в черновике'))
     toast(tr("Ход не подтверждён · ") + e.message)
     refreshOne(p)
   } finally {

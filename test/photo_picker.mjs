@@ -17,7 +17,8 @@ export async function verifyPhotos({ page, click, mobile = false }) {
     })
     await chooser.setFiles(files)
   }
-  const finished = () => page.waitForFunction(() => !readingFiles(current()) && !$('#chat-file-picker'))
+  const finished = () =>
+    page.waitForFunction(() => !readingFiles(current()) && !$('#chat-file-picker'))
   const source = await page.evaluate(() => {
     const c = document.createElement('canvas')
     c.width = 700
@@ -32,7 +33,11 @@ export async function verifyPhotos({ page, click, mobile = false }) {
   })
   const sample = Buffer.from(source, 'base64')
   const small = { name: 'Фото 1.JPG', mimeType: 'image/jpeg', buffer: sample }
-  const large = { ...small, name: 'Camera.jpg', buffer: Buffer.concat([sample, Buffer.alloc(2500000)]) }
+  const large = {
+    ...small,
+    name: 'Camera.jpg',
+    buffer: Buffer.concat([sample, Buffer.alloc(2500000)]),
+  }
   const draft = page.locator('#draft')
   await draft.fill('with-photos')
   await pick([])
@@ -42,7 +47,9 @@ export async function verifyPhotos({ page, click, mobile = false }) {
   assert(
     await page.evaluate(() => {
       const name = uploadName('Фото 📷'.repeat(60) + '.HEIC', 'jpeg')
-      return new TextEncoder().encode(name).length <= 240 && name.endsWith('.jpg') && !name.includes('�')
+      return (
+        new TextEncoder().encode(name).length <= 240 && name.endsWith('.jpg') && !name.includes('�')
+      )
     }),
   )
   await page.evaluate(() => {
@@ -80,10 +87,15 @@ export async function verifyPhotos({ page, click, mobile = false }) {
   assert.equal(await page.locator('.draft-file img').count(), 3)
   const info = await page.evaluate(() => {
     const files = current().files
-    return [files[0].body, files[1].size, files[2].name, files.map((v) => v.size === atob(v.body).length)]
+    return [
+      files[0].body,
+      files[1].size,
+      files[2].name,
+      files.map((v) => v.inlineSize === atob(v.body).length),
+    ]
   })
   assert.equal(info[0], source)
-  assert(info[1] > 0 && info[1] < 2200000)
+  assert.equal(info[1], large.buffer.length)
   assert.equal(info[2], 'Camera.jpg')
   assert.deepEqual(info[3], [true, true, true])
   await click('send')
@@ -116,15 +128,54 @@ export async function verifyPhotos({ page, click, mobile = false }) {
     const jpeg = new Uint8Array([...atob(data)].map((s) => s.charCodeAt(0)))
     const inputs = Array.from(
       { length: 7 },
-      (_, i) => new File([jpeg, new Uint8Array(570000)], 'photo-' + i + '.jpg', { type: 'image/jpeg' }),
+      (_, i) =>
+        new File([jpeg, new Uint8Array(570000)], 'photo-' + i + '.jpg', { type: 'image/jpeg' }),
     )
     await attachFiles(current(), inputs.slice(0, 3))
     await attachFiles(current(), inputs.slice(3))
   }, source)
   assert.equal(await page.locator('.draft-file img').count(), 6)
-  assert(await page.evaluate(() => current().files.reduce((n, f) => n + f.size, 0) <= 2200000))
+  assert(
+    await page.evaluate(() => current().files.reduce((n, f) => n + f.inlineSize, 0) <= 2200000),
+  )
+  assert(await page.evaluate(() => current().files.reduce((n, f) => n + f.size, 0) > 3400000))
   console.log(
     mobile ? 'Android' : 'Mac',
     '· picker, resize, busy state, six files, encrypted photo delivery',
+  )
+  if (!process.env.RIFF_LARGE_CHECK) return
+  for (let n = 0; n < 6; n++) await click('file-remove:0')
+  await draft.fill('with-large')
+  await page.evaluate(async () => {
+    const blocks = Array.from({ length: 100 }, (_, i) => new Uint8Array(1024 * 1024).fill(i))
+    await attachFiles(current(), [new File(blocks, '100 MiB.bin')])
+    await attachFiles(current(), [new File(['!'], 'too-much.txt')])
+  })
+  assert.match(await page.locator('#toast').innerText(), /100/)
+  assert.equal(await page.locator('.draft-file').count(), 1)
+  assert(
+    await page.evaluate(() => current().files[0].size === 104857600 && !current().files[0].body),
+  )
+  await click('send')
+  await page.locator('.draft-upload').waitFor()
+  await click('file-cancel')
+  await page.waitForFunction(() => !current().submitting && !attachmentTransfers.size)
+  assert.equal(await draft.inputValue(), 'with-large')
+  assert.equal(await page.locator('.draft-file').count(), 1)
+  await click('send')
+  await page.waitForFunction(
+    () => document.querySelector('.draft-upload progress')?.value > 0,
+    null,
+    { timeout: 30000 },
+  )
+  await page
+    .locator('.real-thread')
+    .getByText('ok-with-large', { exact: true })
+    .waitFor({ timeout: 240000 })
+  assert.equal(await page.locator('.draft-file, .draft-upload').count(), 0)
+  assert.equal(await draft.inputValue(), '')
+  console.log(
+    mobile ? 'Android' : 'Mac',
+    '· 100 MiB exact data through paired Macs, limit +1, cancel and retry',
   )
 }

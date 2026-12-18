@@ -276,61 +276,98 @@ fn existing(opt: &Options, rel: &str) -> Result<PathBuf> {
     );
     Ok(target)
 }
+mod uploads;
+pub(super) use uploads::{Uploads, MAX_INPUT};
+
+// A model can receive a compact image in its JSON prompt alongside the path
+// to the original. This budget does not limit the files delivered to the Mac.
+pub const INLINE_IMAGES: usize = 2_200_000;
 #[derive(Default)]
 pub struct Attachments {
     pub paths: Vec<PathBuf>,
     temporary: Option<tempfile::TempDir>,
+    views: std::collections::BTreeMap<PathBuf, PathBuf>,
 }
 impl Attachments {
-    pub fn prepare(opt: &Options, req: &Value) -> Result<Self> {
-        let mut files = Self::default();
-        if req.get("files").is_none() {
+    fn create(&mut self, name: &str) -> Result<fs::File> {
+        if self.temporary.is_none() {
+            let dir = tempfile::Builder::new().prefix("cove-input-").tempdir()?;
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700))?;
+            self.temporary = Some(dir);
+        }
+        let folder = self
+            .temporary
+            .as_ref()
+            .unwrap()
+            .path()
+            .join(self.paths.len().to_string());
+        fs::create_dir(&folder)?;
+        let dest = folder.join(name);
+        let file = fs::OpenOptions::new()
+            .mode(0o600)
+            .create_new(true)
+            .write(true)
+            .open(&dest)?;
+        self.paths.push(dest);
+        Ok(file)
+    }
+
+    pub fn prepare(opt: &Options, req: &Value, uploaded: Option<Self>) -> Result<Self> {
+        let staged = uploaded.is_some();
+        let mut files = uploaded.unwrap_or_default();
+        if req.get("files").is_none() && !staged {
             return Ok(files);
         }
         let list = req["files"].as_array().context("invalid files")?;
         ensure!(can_work(opt) && list.len() <= 6, "Не больше шести вложений");
-        let mut size = 0;
-        for (i, e) in list.iter().enumerate() {
+        let mut originals = std::mem::take(&mut files.paths).into_iter();
+        let mut inline = 0;
+        for e in list {
             let name = e["name"]
                 .as_str()
                 .filter(|n| allowed(n))
                 .context("Недопустимое имя файла")?;
-            let path = if let Some(source) = e["path"].as_str() {
+            if let Some(source) = e["path"].as_str() {
                 let file = existing(opt, source)?;
+                ensure!(
+                    file.file_name().is_some_and(|n| n == name)
+                        && e.get("body").is_none()
+                        && e.get("view").is_none(),
+                    "Неверное имя вложения"
+                );
+                files.paths.push(file);
+            } else if staged {
+                let file = originals.next().context("Нет вложения")?;
                 ensure!(
                     file.file_name().is_some_and(|n| n == name) && e.get("body").is_none(),
                     "Неверное имя вложения"
                 );
-                file
+                if let Some(view) = e.get("view") {
+                    let bytes = STANDARD.decode(view.as_str().context("Нет вложения")?)?;
+                    inline += bytes.len();
+                    ensure!(
+                        inline <= INLINE_IMAGES && bytes.starts_with(&[0xff, 0xd8, 0xff]),
+                        "invalid image preview"
+                    );
+                    let dest = file.with_file_name(".view.jpg");
+                    fs::OpenOptions::new()
+                        .mode(0o600)
+                        .create_new(true)
+                        .write(true)
+                        .open(&dest)?
+                        .write_all(&bytes)?;
+                    files.views.insert(file.clone(), dest);
+                }
+                files.paths.push(file);
             } else {
                 let data = STANDARD.decode(e["body"].as_str().context("Нет вложения")?)?;
-                size += data.len();
-                ensure!(size <= 2_200_000, "Максимум 2,2 МБ на запрос");
-                if files.temporary.is_none() {
-                    files.temporary =
-                        Some(tempfile::Builder::new().prefix("cove-input-").tempdir()?);
-                    #[cfg(unix)]
-                    {
-                        use std::os::unix::fs::PermissionsExt;
-                        fs::set_permissions(
-                            files.temporary.as_ref().unwrap().path(),
-                            fs::Permissions::from_mode(0o700),
-                        )?;
-                    }
-                }
-                let folder = files.temporary.as_ref().unwrap().path().join(i.to_string());
-                fs::create_dir(&folder)?;
-                let dest = folder.join(name);
-                fs::OpenOptions::new()
-                    .mode(0o600)
-                    .create_new(true)
-                    .write(true)
-                    .open(&dest)?
-                    .write_all(&data)?;
-                dest
-            };
-            files.paths.push(path);
+                inline += data.len();
+                ensure!(inline as u64 <= MAX_INPUT, "Максимум 100 МБ на запрос");
+                files.create(name)?.write_all(&data)?;
+            }
         }
+        ensure!(originals.next().is_none(), "Неверное имя вложения");
         Ok(files)
     }
     pub fn labels(&self) -> Vec<String> {
@@ -350,14 +387,19 @@ impl Attachments {
         )
     }
     pub fn images(&self) -> impl Iterator<Item = &PathBuf> {
-        self.paths.iter().filter(|file| {
-            file.extension().is_some_and(|ext| {
-                matches!(
-                    ext.to_ascii_lowercase().to_str(),
-                    Some("jpg" | "jpeg" | "png" | "webp")
-                )
-            }) && file.metadata().is_ok_and(|v| v.len() <= 2_200_000)
-        })
+        self.paths
+            .iter()
+            .map(|p| self.views.get(p).unwrap_or(p))
+            .filter(|file| {
+                file.extension().is_some_and(|ext| {
+                    matches!(
+                        ext.to_ascii_lowercase().to_str(),
+                        Some("jpg" | "jpeg" | "png" | "webp")
+                    )
+                }) && file
+                    .metadata()
+                    .is_ok_and(|v| v.len() <= INLINE_IMAGES as u64)
+            })
     }
 }
 pub fn directory(opt: &Options, base: &str) -> Result<Options> {

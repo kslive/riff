@@ -489,7 +489,7 @@ impl Chats {
             json!({"id":id,"nonce":v["nonce"],"text":v["text"],"profile":s.profile,"model":model,"plan":s.plan,
                 "effort":effort,"serviceTier":tier,"choiceRev":s.choice_rev(),"cwd":s.cwd,"permissionMode":"ask"})
         };
-        self.submit(&Preferences::load(opt)?.options(opt)?, &request, None)
+        self.submit(&Preferences::load(opt)?.options(opt)?, &request, None, None)
     }
     pub fn assistant_turn(&self, opt: &Options, v: &Value) -> Result<Value> {
         let h = self
@@ -530,7 +530,7 @@ impl Chats {
             }
         }
         let request = json!({"id":id,"profile":profile,"text":v["text"],"model":v["model"],"effort":v["effort"],"serviceTier":v["serviceTier"],"choiceRev":v["choiceRev"],"nonce":v["nonce"],"target":target});
-        self.submit(&Preferences::load(opt)?.options(opt)?, &request, None)
+        self.submit(&Preferences::load(opt)?.options(opt)?, &request, None, None)
     }
     pub fn assistant_decide(&self, opt: &Options, v: &Value) -> Result<Value> {
         let h = self.1.get().context("not primary")?;

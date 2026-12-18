@@ -71,7 +71,7 @@ pub(super) fn content(
 ) -> Result<Vec<Value>> {
     let mut parts = vec![json!({"type":"text","text":text})];
     if supports_images {
-        let mut remaining = 2_200_000;
+        let mut remaining = crate::host::workspace::INLINE_IMAGES;
         for path in files.images() {
             let bytes = std::fs::read(path)?;
             // Project references can exceed the inline budget. Their paths

@@ -32,12 +32,18 @@ pub(super) struct Turn {
     pub import: Option<(super::import::Branch, String)>,
 }
 impl Turn {
-    pub(super) fn parse(opt: &Options, p: &Profile, v: &Value, coordinator: bool) -> Result<Self> {
+    pub(super) fn parse(
+        opt: &Options,
+        p: &Profile,
+        v: &Value,
+        coordinator: bool,
+        uploaded: Option<Attachments>,
+    ) -> Result<Self> {
         let string = |key: &str| v[key].as_str().unwrap_or_default();
         let text = string("text").trim();
         let nonce = string("nonce");
         ensure!(journal::id(nonce) && text.len() <= 16_384, "invalid turn");
-        let files = Attachments::prepare(opt, v)?;
+        let files = Attachments::prepare(opt, v, uploaded)?;
         ensure!(
             !text.is_empty() || !files.paths.is_empty(),
             "Отправь текст или вложение"

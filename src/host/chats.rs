@@ -329,7 +329,13 @@ impl Chats {
         }
         Ok(json!(true))
     }
-    pub fn submit(&self, opt: &Options, v: &Value, parent: Option<String>) -> Result<Value> {
+    pub fn submit(
+        &self,
+        opt: &Options,
+        v: &Value,
+        parent: Option<String>,
+        uploaded: Option<super::workspace::Attachments>,
+    ) -> Result<Value> {
         let get = |k: &str| v[k].as_str().unwrap_or("");
         let id = get("id");
         let nonce = get("nonce");
@@ -349,7 +355,7 @@ impl Chats {
             .iter()
             .find(|p| p.id == get("profile") && p.adapter().is_some())
             .context("profile unavailable")?;
-        let mut turn = Turn::parse(opt, profile, v, parent.is_none())?;
+        let mut turn = Turn::parse(opt, profile, v, parent.is_none(), uploaded)?;
         let mut all = self.0.lock().unwrap();
         if let Some(ref parent) = parent {
             let root = all.get(parent).context("unknown coordinator")?;
@@ -965,7 +971,9 @@ impl Launch {
                 let mut all = self.chats.0.lock().unwrap();
                 let task = all.get_mut(&self.id).context("unknown chat")?;
                 ensure!(!stop.load(Ordering::Relaxed), "cancelled");
-                task.session.permission_mode.clone_from(&turn.permission_mode);
+                task.session
+                    .permission_mode
+                    .clone_from(&turn.permission_mode);
                 task.session.rev += 1;
             }
             let first = acp.is_none();
@@ -1147,7 +1155,7 @@ impl Launch {
                     use base64::{engine::general_purpose::STANDARD, Engine};
                     let bytes = std::fs::read(path)?;
                     size += bytes.len();
-                    if size > 2_200_000 {
+                    if size > crate::host::workspace::INLINE_IMAGES {
                         break;
                     }
                     let content_type = match path

@@ -12,7 +12,9 @@ Riff follows your device language by default. It uses Russian on a Russian syste
 
 ## Photos and files
 
-Click **+** beside the message field and select up to six files. On Android you can also choose photos from the gallery. Wait for the previews before sending. Riff converts HEIC photos to JPEG and resizes large images on your device to fit the shared 2.2 MB upload limit. You can remove a file by clicking its preview. After sending, the message lists the file names.
+Click **+** beside the message field and select up to six files totalling **100 MB** (104,857,600 bytes). On Android you can also choose photos from the gallery. Wait for the previews before sending. For large files, update the app, the primary Mac and the linked Mac that runs the chat. The progress bar shows how much the destination has received. Cancelling leaves the files in the draft.
+
+The agent gets the original JPEG, PNG or WebP file and a smaller copy for image recognition when needed. Riff converts HEIC to JPEG. The model’s own input limits still apply. The message history lists the file names.
 
 ## Another Mac
 
