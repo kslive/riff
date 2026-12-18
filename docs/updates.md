@@ -34,6 +34,12 @@ bash scripts/push-server.sh SSH_ALIAS Riff-Server.zip --install
 
 A busy host refuses replacement. Existing pairing keys stay in place.
 
+### Myness after an update
+
+macOS may ask for Screen Recording again because the [local signature identifies a single build](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements). For a running simulator, select its device tile in Myness. No Mac screen access is needed.
+
+For Mac windows or a display, choose **Myness → Windows and screen → Request access**. On the Mac being viewed, confirm Screen Recording for `riff-host` (Riff Server) or **Riff** (the app). If macOS skips the prompt, use **Open settings**. Then choose **Check again**. An agent in a chat on that Mac can check `myness_status` without opening a window or capturing an image.
+
 ## Integrity and restart
 
 The client checks the Ed25519 signature, channel, build, platform, file size and SHA-256. Transfers between paired devices use 384 KiB chunks with a 160 MiB limit. Android checks the package ID, version and signing certificate. macOS checks the bundle, code signature, team identifier and a WebKit preflight before swapping directories.

@@ -104,6 +104,7 @@ pub fn allow(v: &Value) -> Result<()> {
             | "swipe"
             | "tap"
             | "open_surface"
+            | "myness_request_access"
             | "surface_frame"
             | "pin"
             | "place"

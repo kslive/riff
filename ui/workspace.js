@@ -108,7 +108,7 @@ function settingsScreen() {
    act('menu:connections', tr("Подключения") + arrow, 'pref-link'),
  )}
  ${group(tr("Управление"), entry('prefs:voice', 'mic', tr("Голосовое управление")) +
-    (android() && mobilePrimary()
+    (desktop() || (android() && mobilePrimary())
       ? entry('prefs:alerts', 'bell', tr("Уведомления агентов"), hint(alertsEnabled() ? tr("Включено") : tr("Выключено")))
       : '') + appUpdateRow())}
  </div></div></section>`

@@ -145,6 +145,7 @@ function enterNative() {
     ls.runs.find((c) => c.id === recent.chat && c.hostId === recent.host) ||
     ls.runs.find((c) => !c.parent)
   s.id = chat?.id || ''
+  s.enterChat = s.id
   s.hostId =
     chat?.hostId || ls.peers.find((p) => p.host === recent.host)?.host || ls.peers[0]?.host || ''
   closePanel()
@@ -552,7 +553,7 @@ async function refreshOne(p, scan = false) {
         p.since = fresh.revision
         syncPeers(p, fresh.remotes)
       }
-      if (!surfaces) p.desktop = null
+      if (!surfaces || fresh.desktop?.unavailable) p.desktop = null
       else if (fresh.desktop === null || fresh.desktop?.apps) p.desktop = fresh.desktop
       changed = !p.snapshot || p.snapshot.revision !== fresh.revision || p.offline || p.retrying
       p.snapshot = fresh
@@ -601,7 +602,7 @@ async function refreshOne(p, scan = false) {
       document.activeElement?.id !== 'app-filter' &&
       document.activeElement?.id !== 'provider-reply' &&
       document.activeElement?.id !== 'worker-answer' &&
-      document.activeElement?.id !== 'draft' &&
+      !editingDraft() &&
       !s.terminal
     )
       draw()
@@ -804,7 +805,7 @@ async function frame() {
     loading.hidden = false
     loading.textContent = d.desktop
       ? /permission/i.test(err.cause || err.message)
-        ? tr("Разреши Riff запись экрана на ") + p.name
+        ? screenAccessHint(p, d.accessSource)
         : tr("Окно недоступно. Выбери источник заново.")
       : tr("Устройство недоступно. Обнови экран.")
     next = 0
@@ -936,7 +937,10 @@ function liveChats(p, previous) {
       hasProgress: !!r,
       rev: r?.rev || 0,
       progressTitle: r?.title,
-      progressStatus: r?.status === 'done' ? 3 : r?.status === 'waiting' ? 0 : 1,
+      progressStatus: r?.status === 'done' ? 3 : r?.status === 'waiting' ? 0 : r?.status === 'paused' ? 2 : 1,
+      afterStop: r?.status === 'paused' && r.updated > t.updated
+        ? r.events?.findLast((e) => e.type === 'activity.add' && e.at > t.updated)?.text
+        : undefined,
       qid: 'Q' + (r?.qid || 1),
       failed: t.status === 'error' && r?.status !== 'waiting',
       status: r?.status === 'waiting' ? 0 : t.status === 'done' ? 3 : t.status === 'error' ? 2 : 1,
@@ -994,7 +998,9 @@ function typedMessages(c, groups) {
   )
 }
 function realConversation(c) {
-  return `<div class="transcript"><div class="thread real-thread" data-independent></div></div>${composer(c)}`
+  // A scrolling layer may still be moving after its rows are replaced.
+  // Scope it to the Mac and chat, while retaining it for same-chat updates.
+  return `<div class="transcript" data-keep="chat-view-${esc(c.id)}"><div class="thread real-thread" data-independent></div></div>${composer(c)}`
 }
 async function loadBody(c, watch = false) {
   if (!s.live || !c?.agentChat || c.local) return
@@ -1056,8 +1062,6 @@ async function loadBody(c, watch = false) {
     active.delivery = r.delivery
     active.queueItems = r.queue ?? (active.queued ? active.queueItems : [])
     if (current() === active && $('#shell').dataset.current === active.id && $('.real-thread')) {
-      if (wasWaiting !== active.permission?.id || active.nativeWorkers.length) refreshWorkers(active)
-      updateJobs(active)
       const appendOnly =
         streaming &&
         active.working &&
@@ -1066,8 +1070,11 @@ async function loadBody(c, watch = false) {
         r.skip > 0 &&
         !!r.append &&
         !r.messages.length
-      if (!appendOnly || r.queue) syncQueue(active)
-      liveMessages(active, appendOnly, r.append)
+      liveMessages(active, appendOnly, r.append, () => {
+        if (wasWaiting !== active.permission?.id || active.nativeWorkers.length) refreshWorkers(active)
+        updateJobs(active)
+        if (!appendOnly || r.queue) syncQueue(active)
+      })
       acceptPanel(active)
     }
   } catch {
@@ -1086,7 +1093,7 @@ async function loadBody(c, watch = false) {
 async function sendTurn(c, immediate = {}) {
   const p = ls.peers.find((p) => p.host === c.hostId)
   if (!p || p.offline) return toast(tr("Мак не в сети"))
-  if (c.submitting || !readyToSend(c)) return
+  if (c.submitting || readingFiles(c) || !readyToSend(c)) return
   const text = c.draft.trim()
   const files = [...(c.files || [])]
   const retry = c.retry
@@ -1114,6 +1121,7 @@ async function sendTurn(c, immediate = {}) {
       files: files.map(({ name, body, path }) => ({ name, body, path })),
       model: c.modelChoice ?? (c.model || undefined),
       permissionMode: activeMode(c),
+      explicitAcpMode: true,
       ...workerOptions(c),
       plan: !!c.plan,
       ...turnSettings(c),
@@ -1230,40 +1238,82 @@ async function restoreMacs() {
       window.CoveAndroid.alerts?.(nativeTicket, 'ready')
       window.riffOpenAlert()
     }
+    if (desktop() && ls.macDestination) await window.riffMacOpenAlert(ls.macDestination)
   }
 }
 
 function alertsEnabled() {
+  if (desktop()) return !!ls.macAlerts?.enabled
   return android() && window.CoveAndroid.alertsEnabled?.(nativeTicket)
+}
+function reportAlertFocus() {
+  if (!desktop() || !s.live || !ls.macAlerts) return
+  let visible = {}
+  if (!s.full && !s.popup && !s.terminal && !s.preview) {
+    const c = current()
+    if (s.assistant) {
+      const owner = assistantMac()
+      if (owner) visible = { host: owner.host, chat: assistantHistory(owner).id }
+    } else if (c?.remote && !workspaceFor(c).active) {
+      visible = { host: c.hostId, chat: c.remote }
+    }
+  }
+  const key = JSON.stringify(visible)
+  if (ls.alertFocus === key) return
+  ls.alertFocus = key
+  window.webkit?.messageHandlers?.chrome?.postMessage({ alertFocus: visible })
+}
+window.riffMacAlerts = (state) => {
+  if (!desktop()) return
+  ls.macAlerts = state
+  reportAlertFocus()
+  if (s.popup === 'settings' && (!s.prefPage || s.prefPage === 'alerts')) overlay()
 }
 window.riffAlertsChanged = () => {
   if (s.popup === 'settings' && s.prefPage === 'alerts') overlay()
 }
-// Notifications can launch the Activity before either the primary snapshot
-// or the destination Mac has loaded. Only navigate, never answer or approve.
+// Notifications can launch a client before the workspace has been restored.
+// Only navigate to the exact host and chat. Never answer or approve.
+window.riffMacOpenAlert = async (target) => {
+  if (!desktop()) return
+  if (!s.live || ls.starting || ls.restoring) {
+    ls.macDestination = target
+    return
+  }
+  ls.macDestination = null
+  await openAgentAlert(target)
+}
 window.riffOpenAlert = async () => {
   if (!android() || ls.starting || ls.restoring || !mobilePrimary()) return
   const raw = window.CoveAndroid.takeAlert?.(nativeTicket)
   if (!raw) return
+  try {
+    await openAgentAlert(JSON.parse(raw), mobilePrimary())
+  } catch {
+    toast(tr("Не удалось открыть чат. Проверь подключение к Mac."))
+  }
+}
+async function openAgentAlert({ host, chat, profile, settings }, primary) {
   const intent = (ls.alertIntent = {})
   try {
-    const { host, chat, profile, settings } = JSON.parse(raw)
-    if (settings === true) {
+    if (settings === true || (desktop() && settings === 'true')) {
       if (s.popup !== 'settings') await action('menu:settings')
       return action('prefs:alerts')
     }
-    const primary = mobilePrimary()
+    if (!host || !chat) throw Error()
     let p = ls.peers.find((m) => m.host === host)
     if (!p) {
-      await refreshOne(primary)
+      const owner = primary || ls.peers.find((m) => m.primary && !m.via)
+      if (!owner) throw Error()
+      await refreshOne(owner)
       p = ls.peers.find((m) => m.host === host)
     }
-    if (!p || (p !== primary && p.via !== primary.host)) throw Error()
+    if (!p || (primary && p !== primary && p.via !== primary.host)) throw Error()
     await refreshOne(p)
     if (ls.alertIntent !== intent || !ls.peers.includes(p)) return
     if (profile) {
       const f = assistantProfiles(p).find((f) => f.id === profile)
-      if (p !== primary || assistantMac() !== p || !f) throw Error()
+      if ((primary && p !== primary) || assistantMac() !== p || !f) throw Error()
       const { model, effort, serviceTier } = savedAssistantChoice(p, f)
       remember(hubProfileKey(p), { profile, model, effort, serviceTier })
       return openAssistant()

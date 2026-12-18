@@ -43,11 +43,9 @@ function openTerminal(p, profile, c = current()) {
       history: [],
     })
   }
-  rememberThread(c)
   if (c) workspaceFor(c).active = ''
   s.terminal = ls.sessions.get(key)
   s.terminal.detached = false
-  s.terminal.chatScroll = $('.transcript')?.scrollTop || 0
   s.terminal.visible = true
   s.terminal.reveal = true
   s.terminal.takeFocus = true
@@ -61,7 +59,6 @@ function openTerminal(p, profile, c = current()) {
 function hideTerminal() {
   const t = s.terminal
   if (t) {
-    if (current()) current().restoreScroll = t.chatScroll
     t.visible = false
     t.more = false
     t.view?.blur()
@@ -253,6 +250,7 @@ async function endTerminal() {
     if (!t.live && current()?.offer?.id === t.profile.offer && t.profile.offer) current().offer = null
     if (s.terminal === t) {
       s.terminal = null
+      s.enterChat = s.id
       displayed = null
       s.popup = ''
     }

@@ -52,10 +52,73 @@ fn user_input(turn: &Turn, steering: bool) -> Vec<Value> {
 }
 
 #[derive(Debug)]
-pub(super) struct StartupFailure(pub &'static str);
-impl std::fmt::Display for StartupFailure {
+pub(super) struct UserFailure(pub &'static str);
+impl std::fmt::Display for UserFailure {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         out.write_str(self.0)
+    }
+}
+
+pub(super) const POLICY_NOTICE: &str =
+    "Codex остановил запрос при проверке кибербезопасности. Проверь последние действия и границы задачи.";
+pub(super) const ROUTING_NOTICE: &str =
+    "Codex не смог подключиться к рабочему пространству. Проверь последние действия перед повторной отправкой.";
+
+// Keep only the classification. Diagnostics can echo private input.
+fn terminal_notice(error: &Value, prior: Option<&'static str>) -> Option<&'static str> {
+    let info = error
+        .get("codexErrorInfo")
+        .or_else(|| error.get("codex_error_info"));
+    let message = error["message"].as_str().unwrap_or_default();
+    if prior == Some(POLICY_NOTICE)
+        || matches!(
+            info.and_then(Value::as_str),
+            Some("cyberPolicy" | "cyber_policy")
+        )
+        || message.starts_with("This content was flagged for possible cybersecurity risk.")
+    {
+        Some(POLICY_NOTICE)
+    } else if message == "workspace routing discovery failed" {
+        Some(ROUTING_NOTICE)
+    } else {
+        prior
+    }
+}
+
+fn terminal_error(error: &Value, prior: Option<&'static str>) -> anyhow::Error {
+    let cause = anyhow::anyhow!("turn did not complete");
+    if let Some(notice) = terminal_notice(error, prior) {
+        return cause.context(UserFailure(notice));
+    }
+    cause
+}
+
+#[test]
+fn terminal_notice_is_specific_and_private() {
+    for data in [
+        json!({"codexErrorInfo":"cyberPolicy","message":"private"}),
+        json!({"codex_error_info":"cyber_policy","message":"private"}),
+        json!({"message":"This content was flagged for possible cybersecurity risk. private"}),
+    ] {
+        let err = terminal_error(&data, Some(ROUTING_NOTICE));
+        let msg = err.downcast_ref::<UserFailure>().unwrap().0;
+        assert!(msg.contains("кибербезопасности") && !msg.contains("private"));
+    }
+    let routing = json!({"message":"workspace routing discovery failed","details":"private"});
+    assert_eq!(terminal_notice(&routing, None), Some(ROUTING_NOTICE));
+    assert_eq!(
+        terminal_notice(&routing, Some(POLICY_NOTICE)),
+        Some(POLICY_NOTICE)
+    );
+    for other in [
+        Value::Null,
+        json!({"message":"private"}),
+        json!({"message":"private: workspace routing discovery failed"}),
+        json!({"codexErrorInfo":"other"}),
+    ] {
+        assert!(terminal_error(&other, None)
+            .downcast_ref::<UserFailure>()
+            .is_none());
     }
 }
 
@@ -200,6 +263,7 @@ impl Launch {
         *external = Some(id.to_owned());
         Ok(Acp {
             client,
+            image_input: false,
             id: id.to_owned(),
             model: turn.model.clone(),
             default_model: None,
@@ -329,7 +393,7 @@ impl Launch {
                 } else {
                     "Не удалось запустить Codex на Маке. Сообщение не отправлено."
                 };
-                error.context(StartupFailure(message))
+                error.context(UserFailure(message))
             })?)
         }
         let link = slot.as_mut().unwrap();
@@ -366,6 +430,7 @@ impl Launch {
         let mut steering: Option<(u64, String, Instant)> = None;
         let mut next_check = Instant::now();
         let mut completed = false;
+        let mut failure_notice = None;
         // A provider can still read temporary attachments after acknowledging a steer.
         let mut attachments = Vec::new();
         loop {
@@ -426,7 +491,9 @@ impl Launch {
             };
             let Some(method) = frame["method"].as_str() else {
                 if frame["id"] == seq {
-                    ensure!(frame.get("error").is_none(), "turn rejected");
+                    if let Some(error) = frame.get("error") {
+                        return Err(terminal_error(error, None));
+                    }
                     let id = frame["result"]["turn"]["id"]
                         .as_str()
                         .context("missing turn ID")?;
@@ -466,6 +533,12 @@ impl Launch {
             let item = &p["item"];
             let id = item["id"].as_str().unwrap_or_default();
             match method {
+                // Some app-server versions send the typed reason separately
+                // and leave turn.error null. Only the matching terminal turn
+                // decides the outcome, never a retry or a background thread.
+                "error" if incoming.is_some() && p["willRetry"] == false => {
+                    failure_notice = terminal_notice(&p["error"], failure_notice);
+                }
                 "thread/tokenUsage/updated" => {
                     let u = &p["tokenUsage"];
                     self.usage(
@@ -546,7 +619,9 @@ impl Launch {
                     }
                 }
                 "turn/completed" if incoming.is_some() => {
-                    ensure!(p["turn"]["status"] == "completed", "turn did not complete");
+                    if p["turn"]["status"] != "completed" {
+                        return Err(terminal_error(&p["turn"]["error"], failure_notice));
+                    }
                     completed = true;
                 }
                 _ => {}

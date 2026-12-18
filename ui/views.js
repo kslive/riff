@@ -167,6 +167,7 @@ const utilityMenus = new Set([
   'connections', 'add', 'context', 'accounts',
 ])
 function overlay() {
+  reportAlertFocus()
   if (
     !['profiles', 'hubProfiles'].includes(s.popup) &&
     !(s.popup === 'settings' && s.prefPage === 'agents')
@@ -252,9 +253,10 @@ function draw() {
     document.activeElement?.id === 'draft' && $('#shell').dataset.current === s.id && !s.popup && !s.nav
       ? [document.activeElement.selectionStart, document.activeElement.selectionEnd]
       : null
-  const thread = $('.transcript')
-  const before = savePosition(thread)
   const room = s.assistant ? 'assistant-' + assistantRoom()?.key : s.id
+  const entering = !s.assistant && !!s.id && s.enterChat === s.id
+  s.enterChat = ''
+  const before = entering ? { room, bottom: true } : savePosition()
   document.documentElement.classList.toggle('dark', s.dark)
   document.documentElement.style.colorScheme = s.dark ? 'dark' : 'light'
   if (desktop() && ls.dark !== s.dark) {
@@ -315,20 +317,25 @@ function draw() {
     }
   }
   if ($('#assistant-note')) growDraft($('#assistant-note'))
-  if ($('#draft')) {
-    growDraft($('#draft'))
-    commandMenu($('#draft'))
-    if (editing && document.activeElement !== $('#draft')) {
-      $('#draft').focus({ preventScroll: true })
-      $('#draft').setSelectionRange(...editing)
+  const draft = $('#draft')
+  if (draft) {
+    growDraft(draft)
+    commandMenu(draft)
+    if (entering && !s.popup && !s.nav && !s.preview) {
+      // Restoring an unsent draft isn't typing. Follow the newest page
+      // from the Mac until the user actually edits or scrolls away.
+      draft.__entryValue = draft.value
+      draft.focus({ preventScroll: true })
+      draft.setSelectionRange(draft.value.length, draft.value.length)
+      draft.scrollTop = draft.scrollHeight
+    } else if (editing && document.activeElement !== draft) {
+      draft.focus({ preventScroll: true })
+      draft.setSelectionRange(...editing)
     }
   }
   const view = $('.transcript')
   followKeyboard(view)
-  if (view) {
-    restorePosition(view, before, s.assistant ? null : c)
-    if (c && !s.assistant) delete c.restoreScroll
-  }
+  if (view) restorePosition(view, before, s.assistant ? null : c)
   geometry()
   syncPanel()
   syncVisuals()

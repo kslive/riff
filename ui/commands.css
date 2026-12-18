@@ -256,6 +256,7 @@
   margin-bottom: 10px;
 }
 .draft-file {
+  min-width: 0;
   background: var(--tint);
   padding: 4px 8px;
   gap: 6px;
@@ -264,10 +265,25 @@
   min-height: 34px;
 }
 .draft-file img {
+  flex: none;
   object-fit: cover;
   height: 34px;
   width: 34px;
   border-radius: 5px;
+}
+.draft-file .grow {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.draft-reading {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9px;
+  color: var(--quiet);
+}
+.draft-reading svg {
+  animation: spin 1s linear infinite;
 }
 .branch-list {
   max-height: 254px;

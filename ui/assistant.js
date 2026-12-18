@@ -97,10 +97,7 @@ function assistantShortcut() {
 function openAssistant(text = '') {
   const p = assistantMac()
   if (!p) return toast(tr("Основной Mac недоступен"))
-  if (!s.assistant) {
-    assistantState.previous = current()?.id || ''
-    rememberThread(current())
-  }
+  if (!s.assistant) assistantState.previous = current()?.id || ''
   if (s.full || s.panel?.startsWith('ext.') || s.panel === 'myness' || small()) closePanel()
   s.popup = ''
   s.voice = false

@@ -27,7 +27,7 @@ cp out/aarch64-apple-darwin-NOTICE.txt "$app/Contents/Resources/NOTICE.txt"
 cp target/release/cove "$app/Contents/MacOS/riff-host"
 swift mac/icon.swift
 iconutil -c icns out/Riff.iconset -o "$app/Contents/Resources/Riff.icns"
-swiftc -swift-version 5 -O -file-prefix-map "$HOME=/home/build" -import-objc-header mac/bridge.h mac/main.swift mac/Language.swift mac/Transfers.swift mac/WorkspaceFiles.swift mac/Surfaces.swift mac/Dictation.swift mac/TinyASR.swift mac/WorkspaceVault.swift mac/Sharing.swift mac/HostReplies.swift mac/Wake.swift mac/Updates.swift target/release/libcove_core.a -framework IOKit -framework AppKit -framework WebKit -framework Security -framework CoreImage -framework AVFoundation -framework ScreenCaptureKit -liconv -o "$app/Contents/MacOS/Riff"
+swiftc -swift-version 5 -O -file-prefix-map "$HOME=/home/build" -import-objc-header mac/bridge.h mac/main.swift mac/Language.swift mac/Transfers.swift mac/WorkspaceFiles.swift mac/Surfaces.swift mac/Dictation.swift mac/TinyASR.swift mac/WorkspaceVault.swift mac/Sharing.swift mac/HostReplies.swift mac/Wake.swift mac/Updates.swift mac/AlertLedger.swift mac/AgentAlerts.swift target/release/libcove_core.a -framework IOKit -framework AppKit -framework WebKit -framework UserNotifications -framework Security -framework CoreImage -framework AVFoundation -framework ScreenCaptureKit -liconv -o "$app/Contents/MacOS/Riff"
 # Strip linker maps for static Rust archives before signing.
 strip -S -x "$app/Contents/MacOS/Riff"
 codesign --force -s - "$app/Contents/MacOS/riff-host"

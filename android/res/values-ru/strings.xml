@@ -10,6 +10,8 @@
     <string name="pairing_qr">Подключи Mac заново по QR</string>
     <string name="pairing_save_error">Не удалось сохранить доступ на этом устройстве</string>
     <string name="picker_missing">Нет приложения для выбора файлов</string>
+    <string name="picker_unreadable">Не удалось открыть выбранные файлы. Попробуй через «Файлы».</string>
+    <string name="picker_limit">К одному сообщению можно прикрепить до шести файлов.</string>
     <string name="save_failed">Не удалось сохранить файл</string>
     <string name="scan">Наведи на QR Riff   ·   Отмена</string>
     <string name="transfer_incomplete">Не удалось записать файл целиком</string>

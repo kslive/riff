@@ -3,12 +3,16 @@
 function endDistance(el) {
   return Math.max(0, el.scrollHeight - el.clientHeight - el.scrollTop)
 }
+function editingDraft(el = document.activeElement) {
+  return el?.id === 'draft' && (el.value !== el.__entryValue || el.selectionStart !== el.value.length)
+}
 function savePosition(view = $('.transcript')) {
   if (!view) return null
   const editing = document.activeElement
   const typing =
-    ['draft', 'assistant-note', 'provider-reply', 'worker-answer', 'queue-text'].includes(editing?.id) &&
-    !!editing.value
+    !!editing?.value &&
+    (editingDraft(editing) ||
+      ['assistant-note', 'provider-reply', 'worker-answer', 'queue-text'].includes(editing.id))
   const sel = window.getSelection()
   const selecting = sel && !sel.isCollapsed && view.contains(sel.anchorNode)
   const bottom = endDistance(view) <= 3 && !typing && !selecting
@@ -38,8 +42,7 @@ function restorePosition(view, pos, c) {
   if (!view) return
   const same = pos && pos.room === view.__room
   let top = same ? pos.top : 0
-  if (c?.restoreScroll != null) top = c.restoreScroll
-  else if (same && pos.bottom) top = view.scrollHeight
+  if (same && pos.bottom) top = view.scrollHeight
   else if (same && pos.node?.isConnected && view.contains(pos.node))
     top =
       view.scrollTop +
@@ -82,9 +85,11 @@ function followKeyboard(view) {
 function jumpLatest() {
   const view = $('.transcript')
   if (!view) return
+  // On long jumps WebKit can outrun its painted tiles for several frames.
+  const animate = endDistance(view) <= view.clientHeight && !matchMedia('(prefers-reduced-motion: reduce)').matches
   view.scrollTo({
     top: view.scrollHeight,
-    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    behavior: animate ? 'smooth' : 'auto',
   })
 }
 function jumpButton() {
@@ -270,10 +275,22 @@ function transcriptRows(messages) {
   }
   return rows
 }
+function stoppedTurn(c, message, key) {
+  const results = resultList(c).length
+    ? act('paused-results', esc(tr("Открыть результаты в Прогрессе")) + icon('chevron-right', 14))
+    : ''
+  const update = c.afterStop ? `<p><b>${esc(tr("Прогресс"))}</b> · ${esc(c.afterStop)}</p>` : ''
+  return `<section class="paused-turn" role="status" data-msg="${key}"><strong>${icon('circle-alert', 15)}${esc(tr("Задача на паузе"))}</strong><p>${esc(hostNotice(message))}</p>${update}${results}</section>`
+}
 function messageHistory(c, groups) {
   const past = c.older || []
   const all = transcriptRows(past.length ? past.concat(c.messages) : c.messages)
   const start = Math.max(0, (c.archived || 0) - past.length)
+  // Old Orca transcripts stored image inspections as plain assistant rows.
+  // Keep the wire offsets and don't swallow live answers or user text.
+  const imported = c.remote?.startsWith('chat-in-orca-')
+  const imageAction = (row) =>
+    row?.role === 'assistant' && row.item == null && row.text === 'Viewed image'
   let html = ''
   for (let i = 0; i < all.length; i++) {
     const m = all[i]
@@ -290,10 +307,18 @@ function messageHistory(c, groups) {
       while (end < all.length && (!all[end] || all[end].role === 'tool')) end++
       html += stepLine(all.slice(i, end).filter(Boolean), key, groups)
       i = end - 1
+    } else if (imported && imageAction(m)) {
+      const first = i
+      while (imageAction(all[i + 1])) i++
+      // Anchor at the last image so prepending a page doesn't move the key.
+      const anchor = esc(c.id) + '-' + (start + i)
+      html += `<div data-msg="${anchor}" class="action-note image-actions">${icon('images', 14)}<span>${esc(tr("Просмотр изображений"))}</span><span class="step-count">${i - first + 1}</span></div>`
     } else if (m.role === 'assistant') {
       html += assistantMessage(m.text, c.id + '-' + (start + i))
     } else if (m.role === 'user') {
       html += `<div data-msg="${key}" class="bubble">${esc(m.text)}</div>`
+    } else if (m.role === 'notice' && i === all.length - 1 && c.failed && c.progressStatus === 2) {
+      html += stoppedTurn(c, m.text, key)
     } else html += `<div data-msg="${key}" class="action-note">${icon('info', 14)}${esc(m.role === 'notice' ? hostNotice(m.text) : m.text)}</div>`
   }
   return html
@@ -321,13 +346,16 @@ function paintAppend(body, c, delta) {
   body.__tail = m.text
   return true
 }
-function liveMessages(c, appendOnly = false, delta) {
+function liveMessages(c, appendOnly = false, delta, updateComposer) {
   const body = $('.real-thread')
   if (!body || body.__chat !== c.id || s.assistant) return
   const view = body.parentElement
   // A loading view has no reading position. A focused draft must not
   // pin the first real page of a long conversation to its top.
   const position = body.firstElementChild?.classList.contains('chat-opening') ? null : savePosition(view)
+  // The pending queue and permission prompts can resize the viewport.
+  // Capture the anchor before any of them appears above the input.
+  updateComposer?.()
   if (!appendOnly || !paintAppend(body, c, delta)) {
     paintMessages(body, c)
     syncVisuals()

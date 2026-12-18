@@ -10,6 +10,8 @@
     <string name="pairing_qr">Pair your Mac again using a QR code</string>
     <string name="pairing_save_error">Couldn’t save access on this device</string>
     <string name="picker_missing">No app can select files</string>
+    <string name="picker_unreadable">Couldn’t open the selected files. Try Files instead.</string>
+    <string name="picker_limit">You can attach up to six files per message.</string>
     <string name="save_failed">Couldn’t save the file</string>
     <string name="scan">Scan a Riff QR code · Cancel</string>
     <string name="transfer_incomplete">Couldn’t write the entire file</string>

@@ -13,7 +13,8 @@ def serve():
         "mcp_servers.cove.command" in a for a in sys.argv
     )
 
-    assert 'skills.config=[{name="orca-progress",enabled=false}]' in sys.argv
+    assert 'skills.config=[{name="orca-progress",enabled=false},{name="myness",enabled=false}]' in sys.argv
+    assert not any("myness_request_access.approval_mode" in a for a in sys.argv)
     assert not any("session_import.approval_mode" in a for a in sys.argv)
     for tool in [
         "sessions_list",
@@ -24,6 +25,8 @@ def serve():
     ]:
         assert f'mcp_servers.cove.tools.{tool}.approval_mode="approve"' in sys.argv
     assert not any("plugin_publish.approval_mode" in a for a in sys.argv)
+    if any("mcp_servers.cove.args" in a and '"--control"' in a for a in sys.argv):
+        assert 'mcp_servers.cove.tools.myness_status.approval_mode="approve"' in sys.argv
     workers_enabled = (
         'mcp_servers.cove.tools.worker_start.approval_mode="approve"' in sys.argv
     )
@@ -88,7 +91,25 @@ def serve():
             command="ignored",
             turnId="wrong-turn",
         )
-        if text in ("ask", "stop"):
+        if text in ("policy", "policy-frame", "routing", "routing-frame", "transient", "other-error"):
+            error = {"codexErrorInfo": "cyberPolicy", "message": "raw-private-diagnostic"}
+            routing = {"codexErrorInfo": "other", "message": "workspace routing discovery failed",
+                       "additionalDetails": "raw-private-diagnostic"}
+            event("item/completed", item={"id": "c1", "type": "contextCompaction"})
+            event("item/completed", item={"id": "a1", "type": "agentMessage", "text": "partial work"})
+            event("error", willRetry=True, error=error)
+            event("error", willRetry=True, error=routing)
+            event("error", willRetry=False, error=error, threadId="other")
+            event("error", willRetry=False, error=error, turnId="expired")
+            if text == "policy-frame":
+                event("error", willRetry=False, error=error)
+            if text == "routing-frame":
+                event("error", willRetry=False, error=routing)
+            if text != "transient":
+                event("turn/completed", turn={"id": turn, "status": "failed",
+                                              "error": {"policy": error, "routing": routing}.get(text)})
+                continue
+        elif text in ("ask", "stop"):
             assert (
                 p["approvalPolicy"] == "on-request" and p["approvalsReviewer"] == "user"
             )

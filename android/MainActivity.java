@@ -75,13 +75,21 @@ public final class MainActivity extends Activity {
             @Override public boolean onShowFileChooser(WebView w, ValueCallback<android.net.Uri[]> callback,FileChooserParams params){
                 if(chooser!=null)chooser.onReceiveValue(null);
                 chooser=callback;
+                String[] types=params.getAcceptTypes();
+                boolean photos=types.length==1 && types[0].startsWith("image/");
+                boolean multiple=params.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE;
+                if(photos && Build.VERSION.SDK_INT>=33){
+                    Intent album=new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES).setType("image/*");
+                    if(multiple)album.putExtra(android.provider.MediaStore.EXTRA_PICK_IMAGES_MAX,6);
+                    try{startActivityForResult(album,PICK_FILE);return true;}
+                    catch(ActivityNotFoundException | SecurityException ignored){}
+                }
                 Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 pick.addCategory(Intent.CATEGORY_OPENABLE);
-                String[] types=params.getAcceptTypes();
-                pick.setType(types.length==1 && types[0].startsWith("image/")?"image/*":"*/*");
-                pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,params.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE);
+                pick.setType(photos?"image/*":"*/*");
+                pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,multiple);
                 try{startActivityForResult(pick,PICK_FILE);}
-                catch(ActivityNotFoundException e){chooser=null;callback.onReceiveValue(null);notice(localized(R.string.picker_missing));}
+                catch(ActivityNotFoundException | SecurityException e){chooser=null;callback.onReceiveValue(null);notice(localized(R.string.picker_missing));}
                 return true;
             }
         });
@@ -267,18 +275,32 @@ public final class MainActivity extends Activity {
         }
         if(request==SAVE_FILE){exports.complete(result==RESULT_OK&&data!=null?data.getData():null);return;}
         if(request==PICK_FILE){
-            ValueCallback<android.net.Uri[]> receiver=chooser;chooser=null;
+            ValueCallback<android.net.Uri[]> receiver=chooser;
             if(receiver!=null){
                 ArrayList<android.net.Uri> selected=new ArrayList<>();
                 if(result==RESULT_OK&&data!=null){
                     if(data.getClipData()!=null){
+                        if(data.getClipData().getItemCount()>6)notice(localized(R.string.picker_limit));
                         for(int i=0;i<Math.min(6,data.getClipData().getItemCount());i++){
                             android.net.Uri u=data.getClipData().getItemAt(i).getUri();
                             if(u!=null&&"content".equals(u.getScheme()))selected.add(u);
                         }
-                    }else if(data.getData()!=null&&"content".equals(data.getData().getScheme()))selected.add(data.getData());
+                    }
+                    if(selected.isEmpty()&&data.getData()!=null&&"content".equals(data.getData().getScheme()))selected.add(data.getData());
                 }
-                receiver.onReceiveValue(selected.isEmpty()?null:selected.toArray(new android.net.Uri[0]));
+                if(selected.isEmpty()){
+                    chooser=null;
+                    receiver.onReceiveValue(null);
+                    if(result==RESULT_OK)notice(localized(R.string.picker_unreadable));
+                }else background.execute(()->{
+                    android.net.Uri[] files=new android.net.Uri[selected.size()];
+                    for(int i=0;i<files.length;i++)files[i]=PickedPhotos.readable(getApplicationContext(),selected.get(i));
+                    runOnUiThread(()->{
+                        if(chooser!=receiver||web==null)return;
+                        chooser=null;
+                        receiver.onReceiveValue(files);
+                    });
+                });
             }
             return;
         }
@@ -312,6 +334,7 @@ public final class MainActivity extends Activity {
     @Override protected void onResume(){super.onResume();web.onResume();nearby.acquire(this);alerts.visible(true);microphone.visible(true);}
     @Override protected void onDestroy(){
         nearby.release(this);background.shutdownNow();
+        if(chooser!=null){chooser.onReceiveValue(null);chooser=null;}
         web.removeJavascriptInterface("CoveAndroid");
         web.destroy();
         web=null;

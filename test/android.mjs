@@ -3,6 +3,7 @@ import { verifyMetrics } from './verify-metrics.mjs'
 // offline agents. No emulator, camera, credentials or user workspaces required.
 import assert from 'node:assert/strict'
 import { verifyArchive } from './verify-archive.mjs'
+import { verifyPhotos } from './photo_picker.mjs'
 
 export async function verifyAndroid({ page, a, click, goto }) {
   await page.setViewportSize({ width: 390, height: 844 })
@@ -79,7 +80,9 @@ export async function verifyAndroid({ page, a, click, goto }) {
   await click('left')
   await page.locator('[data-a^="chat:"][data-a$=".chat-shared"]:visible').click()
   await wait(() => peer().via && current()?.remote === 'chat-shared')
-  await draft.fill('Draft')
+  if (process.env.RIFF_PHOTO_CHECK) return verifyPhotos({ page, click, mobile: true })
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'draft')
+  await page.keyboard.type('Draft')
   await click('voice')
   await page.evaluate(() => window.coveVoiceUpdate(CoveAndroid.voiceId, 'listening', 'Voice', 0.3, 1))
   assert.equal(await page.locator('[data-voice-words]').textContent(), 'Voice')
@@ -122,6 +125,7 @@ export async function verifyAndroid({ page, a, click, goto }) {
     return result
   })
   assert.deepEqual(navigation, [true, false, '', 1, 'Draft Voice note'])
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'draft')
   await draft.fill('')
   await click('menu:models')
   const effort = page.locator('select#effort-range')
@@ -293,6 +297,13 @@ export async function verifyAndroid({ page, a, click, goto }) {
   await page.locator('.chat-row:visible').filter({ hasText: 'Archive' }).first().click()
   await wait(() => peer()?.via && current()?.remote?.startsWith('chat-in-orca-'))
   await page.getByText('Orca note 79', { exact: true }).waitFor()
+  await page.evaluate(() => { $('.transcript').scrollTop = 90 })
+  await click('left')
+  await page.locator('.chat-row:visible').filter({ hasText: 'Notebook' }).first().click()
+  await click('left')
+  await page.locator('.chat-row:visible').filter({ hasText: 'Archive' }).first().click()
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'draft')
+  assert.ok(await page.evaluate(() => endDistance($('.transcript')) <= 3))
   await send('from-mobile-archive')
   await page.getByText('ok-from-mobile-archive', { exact: true }).waitFor()
   assert.equal(await page.getByText('never-from-source').count(), 0)

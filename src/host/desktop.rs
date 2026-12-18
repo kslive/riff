@@ -78,6 +78,35 @@ pub struct Desktop {
     path: PathBuf,
     state: Mutex<State>,
 }
+impl super::Options {
+    fn screen_access(&self, request: bool) -> Value {
+        let Some(desktop) = self.desktop.as_deref().filter(|_| self.devices) else {
+            return json!({"enabled":false,"screenRecording":"disabled"});
+        };
+        let state = desktop.access(request).unwrap_or("unavailable");
+        json!({"enabled":true, "source":desktop.source(), "screenRecording":state})
+    }
+
+    pub(super) fn myness_status(&self) -> Result<Value> {
+        let name = super::Preferences::load(self)?.name(self).to_owned();
+        let desktop = self.screen_access(false);
+        Ok(json!({
+            "mac":name, "desktop":desktop, "devicesEnabled":self.devices,
+            "simulators":self.devices.then(super::devices::status),
+            "note":"Screen Recording is only for Mac windows and displays. Use myness_open for a running simulator. No Accessibility permission is required. A null count means the tool is unavailable."
+        }))
+    }
+
+    pub(super) fn request_screen_access(&self, req: &Value) -> Result<Value> {
+        ensure!(
+            req["permission"] == "screenRecording",
+            "only Screen Recording can be requested"
+        );
+        let name = super::Preferences::load(self)?.name(self).to_owned();
+        Ok(json!({"mac":name, "desktop":self.screen_access(true),
+            "note":"Only the user can approve on this Mac. Verify with myness_status. No screen or device was opened."}))
+    }
+}
 fn named(row: &Value, id: &str) -> bool {
     row.as_array()
         .is_some_and(|items| items.iter().any(|r| r["id"] == id))
@@ -142,6 +171,32 @@ impl Desktop {
         }
         Ok(reply)
     }
+    fn source(&self) -> &'static str {
+        if self.path.file_name().is_some_and(|p| p == "riff-surfaces") {
+            // macOS attributes the capture helper to the responsible launchd job.
+            "riff-host"
+        } else {
+            "Riff"
+        }
+    }
+    // Permission checks share the capture process with the current viewer.
+    // They never scan apps, pick a source or return a frame to an agent.
+    fn access(&self, request: bool) -> Result<&'static str> {
+        let mut s = self.state.lock().unwrap();
+        let reply = self.call(&mut s, json!({"type":"access","request":request}))?;
+        let state = match reply["screenAccess"].as_str() {
+            Some("granted") => "granted",
+            Some("notGranted") => "notGranted",
+            Some("requesting") => "requesting",
+            Some("needsSettings") => "needsSettings",
+            Some("settingsOpened") => "settingsOpened",
+            _ => bail!("invalid screen access response"),
+        };
+        if request || s.catalog["screenAccess"] != state {
+            s.last = None;
+        }
+        Ok(state)
+    }
     fn scan(&self, s: &mut State, force: bool) -> Result<()> {
         if s.last
             .is_some_and(|t| t.elapsed() < Duration::from_secs(if force { 1 } else { 10 }))
@@ -153,6 +208,7 @@ impl Desktop {
             row["apps"].is_array() && row["screens"].is_array(),
             "invalid source list"
         );
+        row["source"] = json!(self.source());
         let mut digest = DefaultHasher::new();
         row.hash(&mut digest);
         row["version"] = json!(format!("{:016x}", digest.finish()));

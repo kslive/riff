@@ -69,7 +69,11 @@ pub fn command(state: &Path, op: &str) -> Result<Value> {
         "invalid owner socket"
     );
     let mut stream = UnixStream::connect(path)?;
-    stream.set_read_timeout(Some(TIMEOUT))?;
+    let timeout = match op {
+        "myness-status" | "myness-request-access" => Duration::from_secs(20),
+        _ => TIMEOUT,
+    };
+    stream.set_read_timeout(Some(timeout))?;
     stream.set_write_timeout(Some(TIMEOUT))?;
     writeln!(stream, "{op}")?;
     let value: Value = serde_json::from_reader(stream.take(8192))?;
@@ -133,6 +137,13 @@ impl Host {
                 json!({"revoked":true})
             }
             "prepare_update" => json!({"ready":self.reserve_update()}),
+            "myness-status" => self.options.myness_status()?,
+            "myness-request-access" => {
+                let _guard = self.maintenance.read().unwrap();
+                ensure!(!*_guard, "maintenance");
+                self.options
+                    .request_screen_access(&json!({"permission":"screenRecording"}))?
+            }
             "cancel_update" => {
                 self.cancel_update();
                 json!({"cancelled":true})

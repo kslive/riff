@@ -92,6 +92,16 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      37: [
+        'Photo previews and more control over agent permissions',
+        [
+          'Use + on Mac or Android to attach up to six files. Photos appear in the draft as they load. Riff resizes large images on the device and keeps attachments in the right chat if you switch away.',
+          'Kimi now offers Ask, Auto-review and Full access. OMP profiles, including GLM and DeepSeek, offer Ask and Full access. New Kimi and OMP chats start in Ask. The host must allow terminal access for Full access to be available.',
+          'Open a chat at the latest reply with the message field ready for typing. Long plans fit in the Progress panel. On macOS you can enable local alerts for activity on linked Macs.',
+          'Agents can check Myness permissions on the Mac that owns a chat. View an active iOS simulator without granting access to the entire screen.',
+          'Update the app and each linked Riff Server to get the new permission choices. Wait for active requests to finish before restarting a server.',
+        ],
+      ],
       30: [
         'See new versions right in Riff',
         [
@@ -304,6 +314,16 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      37: [
+        'Миниатюры фото и новые режимы доступа для агентов',
+        [
+          'На Mac и Android нажми «+» и выбери до шести файлов. В черновике появятся миниатюры. Riff уменьшит крупные фото на устройстве и сохранит вложения в исходном чате, если переключиться во время загрузки.',
+          'У Kimi доступны «Спрашивать», «Автопроверка» и «Полный доступ». У профилей OMP, включая GLM и DeepSeek, есть «Спрашивать» и «Полный доступ». Новые чаты Kimi и OMP начинаются в режиме «Спрашивать». Для полного доступа владелец Мака должен разрешить терминал.',
+          'Чат открывается на последнем ответе, и можно сразу печатать. Длинные планы помещаются в панели «Прогресс». На macOS можно включить локальные уведомления о работе агентов на подключённых Маках.',
+          'Агенты могут проверить разрешения Myness на том Маке, где открыт чат. Для просмотра запущенного симулятора iOS не нужно разрешать запись всего экрана.',
+          'Чтобы появились новые режимы доступа, обнови приложение и каждый подключённый Riff Server. Перед перезапуском сервера дождись завершения активных запросов.',
+        ],
+      ],
       30: [
         'Обновления прямо в Riff',
         [

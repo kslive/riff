@@ -118,10 +118,10 @@ pub(crate) fn call(key: &str, name: &str, args: &Value) -> Result<Value> {
         "control request too large"
     );
     writeln!(stream, "{request}")?;
-    let timeout = if matches!(name, "session_import" | "sessions_list") {
-        45
-    } else {
-        3
+    let timeout = match name {
+        "session_import" | "sessions_list" => 45,
+        "myness_status" | "myness_request_access" => 20,
+        _ => 3,
     };
     let reply = receive(&stream, timeout)?;
     if let Some(error) = reply["error"].as_str() {
@@ -263,6 +263,25 @@ impl Chats {
         }
         if super::assistant::reserved(parent) {
             bail!("requires a regular conversation")
+        }
+        if matches!(name, "myness_status" | "myness_request_access") {
+            ensure!(
+                name == "myness_status" || (!owner.session.plan && owner.session.group.is_none()),
+                "Only a regular chat outside plan mode may request screen access"
+            );
+            drop(all);
+            if name == "myness_status" {
+                ensure!(
+                    arg.is_null() || arg == &json!({}),
+                    "status takes no arguments"
+                );
+                return options.myness_status();
+            }
+            ensure!(
+                arg == &json!({"permission":"screenRecording"}),
+                "invalid Myness access request"
+            );
+            return options.request_screen_access(arg);
         }
         if name == "myness_open" {
             ensure!(options.devices, "Simulator access is off on this Mac");

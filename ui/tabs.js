@@ -3,7 +3,7 @@ const documentsByChat = new Map()
 function workspaceFor(c) {
   if (!c) return null
   const id = [c.live ? 'host' : 'example', c.hostId, c.id].join('/')
-  if (!documentsByChat.has(id)) documentsByChat.set(id, { id, items: [], active: '', scroll: null })
+  if (!documentsByChat.has(id)) documentsByChat.set(id, { id, items: [], active: '' })
   return documentsByChat.get(id)
 }
 function resultList(c) {
@@ -23,18 +23,12 @@ function terminalIn(c) {
       )
     : null
 }
-function rememberThread(c) {
-  const thread = $('.transcript'),
-    w = workspaceFor(c)
-  if (w && thread && $('#shell').dataset.current === c?.id && !thread.querySelector('.chat-opening'))
-    w.scroll = thread.scrollTop
-}
 function returnToThread(c = current()) {
   const w = workspaceFor(c)
   hideTerminal()
   if (!w) return
   w.active = ''
-  if (w.scroll != null) c.restoreScroll = w.scroll
+  s.enterChat = c.id
 }
 function tabIcon(name) {
   const ext = name.split('.').pop().toLowerCase()
@@ -363,7 +357,6 @@ function presentDoc(c, ref, source) {
     d.node = null
     if (onScreenDoc === d) onScreenDoc = null
   }
-  rememberThread(c)
   hideTerminal()
   w.active = ref
   s.popup = ''

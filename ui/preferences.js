@@ -161,7 +161,29 @@ function preferenceDetail(p, page) {
     `<section><div class="pref-caption"><h2>${esc(title)}</h2></div><div class="pref-items">${rows}</div>${note ? '<p class="pref-note">' + esc(note) + '</p>' : ''}</section>`
   const pick = (key, label, yes) =>
     act(key, `<span class="grow">${esc(label)}</span>${yes ? icon('check', 16) : ''}`, 'line')
-  if (page === 'alerts' && android()) {
+  if (page === 'alerts' && desktop()) {
+    const a = ls.macAlerts || {}
+    const note = a.pending ? tr("Разреши уведомления в окне macOS.")
+      : a.blocked ? tr("Уведомления отключены в macOS. Открой настройки системы и разреши их для Riff.")
+      : a.failed ? tr("Не удалось запросить разрешение. Попробуй ещё раз.")
+      : tr("Riff сообщит о вопросах, запросах разрешения и ответах со всех Маков, даже если окно закрыто. В открытом чате баннеры не появляются.")
+    body = group(
+      tr("Все чаты"),
+      pick('alerts:on', tr("Включено"), !!a.enabled) + pick('alerts:off', tr("Выключено"), !a.enabled && !a.pending),
+      note,
+    ) + group(
+      tr("Содержание"),
+      pick('alerts:private', tr("Только статус"), !a.preview) +
+        pick('alerts:preview', tr("Текст ответов и вопросов"), !!a.preview),
+      tr("Текст может появиться на экране блокировки, если это разрешено в macOS."),
+    ) + group(
+      tr("Звук и показ"),
+      pick('alerts:sound', tr("Со звуком"), a.sound !== false) +
+        pick('alerts:silent', tr("Без звука"), a.sound === false) +
+        (a.enabled ? pick('alerts:test', tr("Отправить пробное уведомление"), false) : '') +
+        pick('alerts:system', tr("Настройки уведомлений macOS"), false),
+    )
+  } else if (page === 'alerts' && android()) {
     const on = alertsEnabled()
     const preview = window.CoveAndroid.alertPreviews?.(nativeTicket)
     body = group(
@@ -293,6 +315,9 @@ function preferenceAction(k, v, index) {
       }
       s.confirmRemove = false
     }
+  } else if (k === 'alerts' && desktop()) {
+    window.webkit?.messageHandlers?.chrome?.postMessage('alerts:' + v)
+    return
   } else if (k === 'alerts' && android()) {
     window.CoveAndroid.alerts?.(nativeTicket, v)
     return

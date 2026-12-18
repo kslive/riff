@@ -1,8 +1,10 @@
 import { verifyMetrics } from './verify-metrics.mjs'
 import { pilot } from './pilot.mjs'
+import { verifyPhotos } from './photo_picker.mjs'
 import { verifyQueue } from './queue-ui.mjs'
 import { verifyChoices } from './choice-sync.mjs'
 import { verifyAndroid } from './android.mjs'
+import { verifyMacAlerts } from './mac_alerts.mjs'
 import { verifyArchive, verifyStreamingSteps } from './verify-archive.mjs'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
@@ -74,8 +76,11 @@ try {
     await chat('chat-shared').click()
     await reply('ok-first')
     await wait(() => peer().via && current()?.remote === 'chat-shared' && current().loaded != null)
+    if (process.env.RIFF_PHOTO_CHECK) return verifyPhotos({ page, click })
     await verifyStreamingSteps(page)
     if (process.env.RIFF_CHOICE_SYNC === '1') return verifyChoices({ page, click, bridge, engine })
+    await verifyMacAlerts({ page, click })
+    if (process.env.RIFF_ALERT_CAPTURE) return
     await chat('chat-shared').click({ button: 'right' })
     await click('lib-title')
     await page.locator('#chat-name').fill('Лёша · Android')

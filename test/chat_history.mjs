@@ -269,6 +269,83 @@ await pilot(engine, async ({ page, goto, click }) => {
   })
   assert.equal(await view.locator('.chat-opening').count(), 0)
   assert.equal(await page.evaluate(() => qa.calls.length), 2)
+  // WebKit can keep scrolling the old layer even after its children have
+  // changed. Exercise motion explicitly: pilot normally disables animations.
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  const switching = await page.evaluate(() => {
+    const [left, right] = chats()
+    const rows = (chat, n) =>
+      Array.from({ length: n }, (_, i) => ({ role: 'user', text: chat + ' ' + i }))
+    left.messages = rows('Local', 150)
+    const remoteView = $('.transcript')
+    remoteView.scrollTop = 0
+    jumpLatest()
+    const jumped = endDistance(remoteView) <= 3
+    remoteView.scrollTop = 900
+    remoteView.scrollTo({ top: 0, behavior: 'smooth' })
+    right.draft = 'Saved draft'
+    qa.visit(qa.left)
+    const localView = $('.transcript')
+    const isolated = !remoteView.isConnected && endDistance(localView) <= 3
+    rebuildRuns()
+    draw()
+    const retained = localView === $('.transcript')
+    qa.visit(right.id)
+    const reopened = endDistance($('.transcript')) <= 3
+    const draft = $('#draft')
+    const ready = document.activeElement === draft && draft.value === 'Saved draft' &&
+      draft.selectionStart === draft.value.length && draft.selectionEnd === draft.value.length
+    chats()[0].messages.push(...rows('New', 50))
+    qa.visit(qa.left)
+    const last = $('.real-thread').lastElementChild
+    return {
+      jumped, isolated, retained, reopened, ready,
+      latest: last.textContent === 'New 49' &&
+        last.getBoundingClientRect().bottom <= $('.transcript').getBoundingClientRect().bottom &&
+        endDistance($('.transcript')) <= 3,
+    }
+  })
+  assert.deepEqual(switching, {
+    jumped: true, isolated: true, retained: true, reopened: true, ready: true, latest: true,
+  })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  // Use real sidebar clicks, including a re-selection. Neither a delayed
+  // refresh nor a routine redraw should steal focus from the reader.
+  const { left, right } = await page.evaluate(() => {
+    ls.peers[1].snapshot.chats[0].rev = ++chats()[1].turnRev
+    return { left: qa.left, right: qa.right }
+  })
+  await click('chat:' + right)
+  const atEnd = () => page.evaluate(() => endDistance($('.transcript')) <= 3)
+  const focused = () => page.evaluate(() => document.activeElement.id)
+  assert.equal(await focused(), 'draft')
+  assert.ok(await atEnd())
+  await page.evaluate(() => qa.respond({
+    session: {
+      id: 'same-name', status: 'working', rev: 2, pages: 1, archived: 1,
+      queued: 1,
+    },
+    queue: [{ nonce: 'one', text: 'Queued message' }],
+    messages: [...current().messages, { role: 'assistant', text: 'Just arrived. '.repeat(250) }],
+  }))
+  await view.getByText(/^Just arrived/).waitFor()
+  await page.locator('.queue-list').waitFor()
+  assert.ok(await atEnd())
+  await page.keyboard.type('!')
+  assert.equal(await page.locator('#draft').inputValue(), 'Saved draft!')
+  await page.evaluate(() => { $('.transcript').scrollTop = 500 })
+  await page.locator('#find').focus()
+  await page.evaluate(() => { rebuildRuns(); draw() })
+  assert.equal(await focused(), 'find')
+  assert.ok(await page.evaluate(() => Math.abs($('.transcript').scrollTop - 500) <= 1))
+  await click('chat:' + right)
+  assert.equal(await focused(), 'draft')
+  assert.ok(await atEnd())
+  await click('chat:' + left)
+  assert.equal(await page.locator('#draft').inputValue(), '')
+  assert.equal(await focused(), 'draft')
+  assert.ok(await atEnd())
+  console.log(engine, 'PASS isolated scrolling, long jump, entry at latest, saved draft, focus and refresh')
   // Recreate a cold remote chat without an excerpt. Check a narrow viewport,
   // offline state, retry, and a draft typed while history is on the wire.
   await page.setViewportSize({ width: 360, height: 720 })
@@ -276,6 +353,7 @@ await pilot(engine, async ({ page, goto, click }) => {
     qa.visit(qa.left)
     ls.runs.pop()
     const remote = ls.peers[1]
+    remote.snapshot.chats[0].rev = 1
     remote.snapshot.chats[0].lastPublic = ''
     remote.offline = true
     rebuildRuns()
@@ -283,7 +361,12 @@ await pilot(engine, async ({ page, goto, click }) => {
   })
   assert.match(await view.innerText(), /Мак не в сети/)
   assert.equal(await view.locator('.opening-lines').count(), 0)
-  assert.equal(await page.evaluate(() => qa.calls.length), 2)
+  assert.equal(await focused(), 'draft')
+  assert.deepEqual(await page.evaluate(() => qa.calls), [
+    [false, 0],
+    [true, 1],
+    [true, 0],
+  ])
   await page.evaluate(() => {
     ls.peers[1].offline = false
     draw()

@@ -4,22 +4,25 @@
 
 Open source · MIT · Apple Silicon and ARM64
 
-## [0.1.20 · See new versions right in Riff](https://github.com/kslive/riff/releases/tag/v0.1.20)
+## [0.1.27 · Photo previews and more control over agent permissions](https://github.com/kslive/riff/releases/tag/v0.1.27)
 
-**17 December 2026** · Build 30 · Release
+**18 December 2026** · Build 37 · Release
 
 **A lightweight Orca clone with a Rust core.** Chat with coding agents, run commands and review the result in one window.
 
 ![A chat, a radio player preview, terminal test results and a Progress panel.](release/hero.en.png)
 
-- A small banner on Mac and Android shows the new version and lets you start the update. Watch the download progress without leaving your chat.
-- Close the banner to hide it until the next version. You can still update in Settings at any time.
+- Use + on Mac or Android to attach up to six files. Photos appear in the draft as they load. Riff resizes large images on the device and keeps attachments in the right chat if you switch away.
+- Kimi now offers Ask, Auto-review and Full access. OMP profiles, including GLM and DeepSeek, offer Ask and Full access. New Kimi and OMP chats start in Ask. The host must allow terminal access for Full access to be available.
+- Open a chat at the latest reply with the message field ready for typing. Long plans fit in the Progress panel. On macOS you can enable local alerts for activity on linked Macs.
+- Agents can check Myness permissions on the Mac that owns a chat. View an active iOS simulator without granting access to the entire screen.
+- Update the app and each linked Riff Server to get the new permission choices. Wait for active requests to finish before restarting a server.
 
 | Package | Download | Size |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.20/Riff-macOS.zip) | 48.0 MB |
-| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.20/Riff-arm64.apk) | 38.7 MB |
-| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.20/Riff-Server.zip) | 2.8 MB |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.27/Riff-macOS.zip) | 46.0 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.27/Riff-arm64.apk) | 38.7 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.27/Riff-Server.zip) | 2.8 MB |
 
 ### Assistant · What needs my input?
 
@@ -46,7 +49,22 @@ Check for updates in Settings → Management → Riff. The Mac can fetch public 
 
 These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.
 
-[Checksums](https://github.com/kslive/riff/releases/download/v0.1.20/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.20/Riff-Releases.html) · [Explore Riff](../README.md)
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.27/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.27/Riff-Releases.html) · [Explore Riff](../README.md)
+
+## [0.1.20 · See new versions right in Riff](https://github.com/kslive/riff/releases/tag/v0.1.20)
+
+**17 December 2026** · Build 30 · Release
+
+- A small banner on Mac and Android shows the new version and lets you start the update. Watch the download progress without leaving your chat.
+- Close the banner to hide it until the next version. You can still update in Settings at any time.
+
+| Package | Download | Size |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.20/Riff-macOS.zip) | 48.0 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.20/Riff-arm64.apk) | 38.7 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.20/Riff-Server.zip) | 2.8 MB |
+
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.20/SHA256SUMS)
 
 ## [0.1.19 · Open chats on another Mac without a blank screen](https://github.com/kslive/riff/releases/tag/v0.1.19)
 

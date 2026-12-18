@@ -75,6 +75,8 @@ pub struct Options {
     pub panels: Option<PathBuf>,
     pub name: String,
     pub devices: bool,
+    // Chat tools and paired clients must talk to the same signed capture process.
+    pub desktop: Option<Arc<desktop::Desktop>>,
     pub quotas: bool,
     pub profiles: Vec<Profile>,
     pub scanner: Option<catalog::Scanner>,
@@ -102,7 +104,6 @@ pub struct Host {
     release_inbox: crate::ota::Inbox,
     releases: Option<std::path::PathBuf>,
     updates: Option<updates::Cache>,
-    desktop: Option<desktop::Desktop>,
     simulators: devices::Catalog,
     checkout: workspace::Checkout,
     browser: workspace::Browser,
@@ -170,11 +171,11 @@ impl Host {
         Ok(())
     }
     pub fn enable_desktop(&mut self) -> Result<()> {
-        self.desktop = Some(desktop::Desktop::bundled()?);
+        self.options.desktop = Some(Arc::new(desktop::Desktop::bundled()?));
         Ok(())
     }
     pub fn enable_server_desktop(&mut self) -> Result<()> {
-        self.desktop = Some(desktop::Desktop::service()?);
+        self.options.desktop = Some(Arc::new(desktop::Desktop::service()?));
         Ok(())
     }
     pub fn enable_primary(&mut self) {
@@ -232,7 +233,6 @@ impl Host {
                 release_inbox: crate::ota::Inbox::default(),
                 releases: None,
                 updates: None,
-                desktop: None,
                 simulators: Default::default(),
                 checkout: Default::default(),
                 browser: Default::default(),
@@ -310,7 +310,7 @@ impl Host {
                 if let Some(peers) = &self.primary {
                     peers.release(&g.device)
                 }
-                if let Some(d) = &self.desktop {
+                if let Some(d) = &self.options.desktop {
                     d.release(&g.device)
                 }
                 return Ok(json!({"data":true}));
@@ -362,7 +362,7 @@ impl Host {
                 .forward(&device, req),
             Some("release_view") => {
                 let endpoint = routes::endpoint_id(&device, req)?;
-                if let Some(d) = &self.desktop {
+                if let Some(d) = &self.options.desktop {
                     d.release(&endpoint)
                 }
                 let owner = endpoint + ":";
@@ -527,7 +527,9 @@ impl Host {
                 "answer",
                 req,
             ),
+            Some("myness_request_access") => self.options.request_screen_access(req),
             Some("open_surface" | "surface_frame") => self
+                .options
                 .desktop
                 .as_ref()
                 .context("screen sharing disabled")?
@@ -843,6 +845,7 @@ mod tests {
             profiles: vec![],
             scanner: None,
             devices: false,
+            desktop: None,
             quotas: false,
         };
         let (host, invites) = Host::create(opt, "127.0.0.1:8000".parse().unwrap(), 1).unwrap();
@@ -883,6 +886,7 @@ mod tests {
             profiles: vec![],
             scanner: None,
             devices: false,
+            desktop: None,
             quotas: false,
         };
         let (host, codes) = Host::create(opt, listener.local_addr().unwrap(), 1).unwrap();

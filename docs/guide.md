@@ -8,7 +8,11 @@ Riff follows your device language by default. It uses Russian on a Russian syste
 
 1. Unzip `Riff-macOS.zip`, move `Riff.app` to Applications and open it. Choose **Set up this Mac** or press **⌘I**. Choose a working folder and address. Existing installations can keep their profile.
 2. The first setup enables the primary Mac, agents, terminal and Myness. Turn off anything you do not need before inviting another device. Commands run with the privileges of the signed-in user. The working folder is the starting location. The shell can also access other files available to that user.
-3. Click **+** beside the Mac, choose an agent profile and select a model. Available reasoning levels depend on the provider. New chats use full access where the profile supports it. To review actions, open the shield menu and select **Ask** before sending a message.
+3. Click **+** beside the Mac, choose an agent profile and select a model. Available reasoning levels depend on the provider. New Kimi and OMP chats start in **Ask**. Codex and Claude start in **Full access** where supported. Use the permissions menu beside the message field to set the mode for the next turn.
+
+## Photos and files
+
+Click **+** beside the message field and select up to six files. On Android you can also choose photos from the gallery. Wait for the previews before sending. Riff converts HEIC photos to JPEG and resizes large images on your device to fit the shared 2.2 MB upload limit. You can remove a file by clicking its preview. After sending, the message lists the file names.
 
 ## Another Mac
 
@@ -25,6 +29,12 @@ Open **⌘N → Nearby** on the main Mac. Choose the server and use a trusted SS
 Install `Riff-arm64.apk` on an ARM64 phone or tablet running Android 9 or later. On the main Mac, press **⌘I** or open **Connect a Mac → Show this Mac’s QR code**. Scan the invitation QR code or enter it manually within three minutes. The primary Mac routes traffic to the other linked Macs while it is online. Keep the existing app installed when [updating](updates.md).
 
 ### Agent notifications
+
+**On Mac**, open **Settings → Agent notifications**, turn notifications on and allow them in macOS. Riff sends a test notification the first time you grant access. If you previously denied access, use the macOS notification settings link to allow notifications for Riff.
+
+Keep Riff running to receive notifications from this Mac and linked Macs. You can close the window. Riff stays quiet for the chat you are reading. Click a banner to open the corresponding conversation. You still approve actions separately. Chat names and message text are hidden by default. You can enable previews, turn off sound or send another test notification in the same section.
+
+**On Android**
 
 1. Update the main Mac, then the Android app. Keep Riff running on the main Mac and make sure your phone can reach it. If you also use the standalone server, update it when its agents are idle.
 2. Allow notifications when Riff offers them after pairing, or open **Settings → Agent notifications** on Android. You can turn them off there. The quiet connection notification has a stop button too.
@@ -47,6 +57,7 @@ When first enabled, only pending requests appear. After a connection loss Riff c
 | Review a question or file | Open **Progress**. Files and terminals open in their own tabs next to the chat. |
 | Review work across Macs | Choose **Tasks**. On a phone, swipe in from the left to open the sidebar. |
 | Inspect a simulator | Open **Myness**. Android emulator input is supported. Mac windows, screens and the iOS Simulator are view-only. |
+| Request Screen Recording | Select a chat on the source Mac, then choose **Myness → Windows and screen → Request access**. Confirm in macOS on the source Mac and select **Check again**. For a simulator, choose its device tile. It works without Mac Screen Recording. |
 | Pin a plugin reading | Open **Usage → Plugin metrics** on the Mac that owns the panel. Click a reading to pin or unpin it. The list appears when a plugin publishes metrics. [Plugin API](plugin-metrics.md) |
 | Check tools and quotas | Type `/mcp` in the relevant chat. Open **Usage** in the sidebar for usage. The download icon checks CLI updates. |
 | Inspect a command | Expand the action group and select the command. Available output depends on the provider. |
@@ -55,6 +66,10 @@ When first enabled, only pending requests appear. After a connection loss Riff c
 | Update Riff itself | Open **Settings → Management → Riff** and choose **Check**. |
 
 Provider accounts and prices belong to each provider. Riff has no shared sign-in. Stopping a host ends its terminal sessions.
+
+### Interrupted turns
+
+When a turn fails, Riff shows the reason if the provider supplies a recognized error. Progress pauses the active step. Open saved results from the conversation and check the last actions before sending a new message. Riff never replays the interrupted request automatically.
 
 ### Copy or delete a chat
 

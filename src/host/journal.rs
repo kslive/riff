@@ -357,10 +357,16 @@ pub fn agent_call(dir: &Path, key: &str, name: &str, args: &Value) -> Result<Val
             std::time::Duration::from_millis(1500)
         )?)),
         "tasks_list" => Ok(json!(load(dir)?)),
-        "terminal_request" | "terminal_status" | "plugin_publish" | "plugin_list"
-        | "worker_list" | "worker_start" | "worker_read" | "worker_stop" => {
-            super::chats::control::call(key, name, args)
-        }
+        "myness_status"
+        | "myness_request_access"
+        | "terminal_request"
+        | "terminal_status"
+        | "plugin_publish"
+        | "plugin_list"
+        | "worker_list"
+        | "worker_start"
+        | "worker_read"
+        | "worker_stop" => super::chats::control::call(key, name, args),
         "progress_read" => Ok(json!(load(dir)?.into_iter().find(|r| r.id == key))),
         "answer" => bail!("only the connected user answers"),
         _ => change(dir, key, name, args),
@@ -418,6 +424,8 @@ fn tools_for(key: &str) -> Vec<Value> {
             ]);
         } else {
             list.extend([
+          tool("myness_status","Check Myness screen recording permission, sharing and active iOS / Android simulator counts on this chat’s Mac. Проверить разрешения, шаринг экрана и симуляторы. No prompt, screenshots or app names. Call before myness_request_access.",json!({})),
+          tool("myness_request_access","Only when the user explicitly asks for screen sharing permissions on this Mac, ask macOS for Screen Recording or open its settings. Запросить доступ к записи экрана на этом Маке. Never grants access. For simulators alone use myness_open. Recheck with myness_status.",json!({"permission":{"type":"string","enum":["screenRecording"]}})),
           tool("terminal_status","Check this chat's interactive terminal request. No terminal output or keystrokes.",json!({})),
           tool("terminal_request","Propose an interactive tab in this chat. The user must start it. Pass a program and literal args. For Claude resume, pass resume=true and argv=[] and finish the current turn.",json!({"label":text,"argv":{"type":"array","items":text,"maxItems":22},"resume":{"type":"boolean"}})),
           tool("plugin_open","Show an installed panel on this Mac when the user asks to open it. Use the id from plugin_list.",json!({"id":text})),
@@ -445,7 +453,7 @@ fn tools_for(key: &str) -> Vec<Value> {
                 t["inputSchema"]["properties"]["present"] = json!({"type":"boolean","description":"When the user asks to see this file, open a background tab in this chat. No outside application is started."})
             }
             "myness_open" if std::env::var_os("COVE_CONTROL").is_some() => {
-                t["description"]=json!("Present an already active simulator on this Mac when the user asks. No device launch. Provide the platform or exact name if known. No progress plan required.");
+                t["description"]=json!("Present an already active simulator on this Mac. No device launch or Screen Recording required. Provide the platform or exact name if known. For sharing access see myness_status and myness_request_access. No progress plan required.");
                 t["inputSchema"]["properties"]["platform"] =
                     json!({"type":"string","enum":["any","ios","android"]});
                 t["inputSchema"]["properties"]["target"] = json!({"type":"string","maxLength":160,"description":"Exact simulator name or id, only if known."});

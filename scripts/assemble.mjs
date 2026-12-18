@@ -96,6 +96,8 @@ const panels = Object.fromEntries(
     }),
   ),
 )
+// Panel builds finish in arbitrary order. Both clients ship the same HTML.
+hashes.sort()
 const style =
   font +
   theme() +
@@ -175,6 +177,7 @@ const source = [
   'ota',
   'commands',
   'compose',
+  'attachments',
   'chat-queue',
   'chat-choice',
   'agent-picker',

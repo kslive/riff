@@ -60,40 +60,51 @@ fn android_list(raw: &str) -> Vec<Device> {
         })
         .collect()
 }
-fn emulators() -> Vec<Device> {
-    run("adb", &["devices", "-l"])
-        .ok()
-        .map(|bytes| android_list(&String::from_utf8_lossy(&bytes)))
-        .unwrap_or_default()
+fn emulators() -> Result<Vec<Device>> {
+    let bytes = run("adb", &["devices", "-l"])?;
+    let raw = String::from_utf8_lossy(&bytes);
+    ensure!(raw.contains("List of devices attached"), "invalid adb list");
+    Ok(android_list(&raw))
 }
-fn simulators() -> Vec<Device> {
+fn simulators() -> Result<Vec<Device>> {
     let mut out = Vec::new();
-    if let Ok(bytes) = run("xcrun", &["simctl", "list", "devices", "booted", "--json"]) {
-        if let Ok(v) = serde_json::from_slice::<Value>(&bytes) {
-            for d in v["devices"]
-                .as_object()
-                .into_iter()
-                .flat_map(|x| x.values())
-                .filter_map(Value::as_array)
-                .flatten()
+    let bytes = run("xcrun", &["simctl", "list", "devices", "booted", "--json"])?;
+    let v: Value = serde_json::from_slice(&bytes)?;
+    for d in v["devices"]
+        .as_object()
+        .context("invalid simctl list")?
+        .values()
+        .filter_map(Value::as_array)
+        .flatten()
+    {
+        if let (Some(key), Some(name)) = (d["udid"].as_str(), d["name"].as_str()) {
+            if d["state"] == "Booted"
+                && key.len() == 36
+                && key.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
             {
-                if let (Some(key), Some(name)) = (d["udid"].as_str(), d["name"].as_str()) {
-                    if d["state"] == "Booted"
-                        && key.len() == 36
-                        && key.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
-                    {
-                        out.push(Device {
-                            id: format!("ios-{key}"),
-                            name: name.into(),
-                            detail: format!("iOS · {}", &key[..6]),
-                            control: false,
-                        })
-                    }
-                }
+                out.push(Device {
+                    id: format!("ios-{key}"),
+                    name: name.into(),
+                    detail: format!("iOS · {}", &key[..6]),
+                    control: false,
+                })
             }
         }
     }
-    out
+    Ok(out)
+}
+
+// Counts are all a chat needs to distinguish an empty picker from a missing
+// tool. Keep serial numbers, display names, window titles and frames out.
+pub(super) fn status() -> Value {
+    fn summary(devices: Result<Vec<Device>>, control: bool) -> Value {
+        json!({"available":devices.is_ok(), "active":devices.ok().map(|d| d.len()), "control":control})
+    }
+    std::thread::scope(|scope| {
+        let ios = scope.spawn(simulators);
+        let android = emulators();
+        json!({"ios":summary(ios.join().unwrap(), false), "android":summary(android, true)})
+    })
 }
 fn android_display(raw: &str) -> Result<Option<u64>> {
     let hardware: Vec<_> = raw
@@ -215,7 +226,7 @@ fn gesture(req: &Value, w: u32, h: u32, screen: &str) -> Result<Vec<String>> {
 }
 pub fn request(req: &Value) -> Result<Value> {
     if req["type"] == "devices" {
-        let mut list = emulators();
+        let mut list = emulators().unwrap_or_default();
         for device in list.iter_mut().take(16) {
             if let Some(tid) = device.id.strip_prefix("android-") {
                 if let Ok(value) = run(
@@ -231,14 +242,14 @@ pub fn request(req: &Value) -> Result<Value> {
                 }
             }
         }
-        list.extend(simulators());
+        list.extend(simulators().unwrap_or_default());
         return Ok(json!(list));
     }
     let key = req["device"].as_str().context("no device selected")?;
     let list = if key.starts_with("android-") {
-        emulators()
+        emulators()?
     } else {
-        simulators()
+        simulators()?
     };
     let d = list.iter().find(|d| d.id == key).context("device closed")?;
     let (data, w, h, screen) = shot(d)?;

@@ -41,7 +41,12 @@ def main():
             "mcp_servers.cove.command=" + json.dumps(str(binary)),
             "-c",
             "mcp_servers.cove.args="
-            + json.dumps(["mcp", "--state", str(state), "--run", "chat-probe"]),
+            + json.dumps(["mcp", "--state", str(state), "--run", "chat-probe",
+                          "--control", str(base / "unused-control.sock")]),
+            "-c",
+            'skills.config=[{name="orca-progress",enabled=false},{name="myness",enabled=false}]',
+            "-c",
+            'mcp_servers.cove.tools.myness_status.approval_mode="approve"',
             "-c",
             'mcp_servers.cove.tools.progress_read.approval_mode="approve"',
             "-c",
@@ -116,9 +121,9 @@ def main():
             preset = config["mcp_servers"]["cove"]["tools"]
             assert all(
                 preset[name]["approval_mode"] == "approve"
-                for name in ("progress_read", "progress_report")
+                for name in ("progress_read", "progress_report", "myness_status")
             )
-            assert "plugin_publish" not in preset
+            assert "plugin_publish" not in preset and "myness_request_access" not in preset
             print(
                 "PASS per-tool approval preset accepted for progress_read and progress_report"
             )
@@ -129,9 +134,9 @@ def main():
             assert panel and "progress_read" in panel["tools"], (
                 "Riff not available as an MCP server"
             )
-            print(
-                "PASS installed Codex discovered Riff tools via stdio. No model turn sent."
-            )
+            assert {"myness_status", "myness_open", "myness_request_access"} <= set(panel["tools"])
+            print("PASS installed Codex discovered all three Myness tools via stdio. "
+                  "No model turn or system request sent.")
         finally:
             signal.alarm(0)
             child.stdin.close()

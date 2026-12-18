@@ -45,8 +45,7 @@ function back() {
     s.preview = false
     ls.activeDevice = null
   } else if (s.terminal?.max) s.terminal.max = false
-  else if (s.terminal && !getLayout().full) hideTerminal()
-  else if (selectedDoc() && !getLayout().full) returnToThread()
+  else if ((s.terminal || selectedDoc()) && !getLayout().full) returnToThread()
   else if (s.full && !small()) s.full = false
   else if (s.panel) closePanel()
   else if (s.voice) s.voice = false
@@ -63,7 +62,7 @@ function back() {
 function growDraft(el) {
   const button = el.closest('.composer')?.querySelector('[data-a="send"]')
   const c = current()
-  if (button) button.disabled = !!c?.submitting || (!el.value.trim() && !c?.files?.length)
+  if (button) button.disabled = !!c?.submitting || readingFiles(c) || (!el.value.trim() && !c?.files?.length)
   if (el.id === 'assistant-note') updateHubButton(el)
   if (el.id === 'draft' && c?.agentChat) syncQueue(c)
   const shape = [el.value, el.clientWidth, s.scale].join('|')
@@ -94,6 +93,7 @@ function action(a, anchor) {
   if (k.startsWith('figure-')) return visualAction(k, anchor)
   if (k.startsWith('job-')) return jobAction(a)
   if (k === 'latest') return jumpLatest()
+  if (k === 'paused-results' && c?.failed && resultList(c).length) return showResults()
   if (k === 'panel-link') return followPanel(c, v)
   if (k === 'copy-trace')
     return clipboardPut(anchor.closest('.trace-part').querySelector('pre').textContent, tr("Скопировано"))
@@ -337,6 +337,7 @@ function action(a, anchor) {
     s.voice = false
     if (k === 'voiceok' && c) c.draft = tr("Покажи плеер на планшете")
   } else if (k === 'send') {
+    if (readingFiles(c)) return
     if (c && submitCommand(c)) return
     if (!c?.draft.trim() && !c?.files?.length) return
     if (c.agentChat) return sendTurn(c)
@@ -539,6 +540,7 @@ function start() {
       return
     }
     if (el.id === 'draft' && current()) {
+      delete el.__entryValue
       current().draft = el.value
       growDraft(el)
       commandMenu(el, true)

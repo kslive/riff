@@ -241,6 +241,7 @@ async function request(method, arg = {}) {
         r.hostLabel,
         r.hasProgress,
         r.status,
+        r.progressStatus,
         r.answer,
         preferences,
       ])

@@ -250,9 +250,10 @@ function switchChat(id) {
   s.assistant = false
   assistantState.listening = false
   s.voice = false
-  rememberThread(current())
   s.id = id
-  if (workspaceFor(c).scroll != null) c.restoreScroll = workspaceFor(c).scroll
+  // An explicit choice, including the already selected row, opens the
+  // latest message. A snapshot of that chat is not a new navigation.
+  s.enterChat = id
   s.hostId = c.hostId
   s.terminal = terminalFor(c)
   s.popup = ''

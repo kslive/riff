@@ -229,6 +229,49 @@
 .action-note > .icon {
   flex: none;
 }
+.paused-turn {
+  align-self: stretch;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--hair);
+  border-radius: 12px;
+  background: var(--tint);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.paused-turn strong,
+.paused-turn button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.paused-turn .icon {
+  flex: none;
+}
+.paused-turn strong .icon {
+  color: var(--amber);
+}
+.paused-turn p {
+  margin: 5px 0 0;
+  white-space: pre-wrap;
+  user-select: text;
+}
+.paused-turn button {
+  min-height: 36px;
+  color: var(--blue);
+  text-align: left;
+  padding: 0;
+  margin: 4px 0 -7px;
+}
+.paused-turn button:hover {
+  text-decoration: underline;
+}
+@media (pointer: coarse) {
+  .paused-turn button {
+    min-height: 44px;
+  }
+}
 .action-note .hint {
   margin-left: 3px;
   font-size: 11.5px;

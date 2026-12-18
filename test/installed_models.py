@@ -151,6 +151,16 @@ max_context_size=131072
             )
             v = call("session/new", cwd=tmp, mcpServers=[])
             sid = v["sessionId"]
+            if name == "kimi":
+                for mode in ("auto", "default", "yolo", "default"):
+                    v = call(
+                        "session/set_config_option",
+                        sessionId=sid,
+                        configId="mode",
+                        value=mode,
+                    )
+                    assert option(v, "mode")["currentValue"] == mode
+                print("Kimi · verified all permission modes and reset to Ask", flush=True)
             m = option(v, "model")
             ids = [opt["value"] for opt in m["options"]]
             expected = (

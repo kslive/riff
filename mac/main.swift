@@ -51,6 +51,41 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
   let dictation = Dictation()
   let vault = WorkspaceVault()
   private var wake: WakePolicy?
+  private var agentAlerts: AgentAlerts?
+  private var alertDestination: [String: String]?
+
+  func applicationWillFinishLaunching(_ notification: Notification) {
+    guard !smoke else { return }
+    let alerts = AgentAlerts()
+    agentAlerts = alerts
+    alerts.isViewing = { [weak self] in
+      guard let window = self?.window else { return false }
+      return NSApp.isActive && window.isKeyWindow && window.isVisible && !window.isMiniaturized
+        && window.attachedSheet == nil
+    }
+    alerts.changed = { [weak self] state in
+      self?.web?.callAsyncJavaScript("window.riffMacAlerts?.(value)",
+        arguments: ["value": state], in: nil, in: .page, completionHandler: nil)
+    }
+    alerts.report = { [weak self] message in
+      self?.web?.callAsyncJavaScript("toast(message)", arguments: ["message": message],
+        in: nil, in: .page, completionHandler: nil)
+    }
+    alerts.open = { [weak self] target in
+      self?.alertDestination = target
+      self?.openAlertDestination()
+    }
+  }
+  private func openAlertDestination() {
+    guard !firstLoad, let target = alertDestination else { return }
+    alertDestination = nil
+    reopenWindow()
+    web.callAsyncJavaScript("window.riffMacOpenAlert(value)", arguments: ["value": target],
+      in: nil, in: .page, completionHandler: nil)
+  }
+  func applicationDidBecomeActive(_ notification: Notification) {
+    agentAlerts?.refresh()
+  }
   private func updateWakeMenu() {
     guard let wake else { return }
     web.evaluateJavaScript(
@@ -216,7 +251,10 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
     guard !smoke, let web else { return }
     web.evaluateJavaScript("window.riffKeyWindow?.(\(window.isKeyWindow))")
   }
-  func windowDidBecomeKey(_ notification: Notification) { syncWindowActivity() }
+  func windowDidBecomeKey(_ notification: Notification) {
+    syncWindowActivity()
+    agentAlerts?.clearVisible()
+  }
   func windowDidResignKey(_ notification: Notification) { syncWindowActivity() }
   func windowDidEnterFullScreen(_ notification: Notification) {
     web.evaluateJavaScript("document.body.classList.add('full-screen');geometry()")
@@ -247,10 +285,14 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
         NSApp.activate(ignoringOtherApps: true)
       }
       syncWindowActivity()
+      agentAlerts?.refresh()
+      agentAlerts?.publish()
+      openAlertDestination()
       if first, let config = resume {
         launch(config, quiet: true)
         return
       }
+      agentAlerts?.sources(owner: localKey, primary: primaryHost)
       web.evaluateJavaScript(
         "window.coveOwner=\(jsonString(localKey ?? ""));window.coveHostStarted()")
       return
@@ -288,6 +330,11 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
     _ content: WKUserContentController, didReceive message: WKScriptMessage
   ) {
     guard message.frameInfo.isMainFrame, message.webView === web else { return }
+    if message.name == "chrome", let body = message.body as? [String: Any],
+      let focus = body["alertFocus"] as? [String: Any] {
+      agentAlerts?.focus(focus)
+      return
+    }
     if message.name == "chrome", let op = message.body as? String {
       if op == "dark" || op == "light" {
         setAppearance(op == "dark")
@@ -298,6 +345,10 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
       {
         RiffLanguage.select(value, persist: !smoke)
         configureMenus()
+      } else if op.hasPrefix("alerts:"), NSApp.isActive, window.isKeyWindow,
+        window.attachedSheet == nil
+      {
+        agentAlerts?.select(String(op.dropFirst(7)))
       } else if op.hasPrefix("wake:"), NSApp.isActive, window.isKeyWindow,
         window.attachedSheet == nil,
         let mode = WakePolicy.Mode(rawValue: String(op.dropFirst(5)))
@@ -386,6 +437,7 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
     }
   }
   func syncLinks() {
+    agentAlerts?.sources(owner: localKey, primary: primaryHost)
     guard !smoke, primaryHost, let requests, process?.isRunning == true else { return }
     controlQueue.async {
       guard let stored = cove_save_native() else { return }
@@ -431,6 +483,7 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
       }
       resume = nil
       localKey = nil
+      agentAlerts?.sources(owner: nil, primary: false)
       saveWorkspace()
       requests = nil
       replies = nil
@@ -490,6 +543,7 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
         DispatchQueue.main.async {
           guard let self, self.process === task else { return }
           self.wake?.work(false)
+          self.agentAlerts?.sources(owner: nil, primary: false)
         }
       }
       try host.run()
@@ -559,15 +613,18 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
       process = nil
       wake?.work(false)
     }
-    if quiet { web.evaluateJavaScript("window.coveHostStarted()") }
+    if quiet {
+      agentAlerts?.sources(owner: nil, primary: false)
+      web.evaluateJavaScript("window.coveHostStarted()")
+    }
     shareError(
       riffText(
         "Не удалось запустить хост. Проверь выбранную сеть, папку и доступ к Связке ключей.",
         "Couldn’t start the host. Check the network, folder and Keychain access."))
   }
-  // Closing a workspace window must not interrupt a phone's turn or remote PTY.
+  // Keep the host and any direct notification subscriptions alive on window close.
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-    process?.isRunning != true
+    process?.isRunning != true && agentAlerts?.watchingInBackground != true
   }
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
   {

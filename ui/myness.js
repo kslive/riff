@@ -101,7 +101,7 @@ function surfaceSection(p) {
 }
 function showScreens(p) {
   const d = desktopOn(p)
-  if (!d) return ''
+  if (!d || d.capture === false) return ''
   return d.screens
     .map((v, i) =>
       act(
@@ -112,6 +112,65 @@ function showScreens(p) {
       ),
     )
     .join('')
+}
+function screenAccessSource(p) {
+  return p.desktop?.source === 'riff-host' ? 'riff-host' : 'Riff'
+}
+function screenAccessHint(p, source = screenAccessSource(p)) {
+  return tr("Разреши запись экрана для ") + source + tr(" на Маке ") + p.name
+}
+function screenAccessCard(p) {
+  const d = desktopOn(p)
+  if (!s.live || p.offline || d?.capture !== false) return ''
+  const access = d.screenAccess
+  const supported = ['notGranted', 'needsSettings', 'requesting', 'granted'].includes(access)
+  const sending = myState(p).accessPending === 'request' || access === 'requesting'
+  const granted = access === 'granted'
+  const note = !supported
+    ? tr("Обнови Riff на ") + p.name + tr(", чтобы запросить доступ. Симуляторы доступны отдельно.")
+    : granted
+      ? tr("Доступ разрешён. Пока не удалось получить список окон.")
+      : sending
+        ? tr("Подтверди запись экрана в macOS на ") + p.name + ' · ' + screenAccessSource(p)
+        : screenAccessHint(p) + tr(". Для симуляторов доступ не нужен.")
+  const label = access === 'needsSettings' ? tr("Открыть настройки") : tr("Запросить доступ")
+  const ask = supported && !granted && !sending
+  return `<section class="my-access" aria-live="polite">
+    ${icon('screen-share', 17)}<div><b>${tr("Окна и экран")}</b>
+    <p>${esc(note)}</p>
+    ${ask ? act('my-access', esc(label), 'my-access-cta', label + ' · ' + p.name) : ''}
+    ${supported ? act('my-recheck', esc(tr("Проверить снова")), 'my-recheck') : ''}
+    </div></section>`
+}
+async function checkScreenAccess(p, request) {
+  const st = myState(p)
+  const active = () =>
+    peer() === p && s.panel === 'myness' && !s.preview && $('.myness')?.dataset.host === p.host
+  if (st.accessPending || !s.live || !active() || p.offline) return
+  const d = desktopOn(p)
+  if (!d || d.capture !== false || !d.screenAccess) return
+  if (request && !['notGranted', 'needsSettings'].includes(d.screenAccess)) return
+  st.accessPending = request ? 'request' : 'check'
+  try {
+    if (request) {
+      const result = await rpc(p, { type: 'myness_request_access', permission: 'screenRecording' })
+      if (!active()) return
+      const state = result?.desktop?.screenRecording
+      if (state === 'settingsOpened') toast(tr("Открыты настройки на ") + p.name)
+      else if (state === 'requesting') toast(tr("Подтверди запись экрана в macOS на ") + p.name)
+      else if (state !== 'granted' && state !== 'needsSettings') throw Error('access unavailable')
+    }
+    if (p.loading) await p.loading
+    if (active()) await refreshOne(p, true)
+  } catch {
+    if (active()) toast(tr("Не удалось проверить доступ к экрану на ") + p.name)
+  } finally {
+    st.accessPending = false
+    if (active()) {
+      if (p.desktop?.capture) toast(tr("Можно просматривать окна на ") + p.name)
+      draw()
+    }
+  }
 }
 function myness() {
   const p = peer()
@@ -127,6 +186,7 @@ function myness() {
     <h4>${tr("Симуляторы")}<span class="my-count">${s.live ? p.snapshot?.simulators?.length || 0 : devices.length}</span></h4>
     <div id="devices" class="device-grid" ${s.live ? 'data-independent' : ''}>${s.live ? `<small>${tr("Проверяю устройства…")}</small>` : devices.map(([name, size, ico], i) => deviceRow(name, size, ico, i)).join('') || `<small>${tr("Запущенные симуляторы появятся здесь")}</small>`}</div>
     </section>
+    ${screenAccessCard(p)}
     ${!p.offline ? surfaceSection(p) : ''}
   </div></article>`
 }
@@ -152,6 +212,7 @@ async function myAction(k, id) {
     return
   const st = myState(p),
     view = $('.myness')
+  if (k === 'my-access' || k === 'my-recheck') return checkScreenAccess(p, k === 'my-access')
   if (k === 'my-clear') {
     myInput('')
     $('#app-filter').value = ''
@@ -164,6 +225,13 @@ async function myAction(k, id) {
     return
   }
   const a = d.apps.find((a) => a.id === (k === 'my-app' ? id : st.selected))
+  if (k === 'my-app' && a?.simulator === 'ios' && d.capture === false && p.devices && current() && !s.terminal) {
+    // The device stream works even when the Simulator.app window is private.
+    // Match only the simulator group identified by the host, never an app title.
+    myInput('')
+    if ($('#app-filter')) $('#app-filter').value = ''
+    return followPanel(current(), null, { key: 'myness', platform: 'ios' })
+  }
   if (k === 'my-app' && a?.windows.length > 1) {
     st.selected = a.id
     $('#mac-apps').innerHTML = macApps(p)
@@ -189,7 +257,7 @@ async function myAction(k, id) {
       : { id: target.id, name: target.name, example: kind, app: a }
     if (!view.isConnected || peer() !== p || s.preview) return
     if (live.permission) {
-      toast(tr("Разреши Riff запись экрана на ") + p.name)
+      toast(screenAccessHint(p))
       return
     }
     if (live.choose && a) {
@@ -204,14 +272,14 @@ async function myAction(k, id) {
       return
     }
     if (!live.id) throw Error('missing source')
-    ls.activeDevice = { ...live, host: p.host, desktop: true, control: false }
+    ls.activeDevice = { ...live, host: p.host, desktop: true, control: false, accessSource: screenAccessSource(p) }
     s.preview = true
     draw()
   } catch (e) {
     if (view.isConnected)
       toast(
         /permission/i.test(e.cause || e.message)
-          ? tr("Разреши Riff запись экрана на ") + p.name
+          ? screenAccessHint(p)
           : tr("Окно недоступно. Обнови список."),
       )
   } finally {
@@ -277,7 +345,10 @@ async function followPanel(c, index, link) {
   if (ref.key === 'myness') {
     openPanel('myness')
     let list = p.devices && Array.isArray(p.snapshot?.simulators) ? p.snapshot.simulators : []
-    if (s.live && p.devices && !Array.isArray(p.snapshot?.simulators)) {
+    const matches = (d) =>
+      (!ref.platform || ref.platform === 'any' || d.id.startsWith(ref.platform + '-')) &&
+      (!ref.target || d.id === ref.target || d.name.toLocaleLowerCase() === ref.target.toLocaleLowerCase())
+    if (s.live && p.devices && !list.some(matches)) {
       draw()
       // The regular snapshot skips simulator discovery while the panel is closed.
       // Resolve an explicit chat request once, and never steal a newer selection.
@@ -300,15 +371,7 @@ async function followPanel(c, index, link) {
         return
       if (p.snapshot) p.snapshot.simulators = list
     }
-    const rows = list
-      .map((d, i) => ({ d, i }))
-      .filter(
-        ({ d }) =>
-          (!ref.platform || ref.platform === 'any' || d.id.startsWith(ref.platform + '-')) &&
-          (!ref.target ||
-            d.id === ref.target ||
-            d.name.toLocaleLowerCase() === ref.target.toLocaleLowerCase()),
-      )
+    const rows = list.map((d, i) => ({ d, i })).filter(({ d }) => matches(d))
     if (rows.length === 1 && activeMac() === p) {
       ls.activeDevice = { ...rows[0].d, host: p.host }
       s.sim = rows[0].i

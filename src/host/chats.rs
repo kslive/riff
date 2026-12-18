@@ -1,5 +1,6 @@
 //! Agent conversations are owned by the Mac and multiplexed to paired clients.
 //! Remote clients select a profile id. Only local configuration chooses argv.
+mod acp;
 mod activity;
 mod alerts;
 mod approval;
@@ -212,6 +213,7 @@ struct Task {
 }
 struct Acp {
     client: StdioClient,
+    image_input: bool,
     id: String,
     config: Value,
     default_model: Option<String>,
@@ -246,6 +248,21 @@ impl Chats {
             .into_iter()
             .map(|t| {
                 let mut row = json!(t.session);
+                if t.session.status == "error" {
+                    // Whitelist the cause, never copy transcript text into the list.
+                    let notice = t
+                        .session
+                        .history
+                        .back()
+                        .filter(|m| m.role == "notice")
+                        .map(|m| m.text.as_str());
+                    row["interruption"] = json!(match notice {
+                        Some(codex::POLICY_NOTICE) => "cyberPolicy",
+                        Some(codex::ROUTING_NOTICE) => "workspaceRouting",
+                        Some("Остановлено") => "stopped",
+                        _ => "failed",
+                    });
+                }
                 // Older clients read composer defaults directly from the list.
                 // The chat endpoint still describes the actual, steerable turn.
                 if let Some(c) = &t.session.choice {
@@ -354,6 +371,11 @@ impl Chats {
         ensure!(!journal::deleted(&base.state, id)?, "Chat was deleted");
         if !all.contains_key(id) {
             ensure!(all.len() < 256, "session limit");
+            // Older clients default to full access for every newly supported
+            // profile. Require a deliberate choice on their first ACP turn.
+            turn.confirm_initial_access = matches!(profile.adapter(), Some("kimi" | "omp"))
+                && turn.permission_mode == "full-access"
+                && v["explicitAcpMode"] != true;
         }
         // A chat owns a snapshot of its membership. A subsequently edited group
         // may never broaden an existing chat, even through branches or delegation.
@@ -614,7 +636,11 @@ impl Chats {
                 item.session.plan = turn.plan;
                 item.session.effort = turn.effort.clone();
                 item.session.service_tier = turn.service_tier.clone();
-                item.session.permission_mode = turn.permission_mode.clone();
+                item.session.permission_mode = if turn.confirm_initial_access {
+                    "ask".to_string()
+                } else {
+                    turn.permission_mode.clone()
+                };
                 item.session.model = turn.model.clone();
                 item.session.push("user", &turn.label(), false);
                 if assistant::reserved(&launch.id) {
@@ -707,7 +733,7 @@ impl Chats {
                 } else if let Some(reason) = result
                     .as_ref()
                     .err()
-                    .and_then(|e| e.downcast_ref::<codex::StartupFailure>())
+                    .and_then(|e| e.downcast_ref::<codex::UserFailure>())
                 {
                     reason.0
                 } else {
@@ -821,6 +847,7 @@ impl Launch {
         };
         Ok(Acp {
             client: acp,
+            image_input: init["agentCapabilities"]["promptCapabilities"]["image"] == true,
             id,
             default_model: start["configOptions"]
                 .as_array()
@@ -924,6 +951,23 @@ impl Launch {
         let text = turn.prompt();
         let confirm = |name: &str, input: &Value| self.chats.confirm(&self.id, name, input);
         if matches!(adapter, "omp" | "kimi") {
+            if turn.confirm_initial_access
+                && !confirm(
+                    "Полный доступ в новом чате",
+                    &json!({"agent":self.profile.label,"access":"Файлы, команды и сеть без подтверждения"}),
+                )
+            {
+                return Err(anyhow::anyhow!("initial access declined").context(
+                    codex::UserFailure("Полный доступ не подтверждён. Выбери «Спрашивать»."),
+                ));
+            }
+            if turn.confirm_initial_access {
+                let mut all = self.chats.0.lock().unwrap();
+                let task = all.get_mut(&self.id).context("unknown chat")?;
+                ensure!(!stop.load(Ordering::Relaxed), "cancelled");
+                task.session.permission_mode.clone_from(&turn.permission_mode);
+                task.session.rev += 1;
+            }
             let first = acp.is_none();
             if first {
                 *acp = Some(self.acp(&catalog, external)?)
@@ -971,9 +1015,14 @@ impl Launch {
             } else {
                 text
             };
-            return s.client.prompt(
+            let blocks = acp::content(prompt, &turn.files, s.image_input)?;
+            let full = turn.permission_mode == "full-access";
+            if adapter == "kimi" {
+                s.kimi_mode(&turn.permission_mode)?;
+            }
+            let result = s.client.prompt(
                 &s.id,
-                &prompt,
+                blocks,
                 |chunk| {
                     match chunk["sessionUpdate"].as_str() {
                         Some("agent_message_chunk") if chunk["content"]["type"] == "text" => push(
@@ -1015,9 +1064,19 @@ impl Launch {
                     }
                     Ok(())
                 },
-                confirm,
+                |name, input, kind| {
+                    if stop.load(Ordering::Relaxed) {
+                        return false;
+                    }
+                    (adapter == "omp" && full && acp::workspace_action(kind))
+                        || confirm(name, input)
+                },
                 stop,
             );
+            if adapter == "kimi" && turn.permission_mode != "ask" && result.is_ok() {
+                s.kimi_mode("ask")?;
+            }
+            return result;
         }
         if self.profile.codex_server() {
             return self.codex_turn(&catalog, turn, stop, acp, external, push);

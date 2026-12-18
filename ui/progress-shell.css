@@ -7,6 +7,19 @@
 .app:has([data-key='foot']) {
   padding-bottom: 0;
 }
+/* The window also scrolls the header and the history. Keep even a
+   temporarily narrow meter inside its own box during a resize. */
+.meter[role='progressbar'] {
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 3px;
+}
+/* Keep the first tab change in Android WebView from compositing old
+   ticket rows through the newly inserted results. */
+:root:not([data-mac]) .screen.s-home > [data-key='history'] {
+  background: var(--bg);
+  isolation: isolate;
+}
 .screen:has(> [data-key='foot']) {
   padding-bottom: var(--dock-size);
 }

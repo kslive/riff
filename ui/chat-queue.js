@@ -85,6 +85,7 @@ function syncQueue(c) {
   const now =
     working &&
     c.delivery?.active &&
+    !readingFiles(c) &&
     draft &&
     !c.queued &&
     !c.queueItems?.length &&
@@ -140,7 +141,7 @@ function sendImmediate(c) {
     if (c.queued) toast(tr("Список очереди пока недоступен на этом Маке"))
     return
   }
-  if (!c.draft.trim() && !c.files?.length) return
+  if (readingFiles(c) || (!c.draft.trim() && !c.files?.length)) return
   if (!c.working) return action('send')
   if (c.permission) return toast(tr("Сначала ответь на запрос агента"))
   if (!c.delivery?.active) return toast(tr("Отправка сейчас недоступна на этом Маке"))

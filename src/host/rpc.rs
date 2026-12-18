@@ -113,14 +113,14 @@ impl StdioClient {
     pub fn prompt(
         &mut self,
         session: &str,
-        prompt: &str,
+        prompt: Vec<Value>,
         mut event: impl FnMut(&Value) -> Result<()>,
-        mut confirm: impl FnMut(&str, &Value) -> bool,
+        mut confirm: impl FnMut(&str, &Value, &str) -> bool,
         cancel: &std::sync::atomic::AtomicBool,
     ) -> Result<()> {
         self.seq += 1;
         let seq = self.seq;
-        self.send(json!({"jsonrpc":"2.0","id":seq,"method":"session/prompt","params":{"sessionId":session,"prompt":[{"type":"text","text":prompt}]}}))?;
+        self.send(json!({"jsonrpc":"2.0","id":seq,"method":"session/prompt","params":{"sessionId":session,"prompt":prompt}}))?;
         loop {
             ensure!(
                 !cancel.load(std::sync::atomic::Ordering::Relaxed),
@@ -151,7 +151,8 @@ impl StdioClient {
                                 } else {
                                     tool
                                 };
-                                if confirm(title, detail) {
+                                if confirm(title, detail, tool["kind"].as_str().unwrap_or_default())
+                                {
                                     outcome =
                                         json!({"outcome":"selected","optionId":choice["optionId"]});
                                 }

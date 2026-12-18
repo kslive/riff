@@ -17,6 +17,8 @@ cove host [--bind 127.0.0.1:0] [--name Mac] [--project DIR] [--state DIR]
           [--primary] [--releases DIR] [--clients 1] [--panels DIR] [--profiles FILE] [--terminal] [--agents [--updates]] [--devices [--desktop]] [--usage] [--json] [--control]
 riff-host host --service --state DIR --bind lan:48376  background server for one account
 riff-host status|invite|revoke [--state DIR]            local server administration
+riff-host myness-status [--state DIR]                 check screen access and active simulators
+riff-host myness-request-access [--state DIR]         ask macOS for screen recording on this server
 riff-host plugin-state --panels DIR --id ID --version N [--revision R]
                                     read state, or with R replace it from stdin
 cove release key KEY                create or read the publisher public key
@@ -144,7 +146,13 @@ fn main() -> Result<()> {
         .map(PathBuf::from);
     if matches!(
         op.as_str(),
-        "status" | "invite" | "revoke" | "prepare_update" | "cancel_update"
+        "status"
+            | "invite"
+            | "revoke"
+            | "prepare_update"
+            | "cancel_update"
+            | "myness-status"
+            | "myness-request-access"
     ) {
         ensure!(args.is_empty(), "unexpected arguments");
         let dir = match base {
@@ -291,6 +299,7 @@ fn main() -> Result<()> {
         state: state.clone(),
         name,
         devices,
+        desktop: None,
         quotas,
         profiles,
         scanner,

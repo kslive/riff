@@ -282,6 +282,8 @@ impl Catalog {
                 "tasks_list",
                 "macs_list",
             ]);
+        } else if self.control.is_some() {
+            tools.push("myness_status");
         }
         match p.adapter() {
             Some("claude") => {
@@ -308,11 +310,11 @@ impl Catalog {
                 ]);
             }
             Some("codex") => {
-                // A home-directory skill for another app can shadow the chat's
-                // own progress tools. Scope the exclusion to this child process.
+                // Orca's Progress and Myness Bridge skills target a different
+                // application. Scope the exclusions to this Riff child process.
                 args.extend([
                     "-c".into(),
-                    r#"skills.config=[{name="orca-progress",enabled=false}]"#.into(),
+                    r#"skills.config=[{name="orca-progress",enabled=false},{name="myness",enabled=false}]"#.into(),
                 ]);
                 for name in tools {
                     args.extend([
@@ -410,6 +412,8 @@ impl Profile {
         }
         if claude || self.codex_server() {
             list.push("auto");
+        }
+        if claude || self.codex_server() || matches!(self.adapter(), Some("kimi" | "omp")) {
             // Only a workspace with an interactive shell already granted by
             // the owner may advertise full file and network access.
             if opt
@@ -417,6 +421,9 @@ impl Profile {
                 .iter()
                 .any(|p| p.id == "shell" && p.adapter().is_none())
             {
+                if self.adapter() == Some("kimi") {
+                    list.push("auto");
+                }
                 list.push("full-access");
             }
         }
@@ -544,7 +551,7 @@ mod tests {
             };
             let launch = src.launch(&p, home.path(), "sample", 1).unwrap().join(" ");
             assert_eq!(
-                launch.contains(r#"skills.config=[{name="orca-progress",enabled=false}]"#),
+                launch.contains(r#"skills.config=[{name="orca-progress",enabled=false},{name="myness",enabled=false}]"#),
                 cmd == "codex"
             );
             assert!(launch.contains("mcp__cove__progress_read"));
@@ -567,6 +574,18 @@ mod tests {
                 control: Some(home.path().join("control")),
                 ..Default::default()
             };
+            let regular = hub.launch(&p, home.path(), "sample", 1).unwrap();
+            let preset = |tool: &str| {
+                if cmd == "codex" {
+                    regular.contains(&allowed(tool))
+                } else {
+                    regular.windows(2).any(|a| {
+                        a[0] == "--allowedTools"
+                            && a[1].split_whitespace().any(|t| t == allowed(tool))
+                    })
+                }
+            };
+            assert!(preset("myness_status") && !preset("myness_request_access"));
             let assistant = hub
                 .launch(&p, home.path(), "chat-hub-demo", 1)
                 .unwrap()

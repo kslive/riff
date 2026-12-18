@@ -3,6 +3,29 @@ import assert from 'node:assert/strict'
 const engine = process.argv[2] || 'webkit'
 await pilot(engine, async ({ page, goto }) => {
   await goto('approval')
+  const modes = await page.evaluate(() =>
+    ['Kimi', 'OMP', 'GLM', 'DeepSeek', 'Codex', 'Claude'].map((label) => {
+      const pickerProfile = { label }
+      const c = { pickerProfile, provider: label }
+      const list = permissionModes(c)
+      const html = permissionChoices(c)
+      return [
+        newChatMode(pickerProfile),
+        list,
+        list.every((id) => html.includes('set-access:' + id)),
+        permissionModes({ ...c, parent: 'another-chat' }),
+      ]
+    }),
+  )
+  const omp = ['ask', ['ask', 'full-access'], true, ['ask']]
+  assert.deepEqual(modes, [
+    ['ask', ['ask', 'auto', 'full-access'], true, ['ask']],
+    omp,
+    omp,
+    omp,
+    ['full-access', ['ask', 'auto', 'full-access'], true, ['ask']],
+    ['full-access', ['ask', 'accept-edits', 'auto', 'full-access'], true, ['ask']],
+  ])
   const el = page.frameLocator('#plugslot iframe')
   await page.evaluate(() => {
     current().permission = {

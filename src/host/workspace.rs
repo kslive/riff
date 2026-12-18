@@ -502,6 +502,7 @@ mod tests {
             panels: None,
             name: "Mac".into(),
             devices: false,
+            desktop: None,
             quotas: false,
             scanner: None,
             profiles: vec![Profile {

@@ -94,6 +94,15 @@ with TemporaryDirectory(dir="/tmp", prefix="riff-test-") as base:
                 assert second["build"] == initial["build"]
             assert not second["pending"] and key.read_bytes() == before
             assert second["paired"] == 1
+            for operation in ("myness-status", "myness-request-access"):
+                result = json.loads(subprocess.check_output(
+                    [root / "bin/riff-host", operation],
+                    env=env, timeout=15, text=True,
+                ))
+                assert result["desktop"] == {"enabled": False, "screenRecording": "disabled"}
+                if operation == "myness-status":
+                    assert not result["devicesEnabled"] and result["simulators"] is None
+            print("PASS Myness commands respect a server with device and desktop sharing off")
             assert "revision" in call('{"type":"snapshot"}')
             assert "folders" in call('{"type":"folders","base":""}')
             print("PASS existing client reconnects after replacement without a new invitation")

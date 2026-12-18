@@ -1,0 +1,335 @@
+import AppKit
+import OSLog
+import UserNotifications
+
+// Each long read stays on a utility queue. The host already combines local
+// and remote updates, including when the window is closed or WebKit is asleep.
+private final class AlertStream {
+  var ledger = AlertLedger()
+  var failures = 0
+}
+
+final class AgentAlerts: NSObject, UNUserNotificationCenterDelegate {
+  private let center = UNUserNotificationCenter.current()
+  private let defaults = UserDefaults.standard
+  private var allowed = false
+  private var blocked = false
+  private var asking = false
+  private var failed = false
+  private var confirmFirstGrant = false
+  private let log = Logger(subsystem: "app.cove.workspace", category: "AgentAlerts")
+  private var permissionCheck = 0
+  private var wanted: Bool {
+    get { defaults.bool(forKey: "riffAgentAlerts") }
+    set { defaults.set(newValue, forKey: "riffAgentAlerts") }
+  }
+  private var previews: Bool { defaults.bool(forKey: "riffAlertPreviews") }
+  private var sound: Bool { !defaults.bool(forKey: "riffAlertSilent") }
+  private var enabled: Bool { wanted && allowed }
+  var watchingInBackground: Bool { enabled && !targets.isEmpty }
+  private var streams: [String: AlertStream] = [:]
+  private var pending: [String: UUID] = [:]
+  private var seen = UserDefaults.standard.stringArray(forKey: "riffAlertSeen") ?? []
+  private var focus: String?
+  private var targets: Set<String> = []
+  private static let testID = "riff.agent.test"
+  var changed: (([String: Bool]) -> Void)?
+  var open: (([String: String]) -> Void)?
+  var isViewing: (() -> Bool)?
+  var report: ((String) -> Void)?
+
+  override init() {
+    super.init()
+    center.delegate = self
+  }
+  func publish() {
+    changed?([
+      "enabled": enabled, "blocked": blocked, "preview": previews,
+      "sound": sound, "pending": asking, "failed": failed,
+    ])
+  }
+  func refresh() {
+    guard !asking else { return }
+    permissionCheck += 1
+    let check = permissionCheck
+    center.getNotificationSettings { [weak self] settings in
+      DispatchQueue.main.async {
+        guard let self, self.permissionCheck == check else { return }
+        let status = settings.authorizationStatus
+        self.allowed = status == .authorized || status == .provisional
+        self.blocked = status == .denied
+        if self.wanted && status == .notDetermined && !self.failed && NSApp.isActive {
+          self.asking = true
+          self.publish()
+          self.log.notice("Requesting notification permission")
+          self.center.requestAuthorization(options: [.alert, .sound]) { [weak self] ok, _ in
+            DispatchQueue.main.async {
+              guard let self else { return }
+              self.asking = false
+              self.failed = !ok
+              self.confirmFirstGrant = ok && self.wanted
+              self.log.notice("Notification permission granted: \(ok, privacy: .public)")
+              self.refresh()
+            }
+          }
+          return
+        }
+        if status != .notDetermined { self.failed = false }
+        self.updateStreams()
+        self.publish()
+        if self.confirmFirstGrant {
+          self.confirmFirstGrant = false
+          self.select("test")
+        }
+      }
+    }
+  }
+  func select(_ action: String) {
+    switch action {
+    case "on":
+      wanted = true
+      failed = false
+      if blocked { openSettings() }
+      refresh()
+    case "off":
+      wanted = false
+      confirmFirstGrant = false
+      updateStreams()
+      center.removeAllPendingNotificationRequests()
+      center.removeAllDeliveredNotifications()
+      seen.removeAll()
+      defaults.removeObject(forKey: "riffAlertSeen")
+    case "preview", "private":
+      defaults.set(action == "preview", forKey: "riffAlertPreviews")
+      if !previews {
+        pending.removeAll()
+        center.removeAllPendingNotificationRequests()
+        center.removeAllDeliveredNotifications()
+      }
+    case "sound", "silent": defaults.set(action == "silent", forKey: "riffAlertSilent")
+    case "system": openSettings()
+    case "test":
+      guard enabled else { return }
+      let note = UNMutableNotificationContent()
+      note.title = riffText("Уведомления Riff", "Riff notifications")
+      note.body = riffText(
+        "Здесь появятся вопросы и ответы агентов.", "Agent questions and replies will appear here.")
+      if sound { note.sound = .default }
+      submit(UNNotificationRequest(identifier: Self.testID, content: note, trigger: nil))
+    default: return
+    }
+    publish()
+  }
+  private func openSettings() {
+    let url = URL(
+      string:
+        "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=app.cove.workspace"
+    )!
+    if !NSWorkspace.shared.open(url) {
+      report?(
+        riffText(
+          "Открой Системные настройки → Уведомления → Riff",
+          "Open System Settings → Notifications → Riff"))
+    }
+  }
+
+  func focus(_ value: [String: Any]) {
+    let next = AlertTarget(value)?.identifier
+    guard next != focus else { return }
+    focus = next
+    clearVisible()
+  }
+  func clearVisible() {
+    if enabled, let focus, isViewing?() == true { dismiss(focus) }
+  }
+  private func hidden(_ id: String) -> Bool { id == focus && isViewing?() == true }
+  private func dismiss(_ id: String) {
+    pending[id] = nil
+    center.removePendingNotificationRequests(withIdentifiers: [id])
+    center.removeDeliveredNotifications(withIdentifiers: [id])
+  }
+  func sources(owner: String?, primary: Bool) {
+    if primary, let owner {
+      targets = [owner]
+    } else {
+      let raw = invokeRust(#"{"op":"hosts"}"#)
+      guard let result = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any],
+        let hosts = result["data"] as? [[String: Any]]
+      else { return }
+      targets = Set(hosts.compactMap { $0["host"] as? String })
+    }
+    updateStreams()
+  }
+  private func updateStreams() {
+    let active = enabled ? targets : []
+    for key in Set(streams.keys).subtracting(active) {
+      if let old = streams.removeValue(forKey: key) {
+        for id in old.ledger.identifiers { dismiss(id) }
+      }
+    }
+    for key in active where streams[key] == nil {
+      let stream = AlertStream()
+      streams[key] = stream
+      watch(key, stream)
+    }
+  }
+  private static func call(_ host: String, _ query: [String: Any]) -> Data? {
+    let packet: [String: Any] = ["op": "call", "host": host, "request": query]
+    guard let data = try? JSONSerialization.data(withJSONObject: packet) else { return nil }
+    return Data(invokeRust(String(decoding: data, as: UTF8.self)).utf8)
+  }
+  private struct Reply<T: Decodable>: Decodable { let data: T }
+  private func watch(_ source: String, _ stream: AlertStream) {
+    guard streams[source] === stream else { return }
+    var query: [String: Any] = [
+      "type": "notification_watch", "since": stream.ledger.revisions,
+      "wait": stream.ledger.revisions.isEmpty ? 0 : 25,
+    ]
+    if let online = stream.ledger.online { query["online"] = online }
+    DispatchQueue.global(qos: .utility).async { [weak self, query] in
+      let feed = Self.call(source, query).flatMap {
+        try? JSONDecoder().decode(Reply<AlertFeed>.self, from: $0).data
+      }
+      DispatchQueue.main.async {
+        guard let self, self.streams[source] === stream else { return }
+        guard let feed else {
+          stream.failures = min(5, stream.failures + 1)
+          DispatchQueue.main.asyncAfter(deadline: .now() + Double(1 << stream.failures)) {
+            [weak self] in
+            self?.watch(source, stream)
+          }
+          return
+        }
+        stream.failures = 0
+        for change in stream.ledger.apply(feed, from: source) {
+          switch change {
+          case .dismiss(let id): self.dismiss(id)
+          case .show(let event): self.show(event, source: source)
+          }
+        }
+        self.watch(source, stream)
+      }
+    }
+  }
+  private struct Detail: Decodable {
+    let stale: Bool?
+    let preview: String?
+  }
+  private func show(_ event: AgentEvent, source: String) {
+    let id = event.target.identifier
+    guard !seen.contains(event.fingerprint) else { return }
+    dismiss(id)
+    if hidden(id) {
+      remember(event)
+      return
+    }
+    let token = UUID()
+    pending[id] = token
+    // Validate the event and request text only on opt-in. Time out to a
+    // status-only banner if the machine went offline after the update.
+    let deliver: (Detail?) -> Void = { [weak self] detail in
+      guard let self, self.enabled, self.pending[id] == token else { return }
+      self.pending[id] = nil
+      guard detail?.stale != true else { return }
+      self.remember(event)
+      guard !self.hidden(id) else { return }
+      self.submit(
+        Self.request(event, preview: detail?.preview, previews: self.previews, sound: self.sound))
+    }
+    if event.row.event.hasPrefix("index-") || event.row.status == "terminal" {
+      deliver(nil)
+      return
+    }
+    let target = event.target
+    let query: [String: Any] = [
+      "type": "notification_detail", "id": target.chat, "profile": target.profile,
+      "event": event.row.event, "status": event.row.status, "preview": previews,
+    ]
+    let packet: [String: Any] =
+      source == target.host ? query : ["type": "route", "host": target.host, "request": query]
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { deliver(nil) }
+    DispatchQueue.global(qos: .utility).async {
+      let detail = Self.call(source, packet).flatMap {
+        try? JSONDecoder().decode(Reply<Detail>.self, from: $0).data
+      }
+      DispatchQueue.main.async { deliver(detail) }
+    }
+  }
+  private func remember(_ event: AgentEvent) {
+    seen = Array((seen + [event.fingerprint]).suffix(256))
+    defaults.set(seen, forKey: "riffAlertSeen")
+  }
+  static func request(_ event: AgentEvent, preview: String?, previews: Bool, sound: Bool)
+    -> UNNotificationRequest
+  {
+    let note = UNMutableNotificationContent()
+    note.title = event.title
+    let source = event.source(previews: previews)
+    if previews, let preview, !preview.isEmpty {
+      note.subtitle = source
+      note.body = String(preview.prefix(240))
+    } else {
+      note.body = source
+    }
+    if sound { note.sound = .default }
+    note.userInfo = event.target.info
+    note.threadIdentifier = event.target.identifier
+    return UNNotificationRequest(identifier: event.target.identifier, content: note, trigger: nil)
+  }
+  private func submit(_ request: UNNotificationRequest) {
+    let test = request.identifier == Self.testID
+    center.add(request) { [weak self] error in
+      if test, error == nil {
+        self?.log.notice("Notification Center accepted the test request")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+          self?.center.getDeliveredNotifications { [weak self] notifications in
+            if notifications.contains(where: { $0.request.identifier == Self.testID }) {
+              self?.log.notice("Test notification visible in Notification Center")
+            }
+          }
+        }
+      }
+      guard error != nil else { return }
+      DispatchQueue.main.async {
+        self?.report?(
+          riffText(
+            "Не удалось отправить уведомление. Проверь настройки macOS.",
+            "Couldn’t send a notification. Check macOS settings."))
+        self?.refresh()
+      }
+    }
+  }
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+    withCompletionHandler completion: @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    let id = notification.request.identifier
+    DispatchQueue.main.async { [weak self] in
+      guard let self, self.enabled, !self.hidden(id) else {
+        completion([])
+        return
+      }
+      completion(self.sound ? [.banner, .list, .sound] : [.banner, .list])
+    }
+  }
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+    withCompletionHandler completion: @escaping () -> Void
+  ) {
+    let request = response.notification.request
+    guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else {
+      completion()
+      return
+    }
+    DispatchQueue.main.async { [weak self] in
+      defer { completion() }
+      if request.identifier == Self.testID {
+        self?.open?(["settings": "true"])
+      } else if let target = AlertTarget(request.content.userInfo),
+        target.identifier == request.identifier
+      {
+        self?.open?(target.info)
+      }
+    }
+  }
+}

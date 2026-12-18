@@ -198,15 +198,18 @@ function modelMenu(c, p) {
 }
 function permissionModes(c) {
   const f = profileOf(c)
+  if (c?.parent) return ['ask']
   if (s.live) return f?.permissions?.length ? f.permissions : ['ask']
   const d = driverFor(f)
   return [
     'ask',
     ...(d === 'claude' ? ['accept-edits'] : []),
-    ...(['claude', 'codex'].includes(d) ? ['auto', 'full-access'] : []),
+    ...(['claude', 'codex', 'kimi'].includes(d) ? ['auto', 'full-access'] : []),
+    ...(d === 'omp' ? ['full-access'] : []),
   ]
 }
 function newChatMode(profile) {
+  if (['kimi', 'omp'].includes(driverFor(profile))) return 'ask'
   return permissionModes({ pickerProfile: profile }).includes('full-access') ? 'full-access' : 'ask'
 }
 function activeMode(c) {
@@ -223,6 +226,16 @@ function permissionButton(c) {
   )
 }
 function permissionChoices(c) {
+  const driver = driverFor(profileOf(c))
+  const detail = (k) => {
+    if (k === 'auto' && driver === 'kimi')
+      return tr("Обычные действия автоматически, важные — с подтверждением")
+    if (k === 'full-access' && driver === 'kimi')
+      return tr("Kimi · без запросов, с учётом запретов профиля")
+    if (k === 'full-access' && driver === 'omp')
+      return tr("Файлы, команды и сеть без подтверждения. Остальные действия — по запросу")
+    return choiceDesc[k]
+  }
   return (
     `<header><b class="grow">${tr("Разрешения")}</b>${hint(c.provider)}</header>` +
     permissionModes(c)
@@ -230,7 +243,7 @@ function permissionChoices(c) {
         act(
           'set-access:' + k,
           icon(choiceIcon[k], 18) +
-            `<span class="grow">${choiceName[k]}<small>${choiceDesc[k]}</small></span>${activeMode(c) === k ? icon('check', 15) : ''}`,
+            `<span class="grow">${choiceName[k]}<small>${detail(k)}</small></span>${activeMode(c) === k ? icon('check', 15) : ''}`,
           'line policy ' + (k === 'full-access' ? 'powerful' : ''),
         ),
       )
@@ -345,67 +358,6 @@ function projectFilesMenu(c) {
   const list = s.projectItems || []
   return `<header>${btn('menu:add', 'chevron-left', tr("Вернуться к вложениям"))}<b class="grow">${esc(c.project)}</b></header>${list.length ? '<div class="find">' + icon('search', 15) + `<input id="find-project" type="search" autocomplete="off" placeholder="${tr("Поиск файла")}"></div>` : ''}${list.map((path, i) => line('file-local:' + i, 'file-text', path, '', 'project-item')).join('') || `<p class="mode-note">${tr("Нет доступных файлов.")}</p>`}`
 }
-function attachments(c) {
-  return c.files?.length
-    ? '<div class="draft-files">' +
-        c.files
-          .map((file, i) =>
-            act(
-              'file-remove:' + i,
-              (file.preview ? '<img src="' + esc(file.preview) + '" alt="">' : icon('file-text', 17)) +
-                '<span class="grow">' +
-                esc(file.name) +
-                '</span>' +
-                icon('x', 14),
-              'draft-file',
-              tr("Убрать ") + file.name,
-            ),
-          )
-          .join('') +
-        '</div>'
-    : ''
-}
-async function attachFiles(c, files) {
-  if (!c || !files?.length) return
-  c.files ||= []
-  for (const file of files) {
-    if (c.files.length >= 6) {
-      toast(tr("До шести файлов за один запрос"))
-      break
-    }
-    if (file.size + c.files.reduce((sum, v) => sum + (v.size || 0), 0) > 2200000) {
-      toast(tr("На один запрос доступно 2,2 МБ"))
-      continue
-    }
-    const data = await new Promise((resolve) => {
-      const r = new FileReader()
-      r.onload = () => resolve(r.result)
-      r.onerror = () => resolve('')
-      r.readAsDataURL(file)
-    })
-    if (!data) continue
-    c.files.push({
-      name: file.name,
-      size: file.size,
-      body: data.split(',')[1],
-      preview: /^image\/(png|jpeg|webp)$/.test(file.type) ? data : '',
-    })
-  }
-  const active = chats().find((m) => m.id === c.id)
-  if (active) active.files = c.files
-  if (current()?.id === c.id) {
-    draw()
-    $('#draft')?.focus()
-  }
-}
-function chooseFiles(c, photos) {
-  const picker = document.createElement('input')
-  picker.type = 'file'
-  picker.multiple = true
-  if (photos) picker.accept = 'image/*'
-  picker.onchange = () => attachFiles(c, Array.from(picker.files))
-  picker.click()
-}
 async function fieldAction(k, v, c, anchor) {
   if (!c) return
   const p = hostOf(c)
@@ -439,6 +391,7 @@ async function fieldAction(k, v, c, anchor) {
     return
   }
   if (k === 'file-local') {
+    if (readingFiles(c)) return toast(tr("Подготовка · {0}", attachmentJobs.get(c.id).name))
     const path = s.projectItems?.[i]
     if (!path) return
     c.files ||= []

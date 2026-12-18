@@ -139,7 +139,7 @@ impl Host {
             primary,
             tools,
             self.options.devices,
-            self.desktop.is_some(),
+            self.options.desktop.is_some(),
             self.updates.is_some(),
         ))?;
         let vault = Arc::new(Vault {

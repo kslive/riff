@@ -16,7 +16,63 @@ import ScreenCaptureKit
 private typealias Info = [String: Any]
 private enum ShareFailure: Error { case invalid, permission, closed, oversized }
 
+// Sharing uses the identity of this same process for preflight, the system
+// prompt and capture. A diagnostic check must never show a dialog or a frame.
+@MainActor final class ScreenAccess {
+  private var waiting = false
+  private var asked = false
+  private var opened: TimeInterval?
+  private let preflight: () -> Bool
+  private let request: (@escaping @MainActor () -> Void) -> Void
+  private let settings: () -> Bool
+
+  init(
+    preflight: @escaping () -> Bool = CGPreflightScreenCaptureAccess,
+    request: @escaping (@escaping @MainActor () -> Void) -> Void = { done in
+      // The reply pipe and existing simulator viewers cannot wait for consent.
+      DispatchQueue.global(qos: .userInitiated).async {
+        _ = CGRequestScreenCaptureAccess()
+        DispatchQueue.main.async { done() }
+      }
+    },
+    settings: @escaping () -> Bool = {
+      guard let url = URL(
+        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+      ) else { return false }
+      return NSWorkspace.shared.open(url)
+    }
+  ) {
+    self.preflight = preflight
+    self.request = request
+    self.settings = settings
+  }
+
+  func status(ask: Bool = false) -> String {
+    if preflight() {
+      asked = false
+      opened = nil
+      return "granted"
+    }
+    if waiting { return "requesting" }
+    if !ask { return asked ? "needsSettings" : "notGranted" }
+    if asked {
+      // macOS may not repeat a denied prompt. Only a separate, explicit
+      // action may open settings. Coalesce double clicks across all clients.
+      let now = ProcessInfo.processInfo.systemUptime
+      if let opened, now - opened < 10 { return "settingsOpened" }
+      guard settings() else { return "needsSettings" }
+      opened = now
+      return "settingsOpened"
+    }
+    waiting = true
+    asked = true
+    request { [weak self] in self?.waiting = false }
+    return "requesting"
+  }
+}
+
 final class Surfaces {
+  @MainActor private lazy var access = ScreenAccess()
   static func serve() -> Never {
     NSApplication.shared.setActivationPolicy(.prohibited)
     let service = Surfaces()
@@ -138,7 +194,7 @@ final class Surfaces {
       $0.activationPolicy == .regular && !$0.isTerminated && $0.bundleURL != nil
     }
   }
-  private func scan(_ force: Bool) async -> Info {
+  @MainActor private func scan(_ force: Bool) async -> Info {
     if force || Date().timeIntervalSince(lastScan) > 120 {
       apps.removeAll()
       resources.removeAll()
@@ -175,6 +231,9 @@ final class Surfaces {
         "id": id, "name": instances.first?.localizedName ?? name(url),
         "running": !instances.isEmpty, "windows": titles,
       ]
+      if instances.contains(where: { $0.bundleIdentifier == "com.apple.iphonesimulator" }) {
+        row["simulator"] = "ios"
+      }
       if budget > 0, let data = icon(url, id) {
         budget -= data.utf8.count
         row["icon"] = data
@@ -191,7 +250,10 @@ final class Surfaces {
         "detail": "\(CGDisplayPixelsWide(id)) × \(CGDisplayPixelsHigh(id))",
       ]
     }
-    return ["apps": rows, "screens": displays, "capture": sc != nil]
+    return [
+      "apps": rows, "screens": displays, "capture": sc != nil,
+      "screenAccess": access.status(),
+    ]
   }
   private func select(_ id: String, _ kind: String) async throws -> Info {
     if kind == "application" {
@@ -265,6 +327,9 @@ final class Surfaces {
   }
   @MainActor private func process(_ request: Info) async throws -> Info {
     guard let type = request["type"] as? String else { throw ShareFailure.invalid }
+    if type == "access" {
+      return ["screenAccess": access.status(ask: request["request"] as? Bool == true)]
+    }
     if type == "scan" { return await scan(request["force"] as? Bool ?? false) }
     guard let id = request["id"] as? String else { throw ShareFailure.invalid }
     if type == "open" { return try await select(id, request["kind"] as? String ?? "") }

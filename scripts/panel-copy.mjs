@@ -32,6 +32,23 @@ export function localPanel(path) {
     )
   }
   if (path.endsWith('/progress/src/view/render.ts')) {
+    // Each segment needs 3px plus a 2px gap. Switch to the reducer's weighted
+    // total before the gaps can crowd a narrow pane. Leave tickets, estimates
+    // (also in the title) and the progressbar's accessible value intact.
+    const maxSegments = 32
+    code = replace(
+      code,
+      /const segments = d\.progress\.segments\n/,
+      `const segments = d.progress.segments.length > ${maxSegments}
+        ? \`<i data-flex="1"><b\${data({ w: d.progress.percent })}></b></i>\`
+        : d.progress.segments
+`,
+    )
+    code = replace(
+      code,
+      /<span class="hero-stats">\$\{esc\(stats\)\}/,
+      `<span class="hero-stats">\${esc(p.segments.length > ${maxSegments} ? count : stats)}`,
+    )
     code = replace(code, /  if \(isImage\(attachment\) \|\| textFormat\(path\)\) return [^\n]+\n/, '')
     // A snapshot is not the path on the user's Mac. Saving the original is
     // available from the tab's own toolbar on both local and remote hosts.

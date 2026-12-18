@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { buildSync } from 'esbuild'
 import { runInNewContext } from 'node:vm'
 const read = (f) => readFileSync(f, 'utf8')
-function bridge() {
+function bridge(lang = 'ru') {
   let receive
   const sent = []
   const attributes = new Set()
@@ -27,6 +27,7 @@ function bridge() {
     },
     document: {
       documentElement: {
+        lang,
         classList: {
           toggle(k, on) {
             if (on) classes.add(k)
@@ -154,6 +155,69 @@ test('a completed turn leaves active Progress tickets intact', async () => {
   const board = await b.request('tasks.board')
   assert.equal(board.lanes.done.cards[0].hostId, 'west')
   assert.equal(board.lanes.running.cards[0].hostId, 'east')
+})
+test('a known interruption stays paused overnight, preserving results and the same plan revision', async () => {
+  const b = bridge()
+  const at = Date.now() - 12 * 3600000
+  const interruption = 'cyberPolicy'
+  const text = 'Пауза · проверка безопасности Codex'
+  const paused = {
+    ...run,
+    status: 2,
+    failed: true,
+    progressStatus: 2,
+    events: [
+      ...run.events.map((e) => ({ ...e, at })),
+      { type: 'ticket.update', id: 'T02', at, status: 'blocked', note: text, interruption },
+      { type: 'ticker.set', at, text, interruption },
+    ],
+  }
+  b.send({ state: state(paused) })
+  const { dashboard, version } = await b.request('dashboard.get')
+  assert.equal(dashboard.stale, false)
+  assert(!dashboard.run.finished)
+  assert.equal(dashboard.tickets[0].status, 'done')
+  assert.equal(dashboard.tickets[1].status, 'blocked')
+  assert.equal(dashboard.ticker.text, text)
+  assert.equal(dashboard.deliverables[0].id, 'D1')
+  const en = bridge('en')
+  en.send({ state: state(paused) })
+  const english = (await en.request('dashboard.get')).dashboard
+  assert.equal(english.ticker.text, 'Paused · Codex safety review')
+  assert.equal(english.tickets[1].note, english.ticker.text)
+  assert.equal(english.tickets[1].title, 'Second')
+  b.send({ state: state({ ...run, status: 1 }) })
+  const next = await b.request('dashboard.get', { since: version })
+  assert.equal(next.dashboard.tickets[1].status, 'working')
+  assert.equal(next.dashboard.ticker, null)
+})
+test('a parked Orca import is quiet without completing tickets or hiding genuine stalls', async () => {
+  const b = bridge()
+  const at = Date.now() - 3_600_000
+  const parked = {
+    ...run,
+    remote: 'chat-in-orca-example',
+    progressStatus: 3,
+    events: [
+      { type: 'run.start', at, title: 'Imported' },
+      { type: 'ticket.add', at, id: 'T01', title: 'Review', estimateMin: 5 },
+      { type: 'ticket.update', at, id: 'T01', status: 'not_started', progress: 47 },
+    ],
+  }
+  b.send({ state: state(parked) })
+  const { dashboard, version } = await b.request('dashboard.get')
+  assert.equal(dashboard.stale, false)
+  assert(!dashboard.run.finished)
+  assert.equal(dashboard.tickets[0].status, 'not_started')
+  for (const change of [
+    { progressStatus: 1 },
+    { remote: 'chat-normal' },
+    { events: [...parked.events, { type: 'ticket.update', at, id: 'T01', status: 'working' }] },
+  ]) {
+    b.send({ state: state({ ...parked, ...change }) })
+    const reply = await b.request('dashboard.get', change.progressStatus ? { since: version } : {})
+    assert.equal(reply.dashboard.stale, true)
+  }
 })
 test('attachments go only to the requested host and run', async () => {
   const b = bridge()

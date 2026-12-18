@@ -34,6 +34,113 @@ pub(super) struct Journal {
     revision: String,
     pub(super) runs: Value,
 }
+
+// An agent can fail between progress calls. Show the interruption on the
+// wire only. The original journal, attachment ids and optimistic revision
+// must remain usable by the next user-initiated turn.
+type Interruptions = BTreeMap<String, (String, u64)>;
+
+fn interruptions(sessions: &[Value]) -> Interruptions {
+    sessions
+        .iter()
+        .filter_map(|s| {
+            let why = s["interruption"].as_str()?;
+            Some((
+                s["id"].as_str()?.to_owned(),
+                (why.to_owned(), s["updated"].as_u64()?),
+            ))
+        })
+        .collect()
+}
+
+fn pause_working_steps(runs: &mut Value, stops: &Interruptions) {
+    if stops.is_empty() {
+        return;
+    }
+    for r in runs.as_array_mut().into_iter().flatten() {
+        let Some((why, at)) = r["id"].as_str().and_then(|id| stops.get(id)) else {
+            continue;
+        };
+        if r["status"] != "working" || r["started"].as_u64().unwrap_or(0) > *at {
+            continue;
+        }
+        let at = (*at).max(r["updated"].as_u64().unwrap_or(0));
+        let Some(events) = r["events"].as_array_mut() else {
+            continue;
+        };
+        let mut active = std::collections::BTreeSet::new();
+        for e in events.iter() {
+            if e["type"] == "run.start" || e["type"] == "run.finish" {
+                active.clear();
+            }
+            if !matches!(e["type"].as_str(), Some("ticket.add" | "ticket.update")) {
+                continue;
+            }
+            let (Some(id), Some(status)) = (e["id"].as_str(), e["status"].as_str()) else {
+                continue;
+            };
+            if status == "working" {
+                active.insert(id.to_owned());
+            } else {
+                active.remove(id);
+            }
+        }
+        if active.is_empty() {
+            continue;
+        }
+        let text = match why.as_str() {
+            "cyberPolicy" => "Пауза · проверка безопасности Codex",
+            "workspaceRouting" => "Пауза · нет связи с рабочим пространством Codex",
+            "stopped" => "Пауза · запрос остановлен",
+            _ => "Пауза · агент не завершил ход",
+        };
+        for id in active {
+            events.push(
+                json!({"type":"ticket.update","at":at,"id":id,"status":"blocked","note":text,"interruption":why}),
+            );
+        }
+        events.push(json!({"type":"ticker.set","at":at,"text":text,"interruption":why}));
+        r["status"] = json!("paused");
+    }
+}
+#[test]
+fn interruption_only_pauses_active_steps_of_the_affected_plan() {
+    let active = json!({"status":"working","id":"one","started":1,"rev":20,"events":[
+        {"type":"ticket.add","id":"old","status":"working"},
+        {"type":"run.start"},
+        {"type":"ticket.add","id":"a","status":"working"},
+        {"type":"ticket.update","id":"a","status":"done"},
+        {"type":"ticket.add","id":"b","status":"working"},
+        {"type":"ticket.update","id":"b","progress":42},
+        {"type":"ticket.add","id":"c","status":"not_started"},
+        {"type":"ticket.add","id":"d","status":"working"}
+    ]});
+    let stops = interruptions(&[json!({"id":"one","updated":3,"interruption":"stopped"})]);
+    let mut rows = json!([active]);
+    pause_working_steps(&mut rows, &stops);
+    let events = rows[0]["events"].as_array().unwrap();
+    assert_eq!(events.len(), 11);
+    assert_eq!(events[8]["id"], "b");
+    assert_eq!(events[9]["id"], "d");
+    assert_eq!(events[10]["interruption"], "stopped");
+    assert_eq!(rows[0]["rev"], 20);
+    for (field, value) in [
+        ("status", json!("waiting")),
+        ("status", json!("done")),
+        ("id", json!("other")),
+        ("started", json!(5)),
+        (
+            "events",
+            json!([{"type":"ticket.add","id":"parked","status":"not_started"}]),
+        ),
+    ] {
+        let mut data = json!([active]);
+        data[0][field] = value;
+        let original = data.clone();
+        pause_working_steps(&mut data, &stops);
+        assert_eq!(data, original);
+    }
+}
 struct Names {
     tags: Vec<(PathBuf, Stamp)>,
     inventory: Inventory,
@@ -127,14 +234,20 @@ impl Host {
             }
         }
         let history = self.snapshots.journal(&self.options.state)?;
+        let stops = interruptions(&sessions);
+        let runs_revision = if stops.is_empty() {
+            history.revision.clone()
+        } else {
+            digest(&json!([history.revision, stops]))
+        };
         let inventory = self.snapshots.names(&effective);
         let mut result = json!({
-            "runsRevision":history.revision,"choiceSync":true,"chatDelete":true,
+            "runsRevision":runs_revision,"choiceSync":true,"chatDelete":true,
             "remotes":self.primary.as_ref().filter(|_|!indirect).map(|p|p.list()),
             "assistant":if indirect{Value::Null}else{self.chats.dashboard(&self.options,req["assistant"]==true)},
             "organization":prefs.organization,"groups":prefs.groups,"profiles":prefs.public(&effective),"agentScan":self.options.scanner.is_some(),
             "git":self.checkout.snapshot(&effective,busy),"mcp":inventory.names,"mcpProjects":inventory.projects,"mcpRestricted":inventory.restricted,
-            "desktop":self.desktop.as_ref().map(|d|d.snapshot(req)),
+            "desktop":self.options.desktop.as_ref().map(|d|d.snapshot(req)),
             "panels":panels,"placements":layout.placements,"pins":layout.pins,
             "simulators":(self.options.devices&&req["simulators"]!=false).then(||self.simulators.read(req["scan"]==true)),
             "updates":self.updates.as_ref().map(|u|u.rows(false)),
@@ -146,10 +259,12 @@ impl Host {
             return Ok(json!({"same":true}));
         }
         result["revision"] = Value::String(revision);
-        if req["runsRevision"] == history.revision {
+        if req["runsRevision"] == runs_revision {
             result["runsSame"] = Value::Bool(true);
         } else {
-            result["runs"] = history.runs.clone()
+            let mut rows = history.runs.clone();
+            pause_working_steps(&mut rows, &stops);
+            result["runs"] = rows;
         }
         Ok(result)
     }

@@ -58,6 +58,9 @@ def progress(text):
         "publish",
         "visual",
         "new-profile",
+        "myness",
+        "myness-disabled",
+        "myness-plan",
         "make-group",
         "import-plan",
         "import-chats",
@@ -86,6 +89,32 @@ def progress(text):
             if ok:
                 return json.loads(r["content"][0]["text"])
 
+        if text in ("myness", "myness-disabled", "myness-plan"):
+            assert {"myness_open", "myness_status", "myness_request_access"} <= allowed
+            assert "myness_status" in result[0]["instructions"]
+            tool("myness_status", False, request=True)
+            tool("myness_request_access", False, permission="accessibility")
+            tool("myness_request_access", False, permission="screenRecording", host="other")
+            if text == "myness-plan":
+                tool("myness_request_access", False, permission="screenRecording")
+                return "no prompt in plan mode"
+            before = tool("myness_status")
+            if text == "myness-disabled":
+                assert not before["devicesEnabled"] and before["simulators"] is None
+                assert before["desktop"]["screenRecording"] == "disabled"
+                tool("myness_open", False, platform="ios")
+                return "disabled"
+            assert before["mac"] == "Build"
+            assert before["desktop"]["screenRecording"] == "notGranted"
+            assert before["simulators"]["ios"] == {"active": 1, "available": True, "control": False}
+            assert before["simulators"]["android"] == {"active": 0, "available": True, "control": True}
+            assert "private" not in json.dumps(before)
+            assert tool("myness_open", platform="ios")["requested"]
+            req = tool("myness_request_access", permission="screenRecording")
+            assert req["desktop"]["screenRecording"] == "requesting"
+            assert "private" not in json.dumps(req)
+            assert tool("myness_status")["desktop"]["screenRecording"] == "needsSettings"
+            return "checked permissions"
         if text.startswith("import-"):
             from session_import import exercise_tools
 
@@ -549,6 +578,13 @@ else:
         assert os.environ["COVE_PROJECT"] == os.getcwd()
     if text == "side-question":
         assert "ok-two" in full_input and "ok-one" in full_input and sid not in args
+    if text == "with-photos":
+        paths = json.loads(next(
+            l.split(": ",1)[1] for l in full_input.splitlines() if l.startswith("Riff attachments")
+        ))
+        assert [args[i+1] for i,v in enumerate(args) if v == "--image"] == paths
+        assert len(paths) == 3 and sum(os.stat(p).st_size for p in paths) <= 2200000
+        assert all(open(p,"rb").read(3) == b"\xff\xd8\xff" for p in paths)
     if text == "with-files":
         input_files = json.loads(
             next(
