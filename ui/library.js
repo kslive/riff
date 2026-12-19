@@ -31,7 +31,52 @@ function applyOrg(p, data) {
 function seenFolder(p, id) {
   return org(p).folders.find((v) => v.id === id)
 }
-function folderRows(p, i, matches) {
+// Aggregate by root chat before the five-row cutoff. A chat with several
+// workers counts once, and a pending question need not stop other work.
+function branchActivity(p, matches) {
+  const counts = new Map()
+  if (s.search || p.offline || p.retrying || p.disconnecting) return counts
+  const state = org(p)
+  const parents = new Map(state.folders.map((f) => [f.id, f.parent]))
+  const families = new Map()
+  for (const c of matches) {
+    const id = c.parent || c.id
+    if (!families.has(id)) families.set(id, { running: false, waiting: false })
+    const family = families.get(id)
+    for (const member of [c, ...(c.nativeWorkers || [])]) {
+      if (member.failed) continue
+      const blocked = member.permission || member.offer?.status === 'offered'
+      if ((!blocked && member.status === 1) || member.activeCommands?.length) family.running = true
+      if (blocked || member.status === 0 || member.questionPending) family.waiting = true
+    }
+  }
+  for (const c of matches) {
+    if (c.parent) continue
+    const { running, waiting } = families.get(c.id)
+    if (!running && !waiting) continue
+    const path = new Set([''])
+    let folder = state.chats[localKey(c)]
+    while (folder && parents.has(folder) && !path.has(folder)) {
+      path.add(folder)
+      folder = parents.get(folder)
+    }
+    for (const id of path) {
+      if (!counts.has(id)) counts.set(id, [0, 0])
+      const row = counts.get(id)
+      if (waiting) row[0]++
+      if (running) row[1]++
+    }
+  }
+  return counts
+}
+function branchSignal(counts) {
+  if (!counts) return { html: '', label: '' }
+  const states = [1, 0].filter((k) => counts[k])
+  const label = states.map((k) => ' · ' + statusLabel(k) + ' ' + counts[k]).join('')
+  const marks = states.map((k) => mark(k) + (counts[k] > 1 ? counts[k] : '')).join('')
+  return { html: `<span class="branch-activity" aria-hidden="true">${marks}</span>`, label }
+}
+function folderRows(p, i, matches, activity) {
   const state = org(p)
   const roots = matches
     .filter((c) => !c.parent)
@@ -68,14 +113,15 @@ function folderRows(p, i, matches) {
     function groupRow(f) {
       const key = i + ':' + f.id,
         open = !closedFolders.has(p.host + '/' + f.id)
+      const signal = branchSignal(!open && activity.get(f.id))
       const face = act('lib-add:' + key, folderGlyph(f), 'folder-face', tr("Настроить · ") + f.name)
       const title = act(
         'lib-fold:' + key,
-        `<span class="grow">${esc(f.name)}</span>${f.pinned ? icon('pin', 12) : ''}${icon(open ? 'chevron-down' : 'chevron-right', 13)}`,
+        `<span class="grow">${esc(f.name)}</span>${f.pinned ? icon('pin', 12) : ''}${signal.html}${icon(open ? 'chevron-down' : 'chevron-right', 13)}`,
         'group-name',
-        f.name,
+        f.name + signal.label,
       )
-      const subtree = branch(f.id, depth + 1)
+      const subtree = open && branch(f.id, depth + 1)
       const add = act('lib-add:' + key, icon('plus', 14) + tr("Добавить"), 'in-folder-add')
       return `<section class="subject"><div class="group-top" data-folder="${esc(key)}">${face}${title}</div>${open ? '<div class="inside-folder">' + (subtree || add) + '</div>' : ''}</section>`
     }

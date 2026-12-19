@@ -1523,6 +1523,23 @@
 .group-name:hover {
   background: none;
 }
+.branch-activity {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 3px;
+  margin-inline-start: auto;
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--soft);
+}
+.branch-activity .wait {
+  margin-inline-start: 2px;
+}
+.mac-mode .group-name .branch-activity + .icon:last-child {
+  margin-left: 0;
+}
 .tiny-pin {
   margin-right: 1px;
 }

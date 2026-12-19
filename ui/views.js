@@ -41,14 +41,16 @@ function macList(p, i) {
   const matches = chats().filter(
     (c) => c.hostId === p.host && match([p.name, c.provider, c.project, c.title].join(' ')),
   )
-  const entries = folderRows(p, i, matches)
+  const activity = branchActivity(p, matches)
+  const hide = s.folded.has(p.host) && !s.search
+  const signal = branchSignal(hide && activity.get(''))
+  const entries = hide ? '' : folderRows(p, i, matches, activity)
   const terminals = Array.from(ls.sessions.values()).filter(
     (t) => !t.chatId && t.p === p && match(p.name + ' ' + t.profile.label),
   )
-  const hide = s.folded.has(p.host) && !s.search
   if (s.search && !entries.length && !terminals.length && !match(p.name)) return ''
   return `<section class="mac-group" data-mac="${esc(p.host)}">
- <div class="mac-row">${act('lib-custom:' + i, macGlyph(p, macLayout() ? 15 : 25), 'mac-avatar', tr("Оформление · ") + p.name)}${act('fold:' + i, `<span class="grow">${esc(p.name)}</span>` + icon(hide ? 'chevron-right' : 'chevron-down', 13), 'mac-label', p.name + (p.offline ? tr(" · Нет связи") : p.retrying ? ' · ' + tr("Восстанавливаю связь…") : ''))}${btn('lib-add:' + i, 'plus', tr("Добавить на ") + p.name, 'new-here', 16)}</div>
+ <div class="mac-row">${act('lib-custom:' + i, macGlyph(p, macLayout() ? 15 : 25), 'mac-avatar', tr("Оформление · ") + p.name)}${act('fold:' + i, `<span class="grow">${esc(p.name)}</span>` + signal.html + icon(hide ? 'chevron-right' : 'chevron-down', 13), 'mac-label', p.name + signal.label + (p.offline ? tr(" · Нет связи") : p.retrying ? ' · ' + tr("Восстанавливаю связь…") : ''))}${btn('lib-add:' + i, 'plus', tr("Добавить на ") + p.name, 'new-here', 16)}</div>
  ${hide ? '' : entries + terminals.map((t) => act('resume:' + t.sid, icon('square-terminal', 16) + `<span class="grow">${esc(t.profile.label)}</span>` + (t.closed ? hint(tr("выход")) : ' '), 'chat-row ' + (t === s.terminal ? 'active' : ''))).join('') + (!entries.length && !terminals.length ? act('create:' + i, p.offline ? tr("Нет связи") : tr("Новая сессия"), 'empty-row') : '')}
  </section>`
 }

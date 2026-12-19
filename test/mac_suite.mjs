@@ -8,6 +8,7 @@ const suites = [
   'mac_layout',
   'mac_transitions',
   'mac_sections',
+  'folder_activity',
   'mac_popovers',
   'mac_general',
   'mac_wake',
