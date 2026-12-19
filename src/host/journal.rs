@@ -413,7 +413,7 @@ fn tools_for(key: &str) -> Vec<Value> {
         list.push(visual);
         list.push(tool("agent_catalog","List local agent templates and available models on this Mac for adding a profile. No account credentials.",json!({})));
         list.push(tool("agent_group_create","When the user asks, create an OMP group on this Mac from two or more existing profile IDs with driver omp in agent_catalog. This does not start a chat, sign in, modify profiles, or change the current chat.",json!({"label":{"type":"string","maxLength":48},"profiles":{"type":"array","items":{"type":"string","maxLength":64},"minItems":2,"maxItems":32,"uniqueItems":true}})));
-        let mut offer=tool("agent_connect","Offer a new agent profile in this chat if requested. Use base and optional model from agent_catalog, with a unique label. No credentials. No changes until saved by the user.",json!({"base":text,"label":{"type":"string","maxLength":48},"model":{"type":"string","maxLength":128}}));
+        let mut offer=tool("agent_connect","Offer a new agent profile in this chat if requested. Use base and optional model from agent_catalog, with a unique label. For another Codex account set separate to true. No credentials. No changes until saved by the user.",json!({"base":text,"label":{"type":"string","maxLength":48},"model":{"type":"string","maxLength":128},"separate":{"type":"boolean"}}));
         offer["inputSchema"]["required"] = json!(["base", "label"]);
         list.push(offer);
         if super::chats::assistant::reserved(key) {

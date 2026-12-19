@@ -4,6 +4,7 @@ const driverFor = (f) =>
   f?.tools ||
   { Codex: 'codex', Claude: 'claude', GLM: 'omp', DeepSeek: 'omp', Kimi: 'kimi', OMP: 'omp' }[f?.label]
 function profileLogo(f) {
+  if (f.tools === 'codex') return 'Codex'
   const prefix = String(f.model || '')
     .toLowerCase()
     .split('/')[0]
@@ -25,6 +26,36 @@ function profileLogo(f) {
 }
 function profileTemplates(p, tools) {
   return p.profiles.filter((v) => !v.custom && v.id !== 'shell' && driverFor(v) === tools)
+}
+// Use the Mac's profile order, never the picker order or the list of
+// successful quota requests. A second preset can still share login 1.
+function codexLogins(p) {
+  return (p?.profiles || []).filter((v) => v.separate && driverFor(v) === 'codex')
+}
+function codexNumber(p, f) {
+  if (driverFor(f) !== 'codex') return 0
+  const extra = codexLogins(p)
+  if (!extra.length) return 0
+  if (!f.separate) return 1
+  const i = extra.findIndex((v) => v.id === f.id)
+  return i < 0 ? 0 : i + 2
+}
+function accountLabel(p, f) {
+  const n = codexNumber(p, f)
+  if (!n) return f.label
+  const name = 'Codex ' + n
+  return f.label === 'Codex' || f.label === name ? name : n + ' · ' + f.label
+}
+function accountMark(p, f) {
+  const n = codexNumber(p, f)
+  return n ? `<small class="codex-number" title="${esc(accountLabel(p, f))}">${n}</small>` : ''
+}
+function codexTemplate(p) {
+  const bases = profileTemplates(p, 'codex')
+  return bases.find((v) => v.id === 'codex') || bases[0]
+}
+function canSignIn(p, f) {
+  return s.live && !p.offline && !!f && f.login !== false && p.profiles.some((v) => v.id === 'shell')
 }
 function profileOptions(p, f, field) {
   const bases = profileTemplates(p, f.tools)
@@ -60,17 +91,19 @@ function showProfileOffer(p, m, key) {
   const base = p?.profiles.find((x) => x.id === f.base && !x.custom)
   if (!base) return `<div class="action-note">${tr("Профиль недоступен на этом Маке")}</div>`
   const saved = p.profiles.find(
-    (v) => v.label === f.label && (v.base || v.id) === f.base && (!f.model || v.model === f.model),
+    (v) => v.label === f.label && (v.base || v.id) === f.base &&
+      (!f.model || v.model === f.model) && (!f.separate || v.separate),
   )
-  const subtitle = [p.name, base.label, f.model && displayModel(f.model, base)]
+  const subtitle = [p.name, base.label, f.separate && tr("отдельный вход"), f.model && displayModel(f.model, base)]
     .filter(Boolean)
     .join(' · ')
   const label = saved ? tr("Добавлено") : tr("Настроить")
-  return `<button class="agent-proposal" data-a="agent-offer" data-host="${esc(p.host)}" data-base="${esc(f.base)}" data-label="${esc(f.label)}" data-model="${esc(f.model || '')}" data-msg="${key}" ${saved ? 'disabled' : ''}>
+  return `<button class="agent-proposal" data-a="agent-offer" data-host="${esc(p.host)}" data-base="${esc(f.base)}" data-label="${esc(f.label)}" data-model="${esc(f.model || '')}" data-separate="${f.separate === true}" data-msg="${key}" ${saved ? 'disabled' : ''}>
   ${agentIcon(profileLogo(base), 19)}<span class="grow">${esc(f.label)}<small>${esc(subtitle)}</small></span><span>${label}</span>${icon(saved ? 'check' : 'chevron-right', 14)}</button>`
 }
 function editProposedProfile(el) {
   const { host, base, label, model } = el.dataset
+  const separate = el.dataset.separate === 'true'
   const p = macs().find((m) => m.host === host)
   const f = p?.profiles.find((x) => x.id === base && !x.custom)
   if (!f || p.offline || !driverFor(f)) return toast(tr("Профиль на этом Маке недоступен"))
@@ -87,7 +120,8 @@ function editProposedProfile(el) {
     base,
     label,
     model,
-    separate: false,
+    separate,
+    newCodex: separate && driverFor(f) === 'codex',
     proposed: true,
   }
   s.confirmRemove = false
@@ -154,7 +188,7 @@ function preferenceDetail(p, page) {
       : page === 'edit'
         ? s.profileEdit?.id
           ? tr("Профиль агента")
-          : tr("Добавить агента")
+          : s.profileEdit?.newCodex ? tr("Добавить аккаунт Codex") : tr("Добавить агента")
         : page === 'alerts' ? tr("Уведомления агентов") : tr("Голосовое управление")
   let body = ''
   const group = (title, rows, note = '') =>
@@ -239,6 +273,9 @@ function preferenceDetail(p, page) {
       scan +
       '</div><div class="pref-items">' +
       agentPicker(p, 'settings') +
+      (codexTemplate(p)
+        ? line('profile-codex', 'plus', tr("Добавить аккаунт Codex"), icon('chevron-right', 14))
+        : '') +
       '</div></section>'
   } else if (page === 'edit' && s.profileEdit) {
     const f = s.profileEdit
@@ -255,7 +292,7 @@ function preferenceDetail(p, page) {
     const field = (key, title, placeholder, length = 48) =>
       `<label class="pref-field"><span>${esc(title)}</span><input maxlength="${length}" value="${esc(f[key] || '')}" data-profile-field="${key}" placeholder="${esc(placeholder)}" spellcheck="false" autocorrect="off" autocomplete="off"></label>`
     const account =
-      (!f.id || f.custom) && ['codex', 'claude'].includes(f.tools)
+      !f.newCodex && (!f.id || f.custom) && ['codex', 'claude'].includes(f.tools)
         ? group(
             tr("Авторизация"),
             pick('profile-auth:0', tr("Основной аккаунт"), !f.separate) +
@@ -275,17 +312,22 @@ function preferenceDetail(p, page) {
             '',
           )
         : ''
+    const add = f.newCodex && canSignIn(p, p.profiles.find((v) => v.id === f.base)) ? tr("Добавить и войти") : tr("Добавить")
     body =
       group(
         p.name,
-        provider + field('label', tr("Название"), profileDrivers[f.tools]) + profileOptions(p, f, field),
-        f.tools === 'omp'
+        f.newCodex
+          ? field('label', tr("Название"), f.label)
+          : provider + field('label', tr("Название"), profileDrivers[f.tools]) + profileOptions(p, f, field),
+        f.newCodex
+          ? tr("Отдельный вход через ChatGPT на этом Маке. У каждого аккаунта свои чаты, модели и лимиты.")
+          : f.tools === 'omp'
           ? tr("Аккаунт и список моделей берутся из выбранного профиля OMP на этом Маке.")
           : '',
       ) +
       account +
       login +
-      `<div class="pref-commit">${f.custom && f.id ? act('profile-remove', s.confirmRemove ? tr("Подтвердить удаление") : tr("Удалить"), 'remove-agent') : ''}<div class="spacer"></div>${act('back', tr("Отмена"), 'cancel-agent')}${act('profile-save', f.id ? tr("Сохранить") : tr("Добавить"), 'save-agent')}</div>`
+      `<div class="pref-commit">${f.custom && f.id ? act('profile-remove', s.confirmRemove ? tr("Подтвердить удаление") : tr("Удалить"), 'remove-agent') : ''}<div class="spacer"></div>${act('back', tr("Отмена"), 'cancel-agent')}${act('profile-save', f.id ? tr("Сохранить") : add, 'save-agent')}</div>`
   }
   return `<section class="preferences" role="dialog" aria-modal="true" aria-label="${head}"><header>${btn('back', 'arrow-left', tr("Назад"))}<b>${head}</b></header>
    <div class="preferences-body"><div class="pref-content">${body}</div></div></section>`
@@ -315,6 +357,18 @@ function preferenceAction(k, v, index) {
       }
       s.confirmRemove = false
     }
+  } else if (k === 'profile-codex') {
+    const base = p && codexTemplate(p)
+    if (!base || p.offline) return toast(tr("Профиль на этом Маке недоступен"))
+    const n = codexLogins(p).length + 2
+    let label = 'Codex ' + n
+    const names = new Set(p.profiles.map((v) => v.label.toLowerCase()))
+    for (let i = 2; names.has(label.toLowerCase()); i++) label = 'Codex ' + n + ' (' + i + ')'
+    s.prefHost = p.host
+    s.prefPage = 'edit'
+    s.profileForNew = false
+    s.profileEdit = { tools: 'codex', base: base.id, label, model: '', custom: true, separate: true, newCodex: true }
+    s.confirmRemove = false
   } else if (k === 'alerts' && desktop()) {
     window.webkit?.messageHandlers?.chrome?.postMessage('alerts:' + v)
     return
@@ -364,6 +418,8 @@ function preferenceAction(k, v, index) {
 async function saveProfile(p, remove) {
   const form = s.profileEdit
   if (!p || !form || form.busy) return
+  const signIn = form.newCodex && canSignIn(p, p.profiles.find((f) => f.id === form.base))
+  if (form.newCodex && !form.label.trim()) return toast(tr("Укажи уникальное название профиля"))
   const label = form.label.trim() || profileDrivers[form.tools],
     model = form.model.trim()
   if (
@@ -399,6 +455,13 @@ async function saveProfile(p, remove) {
       remember('profiles.' + p.host, p.profiles)
     }
     if (s.profileEdit === form) {
+      if (form.newCodex) {
+        const saved = p.profiles.find((v) => v.label === label && v.separate && v.tools === 'codex')
+        if (saved && signIn && canSignIn(p, saved) && popupMac()?.host === p.host) {
+          form.id = saved.id
+          return preferenceAction('profile-login')
+        }
+      }
       if (form.proposed) {
         s.prefs = false
         s.prefPage = ''

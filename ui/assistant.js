@@ -388,7 +388,7 @@ function assistantScreen(layout) {
       )
     : ''
   const input = `<textarea id="assistant-note" rows="1" autocomplete="off" placeholder="${room.target ? tr("Поручение для чата…") : tr("Спроси или дай поручение…")}" aria-label="${tr("Поручение")}">${esc(room.text)}</textarea>
- <div class="compose-tools">${btn('menu:hubTargets', 'at-sign', tr("Выбрать чат"), '', 18)}<div class="spacer"></div>${act('menu:hubProfiles', agentIcon(profileLogo(f), 16) + '<span>' + esc(agent) + '</span>' + icon('chevron-down', 13), 'model-choice', tr("Агент ассистента · ") + f.label)}
+ <div class="compose-tools">${btn('menu:hubTargets', 'at-sign', tr("Выбрать чат"), '', 18)}<div class="spacer"></div>${act('menu:hubProfiles', agentIcon(profileLogo(f), 16) + accountMark(p, f) + '<span>' + esc(agent) + '</span>' + icon('chevron-down', 13), 'model-choice', tr("Агент ассистента · ") + accountLabel(p, f))}
  ${btn('hub-listen', 'audio-lines', tr("Продиктовать поручение"), 'hub-mic', 18)}${assistantButton(room, h)}</div>`
   return (
     title +

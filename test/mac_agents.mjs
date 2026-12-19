@@ -307,4 +307,81 @@ await pilot(process.argv[2] || 'webkit', async ({ page, goto, a, click }) => {
   console.log(
     'PASS five families, hover/keyboard, models, effort, Fast, assistant submission and persistence, per-profile defaults',
   )
+  await setup()
+  await page.evaluate(() => {
+    const p = ls.peers[0]
+    p.profiles.push({ id: 'shell', label: 'Terminal' })
+    const base = rpc
+    rpc = async (peer, req) => {
+      if (req.type !== 'profile_save' || req.id) return base(peer, req)
+      calls.push(req)
+      return [...peer.profiles, {
+        ...peer.profiles[0], ...req, id: 'profile-two', custom: true,
+        model: peer.profiles[0].model,
+      }]
+    }
+    openTerminal = (peer, profile, c) => {
+      calls.push({ type: 'login', profile: profile.id, login: profile.login, chat: c.profile })
+    }
+    draw()
+  })
+  assert.equal(await page.locator('.model-choice .codex-number').count(), 0)
+  await click('menu:settings')
+  await click('prefs:agents')
+  await click('profile-codex')
+  const alias = page.locator('[data-profile-field="label"]')
+  assert.equal(await alias.inputValue(), 'Codex 2')
+  assert.equal(await page.locator('[data-a^="profile-auth:"]').count(), 0)
+  await alias.fill('Studio')
+  await click('profile-save')
+  await page.waitForFunction(() => calls.some((c) => c.type === 'login'))
+  assert.deepEqual(await page.evaluate(() => {
+    const save = calls.find((c) => c.type === 'profile_save')
+    return [save.tools, save.base, save.label, save.separate, calls.find((c) => c.type === 'login')]
+  }), ['codex', 'codex', 'Studio', true,
+    { type: 'login', profile: 'profile-two', login: true, chat: 'profile-two' }])
+  assert.equal(await page.locator('.model-choice .codex-number').textContent(), '2')
+  assert.deepEqual(await page.locator('.chat-row .codex-number').allTextContents(), ['2', '1'])
+  await page.evaluate(() => {
+    const p = ls.peers[0]
+    p.snapshot.pins = { limits: ['codex.5h', 'profile-two.168h'], models: ['profile-two'] }
+    const quota = (id, value) => ({ id, provider: 'Codex', account: id === 'codex' ? '' : '2',
+      windows: [{ hours: 5, remaining: value }, { hours: 168, remaining: value - 1 }] })
+    p.snapshot.usage = { at: Date.now(), reports: [quota('codex', 55), quota('profile-two', 80)] }
+    s.used = false
+    draw()
+  })
+  assert.deepEqual(await page.locator('.pinned .number').allTextContents(), ['1', '2'])
+  assert.deepEqual(await page.locator('.pinned strong').allTextContents(), ['55%', '79%'])
+  assert.deepEqual(await page.locator('.pinned .period:visible').allTextContents(), ['5ч', '7д'])
+  assert.deepEqual(await page.evaluate(() => {
+    const p = ls.peers[0]
+    const [main, second] = reportsFor(p)
+    return adjacentCodex([second, {id: 'other'}, main]).map((v) => v.id)
+  }), ['codex', 'profile-two', 'other'])
+  await click('usage')
+  assert.deepEqual(await page.locator('.usage-card header b').allTextContents(), ['Codex 1', '2 · Studio'])
+  assert.deepEqual(await page.evaluate(() => {
+    const p = ls.peers[0], first = p.snapshot.usage.reports.shift()
+    const result = [usageUnavailable(p).includes('Codex 1'),
+      !profileUsage(p, 'Codex', p.profiles[0]),
+      usagePins(p).map((w) => [w.key, uLabel(w.q, p)])]
+    p.snapshot.usage.reports = [first]
+    return [...result, usageUnavailable(p).includes('2 · Studio'),
+      usagePins(p).map((w) => [w.key, uLabel(w.q, p)])]
+  }), [true, true, [['profile-two.168h', '2 · Studio']], true, [['codex.5h', 'Codex 1']]])
+  await page.keyboard.press('Escape')
+  await click('create')
+  await hover(0)
+  assert.deepEqual(await accounts(), ['2 · Studio', 'Codex 1'])
+  await click('catalog-profile:1')
+  await click('catalog-apply')
+  assert.equal(await page.locator('.model-choice .codex-number').textContent(), '1')
+  await click('hub-open')
+  await click('menu:hubProfiles')
+  await hover(0)
+  await click('catalog-profile:0')
+  await click('catalog-apply')
+  assert.equal(await page.locator('.model-choice .codex-number').textContent(), '2')
+  console.log('PASS isolated Codex account setup, labels, pins, partial usage and chat selection')
 })

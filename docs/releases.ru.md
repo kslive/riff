@@ -4,23 +4,23 @@
 
 Открытый код · MIT · Apple Silicon и ARM64
 
-## [0.1.30 · Повторный запуск субагента без нового сообщения](https://github.com/kslive/riff/releases/tag/v0.1.30)
+## [0.1.31 · Два аккаунта Codex на одном Маке](https://github.com/kslive/riff/releases/tag/v0.1.31)
 
-**19 декабря 2026 г.** · Сборка 40 · Релиз
+**19 декабря 2026 г.** · Сборка 41 · Релиз
 
 **Лёгкий клон Orca с ядром на Rust.** Общайся с агентами, запускай команды и проверяй результат в одном окне.
 
 ![Чат, макет плеера, результаты тестов в терминале и панель прогресса.](release/hero.ru.png)
 
-- В чате могут одновременно работать три субагента. Как только один из них завершит работу, остановится или не сможет запуститься, его место освободится. Координатор сможет повторить попытку в том же запросе.
-- Координатор видит, кто ещё работает и сколько мест свободно. Открытие терминала само по себе не подтверждает запуск субагента.
-- Обнови Мак, на котором идёт чат. Изменение сразу заработает и для подключённых устройств.
+- Открой «Настройки → Агенты → Добавить аккаунт Codex». Задай имя и войди через ChatGPT на каждом Маке, где нужен второй аккаунт.
+- Выбирай аккаунт для нового чата или ассистента. Номер рядом со значком Codex помогает различать чаты с одинаковой моделью. Старые чаты сохраняют свой вход.
+- В «Лимитах» можно отдельно закрепить расход за 5 часов и за неделю для каждого аккаунта, если Codex передаёт эти данные. После входа Riff обновляет лимиты и список моделей.
 
 | Пакет | Скачать | Размер |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.30/Riff-macOS.zip) | 46,1 МБ |
-| Android · Телефон или планшет · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.30/Riff-arm64.apk) | 38,7 МБ |
-| Riff Server · Фоновый сервер · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.30/Riff-Server.zip) | 2,9 МБ |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.31/Riff-macOS.zip) | 46,1 МБ |
+| Android · Телефон или планшет · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.31/Riff-arm64.apk) | 38,7 МБ |
+| Riff Server · Фоновый сервер · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.31/Riff-Server.zip) | 2,9 МБ |
 
 ### Ассистент · Где нужен мой ответ?
 
@@ -47,7 +47,23 @@ Riff использует системные WebKit и Android WebView. В об�
 
 На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».
 
-[Контрольные суммы](https://github.com/kslive/riff/releases/download/v0.1.30/SHA256SUMS) · [Руководство](guide.ru.md) · [Обновление и OTA](updates.ru.md) · [Страница релизов для скачивания](https://github.com/kslive/riff/releases/download/v0.1.30/Riff-Releases.html) · [Знакомство с Riff](../README.ru.md)
+[Контрольные суммы](https://github.com/kslive/riff/releases/download/v0.1.31/SHA256SUMS) · [Руководство](guide.ru.md) · [Обновление и OTA](updates.ru.md) · [Страница релизов для скачивания](https://github.com/kslive/riff/releases/download/v0.1.31/Riff-Releases.html) · [Знакомство с Riff](../README.ru.md)
+
+## [0.1.30 · Повторный запуск субагента без нового сообщения](https://github.com/kslive/riff/releases/tag/v0.1.30)
+
+**19 декабря 2026 г.** · Сборка 40 · Релиз
+
+- В чате могут одновременно работать три субагента. Как только один из них завершит работу, остановится или не сможет запуститься, его место освободится. Координатор сможет повторить попытку в том же запросе.
+- Координатор видит, кто ещё работает и сколько мест свободно. Открытие терминала само по себе не подтверждает запуск субагента.
+- Обнови Мак, на котором идёт чат. Изменение сразу заработает и для подключённых устройств.
+
+| Пакет | Скачать | Размер |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.30/Riff-macOS.zip) | 46,1 МБ |
+| Android · Телефон или планшет · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.30/Riff-arm64.apk) | 38,7 МБ |
+| Riff Server · Фоновый сервер · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.30/Riff-Server.zip) | 2,9 МБ |
+
+[Контрольные суммы](https://github.com/kslive/riff/releases/download/v0.1.30/SHA256SUMS)
 
 ## [0.1.29 · До 100 МБ вложений в одном сообщении](https://github.com/kslive/riff/releases/tag/v0.1.29)
 

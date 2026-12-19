@@ -194,7 +194,7 @@ function modelMenu(c, p) {
       )
     })
     .join('')
-  return `<header>${agentIcon(agent ? profileLogo(agent) : c.provider, 16)}<b class="grow">${esc(c.group && agent ? agent.label : c.provider)}</b>${hint(p?.name || '')}</header>${groupMembers(c, p)}<div class="model-rows">${choices}</div>${effortControl(c)}`
+  return `<header>${agentIcon(agent ? profileLogo(agent) : c.provider, 16)}<b class="grow">${esc(codexNumber(p, agent) ? accountLabel(p, agent) : c.group && agent ? agent.label : c.provider)}</b>${hint(p?.name || '')}</header>${groupMembers(c, p)}<div class="model-rows">${choices}</div>${effortControl(c)}`
 }
 function permissionModes(c) {
   const f = profileOf(c)

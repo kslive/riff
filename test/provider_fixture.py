@@ -58,6 +58,7 @@ def progress(text):
         "publish",
         "visual",
         "new-profile",
+        "new-login",
         "myness",
         "myness-disabled",
         "myness-plan",
@@ -154,6 +155,10 @@ def progress(text):
             tool("worker_start", False, nonce="escaped", profile="omp-c", task="worker")
             tool("agent_connect", False, base="omp-a", label="Not here")
             return "group-checked"
+        if text == "new-login":
+            offer = dict(base="codex", label="Codex 2", separate=True)
+            assert tool("agent_connect", **offer)["proposed"]
+            return "Проверь отдельный вход"
         if text == "new-profile":
             agents = tool("agent_catalog")
             assert "argv" not in str(agents) and all(
@@ -165,6 +170,7 @@ def progress(text):
             tool("agent_connect", False, **(offer | {"base": "shell"}))
             tool("agent_connect", False, **(offer | {"model": "somewhere/other"}))
             tool("agent_connect", False, **(offer | {"argv": ["bad"]}))
+            tool("agent_connect", False, **(offer | {"separate": True}))
             assert tool("agent_connect", **offer)["proposed"]
             return "Проверь профиль"
         if text in ("visual", "assistant-visual"):

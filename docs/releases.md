@@ -4,23 +4,23 @@
 
 Open source · MIT · Apple Silicon and ARM64
 
-## [0.1.30 · Retry a subagent without sending another message](https://github.com/kslive/riff/releases/tag/v0.1.30)
+## [0.1.31 · Use two Codex accounts on the same Mac](https://github.com/kslive/riff/releases/tag/v0.1.31)
 
-**19 December 2026** · Build 40 · Release
+**19 December 2026** · Build 41 · Release
 
 **A lightweight Orca clone with a Rust core.** Chat with coding agents, run commands and review the result in one window.
 
 ![A chat, a radio player preview, terminal test results and a Progress panel.](release/hero.en.png)
 
-- A chat can run three subagents at once. Each one frees its place when it finishes, fails to start or stops. The coordinator can use that place again in the same request.
-- The coordinator can check which subagents are still running and how many places are available. Opening a terminal alone does not confirm that an agent has started.
-- Update the Mac that runs the chat. Linked devices use its new behavior immediately.
+- Open Settings → Agents → Add Codex account. Name the second account and sign in with ChatGPT on each Mac where you want to use it.
+- Choose an account for a new chat or the Assistant. Account numbers distinguish conversations even when both use the same model. Existing chats keep their original login.
+- Usage shows separate five-hour and weekly limits when Codex supplies them. Pin either window for each account. Riff refreshes limits and models after sign-in.
 
 | Package | Download | Size |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.30/Riff-macOS.zip) | 46.1 MB |
-| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.30/Riff-arm64.apk) | 38.7 MB |
-| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.30/Riff-Server.zip) | 2.9 MB |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.31/Riff-macOS.zip) | 46.1 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.31/Riff-arm64.apk) | 38.7 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.31/Riff-Server.zip) | 2.9 MB |
 
 ### Assistant · What needs my input?
 
@@ -47,7 +47,23 @@ Check for updates in Settings → Management → Riff. The Mac can fetch public 
 
 These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.
 
-[Checksums](https://github.com/kslive/riff/releases/download/v0.1.30/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.30/Riff-Releases.html) · [Explore Riff](../README.md)
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.31/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.31/Riff-Releases.html) · [Explore Riff](../README.md)
+
+## [0.1.30 · Retry a subagent without sending another message](https://github.com/kslive/riff/releases/tag/v0.1.30)
+
+**19 December 2026** · Build 40 · Release
+
+- A chat can run three subagents at once. Each one frees its place when it finishes, fails to start or stops. The coordinator can use that place again in the same request.
+- The coordinator can check which subagents are still running and how many places are available. Opening a terminal alone does not confirm that an agent has started.
+- Update the Mac that runs the chat. Linked devices use its new behavior immediately.
+
+| Package | Download | Size |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.30/Riff-macOS.zip) | 46.1 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.30/Riff-arm64.apk) | 38.7 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.30/Riff-Server.zip) | 2.9 MB |
+
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.30/SHA256SUMS)
 
 ## [0.1.29 · Send up to 100 MB of attachments per message](https://github.com/kslive/riff/releases/tag/v0.1.29)
 

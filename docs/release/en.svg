@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="122" height="26" viewBox="0 0 122 26" role="img" aria-label="0.1.30 · Release">
+<svg xmlns="http://www.w3.org/2000/svg" width="122" height="26" viewBox="0 0 122 26" role="img" aria-label="0.1.31 · Release">
   <rect x=".5" y=".5" width="121" height="25" rx="7" stroke="#424754" fill="#263455"/>
   <g transform="translate(9 5)" fill="none" stroke="#ecf1ff" stroke-width="1.3" stroke-linecap="round"><circle cx="8" cy="8" r="4" fill="#9fcaff" stroke="none"/></g>
-  <text x="31" y="17.4" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="550" fill="#f3f5ff">0.1.30 · Release</text>
+  <text x="31" y="17.4" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="550" fill="#f3f5ff">0.1.31 · Release</text>
 </svg>

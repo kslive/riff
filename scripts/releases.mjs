@@ -93,6 +93,14 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      41: [
+        'Use two Codex accounts on the same Mac',
+        [
+          'Open Settings → Agents → Add Codex account. Name the second account and sign in with ChatGPT on each Mac where you want to use it.',
+          'Choose an account for a new chat or the Assistant. Account numbers distinguish conversations even when both use the same model. Existing chats keep their original login.',
+          'Usage shows separate five-hour and weekly limits when Codex supplies them. Pin either window for each account. Riff refreshes limits and models after sign-in.',
+        ],
+      ],
       40: [
         'Retry a subagent without sending another message',
         [
@@ -331,6 +339,14 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      41: [
+        'Два аккаунта Codex на одном Маке',
+        [
+          'Открой «Настройки → Агенты → Добавить аккаунт Codex». Задай имя и войди через ChatGPT на каждом Маке, где нужен второй аккаунт.',
+          'Выбирай аккаунт для нового чата или ассистента. Номер рядом со значком Codex помогает различать чаты с одинаковой моделью. Старые чаты сохраняют свой вход.',
+          'В «Лимитах» можно отдельно закрепить расход за 5 часов и за неделю для каждого аккаунта, если Codex передаёт эти данные. После входа Riff обновляет лимиты и список моделей.',
+        ],
+      ],
       40: [
         'Повторный запуск субагента без нового сообщения',
         [

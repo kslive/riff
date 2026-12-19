@@ -266,6 +266,15 @@ pub fn valid_model(s: &str) -> bool {
 fn account_dir(id: &str) -> PathBuf {
     catalog::directory().join("accounts").join(id)
 }
+// Apply the same isolation to interactive login, chat, resume and worker
+// launches. An unsigned-in secondary account must not use a host API key.
+const CODEX_ENV: &[&str] = &[
+    "/usr/bin/env",
+    "-u",
+    "OPENAI_API_KEY",
+    "-u",
+    "CODEX_API_KEY",
+];
 fn with_account(mut args: Vec<String>, kind: &str, key: &str) -> Result<Vec<String>> {
     ensure!(id(key) && key.starts_with("profile-"), "invalid profile id");
     let var = match kind {
@@ -291,11 +300,21 @@ fn with_account(mut args: Vec<String>, kind: &str, key: &str) -> Result<Vec<Stri
         let n = args.iter().skip(1).take_while(|v| v.contains('=')).count();
         let list = args
             .drain(1..1 + n)
-            .filter(|v| !v.starts_with(&format!("{var}=")))
+            .filter(|v| {
+                !v.starts_with(&format!("{var}="))
+                    && !(kind == "codex"
+                        && (v.starts_with("OPENAI_API_KEY=") || v.starts_with("CODEX_API_KEY=")))
+            })
             .collect::<Vec<_>>();
         args.splice(1..1, list);
     }
-    let mut command = vec!["/usr/bin/env".into(), format!("{var}={}", path.display())];
+    let prefix = if kind == "codex" {
+        CODEX_ENV
+    } else {
+        &["/usr/bin/env"]
+    };
+    let mut command: Vec<String> = prefix.iter().map(|s| s.to_string()).collect();
+    command.push(format!("{var}={}", path.display()));
     command.extend(args);
     Ok(command)
 }
@@ -313,7 +332,7 @@ type Models = BTreeMap<String, ModelCapabilities>;
 
 mod codex;
 use codex::codex_models;
-pub(super) use codex::refresh_catalogues;
+pub(super) use codex::{codex_home, refresh_catalogues, refresh_login};
 pub(super) fn capabilities(p: &Profile, model: Option<&str>) -> ModelCapabilities {
     if p.adapter() != Some("codex") {
         if let Some(caps) = model.and_then(|m| p.discovery.get(m)) {
@@ -421,6 +440,8 @@ pub fn choices(p: &Profile, profiles: &[Profile]) -> Vec<String> {
 #[serde(deny_unknown_fields)]
 pub(super) struct ProfileOffer {
     base: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    separate: bool,
     pub label: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     model: Option<String>,
@@ -447,12 +468,16 @@ impl Preferences {
             .templates(opt)
             .find(|p| p.id == offer.base)
             .context("unknown local agent")?;
+        ensure!(
+            !offer.separate || p.adapter() == Some("codex"),
+            "a separate Codex login needs a Codex template"
+        );
         if let Some(model) = &offer.model {
             ensure!(
                 valid_model(model) && choices(p, &opt.profiles).contains(model),
                 "choose a listed model"
             );
-        } else {
+        } else if !offer.separate {
             offer.model.clone_from(&p.model);
         }
         Ok(offer)

@@ -60,6 +60,7 @@ impl Terminal {
         command: &[String],
         run: &str,
         root: &Path,
+        on_exit: Option<Box<dyn FnOnce() + Send>>,
     ) -> Result<Self> {
         let size = size(req);
         let pair = native_pty_system().openpty(size)?;
@@ -98,6 +99,9 @@ impl Terminal {
                     break;
                 }
                 output.lock().unwrap().push(&buf[..n])
+            }
+            if let Some(finish) = on_exit {
+                finish();
             }
             output.lock().unwrap().closed = true;
         });
@@ -212,6 +216,7 @@ mod tests {
             &["/bin/cat".into()],
             "sample",
             tmp.path(),
+            None,
         )
         .unwrap();
         let req = json!({"input":"cove-probe\r","seq":1});

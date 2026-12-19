@@ -659,7 +659,21 @@ impl Host {
                 } else {
                     self.chats.approve_terminal(&effective, &run, offer)?
                 };
-                let opened = Terminal::open(&scoped.root, req, &argv, &run, &self.options.state);
+                let on_exit = (login && p.codex_server()).then(|| {
+                    let quotas = self.quotas.clone();
+                    let id = if p.argv.iter().any(|s| s.starts_with("CODEX_HOME=")) {
+                        p.id.clone()
+                    } else {
+                        "codex".into()
+                    };
+                    let home = preferences::codex_home(&argv);
+                    Box::new(move || {
+                        preferences::refresh_login(&home);
+                        quotas.login_ended(&id);
+                    }) as Box<dyn FnOnce() + Send>
+                });
+                let opened =
+                    Terminal::open(&scoped.root, req, &argv, &run, &self.options.state, on_exit);
                 if opened.is_err() && !offer.is_empty() {
                     self.chats.terminal_ended(&run, offer, "failed")
                 }

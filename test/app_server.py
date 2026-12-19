@@ -1,6 +1,7 @@
 """Two encrypted clients and a local deterministic Codex app-server stand-in."""
 
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -41,7 +42,8 @@ def serve():
         out(id=req["id"], result=v)
 
     forked = False
-    thread = "example-1"
+    separate = Path(os.environ.get("CODEX_HOME", ".")).name.startswith("profile-")
+    thread = "example-2" if separate else "example-1"
     n = 0
     while True:
         try:
@@ -84,6 +86,11 @@ def serve():
 
         result({"turn": {"id": turn}})
         event("turn/started", turn={"id": turn})
+        if text == "account-check":
+            label = "secondary" if separate else "primary"
+            event("item/completed", item={"type": "agentMessage", "id": "x", "text": label})
+            event("turn/completed", turn={"status": "completed", "id": turn})
+            continue
         event("item/agentMessage/delta", delta="private-child", threadId="not-current")
         assert "error" in ask(
             "item/commandExecution/requestApproval",
@@ -372,6 +379,18 @@ def check():
             and caps["demo/codex"]["fast"]
         )
         assert "internal" not in caps and not caps["other"]["fast"]
+        added = request(a, type="profile_save", tools="codex", base="codex",
+                        label="Codex 2", separate=True, model="demo/codex")
+        second = next(v["id"] for v in added if v.get("separate"))
+        for n in range(2):
+            for label, profile in [("primary", "codex"), ("secondary", second)]:
+                body = dict(type="turn", id="chat-" + label, profile=profile,
+                            text="account-check", nonce="check-" + str(n))
+                request(a, **body)
+                assert until(b, body["id"], "done")[-1]["text"] == label
+        rejected(b, **dict(body, profile="codex", nonce="wrong-account"))
+        request(a, type="profile_remove", id=second)
+        print("PASS same model in two Codex accounts, continued chats stay on their original login")
         for invalid in [
             {"effort": "persistent", "model": "other"},
             {"serviceTier": "priority", "model": "other"},

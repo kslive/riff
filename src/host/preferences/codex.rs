@@ -174,21 +174,32 @@ pub(in crate::host) fn refresh_catalogues() {
     }
 }
 
-pub(in crate::host) fn codex_models(p: &Profile) -> Models {
-    let args = p.command_line();
-    let separate = args
-        .iter()
-        .find_map(|v| v.strip_prefix("CODEX_HOME=").map(PathBuf::from));
-    let home = separate
-        .clone()
+pub(in crate::host) fn codex_home(args: &[String]) -> PathBuf {
+    args.iter()
+        .find_map(|v| v.strip_prefix("CODEX_HOME=").map(PathBuf::from))
         .or_else(|| std::env::var_os("CODEX_HOME").map(PathBuf::from))
         .unwrap_or_else(|| {
             PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".codex")
-        });
+        })
+}
+
+pub(in crate::host) fn refresh_login(home: &Path) {
+    if let Some(cache) = MODELS.get() {
+        if let Some(state) = cache.lock().unwrap().get_mut(home) {
+            state.attempted = None;
+            state.listed.clear();
+        }
+    }
+}
+
+pub(in crate::host) fn codex_models(p: &Profile) -> Models {
+    let args = p.command_line();
+    let home = codex_home(&args);
     if !home.is_absolute() {
         return Models::new();
     }
-    let managed = matches!(args.as_slice(), [bin, var, cmd] if bin=="/usr/bin/env" && var.starts_with("CODEX_HOME=") && cmd=="codex");
+    let managed = matches!(args.as_slice(), [prefix @ .., var, cmd]
+        if prefix == super::CODEX_ENV && var.starts_with("CODEX_HOME=") && cmd=="codex");
     let can_list = p.codex_server() && (args == ["codex"] || managed);
     let stamp = stamp(&home.join("models_cache.json"));
     let cache = MODELS.get_or_init(Default::default);
@@ -223,7 +234,7 @@ pub(in crate::host) fn codex_models(p: &Profile) -> Models {
                 let found = list(&home, managed);
                 let mut lock = cache.lock().unwrap();
                 if let Some(state) = lock.get_mut(&home) {
-                    if let Ok(rows) = found {
+                    if let (Some(_), Ok(rows)) = (state.attempted, found) {
                         state.listed = rows;
                     }
                     state.pending = false;

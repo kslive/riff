@@ -1,6 +1,8 @@
 """Disposable HOME, no Orca or Paseo. Two real Riff clients, local ACP stand-ins."""
 
+import base64
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -10,15 +12,37 @@ from shlex import quote
 
 
 def provider(driver, args):
+    if driver == "omp" and args[:1] == ["usage"]:
+        print('{"reports":[]}')
+        return
+    home = Path(os.environ.get("CODEX_HOME", "."))
+    secondary = home.name.startswith("profile-")
+    if driver == "codex" and secondary:
+        assert not {"OPENAI_API_KEY", "CODEX_API_KEY"}.intersection(os.environ)
+        if args == ["login", "--device-auth"]:
+            (home / "fixture-ready").touch()
+            print("login complete")
+            return
     if driver == "codex" and args == ["app-server"]:
         for line in sys.stdin:
             req = json.loads(line)
             if req["method"] == "initialized":
                 continue
+            if req["method"] == "account/rateLimits/read":
+                if secondary and not (home / "fixture-ready").exists():
+                    return
+                result = {"rateLimits": {
+                    "primary": {"windowDurationMins": 300, "usedPercent": 71 if secondary else 12},
+                    "secondary": {"windowDurationMins": 10080, "usedPercent": 40 if secondary else 22},
+                    "accountId": "do-not-serialize",
+                }}
+                print(json.dumps({"id": req["id"], "result": result}), flush=True)
+                continue
             assert req["method"] in ("initialize", "model/list")
             levels = ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"]
             model = {
-                "model": "test-reasoning",
+                "model": ("second-only" if (home / "fixture-ready").exists() else "before-login")
+                         if secondary else "test-reasoning",
                 "supportedReasoningEfforts": [{"reasoningEffort": x} for x in levels],
                 "defaultReasoningEffort": "medium",
                 "serviceTiers": [{"id": "priority"}],
@@ -131,6 +155,7 @@ def main():
         (local / "codex").touch()
         (root / "claude").touch(mode=0o700)
         env = {"HOME": tmp, "PATH": ".:/usr/bin:/bin", "LANG": "en_US.UTF-8"}
+        env.update(OPENAI_API_KEY="fixture", CODEX_API_KEY="fixture")
 
         def install(name):
             p = local / name
@@ -151,6 +176,8 @@ def main():
                 [
                     "host",
                     "--agents",
+                    "--usage",
+                    "--terminal",
                     "--primary",
                     "--bind",
                     "127.0.0.1:0",
@@ -172,7 +199,7 @@ def main():
 
         a, b = host()
         s = request(a, type="snapshot")
-        assert s["agentScan"] and not s["profiles"]
+        assert s["agentScan"] and list(rows(s["profiles"])) == ["shell"]
         install("omp")
         install("kimi")
         install("codex")
@@ -218,6 +245,7 @@ api_key="do-not-serialize"
                 break
             time.sleep(0.02)
         assert set(d) == {
+            "shell",
             "codex",
             "claude",
             "omp",
@@ -238,6 +266,57 @@ api_key="do-not-serialize"
                 current = rows(request(client, type="snapshot")["profiles"])
                 assert current["codex"]["capabilities"]["test-reasoning"] == caps
         print("PASS live model list wins over partial or stale cache on both clients")
+        second = dict(type="profile_save", tools="codex", base="codex",
+                      label="Codex 2", separate=True, model=None)
+        profiles = rows(request(a, **second))
+        pid = next(k for k, p in profiles.items() if p.get("separate"))
+        rejected(b, **second)
+
+        def limits(expected):
+            end = time.monotonic() + 6
+            while time.monotonic() < end:
+                snap = request(b, type="snapshot")
+                reports = rows(snap["usage"]["reports"])
+                if not snap["usage"]["busy"] and set(reports) == expected:
+                    return snap, reports
+                time.sleep(0.05)
+            raise AssertionError(("expected quotas", expected, set(reports)))
+
+        snap, primary = limits({"codex"})
+        assert pid in snap["usage"]["missing"]
+        assert primary["codex"]["windows"][0]["remaining"] == 88
+        def wait_model(target):
+            for _ in range(100):
+                found = rows(request(b, type="snapshot")["profiles"])
+                if found[pid]["models"] == [target]:
+                    assert target not in found["codex"]["models"]
+                    return
+                time.sleep(0.03)
+            raise AssertionError("Codex catalogue did not refresh")
+
+        wait_model("before-login")
+        login = dict(type="terminal", profile=pid, chat="chat-login", login=True)
+        result = request(a, **login, open=True)
+        for _ in range(80):
+            if result["closed"]:
+                break
+            time.sleep(0.03)
+            result = request(a, **login)
+        assert result["closed"] and b"login complete" in base64.b64decode(result["output"])
+        request(a, **login, close=True)
+        assert not (folder / "fixture-ready").exists()
+        snap, reports = limits({"codex", pid})
+        wait_model("second-only")
+        assert "login complete" not in str(snap)
+        assert [w["remaining"] for w in reports[pid]["windows"]] == [29, 60]
+        assert [w["remaining"] for w in reports["codex"]["windows"]] == [88, 78]
+        assert reports[pid]["account"] == "2"
+        renamed = rows(request(b, **dict(second, id=pid, label="Studio")))
+        assert renamed[pid]["separate"] and renamed[pid]["label"] == "Studio"
+        request(a, type="profile_remove", id=pid)
+        snap, _ = limits({"codex"})
+        assert pid not in rows(snap["profiles"]) and pid not in snap["usage"]["missing"]
+        print("PASS two Codex logins, separate models and limits, login refresh, rename and removal")
         assert d["kimi"]["capabilities"]["fast"]["efforts"] == []
         assert d["kimi"]["capabilities"]["pro"]["efforts"] == ["low", "high", "max"]
         assert len(d["omp-deepseek"]["models"]) == 2 and len(d["omp"]["models"]) == 7

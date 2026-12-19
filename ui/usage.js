@@ -95,9 +95,31 @@ function reportsFor(p) {
   const rows = s.live
     ? p?.snapshot?.usage?.reports || []
     : samples.filter((q) => !p || p.profiles.some((x) => x.label === q.provider))
-  return rows.map(usageReport)
+  const extra = codexLogins(p)
+  return rows.map(usageReport).flatMap((q) => {
+    if (q.provider !== 'Codex') return [q]
+    // Hide a stale sample as soon as its separate profile is removed.
+    const f = q.id === 'codex'
+      ? p?.profiles?.find((v) => v.id === 'codex')
+      : extra.find((v) => v.id === q.id)
+    if (!f && q.id?.startsWith('profile-') && p?.profiles?.length) return []
+    if (extra.length && q.id?.startsWith('omp-'))
+      return [{ ...q, provider: 'OMP Codex' }]
+    if (!f || !extra.length) return [q]
+    return [{ ...q, account: String(codexNumber(p, f)), codexLabel: accountLabel(p, f) }]
+  })
+}
+// A delayed quota response may put one login after unrelated providers.
+// Group only the visible rows, leaving saved IDs and automatic pins intact.
+function adjacentCodex(rows, report = (row) => row) {
+  const accounts = rows.filter((row) => report(row).codexLabel)
+  if (accounts.length < 2) return rows
+  const first = accounts[0]
+  accounts.sort((a, b) => Number(report(a).account) - Number(report(b).account))
+  return rows.flatMap((row) => row === first ? accounts : report(row).codexLabel ? [] : [row])
 }
 function uLabel(q, p = usageHost()) {
+  if (q.codexLabel) return q.codexLabel
   if (!q.account) return q.provider
   if (q.account === '1' && reportsFor(p).filter((v) => v.provider === q.provider).length < 2)
     return q.provider
@@ -250,14 +272,14 @@ function metricCards(p, groups) {
 function usageSidebar() {
   const p = s.terminal?.p || hostOf(current())
   if (!p) return ''
-  const pinned = usagePins(p)
+  const pinned = adjacentCodex(usagePins(p), (w) => w.q)
+  const mixed = new Set(pinned.filter((w) => w.q.codexLabel).map((w) => w.hours)).size > 1
   const metrics = pinnedMetrics(p)
   const label = pinned
     .map((x) => uLabel(x.q, p) + ' ' + limitTitle(x) + ' · ' + remaining(x))
     .concat(metrics.map(metricHint))
     .join(', ')
-  // Keep the windows of each account and adjacent accounts of a provider
-  // together. The original reports and pin order stay unchanged.
+  // Keep windows of the same login and adjacent provider accounts together.
   const groups = new Map()
   for (const w of pinned) {
     if (!groups.has(w.q)) groups.set(w.q, [])
@@ -269,7 +291,7 @@ function usageSidebar() {
     const same = q.account && last?.provider === q.provider
     if (!same) runs.push({ provider: q.account && q.provider, items: [] })
     const provider = uLabel(q, p)
-    const account = provider !== q.provider ? `<small class="number">${esc(q.account)}</small>` : ''
+    const account = q.account && provider !== q.provider ? `<small class="number">${esc(q.account)}</small>` : ''
     const values = windows
       .map((w) => {
         const hint = [provider, limitTitle(w), remaining(w, true), w.reset ? until(w.reset) : '']
@@ -284,7 +306,8 @@ function usageSidebar() {
     const icon = same ? '' : agentIcon(q.provider, 12)
     const bar = icon && !account && windows.length === 1 && meter(windows[0], true)
     const mark = bar ? `<span class="pin-symbol">${icon}${bar}</span>` : icon
-    runs.at(-1).items.push(`<span class="pin-mini${windows.length > 1 ? ' multi' : ''}">${mark}${account}${values}</span>`)
+    const showPeriods = windows.length > 1 || (mixed && q.codexLabel)
+    runs.at(-1).items.push(`<span class="pin-mini${showPeriods ? ' multi' : ''}">${mark}${account}${values}</span>`)
   }
   const pieces = runs.map(({ items }) =>
     items.length === 1 ? items[0] : `<span class="pin-accounts">${items.join('')}</span>`,
@@ -321,6 +344,8 @@ function profileUsage(p, label, profile, index = 0) {
   const reports = reportsFor(p)
   const match = reports.find((r) => r.id === profile?.id)
   if (match) return match
+  if (profile?.tools === 'codex' && s.live)
+    return profile.separate ? undefined : reports.find((r) => r.id === 'codex')
   let provider = String(label || '').toLowerCase()
   if (profile?.tools) {
     const same = (p.profiles || []).filter((f) => f.tools === profile.tools)
@@ -374,7 +399,7 @@ function usageModal() {
   const rows = allWindows(p),
     pins = usagePins(p),
     state = p.snapshot?.usage
-  const cards = reportsFor(p)
+  const cards = adjacentCodex(reportsFor(p))
     .map((q) => {
       const provider = uLabel(q, p)
       const stamp = q.at
@@ -382,7 +407,7 @@ function usageModal() {
         : ''
       const old = s.live && q.at && Date.now() - q.at > 600000
       return `<article class="usage-card" data-keep="quota-${esc(p.host)}-${esc(q.id)}">
-     <header title="${esc(stamp ? tr("Данные на ") + stamp : provider)}">${agentIcon(q.provider, 16)}<div><b>${esc(provider)}</b>${old ? hint(tr("обн. ") + since(q.at)) : ''}</div></header>
+     <header title="${esc([provider, stamp && tr("Данные на ") + stamp].filter(Boolean).join(' · '))}">${agentIcon(q.provider, 16)}<div><b>${esc(provider)}</b>${old ? hint(tr("обн. ") + since(q.at)) : ''}</div></header>
      <div class="usage-lines">${rows
        .filter((w) => w.q.id === q.id)
        .map((w) => {
@@ -430,6 +455,12 @@ function usageUnavailable(p) {
         'kimi-code': 'Kimi',
       }[family] || { codex: 'Codex', claude: 'Claude', kimi: 'Kimi' }[f.tools]
     if (!driver || (f.custom && !f.separate)) continue
+    if (driver === 'Codex' && codexNumber(p, f)) {
+      const id = f.separate ? f.id : 'codex'
+      const name = accountLabel(p, f)
+      if (!all.some((q) => q.id === id) && !missing.includes(name)) missing.push(name)
+      continue
+    }
     const slot = f.id.match(/^omp-claude-(\d+)$/)?.[1]
     if (
       all.some(

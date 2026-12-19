@@ -18,10 +18,11 @@ function chatMark(c) {
       : mark(c.status)
 }
 function row(c) {
+  const f = profileOf(c), p = hostOf(c)
   const selected = c.id === s.id
   return act(
     'chat:' + c.id,
-    agentIcon(profileOf(c) ? profileLogo(profileOf(c)) : c.provider, 16) +
+    agentIcon(f ? profileLogo(f) : c.provider, 16) + accountMark(p, f) +
       `<span class="grow">${esc(c.title)}</span>` +
       (pinnedChat(c) ? '<span class="tiny-pin">' + icon('pin', 12) + '</span>' : '') +
       (c.status < 3 ||
@@ -32,7 +33,7 @@ function row(c) {
           ? ''
           : hint(since(c.updated))),
     'chat-row ' + (c.parent ? 'is-child ' : '') + (selected ? 'active' : ''),
-    c.title + ' · ' + c.provider,
+    c.title + ' · ' + (codexNumber(p, f) ? accountLabel(p, f) : c.provider),
   )
 }
 function macList(p, i) {
@@ -76,6 +77,7 @@ function head(c, layout) {
  </header>`
 }
 function composer(c) {
+  const f = profileOf(c), p = hostOf(c)
   const transcript = s.voice
     ? voiceStage()
     : `<textarea id="draft" rows="1" autocapitalize="off" autocomplete="off" placeholder="${c.live && !c.agentChat ? tr("Ответить на вопрос…") : tr("Написать сообщение…")}" aria-label="${tr("Сообщение")}">${esc(c.draft)}</textarea>
@@ -83,7 +85,7 @@ function composer(c) {
  ${!c.live || c.agentChat ? permissionButton(c) : ''}
  ${c.agentChat ? '<span id="queue-shortcut" data-independent></span>' : ''}
  <span class="spacer"></span>
- ${!c.live || c.agentChat ? act('menu:models', agentIcon(profileOf(c) ? profileLogo(profileOf(c)) : c.provider, 16) + `<span>${esc(displayModel(c.model || c.provider, profileOf(c)))}${c.account ? ' · ' + (c.account + 1) : ''}</span>` + icon('chevron-down', 13), 'model-choice') : ''}
+ ${!c.live || c.agentChat ? act('menu:models', agentIcon(f ? profileLogo(f) : c.provider, 16) + accountMark(p, f) + `<span>${esc(displayModel(c.model || c.provider, f))}${c.account ? ' · ' + (c.account + 1) : ''}</span>` + icon('chevron-down', 13), 'model-choice', codexNumber(p, f) ? accountLabel(p, f) : '') : ''}
  ${contextMeter(c)}${btn('voice', 'mic', voiceMode() ? tr("Команда или диктовка") : tr("Диктовка"), '', 18)}
  ${btn('send', 'arrow-up', tr("Отправить"), 'send', 18)}</div>`
   return `<div class="compose-wrap">${c.live ? jumpButton() : ''}<div id="jobs" data-independent></div><div id="worker-area">${workerDock(c)}</div>${c.agentChat ? '<div id="chat-queue" data-independent></div>' : ''}<div class="composer">${attachments(c)}${c.plan ? act('mode:default', icon('list-checks', 14) + tr("Планирование") + icon('x', 13), 'delegate-chip plan-active', tr("Выйти из планирования")) : ''}${transcript}</div>

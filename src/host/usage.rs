@@ -435,12 +435,31 @@ struct Snapshot {
     when: Option<Instant>,
     busy: bool,
     values: Value,
+    codex_profiles: Vec<String>,
 }
 #[derive(Clone, Default)]
 pub struct Cache(Arc<Mutex<Snapshot>>);
 impl Cache {
+    // A login can finish while a pre-login request is still in flight.
+    // Discard that request and the old limits for just this account.
+    pub(super) fn login_ended(&self, id: &str) {
+        let mut data = self.0.lock().unwrap();
+        data.when = None;
+        if let Some(rows) = data.values["reports"].as_array_mut() {
+            rows.retain(|row| row["id"] != id);
+        }
+    }
     pub fn read(&self, dir: &Path, enabled: bool, force: bool, profiles: &[Profile]) -> Value {
         let mut data = self.0.lock().unwrap();
+        let codex_profiles: Vec<_> = profiles
+            .iter()
+            .filter(|p| p.codex_server() && p.argv.iter().any(|a| a.starts_with("CODEX_HOME=")))
+            .map(|p| p.id.clone())
+            .collect();
+        if codex_profiles != data.codex_profiles {
+            data.codex_profiles = codex_profiles;
+            data.when = None;
+        }
         let age = if force { 15 } else { 300 };
         if enabled
             && !data.busy
@@ -449,16 +468,20 @@ impl Cache {
                 .is_none_or(|t| t.elapsed() >= Duration::from_secs(age))
         {
             data.busy = true;
+            data.when = Some(Instant::now());
             let cache = self.clone();
             let profiles = profiles.to_owned();
             std::thread::spawn(move || {
                 let mut values = current_for(&profiles);
                 let mut data = cache.0.lock().unwrap();
+                data.busy = false;
+                if data.when.is_none() {
+                    return;
+                }
                 if values["partial"] == true {
                     preserve_failed(&mut values, &data.values);
                 }
                 data.when = Some(Instant::now());
-                data.busy = false;
                 data.values = values;
             });
         }

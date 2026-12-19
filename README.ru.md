@@ -8,12 +8,12 @@
 
 **Лёгкий клон Orca с ядром на Rust.**
 
-[![Релиз 0.1.30](docs/release/ru.svg)](https://github.com/kslive/riff/releases/tag/v0.1.30)
-[![macOS 14+ · Apple Silicon](docs/release/mac.svg)](https://github.com/kslive/riff/releases/download/v0.1.30/Riff-macOS.zip)
-[![Android 9+ · ARM64](docs/release/android.svg)](https://github.com/kslive/riff/releases/download/v0.1.30/Riff-arm64.apk)
+[![Релиз 0.1.31](docs/release/ru.svg)](https://github.com/kslive/riff/releases/tag/v0.1.31)
+[![macOS 14+ · Apple Silicon](docs/release/mac.svg)](https://github.com/kslive/riff/releases/download/v0.1.31/Riff-macOS.zip)
+[![Android 9+ · ARM64](docs/release/android.svg)](https://github.com/kslive/riff/releases/download/v0.1.31/Riff-arm64.apk)
 [![MIT](docs/release/mit.svg)](LICENSE.ru.md)
 
-[**Скачать для Mac**](https://github.com/kslive/riff/releases/download/v0.1.30/Riff-macOS.zip) · [**Скачать APK**](https://github.com/kslive/riff/releases/download/v0.1.30/Riff-arm64.apk) · [Релизы](https://github.com/kslive/riff/releases) · [Руководство](docs/guide.ru.md)
+[**Скачать для Mac**](https://github.com/kslive/riff/releases/download/v0.1.31/Riff-macOS.zip) · [**Скачать APK**](https://github.com/kslive/riff/releases/download/v0.1.31/Riff-arm64.apk) · [Релизы](https://github.com/kslive/riff/releases) · [Руководство](docs/guide.ru.md)
 
 </div>
 
@@ -27,7 +27,7 @@
 
 ## Первый чат
 
-1. Распакуй [архив для Mac](https://github.com/kslive/riff/releases/download/v0.1.30/Riff-macOS.zip), перенеси `Riff.app` в «Программы» и открой. У сборки локальная подпись, она не проходила нотариальную проверку Apple. Подробнее в [руководстве](docs/guide.ru.md).
+1. Распакуй [архив для Mac](https://github.com/kslive/riff/releases/download/v0.1.31/Riff-macOS.zip), перенеси `Riff.app` в «Программы» и открой. У сборки локальная подпись, она не проходила нотариальную проверку Apple. Подробнее в [руководстве](docs/guide.ru.md).
 2. Нажми **⌘I**, выбери папку проекта и нажми **+** рядом с именем Мака. Выбери агента, которым уже пользуешься в терминале, модель и доступную глубину рассуждения.
 3. Отправь задание. Пока агент занят, **Enter** ставит сообщение в очередь. **⌘Enter** сразу отправляет первое сообщение из очереди и сохраняет черновик. Если очередь пуста, отправится черновик.
 
@@ -85,13 +85,13 @@
 
 ![Список чатов, плеер и вопрос агента на Android](docs/release/mobile.ru.png)
 
-Установи [APK для ARM64](https://github.com/kslive/riff/releases/download/v0.1.30/Riff-arm64.apk) и отсканируй QR-код приглашения из меню **⌘I** на Маке. Ответь на вопрос с телефона или сравни переписку с результатом на широком экране Fold или планшета. Если закрыть приложение на телефоне, агент продолжит работу на Маке.
+Установи [APK для ARM64](https://github.com/kslive/riff/releases/download/v0.1.31/Riff-arm64.apk) и отсканируй QR-код приглашения из меню **⌘I** на Маке. Ответь на вопрос с телефона или сравни переписку с результатом на широком экране Fold или планшета. Если закрыть приложение на телефоне, агент продолжит работу на Маке.
 
 **Второй Mac по желанию.** Для настольного приложения достаточно одного Мака. Чтобы подключить второй, установи на него [Riff Server](docs/guide.ru.md#дополнительный-mac) и создай пару. У каждого компьютера свои файлы и профили агентов. Подключай только доверенные устройства.
 
 ## Релизы и обновления
 
-[История версий и контрольные суммы](docs/releases.ru.md) · [Галерея и описание релизов для просмотра офлайн](https://github.com/kslive/riff/releases/download/v0.1.30/Riff-Releases.html) · [Как работают обновления](docs/updates.ru.md)
+[История версий и контрольные суммы](docs/releases.ru.md) · [Галерея и описание релизов для просмотра офлайн](https://github.com/kslive/riff/releases/download/v0.1.31/Riff-Releases.html) · [Как работают обновления](docs/updates.ru.md)
 
 Открой **Настройки → Управление → Riff** и нажми **Проверить**. Начиная с 0.1.9 Mac может получать открытые релизы без входа в GitHub. Android получает подписанные обновления от связанного Мака и запрашивает подтверждение установки. Ставь обновления поверх приложения, чтобы сохранить привязку.
 
@@ -110,4 +110,4 @@ open out/design.html
 
 ## Лицензия
 
-Собственный код, документация и графика Riff доступны по [лицензии MIT](LICENSE). Есть [русский перевод](LICENSE.ru.md). У [сторонних компонентов](docs/notices.ru.md) свои лицензии, включая отдельную утилиту TinyASR и её [исходники](https://github.com/kslive/riff/releases/download/v0.1.30/tinyasr-cli-source.tar.gz). Riff — независимый проект.
+Собственный код, документация и графика Riff доступны по [лицензии MIT](LICENSE). Есть [русский перевод](LICENSE.ru.md). У [сторонних компонентов](docs/notices.ru.md) свои лицензии, включая отдельную утилиту TinyASR и её [исходники](https://github.com/kslive/riff/releases/download/v0.1.31/tinyasr-cli-source.tar.gz). Riff — независимый проект.

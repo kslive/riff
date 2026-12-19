@@ -58,7 +58,8 @@ function selectCatalogProfile(state, f) {
   state.draft = d
   state.choices = modelChoices(d)
 }
-function pickerAccount(f, name) {
+function pickerAccount(f, name, p) {
+  if (name === 'Codex') return accountLabel(p, f)
   if (name === 'Kimi' && f.id === 'omp-kimi') return 'OMP'
   if (name === 'Kimi' && f.id === 'kimi') return 'Kimi Code'
   return f.label.replace(/ · OMP$/, '')
@@ -99,10 +100,10 @@ function pickerPanel(state, family) {
               'catalog-profile:' + i,
               (name === 'OMP' ? agentIcon(profileLogo(v), 12) : '') +
                 '<span>' +
-                esc(pickerAccount(v, name)) +
+                esc(pickerAccount(v, name, state.p)) +
                 '</span>',
               'catalog-account' + (v.id === f.id ? ' selected' : ''),
-              v.label,
+              accountLabel(state.p, v),
             ),
           )
           .join('')}</div>`
@@ -135,7 +136,7 @@ function pickerPanel(state, family) {
     d.effort === (f.effort || '') &&
     d.serviceTier === (f.serviceTier || '')
   return `<div class="catalog-detail">
-    <div class="catalog-head">${agentIcon(profileLogo(f), 15)}<b class="grow">${esc(f.label)}</b>${pickerProfileControls(state, f)}${mode === 'settings' ? '' : btn('dismiss', 'x', tr("Закрыть"), '', 14)}</div>
+    <div class="catalog-head">${agentIcon(profileLogo(f), 15)}<b class="grow">${esc(accountLabel(state.p, f))}</b>${pickerProfileControls(state, f)}${mode === 'settings' ? '' : btn('dismiss', 'x', tr("Закрыть"), '', 14)}</div>
     ${groupBar}${accounts}
     <div class="catalog-models" data-keep="models-${esc(f.id)}" aria-label="${tr("Модели")}">${models}</div>
     ${caps}
