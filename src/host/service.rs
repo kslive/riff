@@ -137,6 +137,8 @@ impl Host {
                 json!({"revoked":true})
             }
             "prepare_update" => json!({"ready":self.reserve_update()}),
+            "power-on" | "power-off" => self.helper_permission(op == "power-on")?,
+            "power-status" => self.helper.status(),
             "myness-status" => self.options.myness_status()?,
             "myness-request-access" => {
                 let _guard = self.maintenance.read().unwrap();

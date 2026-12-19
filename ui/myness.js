@@ -324,7 +324,8 @@ function panelLink(c, m, key, position) {
   const p = hostOf(c)
   const { key: name, platform, target } = m.panel
   const isMyness = name === 'myness'
-  const title = isMyness ? 'Myness' : customPlugin(name, p)?.title
+  if (name === 'power' && !powerVisible(p)) return ''
+  const title = isMyness ? 'Myness' : name === 'power' ? panelName(name) : customPlugin(name, p)?.title
   if (!title) return `<span class="action-note" data-msg="${key}">${esc(m.text)} · ${tr("Плагин удалён")}</span>`
   const subtitle = isMyness
     ? target || { ios: 'iOS', android: 'Android' }[platform] || tr("Симуляторы")
@@ -380,6 +381,10 @@ async function followPanel(c, index, link) {
     draw()
     if (!rows.length && list.length && (ref.target || (ref.platform && ref.platform !== 'any')))
       toast(tr("Выбранный симулятор не запущен"))
+  } else if (ref.key === 'power') {
+    if (!powerVisible(p)) return
+    openPanel('power', !!placement('power', p).full)
+    draw()
   } else if (customPlugin(ref.key, p)) {
     openPanel(ref.key, !!placement(ref.key, p)?.full)
     draw()

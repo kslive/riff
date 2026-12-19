@@ -8,6 +8,7 @@ pub mod journal;
 pub mod network;
 mod plugins;
 pub use plugins::plugin_state;
+mod power;
 mod preferences;
 mod pty;
 pub mod service;
@@ -109,6 +110,7 @@ pub struct Host {
     checkout: workspace::Checkout,
     browser: workspace::Browser,
     chats: chats::Chats,
+    helper: power::Helper,
     registry: Mutex<Registry>,
     terminals: Mutex<HashMap<String, Arc<Mutex<Terminal>>>>,
 }
@@ -239,6 +241,7 @@ impl Host {
                 checkout: Default::default(),
                 browser: Default::default(),
                 chats: Default::default(),
+                helper: Default::default(),
                 registry,
                 terminals: Default::default(),
             },
@@ -262,7 +265,11 @@ impl Host {
             token,
         })
     }
+    #[cfg(test)]
     fn handle(&self, v: Value) -> Result<Value> {
+        self.handle_on(v, None)
+    }
+    fn handle_on(&self, v: Value, path: Option<(SocketAddr, SocketAddr)>) -> Result<Value> {
         let device = {
             let mut registry = self.registry.lock().unwrap();
             if let Some(text) = v["invite"].as_str() {
@@ -305,6 +312,7 @@ impl Host {
                 let g = registry.grants.swap_remove(i);
                 self.save_grants(&registry)?;
                 drop(registry);
+                self.helper.revoke(Some(&g.device));
                 self.uploads.release(&g.device);
                 self.terminals.lock().unwrap().retain(|key, _| {
                     let owner = key.split(':').next().unwrap_or_default();
@@ -358,6 +366,20 @@ impl Host {
                 "appearance" | "folder_save" | "folder_remove" | "rename_chat" | "file_chat"
                 | "profile_save" | "profile_remove" | "group_save" | "group_remove",
             ) => Preferences::update(&self.options, req),
+            Some("power_status") => Ok(self.compute_panel(!indirect && device == "cove-owner0")),
+            Some("power_stop") => self
+                .chats
+                .power()
+                .context("not a primary Mac")?
+                .stop(None, req),
+            Some("power_peer") if !indirect => {
+                let (local, remote) = path.context("direct LAN required")?;
+                ensure!(power::link::accepts(local, remote), "direct LAN required");
+                Ok(self.helper.handle(&device, req, || self.workload()))
+            }
+            Some("power_permission") if !indirect && device == "cove-owner0" => {
+                self.helper_permission(req["enabled"].as_bool().context("missing preference")?)
+            }
             Some("route") => self
                 .primary
                 .as_ref()
@@ -558,6 +580,9 @@ impl Host {
         out.map(|r| json!({"data":r}))
     }
     fn busy(&self) -> bool {
+        self.helper.busy() || self.chats.power().is_some_and(power::Pool::busy) || self.workload()
+    }
+    fn workload(&self) -> bool {
         self.uploads.busy()
             || self.chats.busy()
             || self
@@ -697,13 +722,14 @@ impl Host {
         out
     }
     pub fn exchange(&self, socket: TcpStream) -> Result<()> {
+        let path = Some((socket.local_addr()?, socket.peer_addr()?));
         let mut channel = Channel::accept(socket, &self.keys.private)?;
         for n in 0..256 {
             let request = channel.read(3_200_000)?;
             let again = request["keep"] == true && request["access"].is_string() && n < 255;
             // Each frame goes through the registry, including existing connections
             // after revocation. A failed operation does not desync the transport.
-            let mut result = match self.handle(request) {
+            let mut result = match self.handle_on(request, path) {
                 Ok(value) => value,
                 Err(e) => json!({"error":e.to_string()}),
             };

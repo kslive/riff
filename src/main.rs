@@ -17,6 +17,7 @@ cove host [--bind 127.0.0.1:0] [--name Mac] [--project DIR] [--state DIR]
           [--primary] [--releases DIR] [--clients 1] [--panels DIR] [--profiles FILE] [--terminal] [--agents [--updates]] [--devices [--desktop]] [--usage] [--json] [--control]
 riff-host host --service --state DIR --bind lan:48376  background server for one account
 riff-host status|invite|revoke [--state DIR]            local server administration
+riff-host power-on|power-off|power-status [--state DIR]  allow or stop helping paired LAN Macs
 riff-host myness-status [--state DIR]                 check screen access and active simulators
 riff-host myness-request-access [--state DIR]         ask macOS for screen recording on this server
 riff-host plugin-state --panels DIR --id ID --version N [--revision R]
@@ -151,6 +152,9 @@ fn main() -> Result<()> {
             | "revoke"
             | "prepare_update"
             | "cancel_update"
+            | "power-on"
+            | "power-off"
+            | "power-status"
             | "myness-status"
             | "myness-request-access"
     ) {

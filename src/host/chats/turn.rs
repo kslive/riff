@@ -145,6 +145,12 @@ impl Turn {
             .collect::<Vec<_>>()
             .join("\n")
     }
+    pub(super) fn power_intent(&self) -> crate::host::power::Intent {
+        if self.plan || self.nonce.starts_with("job-") {
+            return Default::default();
+        }
+        crate::host::power::Intent::user(&self.text)
+    }
     pub(super) fn prompt(&self) -> String {
         let intro = if self.plan {
             "Riff plan mode. Inspect and explain the plan only. Do not change files, use write tools or delegate.\n\n"
@@ -158,8 +164,13 @@ impl Turn {
         } else {
             String::new()
         };
+        let power = if self.power_intent().allowed(false) {
+            "Riff Compute (Мощности) tools are power_assess, power_start, power_read, power_stop and power_open. Use only for a direct request to use or assess paired Macs. For distribution power_start checks capacity and chooses helpers automatically. Do not ask again. Verify with power_read.\n\n"
+        } else {
+            ""
+        };
         format!(
-            "{}{intro}{delegation}{}",
+            "{}{intro}{delegation}{power}{}",
             self.context,
             self.files.prompt(&self.text)
         )

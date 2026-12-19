@@ -4,23 +4,27 @@
 
 Open source · MIT · Apple Silicon and ARM64
 
-## [0.1.31 · Use two Codex accounts on the same Mac](https://github.com/kslive/riff/releases/tag/v0.1.31)
+## [0.1.32 · Use idle Macs with Riff Compute](https://github.com/kslive/riff/releases/tag/v0.1.32)
 
-**19 December 2026** · Build 41 · Release
+**19 December 2026** · Build 42 · Release
 
 **A lightweight Orca clone with a Rust core.** Chat with coding agents, run commands and review the result in one window.
 
 ![A chat, a radio player preview, terminal test results and a Progress panel.](release/hero.en.png)
 
-- Open Settings → Agents → Add Codex account. Name the second account and sign in with ChatGPT on each Mac where you want to use it.
-- Choose an account for a new chat or the Assistant. Account numbers distinguish conversations even when both use the same model. Existing chats keep their original login.
-- Usage shows separate five-hour and weekly limits when Codex supplies them. Pin either window for each account. Riff refreshes limits and models after sign-in.
+- Compute appears in the plugin drawer when at least two Macs are connected to Riff. The map shows which Macs are helping, how busy they are and why others were skipped.
+- To let a Mac help, press ⌘I on that Mac and enable Share while idle. Only when you ask in chat does Riff check which Macs are free and estimate how much time you could save, including network transfers.
+- Ask Riff to compile preprocessed C17 or C++20 files or create PNG thumbnails across idle Macs on your local network. The primary Mac takes over unfinished work if a helper disconnects or its owner returns.
+
+![Compute · sample workload](release/compute.en.png)
+
+[Getting started with Compute](compute.md)
 
 | Package | Download | Size |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.31/Riff-macOS.zip) | 46.1 MB |
-| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.31/Riff-arm64.apk) | 38.7 MB |
-| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.31/Riff-Server.zip) | 2.9 MB |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.32/Riff-macOS.zip) | 46.4 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.32/Riff-arm64.apk) | 38.7 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.32/Riff-Server.zip) | 3.0 MB |
 
 ### Assistant · What needs my input?
 
@@ -47,7 +51,23 @@ Check for updates in Settings → Management → Riff. The Mac can fetch public 
 
 These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.
 
-[Checksums](https://github.com/kslive/riff/releases/download/v0.1.31/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.31/Riff-Releases.html) · [Explore Riff](../README.md)
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.32/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.32/Riff-Releases.html) · [Explore Riff](../README.md)
+
+## [0.1.31 · Use two Codex accounts on the same Mac](https://github.com/kslive/riff/releases/tag/v0.1.31)
+
+**19 December 2026** · Build 41 · Release
+
+- Open Settings → Agents → Add Codex account. Name the second account and sign in with ChatGPT on each Mac where you want to use it.
+- Choose an account for a new chat or the Assistant. Account numbers distinguish conversations even when both use the same model. Existing chats keep their original login.
+- Usage shows separate five-hour and weekly limits when Codex supplies them. Pin either window for each account. Riff refreshes limits and models after sign-in.
+
+| Package | Download | Size |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.31/Riff-macOS.zip) | 46.1 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.31/Riff-arm64.apk) | 38.7 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.31/Riff-Server.zip) | 2.9 MB |
+
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.31/SHA256SUMS)
 
 ## [0.1.30 · Retry a subagent without sending another message](https://github.com/kslive/riff/releases/tag/v0.1.30)
 

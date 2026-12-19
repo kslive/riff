@@ -29,6 +29,7 @@ for (const l of ['en', 'ru']) {
     'CONTRIBUTING',
     'docs/releases',
     'docs/guide',
+    'docs/compute',
     'docs/notices',
     'docs/updates',
   ]) {
@@ -57,6 +58,12 @@ assert.match(notes, /hero[.]en[.]png/)
 assert.match(notes, /hero[.]ru[.]png/)
 assert.match(notes, /assistant[.]en[.]png/)
 assert.match(notes, /assistant[.]ru[.]png/)
+if (releases[0].build === 42) {
+  for (const l of ['en', 'ru']) {
+    assert.ok(notes.includes('/docs/release/compute.' + l + '.png'))
+    assert.ok(notes.includes('/docs/compute' + (l === 'ru' ? '.ru' : '') + '.md'))
+  }
+}
 assert.match(notes, /MIT/)
 assert.doesNotMatch(
   notes,

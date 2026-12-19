@@ -484,6 +484,7 @@ async function pairHost(server = null, button = null) {
 async function disconnect(p) {
   if (!p || p.via || p.disconnecting) return
   p.disconnecting = true
+  if (powerVisibilityChanged()) draw()
   let revoked = false
   try {
     try {
@@ -505,6 +506,7 @@ async function disconnect(p) {
     toast(tr("Не удалось удалить подключение"))
   } finally {
     p.disconnecting = false
+    if (powerVisibilityChanged()) draw()
   }
 }
 function rebuildRuns() {
@@ -586,7 +588,7 @@ async function refreshOne(p, scan = false) {
     rebuildRuns()
     if (!s.live || ls.restoring) return
     const remaining = new Set(ls.runs.map((c) => c.id))
-    if (releaseChats(prior.filter((c) => !remaining.has(c.id)))) {
+    if (releaseChats(prior.filter((c) => !remaining.has(c.id))) || powerVisibilityChanged()) {
       draw()
       return
     }

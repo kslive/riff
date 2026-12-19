@@ -59,6 +59,7 @@ When first enabled, only pending requests appear. After a connection loss Riff c
 | Steer a busy agent | **Enter** queues a message. **⌘Enter** sends the first queued message and keeps your draft. If the queue is empty, it sends the draft immediately. |
 | Review a question or file | Open **Progress**. Files and terminals open in their own tabs next to the chat. |
 | Review work across Macs | Choose **Tasks**. On a phone, swipe in from the left to open the sidebar. |
+| Share work with idle Macs | Ask in a project chat on the primary Mac. [Compute](compute.md) appears in the plugin drawer when at least two Macs are connected to Riff. |
 | Inspect a simulator | Open **Myness**. Android emulator input is supported. Mac windows, screens and the iOS Simulator are view-only. |
 | Request Screen Recording | Select a chat on the source Mac, then choose **Myness → Windows and screen → Request access**. Confirm in macOS on the source Mac and select **Check again**. For a simulator, choose its device tile. It works without Mac Screen Recording. |
 | Pin a plugin reading | Open **Usage → Plugin metrics** on the Mac that owns the panel. Click a reading to pin or unpin it. The list appears when a plugin publishes metrics. [Plugin API](plugin-metrics.md) |

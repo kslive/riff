@@ -342,3 +342,8 @@
     }
   }
 }
+.share-invite .compute-grant {
+  text-align: left;
+  border-top: 1px solid var(--hair);
+  margin-top: 12px;
+}

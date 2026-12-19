@@ -1,4 +1,8 @@
 {
+  "Мощности": "Compute",
+  "Помогать в простое": "Share while idle",
+  "Разрешить сопряжённым Макам передавать операции C/C++ и PNG по локальной сети.": "Let paired Macs send C/C++ compilation and PNG thumbnail jobs over the local network.",
+  "Не удалось изменить режим вычислений": "Could not change Compute settings",
   "Сначала останови агента или дождись завершения работы.": "Stop the agent or wait for it to finish first.",
   "Сначала закрой терминал этого чата.": "Close this chat’s terminal first.",
   "Для удаления чатов обнови Riff на подключённых Маках.": "Update Riff on the connected Macs to delete chats.",

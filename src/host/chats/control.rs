@@ -1,5 +1,7 @@
 //! Per-conversation, local-only control channel for the built-in tools.
 //! The caller cannot select its parent, a different host, or a program path.
+mod compute;
+
 use super::{worker_slots, Chats, Options, Task, MAX_CONCURRENT_WORKERS};
 use crate::host::journal::id;
 use anyhow::{bail, ensure, Context, Result};
@@ -282,6 +284,12 @@ impl Chats {
                 "invalid Myness access request"
             );
             return options.request_screen_access(arg);
+        }
+        if matches!(
+            name,
+            "power_assess" | "power_start" | "power_read" | "power_stop" | "power_open"
+        ) {
+            return self.compute_action(options, parent, msg, origin, all);
         }
         if name == "myness_open" {
             ensure!(options.devices, "Simulator access is off on this Mac");

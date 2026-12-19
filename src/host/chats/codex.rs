@@ -158,6 +158,16 @@ impl Launch {
         }
         let message = task.queue.pop_front()?;
         if matches!(outcome, Delivery::Accepted) {
+            let intent = message.power_intent();
+            if intent == crate::host::power::Intent::Local {
+                task.dispatch.power = intent;
+                if let Some(pool) = self.chats.power() {
+                    let state = pool.read(Some(&self.id));
+                    let _ = pool.stop(Some(&self.id), &json!({"id":state["id"],"mode":"local"}));
+                }
+            } else if intent.allowed(false) && !task.dispatch.power_started {
+                task.dispatch.power = intent;
+            }
             task.session.push("user", &message.label(), false);
             task.set_receipt(nonce, "done", "");
         } else {
@@ -267,7 +277,7 @@ impl Launch {
             id: id.to_owned(),
             model: turn.model.clone(),
             default_model: None,
-            config: json!({"workerActions":catalog.worker_actions}),
+            config: json!({"workerActions":catalog.worker_actions,"powerActions":catalog.power_actions}),
         })
     }
     fn codex_request(
@@ -364,6 +374,7 @@ impl Launch {
         if slot.as_mut().is_some_and(|s| {
             s.model != turn.model
                 || s.config["workerActions"] != catalog.worker_actions
+                || s.config["powerActions"] != catalog.power_actions
                 || !s.client.alive()
         }) {
             *slot = None

@@ -245,6 +245,7 @@ function action(a, anchor) {
     return
   }
   if (k === 'place-plugin') {
+    if (v === 'power' && !powerVisible(popupMac())) return
     s.editingPlugin = v
     s.popup = 'placement'
     overlay()

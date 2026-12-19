@@ -110,6 +110,9 @@ with TemporaryDirectory() as tmp, ExitStack() as stack:
     invalid()
     assert not status()["pending"]
     print("PASS private key, owner-only socket, no startup invites or competing host")
+    if os.uname().sysname == "Darwin":
+        assert not json.loads(control("power-status"))["enabled"]
+        assert json.loads(control("power-on"))["enabled"]
     old = control("invite")
     code = control("invite")
     assert old != code and status()["pending"]
@@ -128,7 +131,8 @@ with TemporaryDirectory() as tmp, ExitStack() as stack:
     client, m = link(stack, env, code)
     denied(code)
     assert status()["paired"] == 1 and not status()["pending"]
-    for op in ("invite", "status", "prepare_update", "revoke"):
+    rejected(client, type="power_permission", enabled=False)
+    for op in ("invite", "status", "prepare_update", "revoke", "power-on", "power-off"):
         rejected(client, type=op)
     request(
         client,
@@ -157,6 +161,11 @@ with TemporaryDirectory() as tmp, ExitStack() as stack:
     args[-1] = meta["address"]
     stop, restarted = start()
     assert restarted["paired"] == 1 and not restarted["pending"]
+    if os.uname().sysname == "Darwin":
+        assert json.loads(control("power-status"))["enabled"]
+        assert not json.loads(control("power-off"))["enabled"]
+        assert not json.loads(control("power-status"))["enabled"]
+        print("PASS local Compute policy defaults off, persists and can be revoked")
     reply = line(client, json.dumps(dict(type="snapshot")))
     if reply.get("error"):
         reply = request(client, type="snapshot")

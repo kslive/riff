@@ -43,6 +43,7 @@ pub struct Catalog {
     pub unavailable: usize,
     pub(crate) control: Option<PathBuf>,
     pub(crate) worker_actions: bool,
+    pub(crate) power_actions: bool,
 }
 fn home() -> PathBuf {
     std::env::var_os("HOME")
@@ -283,7 +284,10 @@ impl Catalog {
                 "macs_list",
             ]);
         } else if self.control.is_some() {
-            tools.push("myness_status");
+            tools.extend(["myness_status", "power_open", "power_read"]);
+            if self.power_actions {
+                tools.extend(["power_assess", "power_start", "power_stop"])
+            }
         }
         match p.adapter() {
             Some("claude") => {
@@ -586,6 +590,7 @@ mod tests {
                 }
             };
             assert!(preset("myness_status") && !preset("myness_request_access"));
+            assert!(preset("power_read") && preset("power_open") && !preset("power_start"));
             let assistant = hub
                 .launch(&p, home.path(), "chat-hub-demo", 1)
                 .unwrap()

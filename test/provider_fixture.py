@@ -74,7 +74,7 @@ def progress(text):
         "continue-claude",
         "review",
         "upgrade",
-    ) or text.startswith("assistant-"):
+    ) or text.startswith(("assistant-", "power-check-")):
 
         def tool(name, ok=True, **args):
             r = send(
@@ -89,6 +89,45 @@ def progress(text):
             assert bool(r["isError"]) != ok
             if ok:
                 return json.loads(r["content"][0]["text"])
+
+        if text.startswith("power-check-"):
+            assert {"power_read","power_assess","power_start","power_stop","power_open"} <= allowed
+            assert "power_start" in result[0]["instructions"]
+            state = tool("power_read")
+            assert state["paired"] == 1
+            if text == "power-check-denied":
+                assert not state["canStart"] and not state["canAssess"]
+                tool("power_start", False, kind="png", manifest="batch.json")
+                tool("power_assess", False, kind="png")
+                return "denied"
+            if text == "power-check-lookup":
+                assert state["canAssess"] and not state["canStart"]
+                tool("power_start", False, kind="png", manifest="batch.json")
+                job = tool("power_assess", kind="png")
+                expected = "assessed"
+            else:
+                assert state["canStart"]
+                tool("power_start", False, kind="png", files=["a.png","b.png"], command="no")
+                job = tool("power_start", kind="png", manifest="batch.json")
+                assert not tool("power_read")["canStart"]
+                duplicate = tool("power_start", kind="png", manifest="batch.json")
+                assert job["id"] == duplicate["id"]
+                expected = "done"
+            for _ in range(40):
+                current_job = tool("power_read")["job"]
+                if current_job["finished"]:
+                    break
+                time.sleep(0.05)
+            assert current_job["phase"] == expected, current_job["reason"]
+            if expected == "done":
+                assert current_job["local"]["completed"] == 2
+                assert current_job["reason"] == "small"
+                assert os.path.isfile(current_job["result"])
+                assert tool("power_open")["requested"]
+            else:
+                assert current_job["peers"][0]["status"] == "lan"
+                assert current_job["result"] is None
+            return expected
 
         if text in ("myness", "myness-disabled", "myness-plan"):
             assert {"myness_open", "myness_status", "myness_request_access"} <= allowed

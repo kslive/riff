@@ -92,6 +92,9 @@ pub struct Channel {
 impl Channel {
     pub fn dial(inv: &Invitation) -> Result<Self> {
         let socket = TcpStream::connect_timeout(&inv.addr, Duration::from_secs(5))?;
+        Self::dial_socket(inv, socket)
+    }
+    fn dial_socket(inv: &Invitation, socket: TcpStream) -> Result<Self> {
         let handshake = Builder::new(SUITE.parse()?)
             .prologue(PROLOGUE)?
             .remote_public_key(&inv.pin)?
@@ -246,6 +249,30 @@ impl Client {
             #[cfg(target_os = "android")]
             lan_hint: Default::default(),
         })
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    pub(crate) fn address(&self) -> SocketAddr {
+        self.endpoint.addr
+    }
+
+    // One authenticated exchange on a caller-constrained socket. No reuse,
+    // address discovery, forwarding, or implicit retry of a write.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    pub(crate) fn direct(
+        &self,
+        socket: TcpStream,
+        request: Value,
+        timeout: Duration,
+    ) -> Result<Value> {
+        let mut channel = Channel::dial_socket(&self.endpoint, socket)?;
+        channel.socket.set_read_timeout(Some(timeout))?;
+        channel.write(&json!({"access":self.session,"request":request}))?;
+        let mut reply = channel.read(CAP)?;
+        ensure!(
+            reply["error"].is_null() && reply.get("data").is_some(),
+            "unavailable"
+        );
+        Ok(reply["data"].take())
     }
     fn connect(&self) -> Result<Channel> {
         #[cfg(target_os = "macos")]

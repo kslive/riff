@@ -357,7 +357,12 @@ pub fn agent_call(dir: &Path, key: &str, name: &str, args: &Value) -> Result<Val
             std::time::Duration::from_millis(1500)
         )?)),
         "tasks_list" => Ok(json!(load(dir)?)),
-        "myness_status"
+        "power_assess"
+        | "power_start"
+        | "power_read"
+        | "power_stop"
+        | "power_open"
+        | "myness_status"
         | "myness_request_access"
         | "terminal_request"
         | "terminal_status"
@@ -423,6 +428,7 @@ fn tools_for(key: &str) -> Vec<Value> {
                 tool("workspace_status","Check recent assignments and the replies tied to their specific turns.",json!({}))
             ]);
         } else {
+            list.extend(super::power::tools());
             list.extend([
           tool("myness_status","Check Myness screen recording permission, sharing and active iOS / Android simulator counts on this chat’s Mac. Проверить разрешения, шаринг экрана и симуляторы. No prompt, screenshots or app names. Call before myness_request_access.",json!({})),
           tool("myness_request_access","Only when the user explicitly asks for screen sharing permissions on this Mac, ask macOS for Screen Recording or open its settings. Запросить доступ к записи экрана на этом Маке. Never grants access. For simulators alone use myness_open. Recheck with myness_status.",json!({"permission":{"type":"string","enum":["screenRecording"]}})),

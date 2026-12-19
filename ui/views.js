@@ -161,7 +161,7 @@ function panelHead(layout) {
 function pluginBox(l) {
   return `<section class="toolpane ${l.full ? 'whole' : ''}">
  ${panelHead(l)}${l.full ? updateSlot : ''}
- <div class="panel-body">${Object.hasOwn(originalPanels, s.panel) ? '<div id="plugin-rect"></div>' : s.panel === 'myness' ? myness() : extensions()}</div>
+ <div class="panel-body">${Object.hasOwn(originalPanels, s.panel) ? '<div id="plugin-rect"></div>' : s.panel === 'myness' ? myness() : s.panel === 'power' ? '<div id="power-panel" data-independent></div>' : extensions()}</div>
  </section>`
 }
 const utilityMenus = new Set([
@@ -240,6 +240,7 @@ function geometry() {
   }
 }
 function draw() {
+  syncPowerVisibility()
   if (edition === 'design') {
     document.body.classList.toggle('mac-mode', macLayout())
     document.body.classList.toggle('full-screen', macLayout())
@@ -347,4 +348,5 @@ function draw() {
   if (!s.assistant) loadBody(c)
   scheduleStream()
   if (s.live && s.panel === 'myness') syncMyness()
+  powerPanel.sync()
 }

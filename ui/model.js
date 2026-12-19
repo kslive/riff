@@ -26,6 +26,7 @@ const panels = {
   get progress(){return ['gauge', tr("Прогресс")]},
   get tasks(){return ['layers', tr("Задачи")]},
   myness: ['monitor-smartphone', 'Myness'],
+  get power(){return ['power', tr("Мощности")]},
 }
 const demoMacs = ['Mac Studio', 'MacBook Pro', 'Mac mini', 'MacBook Air'].map((name, i) => ({
   name,
@@ -270,6 +271,7 @@ function switchChat(id) {
   if (small() || s.panel === 'tasks') s.panel = small() ? '' : 'progress'
 }
 function openPanel(p, full = false) {
+  if (p === 'power' && !powerVisible()) return
   s.nav = false
   s.popup = ''
   s.panel = p

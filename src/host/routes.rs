@@ -126,6 +126,8 @@ pub fn allow(v: &Value) -> Result<()> {
             | "cli_check"
             | "cli_update"
             | "panel"
+            | "power_status"
+            | "power_stop"
             | "panel_action",
         ) => Ok(()),
         _ => bail!("operation unavailable through primary"),

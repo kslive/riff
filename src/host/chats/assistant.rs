@@ -159,6 +159,7 @@ struct Ledger {
 pub(super) struct Hub {
     pub(super) own: String,
     pub(super) peers: Directory,
+    pub(super) power: crate::host::power::Pool,
     ledger: Arc<Mutex<Ledger>>,
 }
 impl Hub {
@@ -424,6 +425,7 @@ impl Chats {
         let _ = self.1.set(Hub {
             own,
             peers,
+            power: Default::default(),
             ledger: Default::default(),
         });
     }

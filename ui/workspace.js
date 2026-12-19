@@ -15,7 +15,7 @@ function ownPlugins(p = activeMac()) {
   return p.samplePlugins || []
 }
 function pluginKeys(p = activeMac()) {
-  return ['tasks', 'progress', 'myness', ...ownPlugins(p).map((v) => 'ext.' + v.id)]
+  return ['tasks', 'progress', 'myness', ...(powerVisible(p) ? ['power'] : []), ...ownPlugins(p).map((v) => 'ext.' + v.id)]
 }
 function customPlugin(key, p = activeMac()) {
   return ownPlugins(p).find((x) => 'ext.' + x.id === key)
@@ -156,7 +156,7 @@ function pluginMenu(which) {
           'plugin-item',
           signalTitle(k, p),
         )
-        return `<div class="plugin-row${active ? ' active' : ''}${i === 2 ? ' first-custom' : ''}">${control}${btn('place-plugin:' + k, place === 'drawer' ? 'pin' : locations[place][0], label + ' · ' + locations[place][1] + tr(" · Изменить расположение"), 'pin-place' + (place === 'drawer' ? '' : ' is-pinned'), 17)}</div>`
+        return `<div class="plugin-row${active ? ' active' : ''}${i === (powerVisible(p) ? 3 : 2) ? ' first-custom' : ''}">${control}${btn('place-plugin:' + k, place === 'drawer' ? 'pin' : locations[place][0], label + ' · ' + locations[place][1] + tr(" · Изменить расположение"), 'pin-place' + (place === 'drawer' ? '' : ' is-pinned'), 17)}</div>`
       })
       .join('') +
     '</div>'

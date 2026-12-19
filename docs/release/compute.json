@@ -1,0 +1,18 @@
+{
+  "ru": [
+    "Мощности — помощь свободных Маков",
+    [
+      "Встроенный плагин «Мощности» появляется, когда к Riff подключены хотя бы два Мака. На схеме видно, какой Мак помогает, как он загружен и почему другие остались в стороне.",
+      "Чтобы Мак мог помогать, включи на нём «Помогать в простое» в окне ⌘I. По прямой просьбе в чате Riff проверит загрузку Маков и оценит выигрыш с учётом передачи данных по локальной сети.",
+      "Можно распределить компиляцию подготовленных файлов C17 и C++20 или создание миниатюр PNG. Если за Мак вернутся или связь прервётся, основной Мак подхватит незавершённые операции."
+    ]
+  ],
+  "en": [
+    "Use idle Macs with Riff Compute",
+    [
+      "Compute appears in the plugin drawer when at least two Macs are connected to Riff. The map shows which Macs are helping, how busy they are and why others were skipped.",
+      "To let a Mac help, press ⌘I on that Mac and enable Share while idle. Only when you ask in chat does Riff check which Macs are free and estimate how much time you could save, including network transfers.",
+      "Ask Riff to compile preprocessed C17 or C++20 files or create PNG thumbnails across idle Macs on your local network. The primary Mac takes over unfinished work if a helper disconnects or its owner returns."
+    ]
+  ]
+}

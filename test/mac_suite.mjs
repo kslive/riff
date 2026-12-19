@@ -14,6 +14,7 @@ const suites = [
   'mac_agents',
   'mac_icons',
   'mac_present',
+  'power',
   'myness_access',
   'mac_files',
   'mac_visuals',

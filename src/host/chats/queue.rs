@@ -16,6 +16,9 @@ pub(super) struct Dispatch {
     pub active: String,
     pub steer: bool,
     pub automatic: bool,
+    pub power: crate::host::power::Intent,
+    pub power_started: bool,
+    pub power_assessed: bool,
     pub priority: Priority,
     pub revision: u64,
 }

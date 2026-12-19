@@ -312,6 +312,9 @@ impl Chats {
         drop(all);
         drop(retiring);
     }
+    pub(super) fn power(&self) -> Option<&super::power::Pool> {
+        self.1.get().map(|hub| &hub.power)
+    }
     pub fn busy(&self) -> bool {
         // An in-flight chat mutation also counts as busy. The updater checks
         // this while holding exclusive admission to new requests.
@@ -641,6 +644,7 @@ impl Chats {
                 item.visuals.issued = 0;
                 item.dispatch = queue::Dispatch {
                     active: turn.nonce.clone(),
+                    power: turn.power_intent(),
                     steer: launch.profile.codex_server(),
                     automatic: turn.automatic,
                     ..Default::default()
@@ -726,6 +730,9 @@ impl Chats {
             }
             t.pending = None;
             t.session.permission = None;
+            if let Some(pool) = self.power() {
+                pool.end_turn(&launch.id, &t.dispatch.active)
+            }
             let interrupted = t.dispatch.priority == queue::Priority::Interrupt;
             t.dispatch = Default::default();
             if interrupted {
@@ -950,6 +957,11 @@ impl Launch {
     ) -> Result<()> {
         let mut catalog = Catalog::for_project(&self.root);
         catalog.control = self.control.clone();
+        catalog.power_actions = self.control.is_some()
+            && self.chats.power().is_some()
+            && !assistant::reserved(&self.id)
+            && turn.power_intent().allowed(false)
+            && turn.permission_mode == "full-access";
         catalog.worker_actions = turn.delegate
             && turn.permission_mode == "full-access"
             && self.control.is_some()

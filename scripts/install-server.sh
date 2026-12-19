@@ -25,6 +25,7 @@ reserve(){
 mode="${1:---install}"
 case "$mode" in
   --status) admin status; exit ;;
+  --power-on|--power-off|--power-status) admin "${mode#--}"; exit ;;
   --invite) admin invite; exit ;;
   --revoke) admin revoke; exit ;;
   --stop)
@@ -38,7 +39,7 @@ case "$mode" in
     echo 'Riff Server stopped. Private data retained.'
     exit ;;
   --install|--check) ;;
-  *) die 'Usage: install-server.sh [--install|--check|--status|--invite|--revoke|--stop]' ;;
+  *) die 'Usage: install-server.sh [--install|--check|--status|--invite|--revoke|--power-on|--power-off|--power-status|--stop]' ;;
 esac
 [[ $(sw_vers -productVersion|cut -d. -f1) -ge 14 ]] || die 'macOS 14 or newer required.'
 (cd "$source_dir" && shasum -c --status SHA256SUMS)

@@ -1,6 +1,7 @@
 // Render both storefronts from the bundled demo, without opening a native profile.
 import { chromium } from 'playwright'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
 const dir = 'docs/release'
@@ -283,3 +284,11 @@ try {
 } finally {
   await browser.close()
 }
+
+const compute = 'out/release-art/compute'
+execFileSync(process.execPath, ['test/power.mjs', 'chromium'], {
+  env: { ...process.env, RIFF_ANDROID: '0', RIFF_POWER_SCREEN: compute },
+  stdio: 'inherit',
+})
+copyFileSync(compute + '-full.png', dir + '/compute.ru.png')
+copyFileSync(compute + '-light.png', dir + '/compute.en.png')

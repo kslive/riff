@@ -7,6 +7,7 @@ import { strict as assert } from 'node:assert'
 const read = (f) => readFileSync(f, 'utf8')
 const url = 'https://github.com/kslive/riff'
 const releases = JSON.parse(read('docs/release/versions.json'))
+const compute = JSON.parse(read('docs/release/compute.json'))
 const latest = releases[0]
 const tag = (r) => r.tag || 'v' + r.version
 const link = (r) => url + '/releases/tag/' + tag(r)
@@ -93,6 +94,7 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      42: compute.en,
       41: [
         'Use two Codex accounts on the same Mac',
         [
@@ -339,6 +341,7 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      42: compute.ru,
       41: [
         'Два аккаунта Codex на одном Маке',
         [
@@ -531,9 +534,9 @@ const license = (l) => (l === 'ru' ? 'LICENSE.ru.md' : 'LICENSE')
 function markdown(r, l, tagPage = false) {
   const t = text[l],
     [title, items] = t.notes[r.build]
-  const image = (name, i) =>
+  const image = (name, i, alt = t.alt[i]) =>
     '![' +
-    t.alt[i] +
+    alt +
     '](' +
     (tagPage ? url + '/raw/' + tag(r) + '/docs/' : '') +
     'release/' +
@@ -557,6 +560,12 @@ function markdown(r, l, tagPage = false) {
   ]
   if (r === latest) overview.push('**' + t.headline + '** ' + t.summary, image('hero', 0))
   overview.push(items.map((v) => '- ' + v).join('\n'))
+  if (r.build === 42) {
+    const label = l === 'ru' ? 'Как пользоваться «Мощностями»' : 'Getting started with Compute'
+    const alt = l === 'ru' ? 'Мощности · пример распределения работы' : 'Compute · sample workload'
+    const root = tagPage ? url + '/blob/' + tag(r) + '/docs/' : ''
+    overview.push(image('compute', 0, alt), '[' + label + '](' + root + filename(l, 'compute') + ')')
+  }
   const table = ['| ' + t.package + ' | ' + t.download + ' | ' + t.size + ' |', '| --- | --- | ---: |']
   for (const [k, p] of Object.entries(r.packages)) {
     table.push(

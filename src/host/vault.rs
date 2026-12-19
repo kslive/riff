@@ -163,6 +163,13 @@ impl Host {
             self.registry.get_mut().unwrap().grants = id.grants;
         }
         self.owner_invite = codes.first().map(|i| i.token);
+        self.helper.enable(
+            vault
+                .read::<bool>("power-helper-v1")
+                .ok()
+                .flatten()
+                .unwrap_or(false),
+        );
         self.vault = Some(vault.clone());
         self.save_grants(&self.registry.lock().unwrap())?;
         if primary {
@@ -197,6 +204,7 @@ impl Host {
         reg.invites.clear();
         self.save_grants(&reg)?;
         drop(reg);
+        self.helper.revoke(None);
         self.uploads.clear();
         self.terminals.lock().unwrap().clear();
         Ok(())

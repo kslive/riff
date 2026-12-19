@@ -200,6 +200,7 @@ window.coveInvite = ({ name, seconds }) => {
     <footer>${shareButton(icon('refresh-cw', 14) + tr("Новый QR"), 'refresh')}${shareButton(icon('copy', 14) + tr("Скопировать код"), 'copy')}${shareButton(tr("Готово"), 'close', 'share-main')}</footer>
   </div>`,
   )
+  powerPanel.ownerSetting(dlg.querySelector('.share-invite'))
   sharing.observer = new ResizeObserver(alignShareQR)
   sharing.observer.observe($('.share-qr-space'))
   dlg.onscroll = alignShareQR

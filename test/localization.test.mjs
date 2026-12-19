@@ -28,7 +28,9 @@ test('every shell label has a translation, with the same arguments and no dynami
     'team.js': ['Запрос MCP'],
     'timeline.js': ['Выполнена команда на Маке'],
   }
-  for (const file of readdirSync(new URL('../ui/',import.meta.url)).filter(f => f.endsWith('.js'))) {
+  const sources = ['', 'power/'].flatMap(dir =>
+    readdirSync(new URL('../ui/' + dir, import.meta.url)).filter(f => f.endsWith('.js')).map(f => dir + f))
+  for (const file of sources) {
     const source = read('ui/' + file)
     visit(parsers.acorn.parse(source), (node,parent) => {
       if (node.type === 'CallExpression' && node.callee?.name === 'tr') {
@@ -45,7 +47,9 @@ test('every shell label has a translation, with the same arguments and no dynami
       if (node.type === 'CallExpression' && node.callee?.name === 'uiLabel') {
         const [ru,en] = node.arguments
         assert.match(ru.value,cyrillic)
+        assert.ok(en?.value?.trim(), 'Missing English label in ' + file)
         assert.doesNotMatch(en.value,cyrillic)
+        assert.deepEqual(slots(ru.value),slots(en.value))
       }
       const value = node.type==='Literal' ? node.value : node.type==='TemplateElement' ? node.value.cooked : null
       if (typeof value !== 'string' || !cyrillic.test(value)) return
@@ -78,7 +82,7 @@ test('localized host messages and Android resources are complete', () => {
 })
 
 test('English guides use English controls, including the shield menu', () => {
-  for (const file of ['README.md','docs/guide.md','docs/updates.md','docs/releases.md']) {
+  for (const file of ['README.md','docs/guide.md','docs/compute.md','docs/updates.md','docs/releases.md']) {
     const source=read(file).replaceAll('Русский','')
     assert.doesNotMatch(source,cyrillic,file)
   }

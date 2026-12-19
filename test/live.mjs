@@ -73,6 +73,10 @@ try {
     await click('join')
     await chat('chat-main').waitFor()
     console.log(engine, '· first run, expired invitation, retry and code entry')
+    if (process.env.RIFF_POWER_CHECK === '1') {
+      const { verifyCompute } = await import('./power_live.mjs')
+      return verifyCompute({ page, a, click, chat, engine })
+    }
     await chat('chat-shared').click()
     await reply('ok-first')
     await wait(() => peer().via && current()?.remote === 'chat-shared' && current().loaded != null)

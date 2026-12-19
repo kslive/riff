@@ -149,7 +149,7 @@ enum Location {
     Drawer,
 }
 fn allowed(key: &str, panels: &[Panel]) -> bool {
-    matches!(key, "progress" | "myness")
+    matches!(key, "progress" | "myness" | "power")
         || key
             .strip_prefix("ext.")
             .is_some_and(|id| panels.iter().any(|t| t.id == id))

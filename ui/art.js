@@ -43,6 +43,7 @@ function agentIcon(provider, n = 18) {
 function toolMark(name, n = 18, p = activeMac()) {
   const svg = (tone, body) =>
     `<svg class="icon live-glyph ${tone}" width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`
+  if (name === 'power') return powerArt.logo.replace('width="20" height="20"', `width="${n}" height="${n}"`)
   if (name === 'progress') return runGlyph(svg, p)
   if (name === 'tasks') return boardGlyph(svg)
   if (name === 'myness')
