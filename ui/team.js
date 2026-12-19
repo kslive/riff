@@ -22,7 +22,7 @@ function activeWorkers(c) {
 function teamControl(c) {
   const list = activeWorkers(c)
   if (!list.length) return ''
-  const waiting = list.some((m) => m.status === 0 || m.permission)
+  const waiting = list.some((m) => m.questionPending || m.status === 0 || m.permission)
   return act(
     'menu:workers',
     workerGlyph(list) + `${tr("Субагенты")} <span>` + list.length + '</span>',
@@ -40,7 +40,7 @@ function workerDock(c) {
   const list = workersOf(c)
   const card = permissionCard(c) || terminalProposal(c)
   if (!list.length) return card
-  const waiting = list.filter((m) => m.status === 0 && !m.permission && m.question)
+  const waiting = list.filter((m) => (m.questionPending || m.status === 0) && !m.permission && m.question)
   const m = waiting[0]
   let ask = ''
   if (m) {
@@ -97,7 +97,7 @@ function teamChange(k, v, c, anchor) {
     m.status = 2
     m.note = tr("Остановлен вручную")
   } else if (k === 'team-answer' || k === 'team-write') {
-    const m = workersOf(c).find((m) => m.status === 0 && m.question && !m.permission)
+    const m = workersOf(c).find((m) => (m.questionPending || m.status === 0) && m.question && !m.permission)
     if (!m) return
     if (k === 'team-write') {
       s.workerReply = m.id

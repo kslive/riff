@@ -544,12 +544,8 @@ impl Host {
                     "reserved chat"
                 );
                 let _guard = self.checkout.switching.lock().unwrap();
-                self.chats.submit(
-                    &Preferences::load(&self.options)?.options(&self.options)?,
-                    req,
-                    None,
-                    self.uploads.take(&device, req)?,
-                )
+                self.chats
+                    .submit(&self.options, req, None, self.uploads.take(&device, req)?)
             }
             Some("chat") => self
                 .chats

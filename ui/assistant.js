@@ -148,7 +148,7 @@ const targetStatus = {
 function hubSummary(p) {
   const list = assistantTargets(p)
   if (!list.length || assistantState.listening || p.offline || !assistantProfile(p)) return ''
-  const waiting = list.filter((t) => t.status === 'waiting').length
+  const waiting = list.filter((t) => t.pendingQuestion || t.status === 'waiting').length
   const working = list.filter((t) => t.status === 'working').length
   const counts =
     [

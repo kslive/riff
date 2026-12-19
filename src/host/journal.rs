@@ -1,4 +1,6 @@
 //! Small, atomic host journal shared by the preview daemon and stdio MCP.
+mod plan;
+
 use anyhow::{bail, ensure, Context, Result};
 use fs2::FileExt;
 use serde::{Deserialize, Serialize};
@@ -14,6 +16,10 @@ pub struct Run {
     pub updated: u64,
     pub asked: u64,
     pub qid: u64,
+    // Progress reports and attachments can advance rev while the user is
+    // reading this question. Only revisions from its own lifetime may reply.
+    #[serde(rename = "questionRev", skip_serializing_if = "Option::is_none")]
+    pub question_rev: Option<u64>,
     pub results: u64,
     pub carried: u64,
     pub detailed: bool,
@@ -45,7 +51,14 @@ pub fn load(dir: &Path) -> Result<Vec<Run>> {
     }
     let file = File::open(path)?;
     ensure!(file.metadata()?.len() < 2_000_000, "state too large");
-    Ok(serde_json::from_reader(std::io::BufReader::new(file))?)
+    let mut runs: Vec<Run> = serde_json::from_reader(std::io::BufReader::new(file))?;
+    for r in &mut runs {
+        if r.status == "waiting" {
+            r.question_rev = Some(r.rev);
+            r.status = "working".into();
+        }
+    }
+    Ok(runs)
 }
 fn field(v: &Value, k: &str) -> Result<String> {
     let text = v[k].as_str().context("missing text")?.trim();
@@ -139,8 +152,8 @@ pub fn change(dir: &Path, key: &str, op: &str, arg: &Value) -> Result<Value> {
             previous = Some(runs.remove(i));
         }
         ensure!(runs.len() < 256, "run limit reached");
-        let total = arg["total"].as_u64().unwrap_or(1);
-        ensure!((1..=999).contains(&total), "invalid total");
+        let total = arg["total"].as_u64().context("missing total")?;
+        ensure!((1..=64).contains(&total), "plans need 1..64 named steps");
         runs.insert(
             0,
             Run {
@@ -166,7 +179,9 @@ pub fn change(dir: &Path, key: &str, op: &str, arg: &Value) -> Result<Value> {
     ensure!(r.status != "done", "run finished");
     if op == "answer" {
         ensure!(
-            arg["rev"].as_u64() == Some(r.rev) && r.status == "waiting",
+            r.question_rev.is_some_and(|start| arg["rev"]
+                .as_u64()
+                .is_some_and(|rev| (start..=r.rev).contains(&rev))),
             "question changed or already answered"
         );
         r.answer = field(arg, "answer")?;
@@ -176,13 +191,12 @@ pub fn change(dir: &Path, key: &str, op: &str, arg: &Value) -> Result<Value> {
             .position(|v| v == &r.answer)
             .map(|i| ((b'A' + i as u8) as char).to_string());
         r.events.push(json!({"type":"question.answer","at":now,"id":format!("Q{}",r.qid),"choice":letter.as_deref().unwrap_or("other"),"words":if letter.is_none(){Some(&r.answer)}else{None}}));
-        r.status = "working".into();
+        r.question_rev = None;
     } else {
-        ensure!(r.status != "waiting", "wait for the current answer");
         match op {
             "progress_start" => {
                 r.events
-                    .push(json!({"type":"run.start","at":now,"title":r.title,"itemLabel":"Шаг"}));
+                    .push(json!({"type":"run.start","at":now,"title":r.title,"itemLabel":"Шаг","estimates":"explicit"}));
                 if let Some(old) = &previous {
                     for e in old.events.iter().filter(|e| e["type"] == "deliverable.add") {
                         let mut saved = e.clone();
@@ -190,33 +204,7 @@ pub fn change(dir: &Path, key: &str, op: &str, arg: &Value) -> Result<Value> {
                         r.events.push(saved);
                     }
                 }
-                let steps = arg["steps"].as_array();
-                if let Some(steps) = steps {
-                    ensure!(
-                        steps.len() == r.total as usize && steps.len() <= 64,
-                        "one title per step, maximum 64"
-                    );
-                }
-                let minutes = arg["minutes"].as_array();
-                ensure!(
-                    minutes.is_none_or(|v| v.len() == steps.map_or(1, Vec::len)),
-                    "one estimate per step"
-                );
-                r.detailed = steps.is_some();
-                for i in 0..steps.map_or(1, Vec::len) {
-                    let title = if let Some(v) = steps {
-                        let a = v[i].as_str().context("step title expected")?;
-                        ensure!(!a.is_empty() && a.len() <= 320, "invalid title");
-                        a
-                    } else {
-                        &r.title
-                    };
-                    let estimate = minutes
-                        .map_or(Some(15), |m| m[i].as_u64())
-                        .filter(|v| (1..=1440).contains(v))
-                        .context("invalid estimate")?;
-                    r.events.push(json!({"type":"ticket.add","at":now,"id":format!("T{:02}",i+1),"title":title,"estimateMin":estimate,"status":if i==0{"working"}else{"not_started"}}));
-                }
+                plan::start(r, arg, now)?;
             }
             "progress_attach" => {
                 let project = std::env::var_os("COVE_PROJECT")
@@ -239,29 +227,12 @@ pub fn change(dir: &Path, key: &str, op: &str, arg: &Value) -> Result<Value> {
                 let kind = super::artifacts::kind(&name);
                 r.events.push(json!({"type":"deliverable.add","id":id,"at":now,"title":title,"path":name,"kind":kind,"present":arg["present"]==true}));
             }
-            "progress_report" => {
-                let step = arg["step"].as_u64().context("missing step")?;
-                ensure!(step <= r.total && step >= r.step, "invalid step");
-                let previous = r.step;
-                r.step = step;
-                r.note = field(arg, "note")?;
-                if r.detailed {
-                    for i in previous + 1..=step {
-                        r.events.push(json!({"type":"ticket.update","at":now,"id":format!("T{i:02}"),"status":"done"}))
-                    }
-                    if step < r.total {
-                        r.events.push(json!({"type":"ticket.update","at":now,"id":format!("T{:02}",step+1),"status":"working","note":r.note}));
-                    }
-                } else {
-                    r.events.push(json!({"type":"ticket.update","at":now,"id":"T01","detail":format!("{step} / {}",r.total),"progress":step*100/r.total}));
-                }
-                r.events
-                    .push(json!({"type":"ticker.set","at":now,"text":r.note}));
-                r.events.push(
-                    json!({"type":"activity.add","at":now,"id":format!("A{}",r.rev),"text":r.note}),
-                );
-            }
+            "progress_report" => plan::report(r, arg, now)?,
             "progress_question" => {
+                ensure!(
+                    r.question_rev.is_none(),
+                    "a question is already open. Continue independent work and read progress_read"
+                );
                 r.question = field(arg, "question")?;
                 r.options = serde_json::from_value(arg["options"].clone())?;
                 ensure!(
@@ -286,7 +257,7 @@ pub fn change(dir: &Path, key: &str, op: &str, arg: &Value) -> Result<Value> {
                 }
                 r.events.push(event);
                 r.answer.clear();
-                r.status = "waiting".into()
+                r.question_rev = Some(r.rev + 1)
             }
             "myness_open" => {
                 r.view = "myness".into();
@@ -296,16 +267,7 @@ pub fn change(dir: &Path, key: &str, op: &str, arg: &Value) -> Result<Value> {
                 );
             }
             "progress_finish" => {
-                r.status = "done".into();
-                if r.detailed {
-                    for i in r.step + 1..=r.total {
-                        r.events.push(json!({"type":"ticket.update","at":now,"id":format!("T{i:02}"),"status":"done"}))
-                    }
-                } else {
-                    r.events
-                        .push(json!({"type":"ticket.update","at":now,"id":"T01","status":"done"}))
-                }
-                r.step = r.total;
+                plan::finish(r, now)?;
                 r.note = field(arg, "note")?;
                 r.events
                     .push(json!({"type":"run.finish","at":now,"outcome":r.note}));
@@ -315,7 +277,7 @@ pub fn change(dir: &Path, key: &str, op: &str, arg: &Value) -> Result<Value> {
     }
     r.updated = now;
     r.rev += 1;
-    let result = json!(r);
+    let result = plan::view(r, now);
     let mut temp = tempfile::NamedTempFile::new_in(dir)?;
     {
         let mut writer = std::io::BufWriter::new(&mut temp);
@@ -372,7 +334,10 @@ pub fn agent_call(dir: &Path, key: &str, name: &str, args: &Value) -> Result<Val
         | "worker_start"
         | "worker_read"
         | "worker_stop" => super::chats::control::call(key, name, args),
-        "progress_read" => Ok(json!(load(dir)?.into_iter().find(|r| r.id == key))),
+        "progress_read" => Ok(load(dir)?
+            .into_iter()
+            .find(|r| r.id == key)
+            .map_or(Value::Null, |r| plan::view(&r, super::usage::now()))),
         "answer" => bail!("only the connected user answers"),
         _ => change(dir, key, name, args),
     }
@@ -390,13 +355,13 @@ fn tools_for(key: &str) -> Vec<Value> {
     let mut list=vec![
  tool("macs_list","Discover Riff Macs on this LAN. A visible Mac must be paired before control.",json!({})),
  tool("tasks_list","Read task states and pending questions. On the primary this includes connected Macs. No transcripts. Задачи и вопросы.",json!({})),
- tool("progress_read","Read this run and the user's answer. Проверить ответ на вопрос.",json!({})),
- tool("progress_start","Start a task in this chat if there is no active plan. A completed plan can be followed by a new one. Начать прогресс.",json!({"title":text,"total":num})),
- tool("progress_report","Report completed step count and a short update. Обновить шаги.",json!({"step":num,"note":text})),
- tool("progress_question","Ask the user. Read progress_read before continuing dependent work. Задать вопрос.",json!({"question":text,"options":{"type":"array","items":text,"minItems":2,"maxItems":5}})),
+ tool("progress_read","Read current plan, estimates, overdue steps and the user's answer. Проверить ответ на вопрос.",json!({})),
+ tool("progress_start","Start once with named steps and realistic minutes per step. Reuse an active plan with progress_report. Начать прогресс.",json!({"title":text,"total":num})),
+ tool("progress_report","Track real changes as they happen. Re-estimate minutes in the current plan. Use updates for individual or parallel steps. Works with an open question. Обновить шаги.",json!({"step":num,"note":text})),
+ tool("progress_question","Ask a decision without stopping independent work. Continue progress_report and attachments. Read progress_read before dependent work. Задать вопрос.",json!({"question":text,"options":{"type":"array","items":text,"minItems":2,"maxItems":5}})),
  tool("myness_open","Offer the active emulator gallery of the build host when asked to show or try a build. Предложить открыть симулятор на этом Маке. Does not grant control or launch a device.",json!({"note":text})),
  tool("progress_attach","Publish a project-relative result to this chat’s Files and Progress. Supports HTML, video, audio, images, reports and archives up to 128 MiB.",json!({"title":text,"path":text})),
- tool("progress_finish","Finish and attach a short final report. Завершить с итогом.",json!({"note":text}))];
+ tool("progress_finish","Finish only once all steps are done or explicitly skipped. Use progress_report to re-estimate or extend an open plan. Завершить с итогом.",json!({"note":text}))];
     if std::env::var_os("COVE_CONTROL").is_some() {
         let source = json!({"type":"string","enum":["orca","paseo"]});
         let mut sessions = tool("sessions_list",
@@ -438,7 +403,7 @@ fn tools_for(key: &str) -> Vec<Value> {
           tool("plugin_list","List the current Mac's custom plugins. Список плагинов этого Мака.",json!({})),
           tool("plugin_publish","Install a panel on this Mac when the user requests it. Supply title and rows or view. Offer optional pinnable metrics in Limits without rebuilding Riff. Update by id and expectedVersion from plugin_list. Replaces the view, keeps placement and shared state. Never publish secrets.",json!({"title":{"type":"string","maxLength":48},"rows":{"type":"array","maxItems":20,"items":{"type":"object","properties":{"label":{"type":"string","maxLength":50},"value":{"type":"string","maxLength":256}},"required":["label","value"],"additionalProperties":false}}})),
           tool("worker_list","List this chat's workers and allowed profiles. availableSlots counts free concurrent slots. Finished, failed and stopped workers release their slots in this turn.",json!({})),
-          tool("worker_start","Request an authorized worker on this Mac. Verify execution with worker_read. Reuse a nonce for an uncertain start. Use a fresh nonce for a new attempt after a confirmed failure.",json!({"profile":text,"nonce":text,"task":{"type":"string","maxLength":16000}})),
+          tool("worker_start","Start an authorized child worker by exact current worker_list profile id on this Mac. Independent workers can run concurrently. The same profile inherits the active model, effort, service tier and permitted project access. Verify execution and settings with worker_read. Reuse a nonce for an uncertain start. Use a fresh nonce for a new attempt after a confirmed failure.",json!({"profile":text,"nonce":text,"task":{"type":"string","maxLength":16000}})),
           tool("worker_read","Read the status and latest reply of a worker of this chat.",json!({"id":text})),
           tool("worker_stop","Stop a worker of this chat.",json!({"id":text}))
         ]);
@@ -491,10 +456,7 @@ fn tools_for(key: &str) -> Vec<Value> {
                     json!({"type":"string","enum":["none","pulse","float","spin","rock"]});
                 fields["color"] = json!({"type":"string","pattern":"^#[0-9a-fA-F]{6}$"});
             }
-            "progress_start" => {
-                t["inputSchema"]["properties"]["steps"] = json!({"type":"array","maxItems":64,"items":{"type":"string","maxLength":320},"description":"Optional names for each of the total steps, in order"});
-                t["inputSchema"]["properties"]["minutes"] = json!({"type":"array","maxItems":64,"items":{"type":"integer","minimum":1,"maximum":1440},"description":"Expected minutes for the corresponding steps"});
-            }
+            "progress_start" | "progress_report" => plan::schema(t),
             "progress_question" => {
                 t["inputSchema"]["properties"]["recommend"] =
                     json!({"type":"string","pattern":"^[A-E]$"})
@@ -555,7 +517,7 @@ mod tests {
                 dir,
                 key,
                 "progress_start",
-                &json!({"title":"same project","total":3}),
+                &json!({"title":"same project","total":3,"steps":["a","b","c"],"minutes":[2,8,4]}),
             )
             .unwrap();
             change(
@@ -571,8 +533,8 @@ mod tests {
         change(dir, "two", "answer", &ans).unwrap();
         assert!(change(dir, "two", "answer", &ans).is_err());
         assert_eq!(
-            agent_call(dir, "one", "progress_read", &Value::Null).unwrap()["status"],
-            "waiting"
+            agent_call(dir, "one", "progress_read", &Value::Null).unwrap()["pendingQuestion"],
+            "Q1"
         );
         assert_eq!(
             agent_call(dir, "two", "progress_read", &Value::Null).unwrap()["answer"],
@@ -584,13 +546,14 @@ mod tests {
     fn repeat_in_chat_preserves_identity_and_ignores_stale_answer() {
         let dir = tempfile::tempdir().unwrap();
         let change = |op, v| change(dir.path(), "chat-same", op, &v);
-        let start = json!({"title":"Review","total":1});
+        let start = json!({"title":"Review","total":1,"steps":["Read"],"minutes":[8]});
         let question = json!({"question":"pick","options":["A","B"]});
         change("progress_start", start.clone()).unwrap();
         let first = change("progress_question", question.clone()).unwrap();
         assert!(change("progress_start", start.clone()).is_err());
         let stale = json!({"rev":first["rev"],"answer":"A"});
         change("answer", stale.clone()).unwrap();
+        change("progress_report", json!({"step":1,"note":"Read"})).unwrap();
         change("progress_finish", json!({"note":"done"})).unwrap();
         let fresh = change("progress_start", start).unwrap();
         assert_eq!(fresh["answer"], "");

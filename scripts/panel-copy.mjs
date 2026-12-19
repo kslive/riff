@@ -32,6 +32,60 @@ export function localPanel(path) {
     )
   }
   if (path.endsWith('/progress/src/view/render.ts')) {
+    // Only the adapter carries Riff's timing policy. Keep the upstream
+    // renderer pinned and fail the build if a replacement no longer fits.
+    code = "import { forecast, elapsed } from '../../../../ui/progress-timing.js'\n" + code
+    code = replace(
+      code,
+      /    let stats = count\n[\s\S]*?\n    }\n    html \+= `<div class="hero-progress/,
+      `    const forecastNow = forecast(counted, now)
+    const remaining = forecastNow.missing
+      ? (language() === 'ru' ? 'нужна оценка' : 'estimate needed')
+      : forecastNow.expired
+        ? (language() === 'ru' ? 'обновить оценку' : 'estimate overdue')
+        : forecastNow.left && (forecastNow.parallel || forecastNow.blocked
+            ? (language() === 'ru' ? '~' + formatMinutesRu(forecastNow.left) + ' работы' : '~' + formatMinutesRu(forecastNow.left) + ' of work')
+            : tr('осталось ~{0}', formatMinutesRu(forecastNow.left)))
+    const stats = joinDots([count, p.tookMin !== undefined ? tr('ушло {0}', formatMinutesRu(p.tookMin)) : remaining || ''])
+    const tip = joinDots([stats, p.totalMin > 0 && tr('оценка {0}', formatMinutesRu(p.totalMin))])
+    html += \`<div class="hero-progress`,
+    )
+    code = replace(code, /if \(p.totalMin > 0\) html \+= meter/, 'if (p.segments.length) html += meter')
+    code = replace(
+      code,
+      /        const ticket = d.tickets.find\(\(entry\) => entry.id === segment.id\)[\s\S]*?\n        return `<i class="work"[^\n]+/,
+      '        return `<i class="work"${data({ flex })}><b${data({ w: Math.round((segment.reported ?? 0) * 1000) / 10 })}></b></i>`',
+    )
+    code = replace(
+      code,
+      /function workedMin\(ticket: Ticket, now: number\): number \{[\s\S]*?\n\}/,
+      `const workedMin = elapsed
+function ticketClock(ticket: Ticket, spent: number) {
+  const measured = spent > 0 ? formatMinutesRu(spent) : tr('0 мин')
+  if (ticket.status === 'done' || ticket.status === 'skipped') return spent > 0 ? measured : ''
+  if (!(ticket.estimateMin > 0)) return spent > 0 ? measured : (language() === 'ru' ? 'Нет оценки' : 'No estimate')
+  return tr('{0} из {1}', measured, formatMinutesRu(ticket.estimateMin))
+}`,
+    )
+    code = replace(
+      code,
+      /      const over = worked - ticket\.estimateMin >= 1\n      const time = [^\n]+/,
+      '      const over = ticket.estimateMin > 0 && worked >= ticket.estimateMin\n      const time = ticketClock(ticket, worked)',
+    )
+    code = replace(
+      code,
+      /  const over = worked - ticket\.estimateMin >= 1\n[\s\S]*?\n  const barHtml = [^\n]+/,
+      `  const barHtml = ticket.status === 'working' && !stuck && progress?.percent !== undefined ? bar(progress.percent, 'accent') : undefined
+  const estimate = isFinished(ticket) ? '' : ticket.estimateMin > 0 ? '~' + formatMinutesRu(ticket.estimateMin) : '—'`,
+    )
+    code = replace(code, /val: percent \?\? formatMinutesRu\(ticket.estimateMin\)/, 'val: percent ?? estimate')
+    code = replace(code, /  const estimate = finished\.reduce[^\n]+\n/, '')
+    code = replace(code, /\$\{\n    estimate \? `<span class="val muted">[^\n]+\n  \}/, '')
+    code = replace(code, /\n    now\n  \)\n  const stuck = d\.stuck\.find/, '\n    Math.min(now, ticket.clockEnd ?? now)\n  )\n  const stuck = d.stuck.find')
+    code = replace(code, /const over = story.workedMin - ticket.estimateMin >= 1/, 'const over = !isFinished(ticket) && ticket.estimateMin > 0 && story.workedMin >= ticket.estimateMin')
+    code = replace(code, /  const time = tr\('\{0\} из \{1\}', story.workedMin[^\n]+/, '  const time = ticketClock(ticket, story.workedMin)')
+    code = replace(code, /tr\('\{0\} — отработано \{1\} при оценке \{2\}'[^\n]*?formatMinutesRu\(ticket.estimateMin\)\)/, 'joinDots([ticket.title, time])')
+    code = replace(code, /  else if \(story.workedMin >= 1 \|\| ticket.status === 'done'\) \{[\s\S]*?\n  \}/, '')
     // Each segment needs 3px plus a 2px gap. Switch to the reducer's weighted
     // total before the gaps can crowd a narrow pane. Leave tickets, estimates
     // (also in the title) and the progressbar's accessible value intact.

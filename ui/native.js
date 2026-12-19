@@ -635,15 +635,15 @@ function refreshAll() {
   return Promise.all(ls.peers.map((p) => refreshOne(p)))
 }
 function liveResult(c) {
-  return `${c.status === 0 && !c.permission && s.panel !== 'progress' ? act('question', icon('circle-help', 16) + esc(c.question) + icon('chevron-right', 16), 'question-link') : ''}
+  return `${(c.questionPending || c.status === 0) && !c.permission && s.panel !== 'progress' ? act('question', icon('circle-help', 16) + esc(c.question) + icon('chevron-right', 16), 'question-link') : ''}
  ${c.answer ? `<div class="bubble">${esc(c.answer)}</div>` : ''}
  ${c.view === 'myness' ? line('toggle:myness', 'smartphone', tr("Открыть Myness")) : ''}
  ${s.panel === 'progress' ? '' : line('toggle:progress', 'gauge', tr("Прогресс"), hint(c.step + ' / ' + c.total))}`
 }
-async function liveAnswer(c, answer) {
+async function liveAnswer(c, answer, rev) {
   const p = ls.peers.find((m) => m.host === c.hostId)
   if (!p || p.offline) throw Error(tr("Мак не в сети"))
-  await rpc(p, { type: 'answer', id: c.remote, rev: c.rev, answer })
+  await rpc(p, { type: 'answer', id: c.remote, rev, answer })
   if (p.loading) await p.loading
   await refreshOne(p)
   if (c.id === s.id && $('#draft')) draw()
@@ -885,6 +885,8 @@ function liveChats(p, previous) {
     const preferences = old?.profile === t.profile ? old : null
     const changed = old?.rev !== (r?.rev || 0)
     const askedAt = r?.asked || r?.updated || (changed ? time : old?.asked || time)
+    const questionPending = !!r?.questionRev || r?.status === 'waiting'
+    const waiting = questionPending && t.status !== 'working' && t.status !== 'error'
     return {
       id,
       remote: t.id,
@@ -939,13 +941,15 @@ function liveChats(p, previous) {
       hasProgress: !!r,
       rev: r?.rev || 0,
       progressTitle: r?.title,
-      progressStatus: r?.status === 'done' ? 3 : r?.status === 'waiting' ? 0 : r?.status === 'paused' ? 2 : 1,
+      questionPending,
+      questionRev: r?.questionRev,
+      progressStatus: r?.status === 'done' ? 3 : waiting ? 0 : r?.status === 'paused' ? 2 : 1,
       afterStop: r?.status === 'paused' && r.updated > t.updated
         ? r.events?.findLast((e) => e.type === 'activity.add' && e.at > t.updated)?.text
         : undefined,
       qid: 'Q' + (r?.qid || 1),
-      failed: t.status === 'error' && r?.status !== 'waiting',
-      status: r?.status === 'waiting' ? 0 : t.status === 'done' ? 3 : t.status === 'error' ? 2 : 1,
+      failed: t.status === 'error',
+      status: waiting ? 0 : t.status === 'done' ? 3 : t.status === 'error' ? 2 : 1,
       note: r?.note || '',
       began: t.started || r?.started || old?.began || time,
       updated: Math.max(t.updated || 0, r?.updated || 0) || (changed ? time : old?.updated || time),
@@ -988,13 +992,14 @@ function typedMessages(c, groups) {
       : '') +
     (c.permission
       ? ''
-      : c.status === 0 && s.panel !== 'progress'
+      : c.questionPending && s.panel !== 'progress'
         ? act(
             'question',
             icon('circle-help', 15) + esc(c.question) + icon('chevron-right', 15),
             'question-link',
           )
-        : c.status === 1
+        : '') +
+    (!c.permission && c.status === 1
           ? `<div class="working-note">${mark(1)} ${c.resumeWaiting ? tr("Чат Codex занят в другом окне. Жду освобождения…") : tr("В работе")}<div class="spacer"></div>${btn('agent-stop', 'circle-stop', tr("Остановить"), '', 18)}</div>`
           : '')
   )
@@ -1057,9 +1062,9 @@ async function loadBody(c, watch = false) {
     active.nativeWorkers = r.session.nativeWorkers || []
     active.context = r.session.context
     active.contextPct = r.session.contextPct
-    if (active.progressStatus !== 0)
-      active.status = r.session.status === 'done' ? 3 : r.session.status === 'error' ? 2 : 1
-    active.failed = r.session.status === 'error' && active.progressStatus !== 0
+    active.failed = r.session.status === 'error'
+    active.status = active.failed ? 2 : active.working ? 1 : active.questionPending ? 0 : 3
+    if (active.questionPending && !active.failed) active.progressStatus = active.working ? 1 : 0
     active.queued = r.session.queued || 0
     active.delivery = r.delivery
     active.queueItems = r.queue ?? (active.queued ? active.queueItems : [])
@@ -1328,7 +1333,7 @@ async function openAgentAlert({ host, chat, profile, settings }, primary) {
     switchChat(c.id)
     returnToThread()
     closePanel()
-    if (c.status === 0 && !c.parent && !c.permission) {
+    if ((c.questionPending || c.status === 0) && !c.parent && !c.permission) {
       openPanel('progress')
       s.ask = true
       frameKind = ''

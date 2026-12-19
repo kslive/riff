@@ -37,8 +37,8 @@ impl Choice {
         );
         let tier = v["serviceTier"].as_str().unwrap_or_default();
         ensure!(
-            tier.is_empty() || caps.fast && matches!(tier, "default" | "priority"),
-            "Данная модель не поддерживает Fast"
+            caps.allows_tier(tier),
+            "Скорость недоступна для этой модели"
         );
         Ok(Self {
             rev: 0,

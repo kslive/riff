@@ -71,6 +71,14 @@ When first enabled, only pending requests appear. After a connection loss Riff c
 
 Provider accounts and prices belong to each provider. Riff has no shared sign-in. Stopping a host ends its terminal sessions.
 
+### Estimates and parallel work
+
+Ask the agent to revise the remaining estimates or add a step in **Progress**. The agent can update the current plan and keep the same results and history. Each estimate includes time already spent on that step. If an estimate runs out, the panel calls for a new one. Overlapping intervals count once toward elapsed time. When steps run together, the sum of the remaining work can exceed the time to finish.
+
+You can answer a question later while independent work continues. Steps that need your decision or an explicit permission can still wait. When you request parallel work, subagents in the same project and profile inherit the active model, reasoning effort, speed and supported access mode. Another profile uses its own settings.
+
+Open the model menu to see which speeds Codex offers for the selected account and model. Faster modes can use more of your allowance. Changing speed leaves reasoning effort unchanged.
+
 ### Interrupted turns
 
 When a turn fails, Riff shows the reason if the provider supplies a recognized error. Progress pauses the active step. Open saved results from the conversation and check the last actions before sending a new message. Riff never replays the interrupted request automatically.

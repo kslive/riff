@@ -60,9 +60,11 @@ def check():
         run(sid, "attach")
         rejected(b, **old)
         newer = deletion(sid)
+        report("progress_report", step=3, note="Checked")
         report("progress_finish", note="Complete")
         rejected(b, **newer)
-        report("progress_start", title="More work", total=2)
+        report("progress_start", title="More work", total=2, steps=["Read", "Check"], minutes=[2, 3])
+        report("progress_report", step=2, note="Reviewed")
         report("progress_finish", note="Complete again")
         assert list(root.glob("history-8-chat-one-*.json"))
         copy = root / "snapshot-8-chat-one-D1"
@@ -126,12 +128,15 @@ def check():
         run("chat-team", "delegate", delegate=True)
         team = request(a, type="snapshot")["chats"]
         children = [c["id"] for c in team if c.get("parent") == "chat-team"]
-        assert children
+        # The delegation fixture finishes three workers, fails one at startup
+        # and stops a full batch of three. Profiles can occupy multiple slots.
+        from collections import Counter
+        assert Counter((c["profile"], c["status"]) for c in team if c.get("parent") == "chat-team") == {
+            ("claude", "done"): 1, ("omp", "done"): 2, ("claude", "error"): 2,
+            ("omp", "error"): 1, ("kimi", "error"): 1,
+        }
         for child in children:
             rejected(b, **deletion(child))
-            # The third worker is cancelled asynchronously by this fixture.
-            profile = next(t["profile"] for t in team if t["id"] == child)
-            until(b, child, "error" if profile == "kimi" else "done")
         assert set(request(b, **deletion("chat-team"))["deleted"]) == {
             "chat-team",
             *children,

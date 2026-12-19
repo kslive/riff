@@ -133,7 +133,8 @@ pub(crate) fn call(key: &str, name: &str, args: &Value) -> Result<Value> {
 }
 fn summary(t: &Task) -> Value {
     let s = &t.session;
-    json!({"id":s.id,"profile":s.profile,"title":s.title,"status":s.status,"running":t.running,"updated":s.updated,"parent":s.parent})
+    json!({"id":s.id,"profile":s.profile,"title":s.title,"status":s.status,"running":t.running,"updated":s.updated,"parent":s.parent,
+        "model":s.model,"effort":s.effort,"serviceTier":s.service_tier,"permissionMode":s.permission_mode})
 }
 impl Chats {
     fn route(
@@ -146,6 +147,13 @@ impl Chats {
         ensure!(msg["key"] == parent, "wrong conversation");
         let name = msg["name"].as_str().context("missing action")?;
         let arg = &msg["args"];
+        let resolved;
+        let options = if matches!(name, "worker_list" | "terminal_status" | "terminal_request") {
+            resolved = crate::host::preferences::Preferences::load(options)?.options(options)?;
+            &resolved
+        } else {
+            options
+        };
         let mut all = self.0.lock().unwrap();
         let owner = all.get(parent).context("unknown coordinator")?;
         ensure!(
@@ -202,14 +210,14 @@ impl Chats {
             let turn = owner.session.started;
             drop(all);
             let prefs = crate::host::preferences::Preferences::load(options)?;
+            let mut effective = prefs.options(options)?;
             if name == "agent_catalog" {
-                let mut effective = prefs.options(options)?;
                 if let Some(group) = group {
                     effective.profiles.retain(|p| group.contains(p))
                 }
                 return Ok(json!(prefs.agent_catalog(&effective)));
             }
-            let offer = prefs.offer(options, arg)?;
+            let offer = prefs.offer(&effective, arg)?;
             let mut all = self.0.lock().unwrap();
             let task = all
                 .get_mut(parent)
@@ -363,6 +371,16 @@ impl Chats {
                         && owner.session.group.as_ref().is_none_or(|g| g.contains(p))
                         && (owner.workers.is_empty() || owner.workers.contains(&p.id))
                 })
+                .map(|p| {
+                    let mut row = json!(p);
+                    if p.id == owner.session.profile {
+                        row["model"] = json!(owner.session.model);
+                        row["effort"] = json!(owner.session.effort);
+                        row["serviceTier"] = json!(owner.session.service_tier);
+                        row["permissionMode"] = json!(owner.session.permission_mode);
+                    }
+                    row
+                })
                 .collect();
             let slots = if owner.delegating && !profiles.is_empty() {
                 worker_slots(&all, parent)
@@ -371,6 +389,8 @@ impl Chats {
             };
             return Ok(json!({
                 "canStart": slots > 0,
+                "coordinator":{"profile":owner.session.profile,"model":owner.session.model,
+                    "effort":owner.session.effort,"serviceTier":owner.session.service_tier,"permissionMode":owner.session.permission_mode},
                 "maxConcurrent": MAX_CONCURRENT_WORKERS,
                 "availableSlots": slots,
                 "profiles": profiles,
@@ -392,10 +412,17 @@ impl Chats {
                 "chat-{:032x}",
                 u128::from_le_bytes(crate::wire::random()?[..16].try_into()?)
             );
-            let request = json!({
+            let mut request = json!({
                 "id": child_id, "profile": arg["profile"], "text": arg["task"], "nonce": nonce,
                 "coordinatorTurn": owner.dispatch.active
             });
+            // Use this running turn, never a queued or next-message selection.
+            // A different account may offer a different model catalogue.
+            if arg["profile"] == owner.session.profile {
+                request["model"] = json!(owner.session.model);
+                request["effort"] = json!(owner.session.effort);
+                request["serviceTier"] = json!(owner.session.service_tier);
+            }
             drop(all);
             return self.submit(options, &request, Some(parent.into()), None);
         }

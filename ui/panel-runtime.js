@@ -242,6 +242,7 @@ async function request(method, arg = {}) {
         r.hasProgress,
         r.status,
         r.progressStatus,
+        r.questionPending,
         r.answer,
         preferences,
       ])
@@ -275,7 +276,7 @@ async function request(method, arg = {}) {
         !r ||
         arg.questionId !== (r.qid || 'Q1') ||
         arg.askedAt !== date(r.asked || r.updated) ||
-        r.status !== 0
+        (!r.questionPending && r.status !== 0)
       )
         return { result: 'closed' }
       const answer = arg.answer.words || r.options[arg.answer.choice?.charCodeAt(0) - 65]

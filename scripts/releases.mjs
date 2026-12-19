@@ -94,6 +94,16 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      43: [
+        'Revise estimates while work continues',
+        [
+          'Agents estimate each step in Progress and can revise the current plan without losing completed steps, answers or files. If an estimate is missing or has run out, the panel flags it for review.',
+          'Independent steps can run together while a question is open. Progress counts overlapping time once and shows the remaining workload separately.',
+          'A newly saved profile is available in open chats. Subagents using the same profile and project inherit the active model, reasoning effort, speed and permitted access.',
+          'The Codex picker shows the speeds available for the selected account and model, including Ultrafast where supported. Speed and reasoning effort are separate settings.',
+          'Update the Mac app, each Riff Server and the Android app to use these changes across devices.',
+        ],
+      ],
       42: compute.en,
       41: [
         'Use two Codex accounts on the same Mac',
@@ -341,6 +351,16 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      43: [
+        'Переоценка задач по ходу работы',
+        [
+          'Агент оценивает каждый шаг в «Прогрессе» и может менять оценки в текущем плане. Выполненные шаги, ответы и файлы сохраняются. Панель подскажет, когда оценка отсутствует или время вышло.',
+          'Пока вопрос открыт, независимые шаги могут идти параллельно. «Прогресс» считает совпадающие интервалы один раз и отдельно показывает объём оставшейся работы.',
+          'Новый профиль сразу доступен в открытых чатах. В том же профиле и проекте субагенты наследуют выбранную модель, глубину рассуждений, скорость и разрешённый режим доступа.',
+          'Меню Codex показывает доступные для аккаунта и модели скорости, включая «Ультрабыстро», если модель его поддерживает. Глубина рассуждений и скорость настраиваются отдельно.',
+          'Чтобы изменения работали на всех устройствах, обнови приложение для Mac, каждый Riff Server и приложение для Android.',
+        ],
+      ],
       42: compute.ru,
       41: [
         'Два аккаунта Codex на одном Маке',

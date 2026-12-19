@@ -219,10 +219,10 @@ def serve():
                 )["result"]["answers"]["q1"]["answers"]
                 == []
             )
-        elif text in ("astra", "reset"):
+        elif text in ("astra", "rapid", "reset"):
             assert p["effort"] == ("persistent" if text == "astra" else "medium")
             assert p["serviceTierForTurn"] == (
-                "priority" if text == "astra" else "default"
+                {"astra": "priority", "rapid": "ultrafast", "reset": "default"}[text]
             )
             assert "serviceTier" not in p
         elif text == "auto":
@@ -323,7 +323,7 @@ def check():
                                 )
                             ],
                             "default_reasoning_level": "medium",
-                            "service_tiers": [{"id": "priority"}],
+                            "service_tiers": [{"id": "priority"}, {"id": "ultrafast", "name": "Ultrafast"}],
                         },
                         {
                             "slug": "other",
@@ -379,6 +379,7 @@ def check():
             and caps["demo/codex"]["fast"]
         )
         assert "internal" not in caps and not caps["other"]["fast"]
+        assert [v["id"] for v in caps["demo/codex"]["serviceTiers"]] == ["priority", "ultrafast"]
         added = request(a, type="profile_save", tools="codex", base="codex",
                         label="Codex 2", separate=True, model="demo/codex")
         second = next(v["id"] for v in added if v.get("separate"))
@@ -394,6 +395,7 @@ def check():
         for invalid in [
             {"effort": "persistent", "model": "other"},
             {"serviceTier": "priority", "model": "other"},
+            {"serviceTier": "ultrafast", "model": "other"},
             {"effort": "unknown"},
             {"serviceTier": "strange"},
         ]:
@@ -408,6 +410,7 @@ def check():
             )
         for label, effort, tier in [
             ("astra", "persistent", "priority"),
+            ("rapid", "medium", "ultrafast"),
             ("reset", "", "default"),
         ]:
             send(a, label, effort=effort, serviceTier=tier)

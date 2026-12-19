@@ -45,7 +45,8 @@ def provider(driver, args):
                          if secondary else "test-reasoning",
                 "supportedReasoningEfforts": [{"reasoningEffort": x} for x in levels],
                 "defaultReasoningEffort": "medium",
-                "serviceTiers": [{"id": "priority"}],
+                "serviceTiers": [{"id": "priority"}, {"id": "ultrafast", "name": "Ultrafast"}],
+                "additionalSpeedTiers": ["fast", "stale"],
                 "isDefault": True,
                 "private": "do-not-serialize",
             }
@@ -228,6 +229,10 @@ api_key="do-not-serialize"
                 {
                     "models": [
                         {
+                            "slug": "cache-only",
+                            "service_tiers": ["priority"],
+                        },
+                        {
                             "slug": "test-reasoning",
                             "service_tiers": ["priority"],
                             "supported_reasoning_levels": ["medium", "high", "max"],
@@ -259,6 +264,8 @@ api_key="do-not-serialize"
         assert d["codex"]["capabilities"]["test-reasoning"]["defaultEffort"] == "high"
         caps = d["codex"]["capabilities"]["test-reasoning"]
         assert caps["fast"] and caps["efforts"][-2:] == ["ultra", "persistent"]
+        assert [tier["id"] for tier in caps["serviceTiers"]] == ["priority", "ultrafast"]
+        assert "cache-only" not in d["codex"]["capabilities"]
         for raw in ["{", json.dumps({"models": [{"slug": "test-reasoning",
                     "supported_reasoning_levels": ["medium", "high"]}]})]:
             (folder / "models_cache.json").write_text(raw)

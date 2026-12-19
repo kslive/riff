@@ -97,7 +97,7 @@ def check_files(base, env, left, right):
             )
         )
 
-    report("progress_start", title="File exchange", total=2)
+    report("progress_start", title="File exchange", total=2, steps=["Movie", "Page"], minutes=[3, 1])
     report("progress_attach", title="Movie", path="film.mp4", present=True)
     report("progress_attach", title="Page", path="demo.html")
     path.write_bytes(b"changed later")
@@ -131,8 +131,9 @@ def check_files(base, env, left, right):
         ("sample-docs", "D1", -1),
     ]:
         rejected(left, type="artifact", id=rid, ref=key, offset=n)
+    report("progress_report", step=2, note="Checked both snapshots")
     closed = report("progress_finish", note="complete")
-    next_task = report("progress_start", title="Review", total=1)
+    next_task = report("progress_start", title="Review", total=1, steps=["Check"], minutes=[4])
     assert (
         next_task["rev"] > closed["rev"]
         and next_task["step"] == 0

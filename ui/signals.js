@@ -9,7 +9,7 @@ function runSignal(p = activeMac()) {
     try {
       summary = runMetrics.dashboard(c)
     } catch {}
-  const pct = summary?.progress?.totalMin ? summary.progress.percent : null
+  const pct = summary?.progress?.segments?.length ? summary.progress.percent : null
   const value = pct === null ? '' : pct + '%'
   const ask = c.status === 0 || !!c.permission
   const stuck = summary?.stuck?.length > 0
@@ -33,7 +33,7 @@ function runSignal(p = activeMac()) {
     paused: tr("Приостановлено"),
     empty: tr("Нет активного плана"),
   }[state]
-  const text = [value, word, ...(ask && stuck ? [tr("Застряло")] : [])].filter(Boolean).join(' · ')
+  const text = [value, word, ...(c.questionPending && !ask ? [tr("Ждёт ответа")] : []), ...(ask && stuck ? [tr("Застряло")] : [])].filter(Boolean).join(' · ')
   return { state, pct, value, text, stuck }
 }
 function taskSignal() {

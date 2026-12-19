@@ -47,7 +47,7 @@ def check():
             return request(a, type="turn", profile="codex", id=sid, text=text, nonce=text)
 
         server, a, b = start()
-        report("progress_start", title="Review", total=4, steps=list("ABCD"))
+        report("progress_start", title="Review", total=4, steps=list("ABCD"), minutes=[1, 4, 2, 9])
         report("progress_report", step=3, note="Screens ready")
         (root / "review.md").write_text("Saved comparison")
         report("progress_attach", path="review.md", title="Review")

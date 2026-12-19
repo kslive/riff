@@ -61,7 +61,9 @@ fn pause_working_steps(runs: &mut Value, stops: &Interruptions) {
         let Some((why, at)) = r["id"].as_str().and_then(|id| stops.get(id)) else {
             continue;
         };
-        if r["status"] != "working" || r["started"].as_u64().unwrap_or(0) > *at {
+        if (r["status"] != "working" && r["questionRev"].is_null())
+            || r["started"].as_u64().unwrap_or(0) > *at
+        {
             continue;
         }
         let at = (*at).max(r["updated"].as_u64().unwrap_or(0));
@@ -172,7 +174,15 @@ impl Cache {
             journal::load(dir)?
                 .into_iter()
                 .filter(|r| !chats::assistant::reserved(&r.id))
-                .map(|r| json!(r))
+                .map(|r| {
+                    let mut row = json!(r);
+                    // Legacy clients route answers and notifications by this wire status.
+                    // New clients also see the independent lifetime of the question.
+                    if r.question_rev.is_some() {
+                        row["status"] = json!("waiting");
+                    }
+                    row
+                })
                 .collect(),
         );
         let next = Arc::new(Journal {

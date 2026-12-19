@@ -258,10 +258,36 @@ await pilot(engine, async ({ page, goto }) => {
   assert.equal(await frame.locator('.meter i.work').count(), 0)
   assert.equal(await frame.locator('.meter i.done').count(), 3)
   await fit()
+  // Two real active steps, followed by a revision without rebuilding the run.
+  await page.evaluate(() => {
+    const c = current()
+    Object.assign(c, { remote: 'chat-batch', status: 1, progressStatus: 1, working: true, failed: false })
+    c.events = c.events.slice(0, 5).map((e, i) => i ? {
+      ...e, at: Date.now() - 120000, status: i < 3 ? 'done' : 'working', estimateMin: 15,
+    } : e)
+    c.rev++
+    sendState(true)
+  })
+  await frame.locator('.hero-stats').filter({ hasText: /нужна оценка|estimate needed/ }).waitFor()
+  assert.equal(await frame.locator('.meter i.work').count(), 2)
+  assert.equal(await frame.locator('.meter i.work b[data-w="0"]').count(), 2)
+  assert.equal(await frame.getByText(/15 мин|15 min/).count(), 0)
+  await page.evaluate(() => {
+    const c = current()
+    c.events.push(
+      { type: 'ticket.update', id: 'T03', at: Date.now(), estimateMin: 22 },
+      { type: 'ticket.update', id: 'T04', at: Date.now(), estimateMin: 35, progress: 20 },
+    )
+    c.rev++
+    sendState(true)
+  })
+  await frame.locator('.hero-stats').filter({ hasText: /~48 (мин работы|min of work)/ }).waitFor()
+  assert.equal(await frame.locator('.meter i.work b[data-w="20"]').count(), 1)
+  await fit()
   // A page boundary through a batch of image actions must preserve the
   // scroll anchor and original message indices. User text is always literal.
   const checks = await page.evaluate(() => {
-    const c = { ...current() }
+    const c = { ...current(), remote: 'chat-in-orca-example' }
     const marker = c.messages[2]
     const render = () => {
       const el = document.createElement('div')

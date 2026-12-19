@@ -115,7 +115,7 @@ fn kimi(home: &Path, p: &mut Profile) -> Option<()> {
                 window: m.max_context_size.filter(|v| *v > 0),
                 efforts,
                 default_effort,
-                fast: false,
+                ..Default::default()
             },
         );
     }
@@ -182,7 +182,7 @@ impl Entry {
                 window: self.context_window.filter(|n| *n > 0),
                 efforts,
                 default_effort,
-                fast: false,
+                ..Default::default()
             },
         );
     }

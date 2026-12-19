@@ -531,3 +531,40 @@ input#effort-range {
 .fast-mode[aria-pressed='true'] .icon {
   fill: currentColor;
 }
+
+.speed-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 3px;
+  margin-top: 6px;
+  background: var(--tint);
+  border-radius: 10px;
+}
+.speed-options .speed-option {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  height: 27px;
+  padding: 0 7px;
+  border-radius: 7px;
+  color: var(--soft);
+  font-size: 11.5px;
+  font-weight: 550;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  transition: background 0.16s, color 0.16s;
+}
+.speed-option:hover { background: var(--tint) }
+.speed-option[aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--active);
+}
+.speed-option[aria-pressed='true']:not(:first-child) {
+  color: light-dark(#a24d0c, #ffbd70);
+  background: light-dark(#fff2df, #ffac4019);
+}
+@media (pointer: coarse) {
+  .speed-options .speed-option { height: 38px }
+}

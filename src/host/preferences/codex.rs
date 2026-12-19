@@ -42,23 +42,56 @@ fn advertised(item: &Value, app_server: bool) -> ModelCapabilities {
         .or_else(|| item["defaultReasoningEffort"].as_str())
         .filter(|level| efforts.iter().any(|e| e == level))
         .map(str::to_owned);
-    let fast = app_server
-        && [
-            "service_tiers",
-            "additional_speed_tiers",
-            "serviceTiers",
-            "additionalSpeedTiers",
-        ]
-        .iter()
-        .any(|key| {
-            item[*key].as_array().is_some_and(|tiers| {
-                tiers
-                    .iter()
-                    .any(|v| v == "priority" || v == "fast" || v["id"] == "priority")
-            })
-        });
+    // The modern catalogue wins even when it deliberately advertises no
+    // extra tiers. Older clients used "fast" for the priority tier.
+    let modern = item["serviceTiers"]
+        .as_array()
+        .or_else(|| item["service_tiers"].as_array());
+    let source = modern
+        .or_else(|| item["additionalSpeedTiers"].as_array())
+        .or_else(|| item["additional_speed_tiers"].as_array());
+    let mut service_tiers: Vec<super::ServiceTier> = Vec::new();
+    if app_server {
+        for tier in source.into_iter().flatten().take(16) {
+            let Some(id) = tier["id"].as_str().or_else(|| tier.as_str()).filter(|id| {
+                !id.is_empty()
+                    && !matches!(*id, "default" | "auto")
+                    && id.len() <= 48
+                    && id
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+            }) else {
+                continue;
+            };
+            let id = if id == "fast" && tier.is_string() {
+                "priority"
+            } else {
+                id
+            };
+            if service_tiers.iter().any(|t| t.id == id) {
+                continue;
+            }
+            let name = tier["name"]
+                .as_str()
+                .map(str::trim)
+                .filter(|s| !s.is_empty() && s.len() <= 80 && !s.chars().any(char::is_control))
+                .unwrap_or(id);
+            service_tiers.push(super::ServiceTier {
+                id: id.into(),
+                name: name.into(),
+            });
+        }
+    }
+    let fast = service_tiers.iter().any(|t| t.id == "priority");
+    let title = item["displayName"]
+        .as_str()
+        .or_else(|| item["display_name"].as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && s.len() <= 128 && !s.chars().any(char::is_control))
+        .map(str::to_owned);
     ModelCapabilities {
-        title: None,
+        title,
+        service_tiers,
         window: item["context_window"].as_u64().filter(|n| *n > 0),
         efforts,
         default_effort,
@@ -241,10 +274,18 @@ pub(in crate::host) fn codex_models(p: &Profile) -> Models {
                 }
             });
         }
-        for (name, row) in &state.listed {
-            let mut caps = row.clone();
-            caps.window = models.get(name).and_then(|v| v.window);
-            models.insert(name.clone(), caps);
+        // A successful live listing is authoritative for this account.
+        // Never reintroduce a removed model or its speed from an old cache.
+        if !state.listed.is_empty() {
+            models.clone_from(&state.listed);
+            for (name, caps) in &mut models {
+                if let Some(disk) = state.disk.get(name) {
+                    caps.window = caps.window.or(disk.window);
+                    if caps.title.is_none() {
+                        caps.title.clone_from(&disk.title);
+                    }
+                }
+            }
         }
     }
     drop(lock);
@@ -260,7 +301,9 @@ pub(in crate::host) fn codex_models(p: &Profile) -> Models {
         {
             caps.default_effort = Some(pref.clone());
         }
-        caps.fast &= p.codex_server();
+        if !p.codex_server() {
+            caps.clear_tiers();
+        }
     }
     models
 }

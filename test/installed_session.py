@@ -107,8 +107,8 @@ def probe():
         model.n = 0
         model.turns = [
             ("progress_read", {}),
-            ("progress_start", dict(title="local", total=2)),
-            ("progress_report", dict(step=1, note="checked")),
+            ("progress_start", dict(title="local", total=2, steps=["Read", "Check"], minutes=[1, 3])),
+            ("progress_report", dict(step=2, note="checked")),
             ("progress_finish", dict(note="ok")),
         ]
         t = threading.Thread(target=model.serve_forever, daemon=True)

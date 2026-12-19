@@ -4,7 +4,7 @@ let frameKind = '',
   panelSignature = '',
   retirePanel = null
 const panelFields =
-  'id remote hostId hostLabel live title provider model project branch parent status failed terminal prompt rev began updated hasProgress events progressStatus progressTitle subtitle ticket tickets activities results note total step asked qid question subject options consequences recommend background answer'.split(
+  'id remote hostId hostLabel live title provider model project branch parent status failed terminal prompt rev questionRev questionPending began updated hasProgress events progressStatus progressTitle subtitle ticket tickets activities results note total step asked qid question subject options consequences recommend background answer'.split(
     ' ',
   )
 const panelSettingKeys = new Set(
@@ -226,8 +226,10 @@ window.addEventListener('message', async (event) => {
   }
 })
 async function giveAnswer(r, rev, answer) {
-  if (!answer.trim() || rev !== r.rev || r.status !== 0) throw Error(tr("Вопрос уже изменился"))
-  if (s.live) return liveAnswer(r, answer)
+  const currentQuestion = Number.isSafeInteger(rev) && rev >= (r.questionRev ?? r.rev) && rev <= r.rev
+  if (!answer.trim() || !currentQuestion || (!r.questionPending && r.status !== 0))
+    throw Error(tr("Вопрос уже изменился"))
+  if (s.live) return liveAnswer(r, answer, rev)
   r.rev++
   r.status = 1
   r.answer = answer

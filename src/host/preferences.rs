@@ -326,7 +326,26 @@ pub(super) struct ModelCapabilities {
     pub window: Option<u64>,
     pub efforts: Vec<String>,
     pub default_effort: Option<String>,
+    // Keep fast for clients predating per-model service tiers.
     pub fast: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub service_tiers: Vec<ServiceTier>,
+}
+#[derive(Clone, Serialize)]
+pub(super) struct ServiceTier {
+    id: String,
+    name: String,
+}
+impl ModelCapabilities {
+    pub(super) fn allows_tier(&self, tier: &str) -> bool {
+        tier.is_empty()
+            || (!self.service_tiers.is_empty()
+                && (tier == "default" || self.service_tiers.iter().any(|t| t.id == tier)))
+    }
+    fn clear_tiers(&mut self) {
+        self.fast = false;
+        self.service_tiers.clear();
+    }
 }
 type Models = BTreeMap<String, ModelCapabilities>;
 
@@ -342,7 +361,9 @@ pub(super) fn capabilities(p: &Profile, model: Option<&str>) -> ModelCapabilitie
     match p.adapter() {
         Some("codex") => {
             if let Some(mut found) = codex_models(p).remove(model.unwrap_or_default()) {
-                found.fast &= p.codex_server();
+                if !p.codex_server() {
+                    found.clear_tiers();
+                }
                 return found;
             }
             // Legacy exec profiles have no model/list API.
@@ -559,7 +580,7 @@ impl Preferences {
                     if allowed.efforts.contains(&info.effort) {
                         v["effort"] = json!(info.effort)
                     }
-                    if allowed.fast && !info.service_tier.is_empty() {
+                    if !info.service_tier.is_empty() && allowed.allows_tier(&info.service_tier) {
                         v["serviceTier"] = json!(info.service_tier)
                     }
                 }
@@ -575,7 +596,7 @@ impl Preferences {
                             let current = caps
                                 .entry(name.clone())
                                 .or_insert_with(|| capabilities(p, Some(name)));
-                            current.fast = false;
+                            current.clear_tiers();
                         }
                     }
                     if p.model.is_none() && p.adapter() == Some("claude") {
@@ -673,9 +694,8 @@ impl Preferences {
                     "Недоступный уровень рассуждения"
                 );
                 ensure!(
-                    service_tier.is_empty()
-                        || caps.fast && matches!(service_tier, "default" | "priority"),
-                    "Данная модель не поддерживает Fast"
+                    caps.allows_tier(service_tier),
+                    "Скорость недоступна для этой модели"
                 );
             }
             let a = Agent {

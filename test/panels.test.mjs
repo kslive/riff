@@ -270,11 +270,14 @@ test('answer id and timestamp fence out stale questions', async () => {
   }
   assert.equal((await b.request('answer.send', { ...data, questionId: 'Q1' })).result, 'closed')
   assert.equal((await b.request('answer.send', { ...data, askedAt: 'old' })).result, 'closed')
+  b.send({ state: state({ ...ask, questionPending: true, status: 1, working: true, rev: 6 }) })
+  const board = await b.request('tasks.board')
+  assert(board.lanes.running.cards.some((row) => row.sessionId === ask.id))
   const response = b.request('answer.send', data)
   await Promise.resolve()
   const request = b.sent.at(-1)
   assert.equal(request.answer, 'Tablet')
-  assert.equal(request.rev, 4)
+  assert.equal(request.rev, 6)
   b.send({ seq: request.seq, result: { result: 'sent' } })
   assert.equal((await response).result, 'sent')
 })
@@ -288,4 +291,46 @@ test('every executable script has an exact content hash', () => {
     assert(!html.includes("'unsafe-eval'"))
     assert(!html.includes('<script src='))
   }
+})
+
+test('unconfirmed estimates survive in the log while corrections and explicit equal estimates count', async () => {
+  const b = bridge()
+  const events = run.events.map((e) => e.type === 'ticket.add' ? { ...e, estimateMin: 15 } : e)
+  const readPlan = async (rows) => {
+    b.send({ state: state({ ...run, events: rows }) })
+    return (await b.request('dashboard.get')).dashboard
+  }
+  const legacy = await readPlan(events)
+  assert.equal(legacy.progress.totalMin, 0)
+  assert.equal(legacy.progress.percent, 50)
+  assert.equal(legacy.stuck.length, 0)
+  assert.equal(events[1].estimateMin, 15)
+  const corrected = await readPlan([...events,
+    { type: 'ticket.update', id: 'T02', at: at + 3000, estimateMin: 34, progress: 10 },
+    { type: 'ticket.add', id: 'T03', at: at + 3000, explicit: true, estimateMin: 15, title: 'Release' },
+  ])
+  assert.equal(corrected.tickets[0].estimateMin, 0)
+  assert.equal(corrected.tickets[1].estimateMin, 34)
+  assert.equal(corrected.tickets[2].estimateMin, 15)
+  assert.equal(corrected.progress.percent, 37)
+  assert.equal(corrected.tickets[1].workingSince, legacy.tickets[1].workingSince)
+  assert.equal(corrected.deliverables[0].id, 'D1')
+  const explicit = await readPlan([{ ...events[0], estimates: 'explicit' }, ...events.slice(1)])
+  assert.equal(explicit.progress.totalMin, 30)
+  assert.equal(explicit.progress.percent, 50)
+})
+test('actual time counts overlapping intervals once and excludes pauses', async () => {
+  const b = bridge()
+  const start = Date.now() - 20 * 60000
+  const events = [
+    { type: 'run.start', at: start, title: 'Batch' },
+    ...['T01', 'T02'].map((id) => ({ type: 'ticket.add', at: start, id, status: 'working', title: id, estimateMin: 30 })),
+    ...['T01', 'T02'].map((id) => ({ type: 'ticket.update', at: start + 3 * 60000, id, status: 'blocked' })),
+    { type: 'ticket.update', at: start + 8 * 60000, id: 'T02', status: 'working' },
+    ...['T01', 'T02'].map((id) => ({ type: 'ticket.update', at: start + 11 * 60000, id, status: 'done' })),
+  ]
+  b.send({ state: state({ ...run, events }) })
+  const { dashboard } = await b.request('dashboard.get')
+  assert.equal(dashboard.progress.tookMin, 6)
+  assert.equal(dashboard.progress.totalMin, 60)
 })

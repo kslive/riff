@@ -113,8 +113,9 @@ def prepare(setup, exe, base, env, client):
                 assert b"attachment limit" in error.stderr
             else:
                 raise AssertionError("65 files in one plan were accepted")
+        report("progress_report", step=3, note="Проверены файлы")
         report("progress_finish", note="Первая часть")
-        report("progress_start", title="Размер файла")
+        report("progress_start", title="Размер файла", total=1, steps=["Сверить размер"], minutes=[2])
         # The second disposable Mac routes through the first, even on loopback.
         # Keep each text page identifiable, including the final one.
         limit = 128 * 1024 * 1024
@@ -129,6 +130,7 @@ def prepare(setup, exe, base, env, client):
             assert b"exceeds 128 MiB" in error.stderr
         else:
             raise AssertionError("128 MiB + 1 was accepted")
+    report("progress_report", step=1 if setup.get("bounds") else 3, note="Границы проверены")
     report("progress_finish", note="Проверено")
     return index
 

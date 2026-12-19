@@ -50,7 +50,17 @@ def progress(text):
         assert "worker_start" not in allowed
     if not env["COVE_RUN"].startswith("chat-hub-"):
         assert not any(name.startswith("workspace_") for name in allowed)
+    if text in ("overlap-left","overlap-right"):
+        from progress_parallel import run_part
+        assert "worker_start" not in allowed
+        return run_part(text)
+    if text == "check-profile-home":
+        assert "worker_start" not in allowed
+        return os.path.basename(env.get("CODEX_HOME", ""))
     if text in (
+        "progress-parallel",
+        "profile-added",
+        "profile-removed",
         "delegate",
         "Попроси кими написать ок как саб агента",
         "попробуй еще раз",
@@ -86,10 +96,47 @@ def progress(text):
                     }
                 ]
             )[0]
+            if text == "profile-added" and name == "worker_start" and r["isError"]:
+                raise RuntimeError(r["content"][0]["text"])
             assert bool(r["isError"]) != ok
             if ok:
                 return json.loads(r["content"][0]["text"])
 
+        if text == "progress-parallel":
+            from progress_parallel import coordinate
+            try:
+                return coordinate(tool, result)
+            except Exception:
+                import traceback
+                with open("fixture-error", "w") as out:
+                    traceback.print_exc(file=out)
+                raise
+        if text in ("profile-added", "profile-removed"):
+            from pathlib import Path
+            marker = Path(text)
+            marker.touch()
+            for _ in range(250):
+                if marker.with_suffix(".go").exists():
+                    break
+                time.sleep(0.025)
+            pid = marker.with_suffix(".go").read_text()
+            added = text == "profile-added"
+            assert (pid in {p["id"] for p in tool("agent_catalog")}) == added
+            listing = tool("worker_list")
+            assert "argv" not in str(listing) and listing["canStart"]
+            try:
+                worker = tool("worker_start", added, profile=pid, nonce="live", task="check-profile-home")
+            except RuntimeError as err:
+                return "worker_start: " + str(err)
+            assert (pid in {p["id"] for p in listing["profiles"]}) == added
+            if added:
+                for _ in range(100):
+                    reply = tool("worker_read", id=worker["id"])
+                    if reply["worker"]["status"] == "done":
+                        break
+                    time.sleep(0.04)
+                assert reply["latest"] == pid
+            return "checked-" + text
         if text.startswith("power-check-"):
             assert {"power_read","power_assess","power_start","power_stop","power_open"} <= allowed
             assert "power_start" in result[0]["instructions"]

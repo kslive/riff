@@ -82,11 +82,34 @@ function displayModel(name, profile) {
     .replace(/^k([\d.]+)-pro$/i, 'K$1 Pro')
   return label || name
 }
+function speedOptions(caps) {
+  // A pre-tier host can advertise just the original Fast switch.
+  return caps.serviceTiers ?? (caps.fast ? [{ id: 'priority' }] : [])
+}
+function speedAllowed(caps, id) {
+  return !id || id === 'default' || speedOptions(caps).some((t) => t.id === id)
+}
+function speedName(id, name) {
+  if (id === 'default') return tr('Обычная')
+  if (id === 'fast' || id === 'priority') return tr('Быстро')
+  if (id === 'ultrafast') return tr('Ультрабыстро')
+  return name || id
+}
+function speedControl(caps, selected) {
+  const options = speedOptions(caps)
+  if (!options.length) return ''
+  const list = [{ id: 'default' }, ...options]
+  return `<div class="speed-options" role="group" aria-label="${tr('Скорость ответа')}">${list.map(({ id, name }) => {
+    const label = speedName(id, name)
+    const hint = id === 'default' ? label : label + ' · ' + tr('Ускоренный ответ расходует больше лимита')
+    return `<button type="button" class="speed-option" data-a="model-speed:${esc(id)}" aria-pressed="${selected === id}" title="${esc(hint)}">${esc(label)}</button>`
+  }).join('')}</div>`
+}
 function turnSettings(c) {
   const caps = modelCaps(c)
   return {
     effort: caps.efforts.includes(c.effort) ? c.effort : '',
-    serviceTier: caps.fast ? (c.serviceTier === 'priority' ? 'priority' : 'default') : '',
+    serviceTier: speedOptions(caps).length ? (speedAllowed(caps, c.serviceTier) && c.serviceTier || 'default') : '',
   }
 }
 // Remember explicit choices while switching models, never across profiles.
@@ -99,7 +122,7 @@ function chooseModel(c, model) {
   const { effort, serviceTier } = settings.get(model) || c
   const caps = modelCaps(c)
   c.effort = caps.efforts.includes(effort) ? effort : ''
-  c.serviceTier = caps.fast ? serviceTier || '' : ''
+  c.serviceTier = speedOptions(caps).length && speedAllowed(caps, serviceTier) ? serviceTier || '' : ''
   if (!c.pickerProfile) {
     c.overrides = { ...c.overrides, effort: c.effort, serviceTier: c.serviceTier }
     savePendingChoice(c)
@@ -108,7 +131,7 @@ function chooseModel(c, model) {
 function missingSetting(c, caps = modelCaps(c)) {
   if (!s.live) return ''
   if (c.effort && !caps.efforts.includes(c.effort)) return effortLabel(c.effort)
-  if (c.serviceTier === 'priority' && !caps.fast) return tr('Быстро')
+  if (!speedAllowed(caps, c.serviceTier)) return speedName(c.serviceTier)
   return ''
 }
 function readyToSend(c) {
@@ -137,24 +160,26 @@ function effortControl(c) {
   const caps = modelCaps(c)
   const { efforts, fast, defaultEffort } = caps
   const missing = missingSetting(c, caps)
-  if (!fast && !efforts.length && !missing) return ''
+  if (!speedOptions(caps).length && !efforts.length && !missing) return ''
   const { effort, serviceTier } = turnSettings(c)
-  const selected = effort || defaultEffort || efforts[Math.floor(efforts.length / 2)]
-  const idx = Math.max(0, efforts.indexOf(selected))
-  const ratio = efforts.length > 1 ? idx / (efforts.length - 1) : 0
+  const selected = effort || defaultEffort || (efforts.length === 1 ? efforts[0] : '')
+  // Unknown provider default gets an Auto stop until a level is chosen.
+  const stops = !selected && efforts.length ? ['', ...efforts] : efforts
+  const idx = Math.max(0, stops.indexOf(selected))
+  const ratio = stops.length > 1 ? idx / (stops.length - 1) : 0
   // A range can put seven stops less than a finger-width apart on a phone.
   // Native selection also keeps the exact level if the catalogue reorders.
   const list = (android() || missing) && efforts.length
   const slider =
     list
       ? `<label class="effort-select"><select id="effort-range" aria-label="${tr("Глубина рассуждения")}">
-        ${missing && !effort ? `<option selected disabled value="">${esc(missing)}</option>` : ''}
+        ${missing && !effort ? `<option selected disabled value="">${esc(missing)}</option>` : !selected ? `<option selected value="">${tr("Авто")}</option>` : ''}
         ${efforts.map((x) => `<option value="${esc(x)}" ${x === selected && (!missing || effort) ? 'selected' : ''}>${esc(effortLabel(x))}</option>`).join('')}
         </select>${icon('chevron-down', 13)}</label>`
       : efforts.length > 1
       ? `<div class="effort-range" style="--slot:${ratio}">
-      <div class="effort-track">${efforts.map((x, i) => `<i class="${i <= idx ? 'filled' : ''}" title="${esc(effortLabel(x))}"></i>`).join('')}</div>
-      <input id="effort-range" type="range" min="0" max="${efforts.length - 1}" step="1" value="${idx}" aria-label="${tr("Глубина рассуждения")}" aria-valuetext="${esc(effortLabel(selected))}">
+      <div class="effort-track">${stops.map((x, i) => `<i class="${i <= idx ? 'filled' : ''}" title="${esc(effortLabel(x))}"></i>`).join('')}</div>
+      <input id="effort-range" type="range" min="${stops.length === efforts.length ? 0 : -1}" max="${efforts.length - 1}" step="1" value="${efforts.indexOf(selected)}" aria-label="${tr("Глубина рассуждения")}" aria-valuetext="${esc(effortLabel(selected))}">
     </div>`
       : '<div class="grow"></div>'
   const notice = missing
@@ -162,15 +187,15 @@ function effortControl(c) {
     : ''
   return `<section class="effort-control">${notice}<div class="effort-strip">
     ${list || !efforts.length ? '' : `<output for="effort-range" title="${tr("Глубина рассуждения")}">${esc(effortLabel(selected))}</output>`}${slider}
-    ${fast ? `<button data-a="model-fast" class="fast-mode" aria-pressed="${serviceTier === 'priority'}" title="${tr("Ускоренный ответ расходует больше лимита")}">${icon('zap', 13)}${tr('Быстро')}</button>` : ''}
-    </div></section>`
+    ${fast && !caps.serviceTiers ? `<button data-a="model-fast" class="fast-mode" aria-pressed="${serviceTier === 'priority'}" title="${tr("Ускоренный ответ расходует больше лимита")}">${icon('zap', 13)}${tr('Быстро')}</button>` : ''}
+    </div>${caps.serviceTiers ? speedControl(caps, serviceTier) : ''}</section>`
 }
 function changeEffort(el) {
   const c = effortTarget(el)
   if (!c) return
   const levels = modelCaps(c).efforts
-  const value = el.tagName === 'SELECT' ? el.value : levels[el.valueAsNumber]
-  if (!value || !levels.includes(value)) return
+  const value = el.tagName === 'SELECT' ? el.value : el.valueAsNumber === -1 ? '' : levels[el.valueAsNumber]
+  if (value !== '' && !levels.includes(value)) return
   c.effort = value
   c.overrides = { ...c.overrides, effort: value }
   changedEffort(c)
@@ -178,8 +203,9 @@ function changeEffort(el) {
   const strip = el.closest('.effort-strip')
   strip.querySelector('output').textContent = effortLabel(value)
   el.setAttribute('aria-valuetext', effortLabel(value))
-  el.parentElement.style.setProperty('--slot', el.valueAsNumber / Math.max(levels.length - 1, 1))
-  strip.querySelectorAll('i').forEach((dot, i) => dot.classList.toggle('filled', i <= el.valueAsNumber))
+  const index = el.valueAsNumber - Number(el.min)
+  el.parentElement.style.setProperty('--slot', index / Math.max(Number(el.max) - Number(el.min), 1))
+  strip.querySelectorAll('i').forEach((dot, i) => dot.classList.toggle('filled', i <= index))
 }
 function modelMenu(c, p) {
   if (!c) return ''
@@ -198,7 +224,7 @@ function modelMenu(c, p) {
 }
 function permissionModes(c) {
   const f = profileOf(c)
-  if (c?.parent) return ['ask']
+  if (c?.parent) return [Object.hasOwn(choiceName, c.permissionMode) ? c.permissionMode : 'ask']
   if (s.live) return f?.permissions?.length ? f.permissions : ['ask']
   const d = driverFor(f)
   return [
@@ -238,6 +264,7 @@ function permissionChoices(c) {
   }
   return (
     `<header><b class="grow">${tr("Разрешения")}</b>${hint(c.provider)}</header>` +
+    (c.parent || c.plan ? '' : `<div class="line policy"><small>${tr("Режим действует и для субагентов с тем же профилем в этом проекте.")}</small></div>`) +
     permissionModes(c)
       .map((k) =>
         act(

@@ -1,4 +1,5 @@
 import { reduceProgress } from '../vendor/progress/src/shared/dashboard.ts'
+import { projectTiming } from './progress-timing.js'
 const inEnglish = () => globalThis.document?.documentElement?.lang === 'en'
 const uiLabel = (ru, en) => (inEnglish() ? en : ru)
 const date = (n) => new Date(n).toISOString()
@@ -22,11 +23,18 @@ function progressEvent(event) {
 export function dashboard(r, preferences = {}) {
   if (r.hasProgress === false) return reduceProgress({ events: [], issues: [] }, new Date()).dashboard
   if (r.events?.[0]?.type === 'run.start') {
+    // Pre-estimate Riff runs with only the old default are ambiguous.
+    // Keep source events and subsequent explicit corrections intact.
+    const unconfirmed = r.events[0].estimates !== 'explicit' &&
+      !r.remote?.startsWith('chat-in-orca-') &&
+      r.events.filter((e) => e.type === 'ticket.add' && !e.explicit).every((e) => e.estimateMin === 15)
     const d = reduceProgress(
       {
         events: r.events.map((event, i) => ({
           line: i + 1,
-          event: progressEvent(event),
+          event: progressEvent(unconfirmed && event.type === 'ticket.add' && !event.explicit
+            ? { ...event, estimateMin: 0 }
+            : event),
         })),
         issues: [],
       },
@@ -45,7 +53,7 @@ export function dashboard(r, preferences = {}) {
       !d.tickets.some((t) => t.status === 'working' || t.status === 'blocked')
     )
       d.stale = false
-    return d
+    return projectTiming(d, r)
   }
   r = { ...r, status: r.progressStatus ?? r.status }
   const events = []
@@ -66,7 +74,7 @@ export function dashboard(r, preferences = {}) {
     push('ticket.add', r.began, {
       id,
       title: v.title,
-      estimateMin: v.minutes || 1,
+      estimateMin: v.minutes || 0,
     })
     if (v.status !== 'not_started') {
       push('ticket.update', v.at || r.began, {
@@ -116,5 +124,5 @@ export function dashboard(r, preferences = {}) {
     push('run.finish', r.updated, {
       outcome: r.note || uiLabel('Готово', 'Done'),
     })
-  return reduceProgress({ events, issues: [] }, new Date()).dashboard
+  return projectTiming(reduceProgress({ events, issues: [] }, new Date()).dashboard, r)
 }

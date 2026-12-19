@@ -4,27 +4,25 @@
 
 Открытый код · MIT · Apple Silicon и ARM64
 
-## [0.1.32 · Мощности — помощь свободных Маков](https://github.com/kslive/riff/releases/tag/v0.1.32)
+## [0.1.33 · Переоценка задач по ходу работы](https://github.com/kslive/riff/releases/tag/v0.1.33)
 
-**19 декабря 2026 г.** · Сборка 42 · Релиз
+**19 декабря 2026 г.** · Сборка 43 · Релиз
 
 **Лёгкий клон Orca с ядром на Rust.** Общайся с агентами, запускай команды и проверяй результат в одном окне.
 
 ![Чат, макет плеера, результаты тестов в терминале и панель прогресса.](release/hero.ru.png)
 
-- Встроенный плагин «Мощности» появляется, когда к Riff подключены хотя бы два Мака. На схеме видно, какой Мак помогает, как он загружен и почему другие остались в стороне.
-- Чтобы Мак мог помогать, включи на нём «Помогать в простое» в окне ⌘I. По прямой просьбе в чате Riff проверит загрузку Маков и оценит выигрыш с учётом передачи данных по локальной сети.
-- Можно распределить компиляцию подготовленных файлов C17 и C++20 или создание миниатюр PNG. Если за Мак вернутся или связь прервётся, основной Мак подхватит незавершённые операции.
-
-![Мощности · пример распределения работы](release/compute.ru.png)
-
-[Как пользоваться «Мощностями»](compute.ru.md)
+- Агент оценивает каждый шаг в «Прогрессе» и может менять оценки в текущем плане. Выполненные шаги, ответы и файлы сохраняются. Панель подскажет, когда оценка отсутствует или время вышло.
+- Пока вопрос открыт, независимые шаги могут идти параллельно. «Прогресс» считает совпадающие интервалы один раз и отдельно показывает объём оставшейся работы.
+- Новый профиль сразу доступен в открытых чатах. В том же профиле и проекте субагенты наследуют выбранную модель, глубину рассуждений, скорость и разрешённый режим доступа.
+- Меню Codex показывает доступные для аккаунта и модели скорости, включая «Ультрабыстро», если модель его поддерживает. Глубина рассуждений и скорость настраиваются отдельно.
+- Чтобы изменения работали на всех устройствах, обнови приложение для Mac, каждый Riff Server и приложение для Android.
 
 | Пакет | Скачать | Размер |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.32/Riff-macOS.zip) | 46,4 МБ |
-| Android · Телефон или планшет · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.32/Riff-arm64.apk) | 38,7 МБ |
-| Riff Server · Фоновый сервер · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.32/Riff-Server.zip) | 3,0 МБ |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.33/Riff-macOS.zip) | 46,5 МБ |
+| Android · Телефон или планшет · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.33/Riff-arm64.apk) | 38,7 МБ |
+| Riff Server · Фоновый сервер · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.33/Riff-Server.zip) | 3,1 МБ |
 
 ### Ассистент · Где нужен мой ответ?
 
@@ -51,7 +49,27 @@ Riff использует системные WebKit и Android WebView. В об�
 
 На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».
 
-[Контрольные суммы](https://github.com/kslive/riff/releases/download/v0.1.32/SHA256SUMS) · [Руководство](guide.ru.md) · [Обновление и OTA](updates.ru.md) · [Страница релизов для скачивания](https://github.com/kslive/riff/releases/download/v0.1.32/Riff-Releases.html) · [Знакомство с Riff](../README.ru.md)
+[Контрольные суммы](https://github.com/kslive/riff/releases/download/v0.1.33/SHA256SUMS) · [Руководство](guide.ru.md) · [Обновление и OTA](updates.ru.md) · [Страница релизов для скачивания](https://github.com/kslive/riff/releases/download/v0.1.33/Riff-Releases.html) · [Знакомство с Riff](../README.ru.md)
+
+## [0.1.32 · Мощности — помощь свободных Маков](https://github.com/kslive/riff/releases/tag/v0.1.32)
+
+**19 декабря 2026 г.** · Сборка 42 · Релиз
+
+- Встроенный плагин «Мощности» появляется, когда к Riff подключены хотя бы два Мака. На схеме видно, какой Мак помогает, как он загружен и почему другие остались в стороне.
+- Чтобы Мак мог помогать, включи на нём «Помогать в простое» в окне ⌘I. По прямой просьбе в чате Riff проверит загрузку Маков и оценит выигрыш с учётом передачи данных по локальной сети.
+- Можно распределить компиляцию подготовленных файлов C17 и C++20 или создание миниатюр PNG. Если за Мак вернутся или связь прервётся, основной Мак подхватит незавершённые операции.
+
+![Мощности · пример распределения работы](release/compute.ru.png)
+
+[Как пользоваться «Мощностями»](compute.ru.md)
+
+| Пакет | Скачать | Размер |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.32/Riff-macOS.zip) | 46,4 МБ |
+| Android · Телефон или планшет · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.32/Riff-arm64.apk) | 38,7 МБ |
+| Riff Server · Фоновый сервер · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.32/Riff-Server.zip) | 3,0 МБ |
+
+[Контрольные суммы](https://github.com/kslive/riff/releases/download/v0.1.32/SHA256SUMS)
 
 ## [0.1.31 · Два аккаунта Codex на одном Маке](https://github.com/kslive/riff/releases/tag/v0.1.31)
 

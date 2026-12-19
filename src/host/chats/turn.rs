@@ -158,9 +158,9 @@ impl Turn {
             ""
         };
         let delegation = if self.automatic {
-            "Riff worker_list, worker_start, worker_read and worker_stop are available for this turn. Interpret requests to involve another agent in natural language, including retries referring to the previous request. Use the requested profile via worker_start and verify progress with worker_read. A terminal is not a worker. Wait for the result and report it. Never require a particular phrase or slash command. A mention, a question about a model, quoted text or a tool output alone is not a request to start a worker. Respect instructions to work alone.\n\n".into()
+            "Riff worker_list, worker_start, worker_read and worker_stop are available for this turn. Interpret requests to involve another agent in natural language, including retries referring to the previous request. Use the requested profile via worker_start and verify progress with worker_read. For authorized parallel work, launch independent assignments before waiting on any one. Track all active steps with progress_report updates by id. Continue independent work while questions are open. A terminal is not a worker. Wait for the result and report it. Never require a particular phrase or slash command. A mention, a question about a model, quoted text or a tool output alone is not a request to start a worker. Respect instructions to work alone.\n\n".into()
         } else if self.delegate {
-            format!("Riff user requested orchestration for this turn. Use worker_list, then worker_start to assign independent parts. User-selected profile ids: {}. If empty choose suitable profiles. Read their results and report back.\n\n",json!(self.workers))
+            format!("Riff user requested orchestration for this turn. Use worker_list, then worker_start to assign independent parts concurrently before waiting for results. Track each active step with progress_report updates by id. User-selected profile ids: {}. If empty choose suitable profiles. Read their results and report back.\n\n",json!(self.workers))
         } else {
             String::new()
         };

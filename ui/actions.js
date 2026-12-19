@@ -151,10 +151,21 @@ function action(a, anchor) {
     if (!target) return
     const caps = modelCaps(target)
     if (!caps.efforts.includes(target.effort)) target.effort = ''
-    if (!caps.fast) target.serviceTier = ''
+    if (!speedAllowed(caps, target.serviceTier)) target.serviceTier = ''
     target.overrides = { ...target.overrides, effort: target.effort, serviceTier: target.serviceTier }
     changedEffort(target)
     return overlay()
+  }
+  if (k === 'model-speed') {
+    const target = effortTarget(anchor)
+    if (!target || !v || !speedAllowed(modelCaps(target), v)) return
+    target.serviceTier = v
+    target.overrides = { ...target.overrides, serviceTier: v }
+    for (const button of anchor.closest('.speed-options').querySelectorAll('button'))
+      button.setAttribute('aria-pressed', String(button === anchor))
+    changedEffort(target)
+    if (catalogUI?.mode === 'assistant') draw()
+    return
   }
   if (k === 'model-fast') {
     const target = effortTarget(anchor)
@@ -513,7 +524,7 @@ function start() {
       return
     }
     if (el.id === 'worker-answer') {
-      const m = workersOf(current()).find((m) => m.status === 0 && m.question && !m.permission)
+      const m = workersOf(current()).find((m) => (m.questionPending || m.status === 0) && m.question && !m.permission)
       if (m) m.replyDraft = el.value
       return
     }

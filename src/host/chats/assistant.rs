@@ -114,7 +114,9 @@ fn session_page(rows: Vec<Value>, args: &Value, assistant: bool) -> Result<Value
         .into_iter()
         .filter(|row| {
             if host.is_some_and(|h| row["host"] != h)
-                || (args["waiting"] == true && row["status"] != "waiting")
+                || (args["waiting"] == true
+                    && row["status"] != "waiting"
+                    && row["pendingQuestion"] != true)
             {
                 return false;
             }
@@ -133,7 +135,7 @@ fn session_page(rows: Vec<Value>, args: &Value, assistant: bool) -> Result<Value
         .skip(offset)
         .take(48)
     {
-        if !assistant && item["status"] != "waiting" {
+        if !assistant && item["status"] != "waiting" && item["pendingQuestion"] != true {
             if let Some(obj) = item.as_object_mut() {
                 obj.remove("summary");
             }
@@ -434,7 +436,7 @@ impl Chats {
         let runs: HashMap<_, _> = journal::load(&opt.state)
             .unwrap_or_default()
             .into_iter()
-            .filter(|r| r.status == "waiting")
+            .filter(|r| r.question_rev.is_some())
             .map(|r| (r.id, r.question))
             .collect();
         let all = self.0.lock().unwrap();
@@ -450,16 +452,13 @@ impl Chats {
                     .as_ref()
                     .map(|_| "Нужно разрешение в исходном чате")
             });
-            let status = if waiting.is_some() {
-                "waiting"
-            } else {
-                s.status
-            };
+            let needs_input = waiting.is_some() && (s.permission.is_some() || !t.running);
+            let status = if needs_input { "waiting" } else { s.status };
             rows.push(json!({"host":key,"mac":prefs.name(opt),"chat":s.id,"title":prefs.organization.aliases.get(&s.id).unwrap_or(&s.title),"provider":s.agent,"project":s.project,
-                "status":status,"updated":s.updated,"summary":waiting.unwrap_or(&s.last_public)}));
+                "status":status,"pendingQuestion":runs.contains_key(&s.id),"updated":s.updated,"summary":waiting.unwrap_or(&s.last_public)}));
             for q in queries.iter().take(64).filter(|q| q["chat"] == s.id) {
                 if let Some(r) = t.receipts.iter().find(|r| q["id"] == r.nonce) {
-                    let needs_input = waiting.is_some()
+                    let needs_input = needs_input
                         && r.status != "queued"
                         && t.receipts.back().is_some_and(|end| end.nonce == r.nonce);
                     receipts.insert(&r.nonce,json!({"status":if needs_input{"waiting"}else{r.status},"result":r.result.chars().take(1400).collect::<String>(),"note":if needs_input{waiting}else{None}}));
@@ -491,7 +490,7 @@ impl Chats {
             json!({"id":id,"nonce":v["nonce"],"text":v["text"],"profile":s.profile,"model":model,"plan":s.plan,
                 "effort":effort,"serviceTier":tier,"choiceRev":s.choice_rev(),"cwd":s.cwd,"permissionMode":"ask"})
         };
-        self.submit(&Preferences::load(opt)?.options(opt)?, &request, None, None)
+        self.submit(opt, &request, None, None)
     }
     pub fn assistant_turn(&self, opt: &Options, v: &Value) -> Result<Value> {
         let h = self
@@ -532,7 +531,7 @@ impl Chats {
             }
         }
         let request = json!({"id":id,"profile":profile,"text":v["text"],"model":v["model"],"effort":v["effort"],"serviceTier":v["serviceTier"],"choiceRev":v["choiceRev"],"nonce":v["nonce"],"target":target});
-        self.submit(&Preferences::load(opt)?.options(opt)?, &request, None, None)
+        self.submit(opt, &request, None, None)
     }
     pub fn assistant_decide(&self, opt: &Options, v: &Value) -> Result<Value> {
         let h = self.1.get().context("not primary")?;
