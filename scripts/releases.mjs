@@ -93,6 +93,14 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      40: [
+        'Retry a subagent without sending another message',
+        [
+          'A chat can run three subagents at once. Each one frees its place when it finishes, fails to start or stops. The coordinator can use that place again in the same request.',
+          'The coordinator can check which subagents are still running and how many places are available. Opening a terminal alone does not confirm that an agent has started.',
+          'Update the Mac that runs the chat. Linked devices use its new behavior immediately.',
+        ],
+      ],
       39: [
         'Send up to 100 MB of attachments per message',
         [
@@ -323,6 +331,14 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      40: [
+        'Повторный запуск субагента без нового сообщения',
+        [
+          'В чате могут одновременно работать три субагента. Как только один из них завершит работу, остановится или не сможет запуститься, его место освободится. Координатор сможет повторить попытку в том же запросе.',
+          'Координатор видит, кто ещё работает и сколько мест свободно. Открытие терминала само по себе не подтверждает запуск субагента.',
+          'Обнови Мак, на котором идёт чат. Изменение сразу заработает и для подключённых устройств.',
+        ],
+      ],
       39: [
         'До 100 МБ вложений в одном сообщении',
         [

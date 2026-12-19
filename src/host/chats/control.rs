@@ -1,6 +1,6 @@
 //! Per-conversation, local-only control channel for the built-in tools.
 //! The caller cannot select its parent, a different host, or a program path.
-use super::{Chats, Options, Task};
+use super::{worker_slots, Chats, Options, Task, MAX_CONCURRENT_WORKERS};
 use crate::host::journal::id;
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::{json, Value};
@@ -131,7 +131,7 @@ pub(crate) fn call(key: &str, name: &str, args: &Value) -> Result<Value> {
 }
 fn summary(t: &Task) -> Value {
     let s = &t.session;
-    json!({"id":s.id,"profile":s.profile,"title":s.title,"status":s.status,"updated":s.updated,"parent":s.parent})
+    json!({"id":s.id,"profile":s.profile,"title":s.title,"status":s.status,"running":t.running,"updated":s.updated,"parent":s.parent})
 }
 impl Chats {
     fn route(
@@ -347,11 +347,27 @@ impl Chats {
         let child = |t: &&Task| t.session.parent.as_deref() == Some(parent);
         let workers = || all.values().filter(child);
         if name == "worker_list" {
-            return Ok(
-                json!({"canStart":owner.delegating&&owner.delegated<3,"maxConcurrent":3,"remainingThisTurn":if owner.delegating{3-owner.delegated}else{0},
-                "profiles":options.profiles.iter().filter(|p|p.adapter().is_some()&&owner.session.group.as_ref().is_none_or(|g|g.contains(p))&&(owner.workers.is_empty()||owner.workers.contains(&p.id))).collect::<Vec<_>>(),
-                "workers":workers().map(summary).collect::<Vec<_>>() }),
-            );
+            let profiles: Vec<_> = options
+                .profiles
+                .iter()
+                .filter(|p| {
+                    p.adapter().is_some()
+                        && owner.session.group.as_ref().is_none_or(|g| g.contains(p))
+                        && (owner.workers.is_empty() || owner.workers.contains(&p.id))
+                })
+                .collect();
+            let slots = if owner.delegating && !profiles.is_empty() {
+                worker_slots(&all, parent)
+            } else {
+                0
+            };
+            return Ok(json!({
+                "canStart": slots > 0,
+                "maxConcurrent": MAX_CONCURRENT_WORKERS,
+                "availableSlots": slots,
+                "profiles": profiles,
+                "workers": workers().map(summary).collect::<Vec<_>>()
+            }));
         }
         if name == "worker_start" {
             ensure!(owner.delegating, "enable delegation for this turn first");
@@ -364,16 +380,14 @@ impl Chats {
             {
                 return Ok(json!({"id":prev.session.id,"duplicate":true}));
             }
-            ensure!(
-                workers().filter(|t| t.running).count() < 3,
-                "three workers already running"
-            );
             let child_id = format!(
                 "chat-{:032x}",
                 u128::from_le_bytes(crate::wire::random()?[..16].try_into()?)
             );
-            let request =
-                json!({"id":child_id,"profile":arg["profile"],"text":arg["task"],"nonce":nonce});
+            let request = json!({
+                "id": child_id, "profile": arg["profile"], "text": arg["task"], "nonce": nonce,
+                "coordinatorTurn": owner.dispatch.active
+            });
             drop(all);
             return self.submit(options, &request, Some(parent.into()), None);
         }
@@ -397,5 +411,34 @@ impl Chats {
             return self.stop(key);
         }
         bail!("unknown worker operation")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::MAX_ACTIVE_AGENTS;
+    use super::*;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn slots_follow_live_children_and_shared_host_capacity() {
+        let mut tasks = BTreeMap::new();
+        for i in 0..MAX_ACTIVE_AGENTS {
+            let mut task = Task {
+                running: true,
+                ..Task::default()
+            };
+            task.session.parent = Some(if i < 3 { "first" } else { "other" }.into());
+            tasks.insert(i.to_string(), task);
+        }
+        assert_eq!(worker_slots(&tasks, "unused"), 0);
+        tasks.values_mut().last().unwrap().running = false;
+        assert_eq!(worker_slots(&tasks, "unused"), 1);
+        assert_eq!(worker_slots(&tasks, "first"), 0);
+        tasks["0"].stop.store(true, Ordering::Relaxed);
+        assert_eq!(worker_slots(&tasks, "first"), 0);
+        tasks.get_mut("0").unwrap().running = false;
+        assert_eq!(worker_slots(&tasks, "first"), 1);
+        assert_eq!(worker_slots(&tasks, "unused"), 2);
     }
 }

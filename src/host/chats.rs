@@ -32,6 +32,10 @@ use std::time::Duration;
 use turn::{Receipt, Turn};
 type StaticLabel = &'static str;
 
+const MAX_ACTIVE_AGENTS: usize = 8;
+const MAX_CONCURRENT_WORKERS: usize = 3;
+const MAX_SESSIONS: usize = 256;
+
 /// Text without item IDs can only extend an adjacent chunk. Codex also
 /// identifies a message across interleaved command and delta events.
 enum Piece<'a> {
@@ -204,12 +208,24 @@ struct Task {
     workers: Vec<String>,
     pending: Option<approval::Pending>,
     delegating: bool,
-    delegated: u8,
     control: Option<control::Control>,
     stop: Arc<AtomicBool>,
     running: bool,
     acp: Option<Acp>,
     external: Option<String>,
+}
+// A worker holds a slot until its process has actually stopped. Use the same
+// live counts for discovery and admission, under the chat map lock.
+fn worker_slots(all: &BTreeMap<String, Task>, parent: &str) -> usize {
+    let active = all.values().filter(|task| task.running);
+    let children = active
+        .clone()
+        .filter(|task| task.session.parent.as_deref() == Some(parent))
+        .count();
+    MAX_CONCURRENT_WORKERS
+        .saturating_sub(children)
+        .min(MAX_ACTIVE_AGENTS.saturating_sub(active.count()))
+        .min(MAX_SESSIONS.saturating_sub(all.len()))
 }
 struct Acp {
     client: StdioClient,
@@ -362,21 +378,17 @@ impl Chats {
             ensure!(
                 root.running
                     && root.delegating
-                    && root.delegated < 3
+                    && v["coordinatorTurn"] == root.dispatch.active
                     && !root.stop.load(Ordering::Relaxed)
                     && root.session.parent.is_none()
-                    && (root.workers.is_empty() || root.workers.contains(&profile.id))
-                    && all
-                        .values()
-                        .filter(|v| v.session.parent.as_ref() == Some(parent) && v.running)
-                        .count()
-                        < 3,
-                "worker limit"
+                    && (root.workers.is_empty() || root.workers.contains(&profile.id)),
+                "worker not permitted for this turn"
             );
+            ensure!(worker_slots(&all, parent) > 0, "no available worker slots");
         }
         ensure!(!journal::deleted(&base.state, id)?, "Chat was deleted");
         if !all.contains_key(id) {
-            ensure!(all.len() < 256, "session limit");
+            ensure!(all.len() < MAX_SESSIONS, "session limit");
             // Older clients default to full access for every newly supported
             // profile. Require a deliberate choice on their first ACP turn.
             turn.confirm_initial_access = matches!(profile.adapter(), Some("kimi" | "omp"))
@@ -481,7 +493,7 @@ impl Chats {
             );
         }
         ensure!(
-            all.values().filter(|t| t.running).count() < 8
+            all.values().filter(|t| t.running).count() < MAX_ACTIVE_AGENTS
                 || all.get(id).is_some_and(|t| t.running),
             "all agent slots busy"
         );
@@ -503,9 +515,6 @@ impl Chats {
             .chars()
             .take(52)
             .collect();
-        if let Some(ref parent) = parent {
-            all.get_mut(parent).unwrap().delegated += 1
-        }
         let task = all.entry(id.into()).or_insert_with(|| Task {
             session: Session {
                 id: id.into(),
@@ -629,7 +638,6 @@ impl Chats {
                 };
                 item.delegating = turn.delegate;
                 item.workers = turn.workers.clone();
-                item.delegated = 0;
                 item.visuals.issued = 0;
                 item.dispatch = queue::Dispatch {
                     active: turn.nonce.clone(),

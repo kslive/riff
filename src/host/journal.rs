@@ -426,13 +426,13 @@ fn tools_for(key: &str) -> Vec<Value> {
             list.extend([
           tool("myness_status","Check Myness screen recording permission, sharing and active iOS / Android simulator counts on this chat’s Mac. Проверить разрешения, шаринг экрана и симуляторы. No prompt, screenshots or app names. Call before myness_request_access.",json!({})),
           tool("myness_request_access","Only when the user explicitly asks for screen sharing permissions on this Mac, ask macOS for Screen Recording or open its settings. Запросить доступ к записи экрана на этом Маке. Never grants access. For simulators alone use myness_open. Recheck with myness_status.",json!({"permission":{"type":"string","enum":["screenRecording"]}})),
-          tool("terminal_status","Check this chat's interactive terminal request. No terminal output or keystrokes.",json!({})),
+          tool("terminal_status","Check this chat's interactive terminal request. This does not confirm worker execution or sign-in. No terminal output or keystrokes.",json!({})),
           tool("terminal_request","Propose an interactive tab in this chat. The user must start it. Pass a program and literal args. For Claude resume, pass resume=true and argv=[] and finish the current turn.",json!({"label":text,"argv":{"type":"array","items":text,"maxItems":22},"resume":{"type":"boolean"}})),
           tool("plugin_open","Show an installed panel on this Mac when the user asks to open it. Use the id from plugin_list.",json!({"id":text})),
           tool("plugin_list","List the current Mac's custom plugins. Список плагинов этого Мака.",json!({})),
           tool("plugin_publish","Install a panel on this Mac when the user requests it. Supply title and rows or view. Offer optional pinnable metrics in Limits without rebuilding Riff. Update by id and expectedVersion from plugin_list. Replaces the view, keeps placement and shared state. Never publish secrets.",json!({"title":{"type":"string","maxLength":48},"rows":{"type":"array","maxItems":20,"items":{"type":"object","properties":{"label":{"type":"string","maxLength":50},"value":{"type":"string","maxLength":256}},"required":["label","value"],"additionalProperties":false}}})),
-          tool("worker_list","List this chat's subagents, allowed profiles and the current delegation grant.",json!({})),
-          tool("worker_start","Delegate an explicitly authorized task to an agent on this Mac. Reuse nonce only when retrying the same task.",json!({"profile":text,"nonce":text,"task":{"type":"string","maxLength":16000}})),
+          tool("worker_list","List this chat's workers and allowed profiles. availableSlots counts free concurrent slots. Finished, failed and stopped workers release their slots in this turn.",json!({})),
+          tool("worker_start","Request an authorized worker on this Mac. Verify execution with worker_read. Reuse a nonce for an uncertain start. Use a fresh nonce for a new attempt after a confirmed failure.",json!({"profile":text,"nonce":text,"task":{"type":"string","maxLength":16000}})),
           tool("worker_read","Read the status and latest reply of a worker of this chat.",json!({"id":text})),
           tool("worker_stop","Stop a worker of this chat.",json!({"id":text}))
         ]);

@@ -319,19 +319,45 @@ Riff.onState((choice,theme)=>{
         two = tool("worker_start", nonce="helper2", profile="omp", task="worker")
         tool("worker_read", False, id="chat-kimi")
         tool("worker_stop", False, id="chat-kimi")
-        for worker in (one, two):
+        def wait_worker(worker, status):
             deadline = time.monotonic() + 4
             while time.monotonic() < deadline:
                 answer = tool("worker_read", id=worker["id"])
-                if answer["worker"]["status"] == "done":
-                    break
+                if answer["worker"]["status"] == status:
+                    return answer
                 time.sleep(0.045)
-            assert answer["latest"] == "ok-worker"
-        assert tool("worker_list")["remainingThisTurn"] == 1
-        three = tool("worker_start", nonce="helper3", profile="kimi", task="slow")
-        tool("worker_start", False, nonce="helper4", profile="codex", task="worker")
-        tool("worker_stop", id=three["id"])
-        return "Получил два отчёта. У каждого агента свой диалог."
+            raise AssertionError("worker did not reach " + status)
+
+        for worker in (one, two):
+            assert wait_worker(worker, "done")["latest"] == "ok-worker"
+        failed = tool("worker_start", nonce="helper3", profile="claude", task="startup-failed")
+        wait_worker(failed, "error")
+        free = tool("worker_list")
+        assert free["canStart"], "completed or failed launches exhausted the turn"
+        assert free["availableSlots"] == free["maxConcurrent"] == 3
+        assert "remainingThisTurn" not in free
+        assert not any(w["running"] for w in free["workers"])
+        # A fourth start in this same turn must work, including a different profile.
+        live = [
+            tool("worker_start", nonce=f"live{i}", profile=profile, task="slow")
+            for i, profile in enumerate(("kimi", "omp", "claude"))
+        ]
+        full = tool("worker_list")
+        assert not full["canStart"] and full["availableSlots"] == 0
+        assert {w["id"] for w in full["workers"] if w["running"]} == {w["id"] for w in live}
+        tool("worker_start", False, nonce="blocked", profile="kimi", task="worker")
+        retry = tool("worker_start", nonce="live0", profile="kimi", task="slow")
+        assert retry["duplicate"] and retry["id"] == live[0]["id"]
+        tool("worker_stop", id=live[0]["id"])
+        wait_worker(live[0], "error")
+        assert tool("worker_list")["availableSlots"] == 1
+        replacement = tool("worker_start", nonce="replacement", profile="omp", task="worker")
+        assert wait_worker(replacement, "done")["latest"] == "ok-worker"
+        for worker in live[1:]:
+            tool("worker_stop", id=worker["id"])
+            wait_worker(worker, "error")
+        assert tool("worker_list")["availableSlots"] == 3
+        return "Получил три отчёта. У каждого агента свой диалог."
     state = json.loads(result[2]["content"][0]["text"])
     if not state:
         send(
@@ -549,6 +575,8 @@ else:
     else:
         full_input = sys.stdin.read().strip()
     text = full_input.splitlines()[-1]
+    if text == "startup-failed":
+        sys.exit(1)
     assert "secret_marker" not in str(args)
     if text.lower() in ("two", "tablet"):
         assert sid in args

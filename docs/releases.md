@@ -4,23 +4,23 @@
 
 Open source · MIT · Apple Silicon and ARM64
 
-## [0.1.29 · Send up to 100 MB of attachments per message](https://github.com/kslive/riff/releases/tag/v0.1.29)
+## [0.1.30 · Retry a subagent without sending another message](https://github.com/kslive/riff/releases/tag/v0.1.30)
 
-**18 December 2026** · Build 39 · Release
+**19 December 2026** · Build 40 · Release
 
 **A lightweight Orca clone with a Rust core.** Chat with coding agents, run commands and review the result in one window.
 
 ![A chat, a radio player preview, terminal test results and a Progress panel.](release/hero.en.png)
 
-- Attach one large file or up to six files totalling 100 MB on Mac and Android. Riff sends large files in chunks and gives the agent access to the completed files on the Mac that runs the chat.
-- Track the transfer in the message field. Cancel or retry a failed upload without losing your draft.
-- For large attachments, update the client, the primary Mac and the Mac running the chat.
+- A chat can run three subagents at once. Each one frees its place when it finishes, fails to start or stops. The coordinator can use that place again in the same request.
+- The coordinator can check which subagents are still running and how many places are available. Opening a terminal alone does not confirm that an agent has started.
+- Update the Mac that runs the chat. Linked devices use its new behavior immediately.
 
 | Package | Download | Size |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.29/Riff-macOS.zip) | 46.1 MB |
-| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.29/Riff-arm64.apk) | 38.7 MB |
-| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.29/Riff-Server.zip) | 2.9 MB |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.30/Riff-macOS.zip) | 46.1 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.30/Riff-arm64.apk) | 38.7 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.30/Riff-Server.zip) | 2.9 MB |
 
 ### Assistant · What needs my input?
 
@@ -47,7 +47,23 @@ Check for updates in Settings → Management → Riff. The Mac can fetch public 
 
 These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.
 
-[Checksums](https://github.com/kslive/riff/releases/download/v0.1.29/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.29/Riff-Releases.html) · [Explore Riff](../README.md)
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.30/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.30/Riff-Releases.html) · [Explore Riff](../README.md)
+
+## [0.1.29 · Send up to 100 MB of attachments per message](https://github.com/kslive/riff/releases/tag/v0.1.29)
+
+**18 December 2026** · Build 39 · Release
+
+- Attach one large file or up to six files totalling 100 MB on Mac and Android. Riff sends large files in chunks and gives the agent access to the completed files on the Mac that runs the chat.
+- Track the transfer in the message field. Cancel or retry a failed upload without losing your draft.
+- For large attachments, update the client, the primary Mac and the Mac running the chat.
+
+| Package | Download | Size |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.29/Riff-macOS.zip) | 46.1 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.29/Riff-arm64.apk) | 38.7 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.29/Riff-Server.zip) | 2.9 MB |
+
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.29/SHA256SUMS)
 
 ## [0.1.28 · Photo previews and more control over agent permissions](https://github.com/kslive/riff/releases/tag/v0.1.28)
 
