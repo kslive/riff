@@ -8,12 +8,12 @@
 
 **A lightweight Orca clone with a Rust core.**
 
-[![Release 0.1.33](docs/release/en.svg)](https://github.com/kslive/riff/releases/tag/v0.1.33)
-[![macOS 14+ · Apple Silicon](docs/release/mac.svg)](https://github.com/kslive/riff/releases/download/v0.1.33/Riff-macOS.zip)
-[![Android 9+ · ARM64](docs/release/android.svg)](https://github.com/kslive/riff/releases/download/v0.1.33/Riff-arm64.apk)
+[![Release 0.1.34](docs/release/en.svg)](https://github.com/kslive/riff/releases/tag/v0.1.34)
+[![macOS 14+ · Apple Silicon](docs/release/mac.svg)](https://github.com/kslive/riff/releases/download/v0.1.34/Riff-macOS.zip)
+[![Android 9+ · ARM64](docs/release/android.svg)](https://github.com/kslive/riff/releases/download/v0.1.34/Riff-arm64.apk)
 [![MIT](docs/release/mit.svg)](LICENSE)
 
-[**Download for Mac**](https://github.com/kslive/riff/releases/download/v0.1.33/Riff-macOS.zip) · [**Get the APK**](https://github.com/kslive/riff/releases/download/v0.1.33/Riff-arm64.apk) · [Releases](https://github.com/kslive/riff/releases) · [User guide](docs/guide.md)
+[**Download for Mac**](https://github.com/kslive/riff/releases/download/v0.1.34/Riff-macOS.zip) · [**Get the APK**](https://github.com/kslive/riff/releases/download/v0.1.34/Riff-arm64.apk) · [Releases](https://github.com/kslive/riff/releases) · [User guide](docs/guide.md)
 
 </div>
 
@@ -27,7 +27,7 @@ Rust runs agent sessions, terminal processes and device connections. The interfa
 
 ## Start a chat
 
-1. Unzip the [Mac app](https://github.com/kslive/riff/releases/download/v0.1.33/Riff-macOS.zip), move `Riff.app` to Applications and open it. This build is locally signed and has no Apple notarization. See the [installation notes](docs/guide.md).
+1. Unzip the [Mac app](https://github.com/kslive/riff/releases/download/v0.1.34/Riff-macOS.zip), move `Riff.app` to Applications and open it. This build is locally signed and has no Apple notarization. See the [installation notes](docs/guide.md).
 2. Press **⌘I**, choose a project folder and click **+** beside the Mac. Pick an agent you already use in your terminal, a model and a reasoning level where supported.
 3. Send a task. While an agent is busy, **Enter** queues a message. **⌘Enter** sends the first queued message immediately and keeps your draft. If the queue is empty, it sends the draft.
 
@@ -85,19 +85,19 @@ The **Tasks** board separates jobs waiting for a decision from running work and 
 
 [Compute](docs/compute.md) appears in the plugin drawer when at least two Macs are connected to Riff. On a Mac that can help, press **⌘I** and enable **Share while idle**. Sharing is off by default.
 
-In a project chat on the primary Mac, try “Check idle Macs for C++ compilation” or “Distribute PNG thumbnail processing across idle Macs.” Riff checks available capacity and transfer time before sharing work on the local network. The first release supports preprocessed C17 and C++20 files and static PNG thumbnails.
+Ask in a project chat to “Build the site on a spare Mac” or “Distribute tests across idle Macs.” Riff checks the load and selects helpers. Builds, tests and custom tools require a trusted checkout of the same commit with `riff.compute.json`. Dependency setup has a separate permission. Review caches, tools and outputs under **Compute → Storage**. Prepared C/C++ files and PNG thumbnails work without a checkout.
 
 ## Android
 
 ![The chat list, a player preview and an agent question on Android](docs/release/mobile.en.png)
 
-Install the [ARM64 APK](https://github.com/kslive/riff/releases/download/v0.1.33/Riff-arm64.apk) and scan an invitation from **⌘I** on your Mac. Answer a question from your phone or compare the chat and its output side by side on a foldable or tablet. Agents keep working on the Mac when you close the Android app.
+Install the [ARM64 APK](https://github.com/kslive/riff/releases/download/v0.1.34/Riff-arm64.apk) and scan an invitation from **⌘I** on your Mac. Answer a question from your phone or compare the chat and its output side by side on a foldable or tablet. Agents keep working on the Mac when you close the Android app.
 
 **Optional second Mac.** One Mac is enough for the desktop app. To work with another machine, install [Riff Server](docs/guide.md#another-mac) there and pair it. Each host uses its own files and agent profiles. Pair only devices you trust.
 
 ## Releases and updates
 
-[Release history and checksums](docs/releases.md) · [Offline gallery and release notes](https://github.com/kslive/riff/releases/download/v0.1.33/Riff-Releases.html) · [Update guide](docs/updates.md)
+[Release history and checksums](docs/releases.md) · [Offline gallery and release notes](https://github.com/kslive/riff/releases/download/v0.1.34/Riff-Releases.html) · [Update guide](docs/updates.md)
 
 Open **Settings → Management → Riff** and choose **Check**. From 0.1.9 the Mac can fetch public releases without a GitHub login. Android receives signed updates from the paired Mac and asks before installation. Keep your existing installation to preserve pairing.
 
@@ -116,4 +116,4 @@ For the native apps see [Mac and Android build instructions](docs/guide.md#build
 
 ## License
 
-Riff’s original code, documentation and artwork are available under the [MIT License](LICENSE). [Third-party components](docs/notices.md) retain their licenses, including the standalone TinyASR helper and its [source archive](https://github.com/kslive/riff/releases/download/v0.1.33/tinyasr-cli-source.tar.gz). Riff is an independent project.
+Riff’s original code, documentation and artwork are available under the [MIT License](LICENSE). [Third-party components](docs/notices.md) retain their licenses, including the standalone TinyASR helper and its [source archive](https://github.com/kslive/riff/releases/download/v0.1.34/tinyasr-cli-source.tar.gz). Riff is an independent project.

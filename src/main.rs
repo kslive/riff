@@ -18,6 +18,8 @@ cove host [--bind 127.0.0.1:0] [--name Mac] [--project DIR] [--state DIR]
 riff-host host --service --state DIR --bind lan:48376  background server for one account
 riff-host status|invite|revoke [--state DIR]            local server administration
 riff-host power-on|power-off|power-status [--state DIR]  allow or stop helping paired LAN Macs
+riff-host power-storage | power-clear-work | power-clear-cache | power-clear-tools | power-clear-outputs SNAPSHOT [--state DIR]
+riff-host power-projects | power-project inspect PATH | power-project allow PATH KEY [SETUP_KEY] | power-project remove KEY [--state DIR]
 riff-host myness-status [--state DIR]                 check screen access and active simulators
 riff-host myness-request-access [--state DIR]         ask macOS for screen recording on this server
 riff-host plugin-state --panels DIR --id ID --version N [--revision R]
@@ -145,6 +147,46 @@ fn main() -> Result<()> {
     let base = parse(&mut args, "--state")?
         .or_else(|| std::env::var("COVE_STATE").ok())
         .map(PathBuf::from);
+    if op == "power-clear-outputs" {
+        ensure!(
+            args.len() == 1
+                && args[0].len() == 44
+                && args[0]
+                    .bytes()
+                    .all(|v| v.is_ascii_alphanumeric() || b"+/=".contains(&v)),
+            "expected a snapshot from power-storage"
+        );
+        let dir = match base {
+            Some(p) => p,
+            None => cove_core::host::service::default_state()?,
+        };
+        let result =
+            cove_core::host::service::command(&dir, &format!("power-clear-outputs {}", args[0]))?;
+        println!("{result}");
+        return Ok(());
+    }
+    if op == "power-project" {
+        let req = match args.as_slice() {
+            [action, path] if action == "inspect" => {
+                json!({"action":action,"path":std::fs::canonicalize(path)?})
+            }
+            [action, path, key] if action == "allow" => {
+                json!({"action":action,"path":std::fs::canonicalize(path)?,"key":key})
+            }
+            [action, path, key, setup] if action == "allow" => {
+                json!({"action":action,"path":std::fs::canonicalize(path)?,"key":key,"setupKey":setup})
+            }
+            [action, key] if action == "remove" => json!({"action":action,"key":key}),
+            _ => anyhow::bail!("Expected inspect PATH, allow PATH KEY or remove KEY"),
+        };
+        let dir = match base {
+            Some(p) => p,
+            None => cove_core::host::service::default_state()?,
+        };
+        let result = cove_core::host::service::command(&dir, &format!("power-project {req}"))?;
+        println!("{result}");
+        return Ok(());
+    }
     if matches!(
         op.as_str(),
         "status"
@@ -155,6 +197,11 @@ fn main() -> Result<()> {
             | "power-on"
             | "power-off"
             | "power-status"
+            | "power-storage"
+            | "power-clear-work"
+            | "power-clear-cache"
+            | "power-clear-tools"
+            | "power-projects"
             | "myness-status"
             | "myness-request-access"
     ) {

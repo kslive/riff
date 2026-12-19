@@ -26,9 +26,11 @@ pub(super) struct Input {
     pub files: Option<Vec<String>>,
     #[serde(default)]
     pub manifest: Option<String>,
+    #[serde(default)]
+    pub tasks: Option<Vec<String>>,
 }
 
-fn read(root: &File, name: &str, ext: &str, limit: usize) -> Result<Vec<u8>> {
+pub(super) fn read(root: &File, name: &str, ext: &str, limit: usize) -> Result<Vec<u8>> {
     ensure!(
         name.len() <= 640
             && !name.chars().any(|c| c.is_control() || c == '\\')
@@ -193,6 +195,7 @@ mod tests {
     fn files(a: &str, b: &str) -> Input {
         Input {
             kind: Kind::C,
+            tasks: None,
             files: Some(vec![a.into(), b.into()]),
             manifest: None,
         }

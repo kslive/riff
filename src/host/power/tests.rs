@@ -87,6 +87,7 @@ fn request(dir: &tempfile::TempDir, peers: &Directory, count: usize) -> Request 
     Request {
         root: dir.path().to_owned(),
         input: Some(Input {
+            tasks: None,
             kind: Kind::Png,
             files: Some(files),
             manifest: None,
@@ -257,6 +258,7 @@ fn real_cpp_batch_links_locally() {
     r.simulated_ms = Some(10000);
     r.kind = Kind::Cpp;
     r.input = Some(Input {
+        tasks: None,
         kind: Kind::Cpp,
         files: Some(files),
         manifest: None,
@@ -339,4 +341,64 @@ fn switch_active_job_to_local_without_losing_completed_results() {
     assert!(after["peers"][0]["completed"].as_u64() >= before["peers"][0]["completed"].as_u64());
     assert_eq!(after["completed"], 160);
     assert!(!peer.host.helper.busy());
+}
+
+#[path = "project/integration.rs"]
+mod projects;
+
+#[test]
+fn remembered_primary_cleans_only_recorded_outputs_after_restart() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    let open = || {
+        let options = Options {
+            root: root.clone(),
+            state: root.clone(),
+            panels: None,
+            name: "Fixture".into(),
+            profiles: vec![],
+            scanner: None,
+            devices: false,
+            desktop: None,
+            quotas: false,
+        };
+        let (mut host, mut codes) =
+            Host::create(options, "127.0.0.1:6789".parse().unwrap(), 1).unwrap();
+        host.remember([7u8; 32], &mut codes, true, false).unwrap();
+        host
+    };
+    let folder = root.join("riff-power-unrelated");
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("keep.txt"), "keep").unwrap();
+    let host = open();
+    let pool = host.chats.power().unwrap();
+    pool.begin(request(&tmp, &Directory::default(), 2)).unwrap();
+    let v = finished(pool);
+    let path = root.join(v["result"].as_str().unwrap());
+    assert!(path.exists());
+    drop(host);
+    let host = open();
+    let before = host
+        .helper
+        .storage(None, &json!({"action":"inspect"}))
+        .unwrap();
+    assert!(before["outputs"].as_u64().unwrap() > 0);
+    let cleared = host
+        .helper
+        .storage(
+            None,
+            &json!({"action":"clear","kind":"outputs","snapshot":before["snapshot"]}),
+        )
+        .unwrap();
+    assert_eq!(cleared["cleared"], before["outputs"]);
+    assert!(!path.exists());
+    assert!(folder.join("keep.txt").is_file());
+    drop(host);
+    let host = open();
+    assert_eq!(
+        host.helper
+            .storage(None, &json!({"action":"inspect"}))
+            .unwrap()["outputs"],
+        0
+    );
 }

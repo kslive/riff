@@ -1,7 +1,7 @@
 {
   "Мощности": "Compute",
   "Помогать в простое": "Share while idle",
-  "Разрешить сопряжённым Макам передавать операции C/C++ и PNG по локальной сети.": "Let paired Macs send C/C++ compilation and PNG thumbnail jobs over the local network.",
+  "Разрешить сопряжённым Макам передавать операции C/C++ и PNG по локальной сети. Для сборок и тестов отдельно выбери доверенные проекты.": "Let paired Macs send C/C++ compilation and PNG thumbnail jobs over the local network. Choose trusted projects separately for builds and tests.",
   "Не удалось изменить режим вычислений": "Could not change Compute settings",
   "Сначала останови агента или дождись завершения работы.": "Stop the agent or wait for it to finish first.",
   "Сначала закрой терминал этого чата.": "Close this chat’s terminal first.",

@@ -3,6 +3,7 @@ Production LAN checks must reject this address, even for an allowed request.
 """
 import json
 import struct
+import subprocess
 import tempfile
 import zlib
 from contextlib import ExitStack
@@ -31,6 +32,31 @@ with tempfile.TemporaryDirectory() as work, ExitStack() as stack:
     rejected(other, type="power_permission", enabled=True)
     rejected(other, type="power_peer", op="probe", v=1)
     rejected(owner, type="power_start", kind="png")
+    for name in (".gitignore", "setup", "riff.compute.json"):
+        (project / name).touch()
+    (project / ".gitignore").write_text("*\n!.gitignore\n!setup\n!riff.compute.json\n")
+    (project / "setup").write_text("#!/bin/sh\nexit 1\n")
+    (project / "setup").chmod(0o700)
+    (project / "riff.compute.json").write_text(json.dumps({
+        "version": 1, "prepare": {"program": "setup", "seconds": 60},
+        "tasks": [{"id":"site", "runner":"web", "target":"build", "seconds":90, "memoryMiB":1024}]}))
+    for argv in (["init","--quiet"],["add","--",".gitignore","riff.compute.json","setup"],
+                 ["commit","--quiet","-m","fixture"]):
+        subprocess.run(["/usr/bin/git","-c","user.name=Test","-c","user.email=test@localhost.invalid",*argv],
+                       cwd=project, check=True, env={"PATH":"/usr/bin:/bin","GIT_CONFIG_NOSYSTEM":"1","GIT_CONFIG_GLOBAL":"/dev/null"})
+    grant = dict(type="power_project",path=str(project))
+    rejected(other, **grant, action="inspect")
+    info = request(owner, **grant, action="inspect")
+    assert info["tasks"][0]["id"] == "site" and info["setupKey"]
+    rejected(owner, **grant, action="allow", key="wrong")
+    rejected(owner, **grant, action="allow", key=info["key"], setupKey="wrong")
+    assert not request(owner, **grant, action="allow", key=info["key"])[0]["setup"]
+    assert request(owner, **grant, action="allow", key=info["key"], setupKey=info["setupKey"])[0]["setup"]
+    assert not request(owner, type="power_status")["helper"]["enabled"]
+    assert not request(other, type="power_status")["projects"]
+    assert request(owner, type="power_project", action="remove", key=info["key"]) == []
+    rejected(other, type="power_storage", action="inspect")
+    assert request(owner, type="power_storage", action="inspect")["outputs"] == 0
     png = b"\x89PNG\r\n\x1a\n"
     png += chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
     png += chunk(b"IDAT", zlib.compress(b"\0\xff\0\xff")) + chunk(b"IEND", b"")
@@ -44,6 +70,7 @@ with tempfile.TemporaryDirectory() as work, ExitStack() as stack:
         ("Подключи другие Маки к Riff", "denied", False, "omp"),
         ("Используй мощности этого Мака", "denied", False, "kimi"),
         ("Распредели по свободным Макам", "denied", True, "codex"),
+        ("Собери сайт на свободном Маке", "project", False, "codex"),
         ("Проверь свободные Маки", "lookup", False, "codex"),
         ("Распредели обработку PNG между свободными Маками", "start", False, "codex"),
         ("Use idle Macs to process PNG files", "start", False, "claude"),
@@ -59,11 +86,18 @@ with tempfile.TemporaryDirectory() as work, ExitStack() as stack:
         request(owner, type="turn", id=chat, nonce="n"+str(i), profile=profile,
                 text=text+"\npower-check-"+mode, plan=plan)
         messages = until(owner, chat, "done")
-        assert messages[-1]["text"] == {"denied":"denied","lookup":"assessed","start":"done"}[mode]
+        assert messages[-1]["text"] == {"denied":"denied","lookup":"assessed","start":"done","project":"failed"}[mode]
         if mode=="start":
             assert any(m.get("panel",{}).get("key")=="power" for m in messages)
         assert not request(helper,type="power_status")["helper"]["helping"]
     assert len(list(project.glob("riff-power-*/index.json"))) == sum(mode=="start" for _,mode,_,_ in cases)
     assert request(owner,type="power_status")["job"]["phase"] == "assessed"
     assert "result" not in request(owner,type="power_status")["job"]
+    usage=request(owner, type="power_storage", action="inspect")
+    assert usage["outputs"] > 0 and "snapshot" in usage
+    rejected(owner, type="power_storage", action="clear", kind="outputs", snapshot="old")
+    cleared=request(owner, type="power_storage", action="clear", kind="outputs", snapshot=usage["snapshot"])
+    assert cleared["cleared"] == usage["outputs"]
+    assert not list(project.glob("riff-power-*/index.json"))
+    assert (project/"a.png").exists() and (project/"riff.compute.json").exists()
     print("Riff Compute · MCP scope, owner consent, read-only assessment, single start and local outputs passed")

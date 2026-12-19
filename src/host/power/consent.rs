@@ -51,11 +51,11 @@ impl Intent {
             let has = |set: &str| set.split_ascii_whitespace().any(|w| words.contains(&w));
             let machines = has("мак маки маке маков макам маками маках мака mac macs macов macи macах macам macами макбуки макбуках макбуков макбуками");
             let named = has("мощности мощностями мощностей мощность compute");
-            let other = has("другие других другом другой второму втором второй свободные свободны свободных свободный свободным свободными соседние соседних соседним нескольких оба обоих между по все прочие other spare idle free available second another across multiple both all lan remote");
+            let other = has("другие других другом другой второму втором второй свободные свободны свободных свободный свободным свободными свободном соседнем соседние соседних соседним нескольких оба обоих между по все прочие other spare idle free available second another across multiple both all lan remote");
             let spread = has("распредели раскидай раскинь раздай разнеси разбей раздели распараллель распараллельте распределите выгрузи перекинь offload distribute split parallelize share spread");
             let use_macs =
                 has("задействуй используй привлеки воспользуйся use utilize leverage engage");
-            let work = has("сборка сборку сборке сборки сборок вычисления вычислений обработку обработке компиляцию компиляции рендер рендера рендеру работу задачу задания задачи нагрузку нагрузки build builds compile compilation processing render work workload png");
+            let work = has("сборка сборку сборке сборки сборок вычисления вычислений обработку обработке компиляцию компиляции рендер рендера рендеру работу задачу задания задачи нагрузку нагрузки тесты тестам тестирование тестов прогоны прогон прогонам симуляторы эмуляторы сайт сайта билд билда билды обработка tests testing simulations site website emulator simulators build builds compile compilation processing render work workload png");
             let connect = has("подключи подключай") && (work || named);
             let plugin = named && has("riff рифф риффа плагин плагином плагина plugin");
             // "Compute" can also describe a shader or a general resource.
@@ -102,7 +102,7 @@ impl Intent {
             }
             // A build target or an example is not an execution location.
             let on_macs =
-                has("собери соберите запусти обработай собирать build compile process run")
+                has("собери соберите запусти запустите прогони прогоните обработай собирать build compile process run test")
                     && has("на между через on across using with")
                     && !has("для for");
             if spread || use_macs || on_macs || connect || has("ускорь") {
@@ -135,11 +135,23 @@ mod tests {
             "Распредели сборку между Маками, если они свободны",
             "Задействуй Мощности",
             "Собери на нескольких маках",
+            "Прогони тесты на симуляторах на свободных Маках",
+            "Собери сайт на другом Маке",
+            "Запусти тесты на свободном Маке",
+            "Подключи свободные Маки к тестам Android",
+            "Run simulator tests on idle Macs",
+            "Distribute data processing across spare Macs",
         ] {
             assert_eq!(Intent::user(text), Intent::Share, "{text}");
         }
         for text in [
             "Собери релиз",
+            "Запусти тесты на шести симуляторах",
+            "Можно распределить обработку на свободные Маки?",
+            "Добавь сборку сайта через другие Маки",
+            "Задачи могут быть разные и на другой Мак можно что-то установить",
+            "Can I run the tests on idle Macs?",
+            "Install the Android tools on another Mac",
             "Подключи другие Маки к Riff",
             "Подключи свободные Маки",
             "Используй мощности этого Мака",

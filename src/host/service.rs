@@ -75,6 +75,10 @@ pub fn command(state: &Path, op: &str) -> Result<Value> {
     };
     stream.set_read_timeout(Some(timeout))?;
     stream.set_write_timeout(Some(TIMEOUT))?;
+    ensure!(
+        !op.contains(['\n', '\r']) && op.len() < 8192,
+        "invalid owner command"
+    );
     writeln!(stream, "{op}")?;
     let value: Value = serde_json::from_reader(stream.take(8192))?;
     ensure!(
@@ -139,6 +143,18 @@ impl Host {
             "prepare_update" => json!({"ready":self.reserve_update()}),
             "power-on" | "power-off" => self.helper_permission(op == "power-on")?,
             "power-status" => self.helper.status(),
+            "power-projects" => self.project_grants(),
+            "power-storage" => self.helper.storage(None, &json!({"action":"inspect"}))?,
+            "power-clear-work" | "power-clear-cache" | "power-clear-tools" => self.helper.storage(
+                None,
+                &json!({"action":"clear","kind":&op["power-clear-".len()..]}),
+            )?,
+            _ if op.starts_with("power-clear-outputs ") => {
+                self.helper.storage(None, &json!({"action":"clear","kind":"outputs","snapshot":&op["power-clear-outputs ".len()..]}))?
+            }
+            _ if op.starts_with("power-project ") => {
+                self.project_permission(&serde_json::from_str(&op["power-project ".len()..])?)?
+            }
             "myness-status" => self.options.myness_status()?,
             "myness-request-access" => {
                 let _guard = self.maintenance.read().unwrap();
@@ -188,7 +204,7 @@ impl Owner {
                     let _ = connection.set_read_timeout(Some(TIMEOUT));
                     let _ = connection.set_write_timeout(Some(TIMEOUT));
                     let mut op = String::new();
-                    if BufReader::new((&connection).take(64))
+                    if BufReader::new((&connection).take(8192))
                         .read_line(&mut op)
                         .is_err()
                         || !op.ends_with('\n')

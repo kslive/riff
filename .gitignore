@@ -26,6 +26,8 @@ private/
 .cove-vault/
 .cove-view-*
 .cove-state-*
+.riff-compute-v1/
+.riff-result-*/
 # Private signing and workspace state
 apk.pass
 *.pfx

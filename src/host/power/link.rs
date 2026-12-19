@@ -54,7 +54,7 @@ fn select_endpoint(
     moved.into_iter().chain([saved]).find(|addr| direct(*addr))
 }
 
-pub(super) fn endpoint(client: &Client, host: &str) -> Option<SocketAddr> {
+pub(in crate::host) fn endpoint(client: &Client, host: &str) -> Option<SocketAddr> {
     // Use Riff's existing hint for this paired host after DHCP. The address
     // stays fixed for the full assessment and lease. Each new stream still
     // has to pass both the interface check and the original pairing check.
@@ -98,7 +98,12 @@ pub(super) fn connect(addr: SocketAddr) -> Result<TcpStream> {
     }
 }
 
-pub(super) fn send(client: &Client, address: SocketAddr, op: &str, data: Value) -> Result<Value> {
+pub(in crate::host) fn send(
+    client: &Client,
+    address: SocketAddr,
+    op: &str,
+    data: Value,
+) -> Result<Value> {
     exchange(client, connect(address)?, op, data)
 }
 
@@ -106,6 +111,8 @@ pub(super) fn exchange(client: &Client, socket: TcpStream, op: &str, data: Value
     let timeout = Duration::from_secs(match op {
         "probe" => 20,
         "work" => 75,
+        "project" => 3605,
+        "part" | "space" => 15,
         _ => 4,
     });
     client.direct(

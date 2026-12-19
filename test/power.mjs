@@ -18,7 +18,7 @@ await pilot(engine, async ({ page, goto, click, a }) => {
     if (window !== window.top) return
     window.qa = {
       calls: [],
-      view: { coordinator: true, manage: !mobile, helper: { enabled: false }, job: null },
+      view: { coordinator: true, manage: !mobile, helper: { enabled: false }, job: null, projects: [] },
     }
     const post = ({ id, message }) => {
       const cmd = JSON.parse(message)
@@ -42,7 +42,15 @@ await pilot(engine, async ({ page, goto, click, a }) => {
           qa.view.helper.enabled = q.enabled
           return reply(qa.view.helper)
         }
+        if (q.type === 'power_project') {
+          if (q.action === 'inspect') return reply({ key: 'demo', tasks: [{ id: 'web' }], prepare: 'tools/setup', setupKey: 'fixture' })
+          qa.view.projects = q.action === 'remove' ? [] : [{ key: q.key, label: 'Sample', setup: !!q.setupKey }]
+          return reply(qa.view.projects)
+        }
         if (q.type === 'power_status') return reply(qa.view)
+        if (q.type === 'power_storage') {
+          return reply({ work: 40000, cache: q.action === 'clear' ? 0 : 5242880, tools: 800, outputs: q.kind === 'outputs' ? 0 : 2000, protected: 1, snapshot: 'fixture-key', cleared: q.kind === 'outputs' ? 2000 : q.action === 'clear' ? 5242880 : 0 })
+        }
       }
       return reply({})
     }
@@ -154,8 +162,28 @@ await pilot(engine, async ({ page, goto, click, a }) => {
     await page.waitForFunction(() => qa.view.helper.enabled)
     await toggle.click()
     await page.waitForFunction(() => !qa.view.helper.enabled)
+    const form = page.locator('.compute-projects')
+    await form.getByText('Build projects').waitFor()
+    for (const withSetup of [false,true]) {
+      if (withSetup) await page.evaluate(()=>window.coveInviteEnd(false))
+      await page.evaluate(() => window.riffComputePicked('/fixture/Sample'))
+      const install=form.locator('input')
+      await install.waitFor()
+      assert.equal(await install.isChecked(),false)
+      assert.equal(await page.evaluate(()=>qa.view.projects.length),0)
+      if (withSetup) await install.check()
+      await form.getByRole('button',{name:'Trust project'}).click()
+      const revoke=form.getByRole('button',{name:'Revoke'})
+      await revoke.waitFor()
+      assert.equal(await page.evaluate(()=>qa.view.projects[0].setup),withSetup)
+      assert.equal(await toggle.isChecked(),false)
+      await revoke.click()
+      await page.waitForFunction(()=>qa.view.projects.length===0)
+    }
     assert.equal(await visible(), false)
+    await page.waitForFunction(()=>document.querySelector('#sharing').contains(document.activeElement))
     await page.keyboard.press('Escape')
+    await page.locator('#sharing').waitFor({state:'hidden'})
     await language('ru')
     await page.evaluate(() => {
       qa.calls = []
@@ -299,6 +327,50 @@ await pilot(engine, async ({ page, goto, click, a }) => {
     await page.evaluate(() => draw())
     assert.ok(await shell.locator('.lb-scroll').evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
   }
+  await page.evaluate(() => {
+    qa.view.storageVersion = 1
+    Object.assign(qa.view.job, {
+      kind: 'project', phase: 'sharing', reason: null, localOnly: false, finished: false,
+      estimate: null, elapsedSeconds: 118, total: 4, completed: 1,
+      tasks: [
+        { id:'site', runner:'web', status:'done', peer:1, elapsedSeconds:38, bytes:45000 },
+        { id:'tablet', runner:'ios-simulator', status:'working', peer:0, startedAt:32 },
+        { id:'android', runner:'android-device', status:'receiving', peer:1, startedAt:72, bytes:80000, needsSetup:true },
+        { id:'conversion', runner:'tool', status:'skipped', reason:'setupRequired', seconds:123 }
+      ]
+    })
+    qa.view.job.peers[0].name='Mac mini'
+    closePanel()
+    draw()
+    openPanel('power')
+    draw()
+  })
+  await shell.getByText('Project tasks', {exact:true}).waitFor()
+  assert.equal(await shell.locator('.build-row').count(),4)
+  assert.match(await shell.locator('.build-row').nth(1).textContent(),/iOS Simulator · Mac mini.*1:26/s)
+  assert.match(await shell.locator('.build-row').nth(3).textContent(),/Setup not allowed/)
+  assert.equal(await page.evaluate(()=>qa.calls.filter(q=>q.type==='power_storage').length),0)
+  await checkEnglish()
+  await capture('en-project')
+  await language('ru')
+  await shell.getByText('Задания проекта',{exact:true}).waitFor()
+  await capture('project')
+  await shell.locator('[data-action=storage]').click()
+  await shell.locator('[data-action=ask-0-cache]').click()
+  assert.equal(await page.evaluate(()=>qa.calls.filter(q=>q.action==='clear').length),0)
+  await shell.locator('[data-action=keep]').click()
+  assert.equal(await page.evaluate(()=>qa.calls.filter(q=>q.action==='clear').length),0)
+  await language('en')
+  await shell.locator('[data-action=ask-0-cache]').click()
+  await shell.locator('[data-action=clear-0-cache]').click()
+  await shell.getByText('Removed · 5 MB').first().waitFor()
+  await shell.getByText('Changed outputs kept · 1').first().waitFor()
+  await shell.locator('[data-action=ask-0-outputs]').click()
+  await shell.locator('[data-action=clear-0-outputs]').click()
+  assert.equal(await page.evaluate(()=>qa.calls.find(q=>q.action==='clear' && q.kind==='outputs')?.snapshot),'fixture-key')
+  assert.equal(await page.evaluate(()=>qa.calls.filter(q=>q.action==='clear' && q.kind==='cache').length),1)
+  await checkEnglish()
+  assert.ok(await shell.locator('.lb-scroll').evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
   await update(1)
   assert.equal(await shell.count(), 0)
   console.log(

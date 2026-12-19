@@ -31,9 +31,9 @@ with TemporaryDirectory() as tmp, ExitStack() as stack:
         "127.0.0.1:0",
     ]
 
-    def control(op):
+    def control(op, *values):
         return subprocess.check_output(
-            [exe, op, "--state", state],
+            [exe, op, *values, "--state", state],
             env=env,
             text=True,
             timeout=5,
@@ -113,6 +113,29 @@ with TemporaryDirectory() as tmp, ExitStack() as stack:
     if os.uname().sysname == "Darwin":
         assert not json.loads(control("power-status"))["enabled"]
         assert json.loads(control("power-on"))["enabled"]
+    fixture = root / "Build Fixture"
+    fixture.mkdir()
+    (fixture / "riff.compute.json").write_text(json.dumps({"version":1,"tasks":[
+        {"id":"site","runner":"web","target":"build","seconds":80,"memoryMiB":1024}]}))
+    for argv in (["init","--quiet"],["add","--","riff.compute.json"],["commit","--quiet","-m","fixture"]):
+        subprocess.run(["/usr/bin/git","-c","user.name=Test","-c","user.email=test@localhost.invalid",*argv],
+                       cwd=fixture, check=True, env=env)
+    token = json.loads(control("power-project", "inspect", fixture))["key"]
+    assert json.loads(control("power-project", "allow", fixture, token))[0]["label"] == fixture.name
+    second = root / "Second"
+    second.mkdir()
+    (second / "riff.compute.json").write_bytes((fixture / "riff.compute.json").read_bytes())
+    for argv in (["init","--quiet"],["add","--","riff.compute.json"],["commit","--quiet","-m","fixture"]):
+        subprocess.run(["/usr/bin/git","-c","user.name=Test","-c","user.email=test@localhost.invalid",*argv],
+                       cwd=second, check=True, env=env)
+    other_key = json.loads(control("power-project", "inspect", second))["key"]
+    assert other_key != token
+    assert len(json.loads(control("power-project", "allow", second, other_key))) == 2
+    assert json.loads(control("power-project", "remove", other_key))[0]["key"] == token
+    usage = json.loads(control("power-storage"))
+    assert json.loads(control("power-clear-outputs", usage["snapshot"]))["cleared"] == 0
+    for area in ("work", "cache", "tools"):
+        assert not json.loads(control("power-clear-" + area))["cleared"]
     old = control("invite")
     code = control("invite")
     assert old != code and status()["pending"]
@@ -161,6 +184,9 @@ with TemporaryDirectory() as tmp, ExitStack() as stack:
     args[-1] = meta["address"]
     stop, restarted = start()
     assert restarted["paired"] == 1 and not restarted["pending"]
+    assert json.loads(control("power-projects"))[0]["key"] == token
+    assert json.loads(control("power-project", "remove", token)) == []
+    print("PASS approved project persists, can be revoked, and cleanup is scoped")
     if os.uname().sysname == "Darwin":
         assert json.loads(control("power-status"))["enabled"]
         assert not json.loads(control("power-off"))["enabled"]

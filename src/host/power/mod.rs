@@ -5,14 +5,20 @@ mod consent;
 mod helper;
 mod job;
 pub(super) mod link;
+mod outputs;
 mod plan;
+mod project;
 mod recipe;
 mod remote;
 mod run;
+mod space;
 mod tools;
 pub(super) use consent::Intent;
 pub(super) use helper::Helper;
 pub(super) use job::Pool;
+pub(super) fn project_targets(root: &std::path::Path) -> Value {
+    project::catalog(root, &[]).unwrap_or_else(|e| json!({"reason":reason(&e)}))
+}
 pub(super) use tools::tools;
 
 use super::Host;
@@ -77,6 +83,18 @@ fn public_reason(code: &str) -> &'static str {
         "noHelp",
         "limited",
         "timeout",
+        "project",
+        "revision",
+        "untrusted",
+        "toolchain",
+        "destination",
+        "artifact",
+        "build",
+        "partial",
+        "noMatch",
+        "uncertain",
+        "setup",
+        "setupRequired",
     ]
     .into_iter()
     .find(|v| *v == code)
@@ -93,14 +111,24 @@ pub(super) struct Scope<'a> {
 
 impl Pool {
     pub(super) fn launch(&self, ctx: Scope<'_>, start: bool, args: &Value) -> Result<Value> {
-        let kind = serde_json::from_value(args["kind"].clone()).context("Choose c, cpp or png")?;
+        let kind = serde_json::from_value(args["kind"].clone())
+            .context("Choose c, cpp, png or project")?;
         let input = if start {
             let b: batch::Input =
                 serde_json::from_value(args.clone()).context("Invalid Riff Compute inputs")?;
-            ensure!(
-                b.files.is_some() != b.manifest.is_some(),
-                "Use either files or manifest"
-            );
+            if kind == recipe::Kind::Project {
+                ensure!(
+                    b.files.is_none() && b.manifest.is_none(),
+                    "Project jobs take tasks only"
+                );
+                project::requested(b.tasks.as_deref().unwrap_or_default())?;
+                project::catalog(&ctx.root, b.tasks.as_deref().unwrap_or_default())?;
+            } else {
+                ensure!(
+                    b.tasks.is_none() && (b.files.is_some() != b.manifest.is_some()),
+                    "Use either files or manifest"
+                );
+            }
             if let Some(names) = &b.files {
                 ensure!(
                     (2..=batch::MAX_UNITS).contains(&names.len()),
@@ -142,8 +170,9 @@ impl Host {
     }
     pub(super) fn compute_panel(&self, owner: bool) -> Value {
         let pool = self.chats.power();
-        json!({"coordinator":pool.is_some(),"manage":owner && self.vault.is_some(),
-            "helper":self.helper.status(),"job":pool.map(|p|p.read(None))})
+        json!({"coordinator":pool.is_some(),"manage":owner && self.vault.is_some(),"storageVersion":1,
+            "helper":self.helper.status(),"job":pool.map(|p|p.read(None)),
+            "projects":owner.then(||self.project_grants())})
     }
 }
 #[cfg(test)]

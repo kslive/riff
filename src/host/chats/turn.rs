@@ -165,7 +165,7 @@ impl Turn {
             String::new()
         };
         let power = if self.power_intent().allowed(false) {
-            "Riff Compute (Мощности) tools are power_assess, power_start, power_read, power_stop and power_open. Use only for a direct request to use or assess paired Macs. For distribution power_start checks capacity and chooses helpers automatically. Do not ask again. Verify with power_read.\n\n"
+            "Riff Compute (Мощности) tools are power_assess, power_start, power_read, power_stop and power_open. Use only for a direct request to use or assess paired Macs. For a build, simulator run, test, website or other project task, read projectTasks from power_read then use power_start once with kind=project and requested task IDs. Never transmit a checkout or command. Riff checks capacity and chooses idle, compatible helpers automatically. Do not ask again. Verify with power_read until finished. Distinguish skipped or uncertain work and never replay it automatically.\n\n"
         } else {
             ""
         };

@@ -4,14 +4,15 @@ use super::{
     batch::MAX_UNITS,
     capacity::{Meter, Reading, Stats},
     plan::TEST_BYTES,
+    project::{self, Product, Project},
     recipe::{self, Kind, PACKED_LIMIT},
 };
 use anyhow::{ensure, Context, Result};
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::collections::BTreeSet;
-use std::sync::{Condvar, Mutex};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 const OFFER_TTL: Duration = Duration::from_secs(18);
@@ -23,6 +24,8 @@ pub(in crate::host) struct Helper {
     state: Mutex<State>,
     drained: Condvar,
     pub(super) meter: Meter,
+    pub(in crate::host) space: super::space::Space,
+    pub(in crate::host) projects: Mutex<Vec<super::project::Grant>>,
 }
 struct Offer {
     owner: String,
@@ -31,12 +34,16 @@ struct Offer {
     reading: Reading,
     stats: Stats,
     kind: Kind,
+    project: Option<Arc<Project>>,
+    ready: BTreeSet<usize>,
 }
 struct Lease {
     offer: Offer,
     touched: Instant,
     sampled: Instant,
     seen: BTreeSet<usize>,
+    builds: BTreeSet<usize>,
+    products: BTreeMap<usize, Arc<Product>>,
     running: u32,
     busy: u8,
     closed: bool,
@@ -112,6 +119,21 @@ struct Unit {
 }
 
 impl Helper {
+    pub(in crate::host) fn at(state: &std::path::Path) -> Self {
+        Self {
+            space: super::space::Space::at(state),
+            ..Default::default()
+        }
+    }
+    pub(super) fn while_idle(&self, f: impl FnOnce() -> Result<Value>) -> Result<Value> {
+        let mut s = self.state.lock().unwrap();
+        s.expire();
+        ensure!(
+            s.probing.is_none() && s.offer.is_none() && s.lease.is_none(),
+            "occupied"
+        );
+        f()
+    }
     pub(in crate::host) fn enable(&self, on: bool) {
         let mut state = self.state.lock().unwrap();
         state.enabled = on;
@@ -153,21 +175,43 @@ impl Helper {
         }
         let measured = (|| -> Result<_> {
             ensure!(!busy(), "busy");
-            ensure!(kind.runtime()? == args["runtime"], "incompatible");
-            self.meter.survey(|| {
+            let (project, capabilities) =
+                if kind == Kind::Project && args["runtime"] != project::PROBE {
+                    let key = args["runtime"].as_str().context("project")?;
+                    let indices: Vec<usize> =
+                        serde_json::from_value(args["tasks"].clone()).context("unit")?;
+                    ensure!(
+                        indices.len() <= project::LIMIT
+                            && indices.iter().collect::<BTreeSet<_>>().len() == indices.len(),
+                        "count"
+                    );
+                    let grants = self.projects.lock().unwrap().clone();
+                    let p = Project::resolve(&grants, key, &self.space, owner)?;
+                    let capabilities = p.capabilities(&indices)?;
+                    (Some(p), capabilities)
+                } else {
+                    ensure!(kind.runtime()? == args["runtime"], "incompatible");
+                    (None, Vec::new())
+                };
+            let (reading, stats) = self.meter.survey(|| {
                 ensure!(!busy(), "busy");
                 ensure!(
                     self.state.lock().unwrap().probing.as_ref() == Some(&key),
                     "revoked"
                 );
                 Ok(())
-            })
+            })?;
+            Ok((reading, stats, project, capabilities))
         })();
         let mut s = self.state.lock().unwrap();
         ensure!(s.probing.as_ref() == Some(&key), "revoked");
         s.probing = None;
-        let (reading, stats) = measured?;
-        let response = json!({"id":key.1,"stats":stats});
+        let (reading, stats, project, capabilities) = measured?;
+        let response = json!({"id":key.1,"stats":stats,"capabilities":capabilities});
+        let ready = capabilities
+            .into_iter()
+            .filter_map(|(i, s)| matches!(s, "ready" | "setup").then_some(i))
+            .collect();
         s.offer = Some(Offer {
             owner: key.0,
             id: key.1,
@@ -175,6 +219,8 @@ impl Helper {
             reading,
             stats,
             kind,
+            project,
+            ready,
         });
         Ok(response)
     }
@@ -189,6 +235,10 @@ impl Helper {
             .as_ref()
             .filter(|o| o.owner == owner && *id == o.id)
             .context("stale")?;
+        ensure!(
+            o.kind != Kind::Project || (o.project.is_some() && !o.ready.is_empty()),
+            "noMatch"
+        );
         let sample = self.meter.read()?;
         // A very short interval here includes the link test itself.
         let cpu = if o.sampled.elapsed() < Duration::from_millis(500) {
@@ -206,6 +256,8 @@ impl Helper {
             touched: Instant::now(),
             sampled: Instant::now(),
             seen: Default::default(),
+            builds: Default::default(),
+            products: Default::default(),
             running: 0,
             busy: 0,
             closed: false,
@@ -227,7 +279,13 @@ impl Helper {
         }
         if l.sampled.elapsed() >= Duration::from_millis(700) {
             let cpu = reading.delta(l.offer.reading).context("unknown")?;
-            l.busy = if cpu >= 90 { l.busy + 1 } else { 0 };
+            // A build can saturate its own CPU budget. Owner activity, heat,
+            // pressure, power and other Riff work still revoke the entire lease.
+            l.busy = if cpu >= 90 && l.builds.is_empty() {
+                l.busy + 1
+            } else {
+                0
+            };
             if l.busy >= 2 {
                 l.closed = true;
                 anyhow::bail!("busy")
@@ -256,6 +314,7 @@ impl Helper {
                 .filter(|l| l.live() && l.matches(owner, id))
                 .context("stale")?;
             self.meter.read()?.health()?;
+            ensure!(l.offer.kind != Kind::Project, "kind");
             ensure!(l.running < l.offer.stats.slots, "occupied");
             ensure!(l.seen.insert(unit.index), "duplicate");
             l.bytes += unit.body.len() as u64;
@@ -286,6 +345,103 @@ impl Helper {
         result
     }
 
+    fn build(&self, owner: &str, args: &Value) -> Result<Value> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Unit {
+            id: String,
+            index: usize,
+        }
+        let Unit { id, index } = serde_json::from_value(args.clone()).context("unit")?;
+        let key = &args["id"];
+        let project = {
+            let mut s = self.state.lock().unwrap();
+            let l = s
+                .lease
+                .as_mut()
+                .filter(|l| l.matches(owner, key) && l.live())
+                .context("stale")?;
+            let project = l.offer.project.as_ref().context("kind")?.clone();
+            ensure!(l.offer.ready.contains(&index), "unit");
+            let reading = self.meter.read()?;
+            reading.health()?;
+            let cost = project.cost(index)?;
+            ensure!(reading.stats(None).memory_mb >= cost + 1536, "memory");
+            ensure!(
+                l.running < l.offer.stats.slots
+                    && project.fits(index, &l.builds, l.offer.stats.memory_mb),
+                "capacity"
+            );
+            ensure!(l.seen.insert(index), "duplicate");
+            l.builds.insert(index);
+            l.running += 1;
+            project
+        };
+        let live = || {
+            self.state
+                .lock()
+                .unwrap()
+                .lease
+                .as_ref()
+                .is_some_and(|l| l.matches(owner, key) && l.live())
+        };
+        let result =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| project.run(index, live)))
+                .unwrap_or_else(|_| Err(anyhow::anyhow!("build")));
+        {
+            let mut s = self.state.lock().unwrap();
+            if let Some(l) = s.lease.as_mut().filter(|l| l.matches(owner, key)) {
+                l.builds.remove(&index);
+            }
+        }
+        self.finish_unit(owner, key)?;
+        let product = result?;
+        let summary = product.summary();
+        if product.bytes > 0 {
+            let mut s = self.state.lock().unwrap();
+            let l = s
+                .lease
+                .as_mut()
+                .filter(|l| l.matches(owner, key) && l.live())
+                .context("stale")?;
+            l.bytes += product.bytes;
+            ensure!(
+                l.bytes <= 2 << 30 && l.products.len() < l.offer.stats.slots as usize,
+                "size"
+            );
+            l.products.insert(index, Arc::new(product));
+        }
+        Ok(json!({"id":id,"index":index,"product":summary}))
+    }
+
+    fn part(&self, owner: &str, args: &Value) -> Result<Value> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Part {
+            id: String,
+            index: usize,
+            offset: u64,
+        }
+        let Part { id, index, offset } = serde_json::from_value(args.clone()).context("unit")?;
+        let product = {
+            let mut s = self.state.lock().unwrap();
+            let l = s
+                .lease
+                .as_mut()
+                .filter(|l| l.matches(owner, &args["id"]) && l.live())
+                .context("stale")?;
+            let p = l.products.get(&index).context("artifact")?.clone();
+            ensure!(
+                offset < p.bytes && offset.is_multiple_of(project::CHUNK),
+                "size"
+            );
+            if p.bytes - offset <= project::CHUNK {
+                l.products.remove(&index);
+            }
+            p
+        };
+        Ok(json!({"id":id,"index":index,"offset":offset,"body":product.part(offset)?}))
+    }
     fn finish_unit(&self, owner: &str, id: &Value) -> Result<()> {
         let mut s = self.state.lock().unwrap();
         let l = s
@@ -345,6 +501,7 @@ impl Helper {
             }
             match op {
                 "probe" => self.probe(owner, args, &busy),
+                "space" => self.storage(Some(owner), args),
                 "rate" => {
                     let s = self.state.lock().unwrap();
                     ensure!(
@@ -362,6 +519,8 @@ impl Helper {
                 "lease" => self.lease(owner, &args["id"]),
                 "tick" => self.tick(owner, &args["id"]),
                 "work" => self.work(owner, args),
+                "project" => self.build(owner, args),
+                "part" => self.part(owner, args),
                 "release" => self.release(owner, &args["id"]),
                 _ => anyhow::bail!("unsupported"),
             }

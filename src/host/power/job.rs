@@ -38,6 +38,8 @@ pub(super) struct View {
     pub reason: Option<&'static str>,
     pub kind: Kind,
     pub assessment: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tasks: Vec<super::project::Row>,
     pub total: usize,
     pub completed: usize,
     pub local_slots: u32,
@@ -99,6 +101,7 @@ impl Job {
                 reason: None,
                 kind: r.kind,
                 assessment: r.input.is_none(),
+                tasks: Vec::new(),
                 total: 0,
                 completed: 0,
                 local_slots: 0,
@@ -189,7 +192,13 @@ impl Job {
             match result {
                 Ok(path) => {
                     v.result = path;
-                    v.phase = if v.assessment { "assessed" } else { "done" };
+                    v.phase = if v.assessment {
+                        "assessed"
+                    } else if v.kind == Kind::Project && v.completed < v.total {
+                        "failed"
+                    } else {
+                        "done"
+                    };
                 }
                 Err(e) => {
                     let why = if self.start.elapsed() >= Duration::from_secs(3600) {
@@ -205,6 +214,9 @@ impl Job {
                         "failed"
                     };
                     v.reason = Some(why);
+                    for row in &mut v.tasks {
+                        row.unpublished(why, &v.peers);
+                    }
                 }
             }
             v.end = Some(Instant::now());
@@ -214,9 +226,15 @@ impl Job {
 }
 
 #[derive(Default, Clone)]
-pub(in crate::host) struct Pool(Arc<Mutex<Option<Arc<Job>>>>);
+pub(in crate::host) struct Pool(
+    Arc<Mutex<Option<Arc<Job>>>>,
+    Arc<std::sync::OnceLock<super::outputs::Outputs>>,
+);
 
 impl Pool {
+    pub(in crate::host) fn set_outputs(&self, outputs: super::outputs::Outputs) {
+        let _ = self.1.set(outputs);
+    }
     fn current(&self) -> Option<Arc<Job>> {
         self.0.lock().unwrap().clone()
     }
@@ -246,6 +264,8 @@ impl Pool {
         }
         let job = Arc::new(Job::new(&r)?);
         let work = job.clone();
+        let outputs = self.1.get().cloned();
+        let root = r.root.canonicalize().ok();
         std::thread::Builder::new()
             .name("riff-compute".into())
             .spawn(move || {
@@ -257,6 +277,13 @@ impl Pool {
                             super::run::execute(&work, &r.root, r.input)
                         }))
                         .unwrap_or_else(|_| Err(anyhow::anyhow!("failed")));
+                        if let (Ok(Some(index)), Some(store), Some(root)) = (&result, outputs, root)
+                        {
+                            let folder = work.edit(|v| format!("riff-power-{}", v.id));
+                            if index == &format!("{folder}/index.json") {
+                                let _ = store.record("@primary", root.join(folder));
+                            }
+                        }
                         work.finish(result);
                     });
                 }));

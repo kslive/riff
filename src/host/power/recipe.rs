@@ -17,6 +17,7 @@ pub(super) enum Kind {
     C,
     Cpp,
     Png,
+    Project,
 }
 
 pub(super) fn digest(raw: &[u8]) -> String {
@@ -52,6 +53,7 @@ impl Kind {
             Self::C => "i",
             Self::Cpp => "ii",
             Self::Png => "png",
+            Self::Project => "",
         }
     }
     pub fn output(self) -> &'static str {
@@ -61,6 +63,9 @@ impl Kind {
         }
     }
     pub fn runtime(self) -> Result<String> {
+        if self == Self::Project {
+            return Ok(super::project::PROBE.into());
+        }
         if self == Self::Png {
             return Ok("png-lanczos3-512-v1".to_string());
         }
@@ -72,6 +77,7 @@ impl Kind {
         bail!("compiler")
     }
     pub fn prepare(self, raw: Vec<u8>) -> Result<Vec<u8>> {
+        ensure!(self != Self::Project, "kind");
         ensure!(!raw.is_empty() && raw.len() <= RAW_LIMIT, "size");
         if self == Self::Png {
             return image_bytes(&raw);
@@ -94,6 +100,7 @@ impl Kind {
     pub fn run(self, raw: &[u8], mut alive: impl FnMut() -> bool) -> Result<Vec<u8>> {
         ensure!(alive(), "cancelled");
         let output = match self {
+            Self::Project => bail!("kind"),
             Self::Png => thumbnail(raw, &mut alive)?,
             #[cfg(target_os = "macos")]
             _ => compile(self, raw, &mut alive)?,
@@ -105,6 +112,7 @@ impl Kind {
         Ok(output)
     }
     pub fn verify(self, out: &[u8]) -> Result<()> {
+        ensure!(self != Self::Project, "kind");
         ensure!(out.len() <= RAW_LIMIT, "size");
         if self == Self::Png {
             let (w, h) = dimensions(out)?;

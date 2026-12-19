@@ -71,6 +71,23 @@ const powerView = (() => {
       unit: uiLabel('Ошибка операции', 'Operation failed'),
       timeout: uiLabel('Время истекло', 'Timed out'),
       lost: uiLabel('Связь потеряна', 'Connection lost'),
+      project: uiLabel('Нет конфигурации', 'Missing project configuration'),
+      revision: uiLabel('Проверь версию Git', 'Check the Git revision'),
+      untrusted: uiLabel('Нет доверенной копии', 'No trusted checkout'),
+      toolchain: uiLabel('Нет инструментов', 'Missing tools'),
+      setupRequired: uiLabel('Установка не разрешена', 'Setup not allowed'),
+      setup: uiLabel('Сбой подготовки', 'Setup failed'),
+      artifact: uiLabel('Нет свежего результата', 'No fresh output'),
+      destination: uiLabel('Нет свободного устройства', 'Device unavailable'),
+      build: uiLabel('Сбой задания', 'Task failed'),
+      partial: uiLabel('Готово частично', 'Partly complete'),
+      skipped: uiLabel('Пропущено', 'Skipped'),
+      uncertain: uiLabel('Итог не подтверждён', 'Outcome unknown'),
+      unprofitable: uiLabel('Выгоды нет', 'No advantage'),
+      noHelp: uiLabel('Нет помощника', 'No helper'),
+      noMatch: uiLabel('Нет подходящих Маков', 'No matching Macs'),
+      queued: uiLabel('В очереди', 'Queued'),
+      receiving: uiLabel('Передача', 'Transferring'),
       unknown: uiLabel('Нет замеров', 'No readings'),
     }
     return Object.hasOwn(labels, code) ? labels[code] : uiLabel('Нет замеров', 'No readings')
@@ -83,9 +100,19 @@ const powerView = (() => {
       )
     if (!job)
       return uiLabel(
-        'Попроси агента в чате распределить компиляцию или обработку PNG между свободными Маками. До запроса нагрузка не измеряется.',
-        'Ask the agent to distribute compilation or PNG thumbnail creation across idle Macs. Riff checks their availability only when you ask.',
+        'Попроси агента отдать сборку свободному Маку или разнести прогоны по устройствам. Для заданий проекта нужна доверенная копия. Замеры начинаются по запросу.',
+        'Ask the agent to offload a build or split tests across devices. Project tasks need a trusted checkout. Riff checks availability only when asked.',
       )
+    if (job.kind === 'project' && !job.assessment) {
+      if (job.localOnly && !job.finished) return uiLabel('Останавливаю удалённые задания.','Stopping remote tasks.')
+      if (job.phase === 'cancelled') return uiLabel('Запуск отменён. Результаты не опубликованы.', 'Cancelled. No results were published.')
+      if (job.phase === 'done') return uiLabel('Результаты проверены и сохранены в проекте.', 'Verified results saved in the project.')
+      if (job.reason === 'partial' || job.reason === 'local') return uiLabel('Сохранены только проверенные результаты. Повторного запуска не было.', 'Only verified outputs were kept. Tasks were not repeated.')
+      if (job.phase === 'failed') return status(job.reason || 'failed')
+      if (job.phase === 'sharing') return uiLabel('Работают доверенные копии проекта на свободных Маках.', 'Idle Macs are running tasks in trusted project copies.')
+      if (job.phase === 'verifying') return uiLabel('Проверяю результаты перед сохранением.', 'Verifying outputs before saving.')
+      return uiLabel('Сверяю версии, инструменты и запас памяти.', 'Checking revisions, tools and memory headroom.')
+    }
     if (job.phase === 'cancelled')
       return uiLabel(
         'Партия отменена. Незавершённые результаты удалены.',
@@ -207,6 +234,15 @@ const powerView = (() => {
   }
   function caption(node, job) {
     if (node.id === 0 && !job) return status('source')
+    if (job?.kind === 'project') {
+      if (!node.id) return status('source')
+      if (node.status === 'working') {
+        const count = job.tasks?.filter((t) => t.peer === node.id - 1 && ['working', 'receiving'].includes(t.status)).length
+        return count ? uiLabel('Заданий · ', 'Tasks · ') + count : status(node.status)
+      }
+      if (node.completed) return uiLabel('Готово · ', 'Done · ') + n(node.completed)
+      return status(node.status)
+    }
     const slots = node.id ? n(node.stats?.slots) : n(job?.localSlots)
     if (node.status === 'working' || (!node.id && job && !job.assessment && !job.finished && slots > 0))
       return uiLabel('Процессов · ', 'Processes · ') + slots
@@ -305,7 +341,58 @@ const powerView = (() => {
     ${chart(node, live)}${readings}${link}${detail ? `<div class="node-why">${detail}</div>` : ''}</div>`
   }
 
+  function size(bytes) {
+    return n(bytes) >= 1073741824
+      ? decimal(bytes / 1073741824) + uiLabel(' ГБ', ' GB')
+      : n(bytes) >= 1048576
+        ? decimal(bytes / 1048576) + uiLabel(' МБ', ' MB')
+        : n(bytes) >= 1024 ? decimal(bytes / 1024) + uiLabel(' КБ', ' KB') : n(bytes) + uiLabel(' Б', ' B')
+  }
+  function taskList(nodes, job) {
+    if (!Array.isArray(job.tasks) || !job.tasks.length) return ''
+    const kind = { web: 'Web', ios: 'iOS', 'ios-simulator': 'iOS Simulator', android: 'Android',
+      'android-device': 'Android Emulator', tool: uiLabel('Инструмент', 'Tool') }
+    const items = job.tasks.slice(0, 64).map((t) => {
+      const mac = t.peer != null ? nodes.find((p) => p.id === t.peer + 1) : null
+      const active = !job.finished && ['working', 'receiving'].includes(t.status)
+      const duration = active ? n(job.elapsedSeconds) - n(t.startedAt) : t.elapsedSeconds
+      const title = Object.hasOwn(kind, t.runner) ? kind[t.runner] : 'Riff'
+      const state = t.status === 'working' ? uiLabel('В работе', 'Running') : status(t.reason || t.status)
+      const meta = [title, mac?.name, t.needsSetup && uiLabel('С подготовкой', 'With setup')].filter(Boolean).join(' · ')
+      const time = duration == null ? '~' + fmt(t.seconds) : fmt(duration)
+      return `<div class="build-row hue-${mac?.hue || 0} ${active ? 'live' : ''} ${t.reason ? 'issue' : ''}">
+        <i></i><div><b>${esc(String(t.id))}</b><small>${esc(meta)}</small></div>
+        <div><span>${esc(state)}</span><small>${time}${n(t.bytes) ? ' · ' + size(t.bytes) : ''}</small></div></div>`
+    }).join('')
+    return `<div class="build-tasks"><div class="section-title"><span>${uiLabel('Задания', 'Tasks')}</span><b>${n(job.completed)} / ${n(job.total)}</b></div>${items}</div>`
+  }
+  function storageList(storage, local) {
+    const title = uiLabel('Хранилище', 'Storage')
+    const entry = button('storage', title, `<b>${title}</b>${ic('right', 13)}`, 'storage-open', `aria-expanded="${!!storage}"`)
+    const projects = local?.manage && Array.isArray(local.projects)
+      ? `<p>${uiLabel('Доверенные проекты на этом Маке', 'Trusted projects on this Mac')} · ${local.projects.length} · ⌘I</p>` : ''
+    if (!storage) return `<div class="build-space">${entry}${projects}</div>`
+    const kinds = { outputs: uiLabel('Результаты', 'Outputs'), work: uiLabel('Временные файлы', 'Temporary files'), cache: uiLabel('Кэш', 'Cache'), tools: uiLabel('Инструменты', 'Tools') }
+    const rows = storage.rows.map(({peer, usage}, i) => {
+      const cells = Object.entries(kinds).map(([key, label]) => {
+        if (key === 'outputs' && !Number.isFinite(usage?.outputs)) return ''
+        const id = i + '-' + key
+        const title = uiLabel('Очистить', 'Clear') + ' · ' + label
+        const clear = storage.confirm === id
+          ? button('keep', uiLabel('Отмена', 'Cancel'), uiLabel('Отмена', 'Cancel'), 'space-keep') +
+            button('clear-' + id, title, uiLabel('Удалить', 'Delete'), 'space-clear')
+          : button('ask-' + id, title, uiLabel('Очистить', 'Clear'), 'space-ask')
+        return `<div class="storage-category"><span>${label}</span><b>${size(usage?.[key])}</b>${n(usage?.[key]) && !storage.busy ? clear : ''}</div>`
+      }).join('')
+      return `<div class="storage-host"><strong>${chip(peer.name)}</strong>${!usage ? `<p>${uiLabel('Подсчёт…','Measuring…')}</p>` : usage.error ? `<p>${uiLabel('Мак занят или недоступен','Busy or unavailable')}</p>` : cells}
+        ${usage?.protected ? `<p>${uiLabel('Сохранено изменённых результатов', 'Changed outputs kept')} · ${n(usage.protected)}</p>` : ''}
+        ${usage?.cleared ? `<p role="status">${uiLabel('Удалено', 'Removed')} · ${size(usage.cleared)}</p>` : ''}</div>`
+    }).join('')
+    const tip = uiLabel('Удаляются только данные «Мощностей». Изменённые результаты сохранятся. Инструменты после удаления потребуется установить заново.', 'Only Compute data can be removed. Changed outputs are kept. Removed tools will need to be installed again.')
+    return `<div class="build-space">${entry}<p>${tip}</p>${rows}${projects}</div>`
+  }
   function allocation(nodes, job) {
+    if (job?.kind === 'project') return taskList(nodes, job)
     if (!job || job.assessment || ['preparing', 'measuring', 'cancelled', 'failed'].includes(job.phase))
       return ''
     const finished = job.finished
@@ -362,10 +449,10 @@ const powerView = (() => {
         const hint =
           plot ||
           `<p class="no-probe">${!job ? uiLabel('Замеры выключены', 'Sampling off') : node.status === 'checking' ? uiLabel('Ожидание замеров', 'Waiting for measurements') : stats ? uiLabel('Разовый замер', 'Single reading') : uiLabel('Нагрузка не измерялась', 'No measurements')}</p>`
-        return `<div class="rack-device hue-${node.hue}">${title}${facts}${hint}<div class="readout"><b>${caption(node, job)}</b>${node.completed ? `<span>${uiLabel('Файлов', 'Files')} · ${n(node.completed)}</span>` : ''}</div></div>`
+        return `<div class="rack-device hue-${node.hue}">${title}${facts}${hint}<div class="readout"><b>${caption(node, job)}</b>${node.completed && job?.kind !== 'project' ? `<span>${uiLabel('Файлов', 'Files')} · ${n(node.completed)}</span>` : ''}</div></div>`
       })
       .join('')
-    return `<div class="rack"><div class="rack-title"><b>${uiLabel('Нагрузка на Маки', 'Mac activity')}</b><span>${job?.finished ? uiLabel('Последние замеры', 'Last readings') : uiLabel('ЦП · память · сеть', 'CPU · memory · network')}</span></div><div class="rack-grid">${items}</div><div class="reasoning"><strong>${job ? uiLabel('Решение', 'Work distribution') : uiLabel('Поддерживаемые операции', 'Supported operations')}</strong><p>${job ? explanation(job, available) : uiLabel('Подготовленные файлы C17 и C++20, статические превью PNG. Линковка и подпись остаются на основном Маке.', 'Compile preprocessed C17 and C++20 files or create thumbnails from static PNGs. Linking and signing stay on the primary Mac.')}</p></div></div>`
+    return `<div class="rack"><div class="rack-title"><b>${uiLabel('Нагрузка на Маки', 'Mac activity')}</b><span>${job?.finished ? uiLabel('Последние замеры', 'Last readings') : uiLabel('ЦП · память · сеть', 'CPU · memory · network')}</span></div><div class="rack-grid">${items}</div><div class="reasoning"><strong>${job ? uiLabel('Решение', 'Work distribution') : uiLabel('Поддерживаемые операции', 'Supported operations')}</strong><p>${job ? explanation(job, available) : uiLabel('Сборки сайтов и приложений, тесты на симуляторах, другие разрешённые задания проекта, компиляция C/C++ и превью PNG.', 'Website and app builds, simulator tests, other approved project tasks, C/C++ compilation and PNG previews.')}</p></div></div>`
   }
   function permission(local) {
     if (!local?.manage) return ''
@@ -385,7 +472,7 @@ const powerView = (() => {
           )
     return `<div class="sharing-option">${button(on ? 'disable' : 'enable', title, `<span><b>${title}</b><small>${note}</small></span><i></i>`, 'power-switch', `role="switch" aria-checked="${on}"`)}</div>`
   }
-  function render(view, mac, connected, local, selection) {
+  function render(view, mac, connected, local, selection, storage) {
     const job = view?.job
     const available = !!view?.coordinator
     const active = !!job && !job.finished
@@ -413,7 +500,7 @@ const powerView = (() => {
     const selected = nodes.find((node) => node.id === selection.index) || localNode
     const primary = nodes.slice(0, 4)
     const title = job
-      ? { png: uiLabel('Превью PNG', 'PNG previews'), c: 'Clang · C17', cpp: 'Clang · C++20' }[job.kind] ||
+      ? { project: uiLabel('Задания проекта', 'Project tasks'), png: uiLabel('Превью PNG', 'PNG previews'), c: 'Clang · C17', cpp: 'Clang · C++20' }[job.kind] ||
         'Riff'
       : uiLabel('Локальная сеть', 'Local network')
     const helpers = peers.filter((p) => p.status === 'working').length
@@ -452,8 +539,8 @@ const powerView = (() => {
       active && !job.localOnly && !job.assessment && ['sharing', 'assessing', 'measuring'].includes(job.phase)
         ? button(
             'local',
-            uiLabel('Продолжить на основном Маке', 'Continue on the primary Mac'),
-            ic('recall', 13) + uiLabel('Вернуть на основной', 'Return to primary'),
+            job.kind === 'project' ? uiLabel('Остановить задания и сохранить полученное', 'Stop tasks and keep verified outputs') : uiLabel('Продолжить на основном Маке', 'Continue on the primary Mac'),
+            ic('recall', 13) + (job.kind === 'project' ? uiLabel('Сохранить готовое', 'Keep completed') : uiLabel('Вернуть на основной', 'Return to primary')),
             'recall',
           )
         : ''
@@ -464,7 +551,7 @@ const powerView = (() => {
     const footer = `<div class="control-line"><span>${uiLabel('Только локальная сеть', 'Local network only')}</span>${stop}</div>`
     const wide = s.full && !small()
     return `<div class="lb-scope ${s.dark ? 'dark' : ''} ${wide ? 'lb-wide' : ''}" data-phase="${esc(job?.phase || 'idle')}" ${macLayout() ? 'data-mac="panel"' : ''}>
-      <div class="lb-side"><div class="lb-scroll"><div class="power" data-keep="power">${head}${topology(primary, job, selected.id)}${extra}${details}${allocation(nodes, job)}${body}${footer}${permission(local)}</div></div></div>
+      <div class="lb-side"><div class="lb-scroll"><div class="power" data-keep="power">${head}${topology(primary, job, selected.id)}${extra}${details}${allocation(nodes, job)}${body}${footer}${permission(local)}${view?.storageVersion === 1 ? storageList(storage, local) : ''}</div></div></div>
       ${wide ? rack(nodes, job, available) : ''}</div>`
   }
   return { render }

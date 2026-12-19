@@ -347,3 +347,28 @@
   border-top: 1px solid var(--hair);
   margin-top: 12px;
 }
+.compute-projects {
+  width: 100%;
+  border-top: 1px solid var(--hair);
+  padding-top: 7px;
+  font-size: 12px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.compute-projects > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.compute-projects small, .compute-projects label {
+  display: block;
+  margin-block: 4px;
+  color: var(--soft);
+}
+.compute-projects input { margin-inline-end: 6px; }
+#sharing .compute-projects button {
+  flex: none;
+  padding: 5px;
+  color: var(--blue);
+}

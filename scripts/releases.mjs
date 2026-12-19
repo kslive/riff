@@ -94,6 +94,16 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      44: [
+        'See active chats in collapsed folders and share project builds',
+        [
+          'Collapsed folders and Mac groups show running chats and pending replies. Counts include nested folders and group workers by chat.',
+          'Ask Compute to run a site build, an Android task, an iOS Simulator test or a project tool on idle Macs. Riff chooses helpers with a matching trusted checkout and enough resources.',
+          'Add a project under ⌘I and review its riff.compute.json tasks. Dependency setup requires separate permission. Existing processes stay on their original Mac.',
+          'Open Compute → Storage to review temporary files, outputs, caches and tools per Mac. Riff keeps modified outputs and blocks cleanup during a job.',
+          'Update the Mac app, Riff Server and Android client to use the new controls together.',
+        ],
+      ],
       43: [
         'Revise estimates while work continues',
         [
@@ -351,6 +361,16 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      44: [
+        'Работа в свёрнутых папках и сборки на свободных Маках',
+        [
+          'На свёрнутой папке и в строке Мака видно, где идёт работа и где ждут ответа. Счётчик учитывает вложенные папки и объединяет субагентов одного чата.',
+          'Попроси «Мощности» собрать сайт, выполнить задачу Android, запустить тест на симуляторе iOS или инструмент проекта. Riff подберёт свободные Маки с подходящей доверенной копией и запасом ресурсов.',
+          'Добавь проект через ⌘I и проверь задания в riff.compute.json. Установка зависимостей включается отдельно. Запущенные процессы остаются на своём Маке.',
+          'В разделе «Мощности → Хранилище» можно отдельно убрать временные файлы, результаты, кэш и инструменты на каждом Маке. Riff сохраняет изменённые результаты и блокирует очистку во время задания.',
+          'Для совместной работы обнови приложение для Mac, Riff Server и клиент Android.',
+        ],
+      ],
       43: [
         'Переоценка задач по ходу работы',
         [
@@ -580,6 +600,11 @@ function markdown(r, l, tagPage = false) {
   ]
   if (r === latest) overview.push('**' + t.headline + '** ' + t.summary, image('hero', 0))
   overview.push(items.map((v) => '- ' + v).join('\n'))
+  if (r.build === 44) {
+    const label = l === 'ru' ? 'Подготовка проекта и очистка результатов' : 'Set up builds and clean up outputs'
+    const root = tagPage ? url + '/blob/' + tag(r) + '/docs/' : ''
+    overview.push('[' + label + '](' + root + filename(l, 'compute') + ')')
+  }
   if (r.build === 42) {
     const label = l === 'ru' ? 'Как пользоваться «Мощностями»' : 'Getting started with Compute'
     const alt = l === 'ru' ? 'Мощности · пример распределения работы' : 'Compute · sample workload'

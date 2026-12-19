@@ -18,7 +18,7 @@ const powerPanel = (() => {
   }
   function paint(view) {
     if (!valid(view)) return
-    const tree = powerView.render(view.value, view.main, powerMacs(), view.permission, view.selection)
+    const tree = powerView.render(view.value, view.main, powerMacs(), view.permission, view.selection, view.storage)
     uiTree.patch(view.mount, tree)
   }
   async function poll(view) {
@@ -42,8 +42,45 @@ const powerPanel = (() => {
         view.timer = setTimeout(() => poll(view), view.value?.job && !view.value.job.finished ? 900 : 2600)
     }
   }
+  async function manageStorage(view, action) {
+    const read = async (storage, row, kind) => {
+      const host = row.peer === view.owner ? undefined : row.peer.host
+      const target = host ? view.main : view.owner
+      if (!valid(view) || !powerMacs().includes(row.peer) || storage !== view.storage) return
+      row.usage = await rpc(target, { type: 'power_storage', host, action: kind ? 'clear' : 'inspect', kind,
+          snapshot: kind === 'outputs' ? row.usage?.snapshot : undefined })
+        .catch(() => ({ error: true }))
+      if (!Number.isFinite(row.usage?.cache)) row.usage = { error: true }
+      if (valid(view) && storage === view.storage) paint(view)
+    }
+    const current = view.storage
+    if (current?.busy) return
+    if (action === 'storage') {
+      if (current) { view.storage = null; paint(view); return }
+      const rows = powerMacs().filter((p) => p === view.owner || (p !== view.main && view.main.primary)).map((peer) => ({ peer }))
+      const storage = view.storage = { rows }
+      paint(view)
+      await Promise.all(rows.map((row) => read(storage, row)))
+    } else if (current) {
+      const [verb, index, kind] = action.split('-')
+      const row = current.rows[index]
+      const confirm = current.confirm
+      current.confirm = ''
+      if (row && ['work', 'cache', 'tools', 'outputs'].includes(kind)) {
+        const id = index + '-' + kind
+        if (verb === 'ask') current.confirm = id
+        if (verb === 'clear' && confirm === id) {
+          current.busy = true
+          paint(view)
+          try { await read(current, row, kind) } finally { current.busy = false }
+        }
+      }
+      paint(view)
+    }
+  }
   async function actOn(view, action) {
     if (!valid(view)) return
+    if (/^(storage$|keep$|ask-|clear-)/.test(action)) return manageStorage(view, action)
     if (action.startsWith('node-') || action === 'detail') {
       if (action === 'detail') view.selection.detail = !view.selection.detail
       else view.selection.index = Number(action.slice(5))
@@ -94,6 +131,58 @@ const powerPanel = (() => {
     paint(view)
     poll(view)
   }
+  // A local file picker and a separate review keep the general "idle"
+  // preference from silently authorizing code in a repository.
+  function projectSettings(container, owner, initial) {
+    const form = document.createElement('div')
+    form.className = 'compute-projects'
+    container.insertBefore(form, container.querySelector('.share-issue'))
+    const uiLabel = (ru, en) => (appLanguage === 'en' ? en : ru)
+    let projects = initial, proposal, pending = false
+    const here = () => form.isConnected && window.coveOwner === owner.host && ['invite', 'ended'].includes(sharing.page)
+    const action = (id, label) => `<button type="button" data-compute="${id}">${esc(label)}</button>`
+    function render(restoreFocus = false) {
+      if (!here()) return
+      form.innerHTML = proposal
+        ? `<strong>${esc(proposal.label)}</strong><small>${esc(proposal.tasks.map((t) => t.id).join(' · '))}</small>
+           <p>${uiLabel('Разрешить сопряжённым Макам запускать задания из этой копии с правами твоего пользователя? Проверь riff.compute.json и код проекта.','Allow paired Macs to run tasks from this checkout as your user? Review riff.compute.json and the project code.')}</p>
+           ${proposal.prepare && proposal.setupKey ? `<label><input type="checkbox">${uiLabel('Разрешить установку зависимостей через', 'Allow dependency setup using')} <code>${esc(proposal.prepare)}</code></label>` : ''}
+           <div>${action('cancel', uiLabel('Отмена', 'Cancel'))}${action('allow', uiLabel('Доверять проекту', 'Trust project'))}</div>`
+        : `<div><strong>${uiLabel('Проекты для сборки','Build projects')}</strong>${action('pick',uiLabel('Добавить…','Add…'))}</div>` +
+          projects.map((p, i) => `<div><span>${esc(p.label)}${p.setup ? uiLabel(' · с установкой', ' · setup enabled') : ''}</span>${action(i, uiLabel('Отозвать','Revoke'))}</div>`).join('')
+      // Replacing the focused action can leave keyboard events outside the dialog.
+      if (restoreFocus) form.querySelector('button')?.focus({ preventScroll: true })
+      requestAnimationFrame(alignShareQR)
+    }
+    async function apply(request) {
+      if (!here() || pending) return
+      pending = true
+      const issue = container.querySelector('.share-issue')
+      issue.textContent = ''
+      try {
+        const result = await rpc(owner, { type: 'power_project', ...request })
+        if (!here()) return
+        if (request.action === 'inspect') proposal = { ...result, path: request.path, label: request.path.split('/').pop() }
+        else { projects = result; proposal = null }
+        render(true)
+        if (currentView) poll(currentView)
+      } catch {
+        if (here()) issue.textContent = uiLabel('Проверь чистую копию Git и файл riff.compute.json в корне.', 'Check the clean Git checkout and riff.compute.json at its root.')
+      } finally { pending = false }
+    }
+    window.riffComputePicked = (path) => {
+      if (typeof path === 'string' && here()) apply({ action: 'inspect', path })
+    }
+    form.addEventListener('click', (event) => {
+      const key = event.target.closest('button[data-compute]')?.dataset.compute
+      if (!event.isTrusted || pending || !here() || !key) return
+      if (key === 'pick') shareMessage('compute-project')
+      else if (key === 'cancel') { proposal = null; render(true) }
+      else if (key === 'allow' && proposal) apply({ action: 'allow', key: proposal.key, path: proposal.path, setupKey: form.querySelector('input')?.checked ? proposal.setupKey : undefined })
+      else if (projects[Number(key)]) apply({ action: 'remove', key: projects[Number(key)].key })
+    })
+    render()
+  }
   // A helper can be paired from another Mac without having a directory
   // of its own. Its permission belongs to the local invitation screen.
   async function ownerSetting(container) {
@@ -106,7 +195,7 @@ const powerPanel = (() => {
     label.className = 'host-toggle compute-grant'
     label.innerHTML =
       icon('power', 17) +
-      `<span><b>${tr('Помогать в простое')}</b><small>${tr('Разрешить сопряжённым Макам передавать операции C/C++ и PNG по локальной сети.')}</small></span><input type="checkbox" role="switch">`
+      `<span><b>${tr('Помогать в простое')}</b><small>${tr('Разрешить сопряжённым Макам передавать операции C/C++ и PNG по локальной сети. Для сборок и тестов отдельно выбери доверенные проекты.')}</small></span><input type="checkbox" role="switch">`
     const field = label.querySelector('input')
     field.checked = !!settings.helper?.enabled
     field.addEventListener('change', async (event) => {
@@ -125,6 +214,7 @@ const powerPanel = (() => {
       }
     })
     container.insertBefore(label, container.querySelector('.share-issue'))
+    if (Array.isArray(settings.projects)) projectSettings(container, owner, settings.projects)
     requestAnimationFrame(alignShareQR)
   }
   document.addEventListener('visibilitychange', sync)

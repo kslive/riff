@@ -6,7 +6,7 @@ use super::{
     plan, recipe,
     remote::{self, Remote},
 };
-use anyhow::{ensure, Result};
+use anyhow::{ensure, Context, Result};
 use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::{
@@ -190,6 +190,9 @@ pub(super) fn execute(job: &Job, root: &Path, input: Option<Input>) -> Result<Op
         }
         return Ok(None);
     };
+    if job.kind == recipe::Kind::Project {
+        return super::project::dispatch(job, root, input.tasks.context("project")?);
+    }
     let batch = Batch::snapshot(root, input, || job.alive())?;
     let queue = Queue {
         job,

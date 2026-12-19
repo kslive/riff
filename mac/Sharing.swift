@@ -62,7 +62,23 @@ extension Workspace {
       guard NSApp.isActive, window.isKeyWindow, window.attachedSheet == nil, !startingHost else {
         return
       }
-      if op == "folder", process?.isRunning != true, !sharing.interfaces.isEmpty {
+      if op == "compute-project", process?.isRunning == true {
+        let picker = NSOpenPanel()
+        picker.canChooseFiles = false
+        picker.canChooseDirectories = true
+        picker.allowsMultipleSelection = false
+        picker.prompt = riffText("Проверить проект", "Inspect Project")
+        picker.message = riffText(
+          "Выбери отдельную доверенную копию проекта с riff.compute.json.",
+          "Choose a dedicated trusted project with riff.compute.json.")
+        let generation = sharing.generation
+        picker.beginSheetModal(for: window) { [weak self] result in
+          guard let self, result == .OK, let url = picker.url,
+            self.sharing.generation == generation, self.process?.isRunning == true
+          else { return }
+          self.web.evaluateJavaScript("window.riffComputePicked?.(\(jsonString(url.path)))")
+        }
+      } else if op == "folder", process?.isRunning != true, !sharing.interfaces.isEmpty {
         let chooser = NSOpenPanel()
         chooser.canChooseFiles = false
         chooser.canChooseDirectories = true

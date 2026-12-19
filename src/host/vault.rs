@@ -163,6 +163,8 @@ impl Host {
             self.registry.get_mut().unwrap().grants = id.grants;
         }
         self.owner_invite = codes.first().map(|i| i.token);
+        *self.helper.projects.get_mut().unwrap() =
+            vault.read("power-projects-v1")?.unwrap_or_default();
         self.helper.enable(
             vault
                 .read::<bool>("power-helper-v1")
@@ -170,6 +172,7 @@ impl Host {
                 .flatten()
                 .unwrap_or(false),
         );
+        self.helper.space.outputs.restore(vault.clone());
         self.vault = Some(vault.clone());
         self.save_grants(&self.registry.lock().unwrap())?;
         if primary {

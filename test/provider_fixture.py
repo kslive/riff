@@ -143,11 +143,19 @@ def progress(text):
             state = tool("power_read")
             assert state["paired"] == 1
             if text == "power-check-denied":
-                assert not state["canStart"] and not state["canAssess"]
+                assert not state["canStart"] and not state["canAssess"] and not state.get("projectTasks")
                 tool("power_start", False, kind="png", manifest="batch.json")
                 tool("power_assess", False, kind="png")
                 return "denied"
-            if text == "power-check-lookup":
+            if text == "power-check-project":
+                assert state["canStart"] and state["projectTasks"][0]["id"]=="site"
+                assert "target" not in state["projectTasks"][0]
+                tool("power_start", False, kind="project", tasks=["other"])
+                tool("power_start", False, kind="project", tasks=["site"], command="no")
+                tool("power_start", False, kind="project", tasks=["site"], files=["a.png"])
+                job = tool("power_start", kind="project", tasks=["site"])
+                expected = "failed"
+            elif text == "power-check-lookup":
                 assert state["canAssess"] and not state["canStart"]
                 tool("power_start", False, kind="png", manifest="batch.json")
                 job = tool("power_assess", kind="png")
@@ -172,6 +180,8 @@ def progress(text):
                 assert os.path.isfile(current_job["result"])
                 assert tool("power_open")["requested"]
             else:
+                if expected == "failed":
+                    assert current_job["reason"] == "noMatch" and current_job["tasks"][0]["status"] == "skipped"
                 assert current_job["peers"][0]["status"] == "lan"
                 assert current_job["result"] is None
             return expected

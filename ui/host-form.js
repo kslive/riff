@@ -58,6 +58,7 @@ function closeShare() {
   if (sharing.busy) return
   clearInterval(sharing.tick)
   sharing.observer?.disconnect()
+  delete window.riffComputePicked
   shareMessage('close')
   sharing.page = ''
   const dlg = $('#sharing')

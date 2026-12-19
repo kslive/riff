@@ -184,6 +184,9 @@ impl Host {
     pub fn enable_primary(&mut self) {
         let peers = routes::Directory::default();
         self.chats.enable_hub(self.own_key(), peers.clone());
+        if let Some(pool) = self.chats.power() {
+            pool.set_outputs(self.helper.space.outputs.clone());
+        }
         self.primary = Some(peers)
     }
     pub fn create(
@@ -224,6 +227,7 @@ impl Host {
         Ok((
             Self {
                 addr,
+                helper: power::Helper::at(&options.state),
                 options,
                 keys,
                 primary: None,
@@ -241,7 +245,6 @@ impl Host {
                 checkout: Default::default(),
                 browser: Default::default(),
                 chats: Default::default(),
-                helper: Default::default(),
                 registry,
                 terminals: Default::default(),
             },
@@ -376,6 +379,35 @@ impl Host {
                 let (local, remote) = path.context("direct LAN required")?;
                 ensure!(power::link::accepts(local, remote), "direct LAN required");
                 Ok(self.helper.handle(&device, req, || self.workload()))
+            }
+            Some("power_storage") if !indirect => {
+                if let Some(host) = req["host"].as_str() {
+                    let client = self
+                        .primary
+                        .as_ref()
+                        .context("not a primary Mac")?
+                        .client(host)?;
+                    let addr =
+                        power::link::endpoint(&client, host).context("direct LAN required")?;
+                    let reply = power::link::send(
+                        &client,
+                        addr,
+                        "space",
+                        json!({"action":req["action"],"kind":req["kind"],"snapshot":req["snapshot"]}),
+                    )?;
+                    ensure!(reply["reason"].is_null(), "helper storage unavailable");
+                    Ok(reply)
+                } else {
+                    ensure!(device == "cove-owner0", "requires local owner");
+                    ensure!(
+                        req["action"] != "clear" || !self.chats.power().is_some_and(|p| p.busy()),
+                        "busy"
+                    );
+                    self.helper.storage(None, req)
+                }
+            }
+            Some("power_project") if !indirect && device == "cove-owner0" => {
+                self.project_permission(req)
             }
             Some("power_permission") if !indirect && device == "cove-owner0" => {
                 self.helper_permission(req["enabled"].as_bool().context("missing preference")?)

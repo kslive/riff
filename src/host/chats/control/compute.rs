@@ -24,11 +24,17 @@ impl Chats {
             .context("Riff Compute requires a project chat on the primary Mac")?;
         if name == "power_read" {
             ensure!(arg == &json!({}), "No arguments expected");
-            return Ok(
-                json!({"job":hub.power.read(Some(parent)),"paired":hub.peers.all().len(),
-                    "canAssess":owner.dispatch.power.allowed(false) && !owner.dispatch.power_assessed && !owner.dispatch.power_started,
-                    "canStart":owner.dispatch.power.allowed(true) && !owner.dispatch.power_started}),
-            );
+            let mut out = json!({"job":hub.power.read(Some(parent)),"paired":hub.peers.all().len(),
+                "canAssess":owner.dispatch.power.allowed(false) && !owner.dispatch.power_assessed && !owner.dispatch.power_started,
+                "canStart":owner.dispatch.power.allowed(true) && !owner.dispatch.power_started});
+            if out["canStart"] == true {
+                let cwd = owner.session.cwd.clone();
+                drop(all);
+                if let Ok(workspace) = crate::host::workspace::directory(options, &cwd) {
+                    out["projectTasks"] = crate::host::power::project_targets(&workspace.root);
+                }
+            }
+            return Ok(out);
         }
         ensure!(
             !owner.session.plan && !owner.dispatch.active.is_empty(),

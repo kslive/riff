@@ -23,6 +23,8 @@ const MAX_PROBES: usize = 8;
 pub(super) struct Remote<'a> {
     pub job: &'a Job,
     pub offer: Candidate,
+    pub capabilities: BTreeMap<usize, String>,
+    pub memory_mb: u32,
     client: Arc<Client>,
     address: SocketAddr,
     pub id: String,
@@ -149,12 +151,25 @@ impl<'a> Remote<'a> {
         runtime: &str,
     ) -> Result<Self> {
         ensure!(job.sharing(), "released");
-        let probe = call(
-            &client,
-            address,
-            "probe",
-            json!({"kind":job.kind,"runtime":runtime}),
-        )?;
+        let mut data = json!({"kind":job.kind,"runtime":runtime});
+        if job.kind == recipe::Kind::Project && runtime != super::project::PROBE {
+            data["tasks"] = job.edit(|v| json!(v.tasks.iter().map(|t| t.slot).collect::<Vec<_>>()));
+        }
+        let probe = call(&client, address, "probe", data.clone())?;
+        let capabilities = if data["tasks"].is_array() {
+            let list: Vec<(usize, String)> =
+                serde_json::from_value(probe["capabilities"].clone()).context("incompatible")?;
+            ensure!(
+                list.len() <= super::project::LIMIT
+                    && list
+                        .iter()
+                        .all(|(i, s)| *i < super::project::LIMIT && s.len() <= 32),
+                "incompatible"
+            );
+            list.into_iter().collect()
+        } else {
+            BTreeMap::new()
+        };
         let stats = stats(&probe)?;
         let id = probe["id"]
             .as_str()
@@ -163,6 +178,8 @@ impl<'a> Remote<'a> {
             .to_owned();
         let mut r = Self {
             job,
+            capabilities,
+            memory_mb: stats.memory_mb,
             offer: Candidate {
                 index,
                 slots: stats.slots,
@@ -253,7 +270,23 @@ impl<'a> Remote<'a> {
                 Err(e) if matches!(reason, "released" | "unused") => super::reason(&e),
                 _ => reason,
             };
-            self.job.edit(|v| v.peers[self.offer.index].status = status);
+            self.job.edit(|v| {
+                let p = &mut v.peers[self.offer.index];
+                if status != "stale"
+                    || !matches!(p.status, "active" | "heat" | "power" | "memory" | "busy")
+                {
+                    p.status = status;
+                }
+            });
+        } else if matches!(reason, "active" | "heat" | "power" | "memory" | "busy") {
+            // A concurrent lane may see a stale lease before the health
+            // check that closed it reaches the coordinator.
+            self.job.edit(|v| {
+                let p = &mut v.peers[self.offer.index];
+                if matches!(p.status, "stale" | "working") {
+                    p.status = reason;
+                }
+            });
         }
     }
     fn release(&self) -> Result<()> {
@@ -262,6 +295,31 @@ impl<'a> Remote<'a> {
             ensure!(ack["released"] == true, "unavailable");
         }
         Ok(())
+    }
+    pub fn project_call(&self, index: usize, offset: Option<u64>) -> Result<Value> {
+        ensure!(self.live(), "released");
+        let socket = link::connect(self.address).context("unavailable")?;
+        let mut data = json!({"id":self.id,"index":index});
+        let op = if let Some(n) = offset {
+            data["offset"] = json!(n);
+            "part"
+        } else {
+            "project"
+        };
+        let out = self.flights.track(
+            index,
+            socket,
+            || self.live(),
+            |socket| response(link::exchange(&self.client, socket, op, data)),
+        )?;
+        ensure!(self.live(), "released");
+        ensure!(
+            out["id"] == self.id
+                && out["index"] == index
+                && offset.is_none_or(|o| out["offset"] == o),
+            "integrity"
+        );
+        Ok(out)
     }
     pub fn unit(&self, index: usize, hash: &str, packed: &[u8]) -> Result<Vec<u8>> {
         ensure!(self.live(), "released");
