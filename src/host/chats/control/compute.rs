@@ -18,15 +18,14 @@ impl Chats {
         let name = msg["name"].as_str().context("missing action")?;
         let arg = &msg["args"];
         let owner = all.get(parent).context("unknown coordinator")?;
-        let hub = self
-            .1
-            .get()
-            .context("Riff Compute requires a project chat on the primary Mac")?;
+        let pool = self.power();
+        let peers = self.compute_peers(&owner.dispatch.power_source);
+        let paired = peers.as_ref().map_or(0, |p| p.len());
         if name == "power_read" {
             ensure!(arg == &json!({}), "No arguments expected");
-            let mut out = json!({"job":hub.power.read(Some(parent)),"paired":hub.peers.all().len(),
-                "canAssess":owner.dispatch.power.allowed(false) && !owner.dispatch.power_assessed && !owner.dispatch.power_started,
-                "canStart":owner.dispatch.power.allowed(true) && !owner.dispatch.power_started});
+            let mut out = json!({"job":pool.read(Some(parent)),"paired":paired,
+                "canAssess":paired>0 && owner.dispatch.power.allowed(false) && !owner.dispatch.power_assessed && !owner.dispatch.power_started,
+                "canStart":paired>0 && owner.dispatch.power.allowed(true) && !owner.dispatch.power_started});
             if out["canStart"] == true {
                 let cwd = owner.session.cwd.clone();
                 drop(all);
@@ -41,12 +40,11 @@ impl Chats {
             "Unavailable in plan mode"
         );
         if name == "power_stop" {
-            return hub.power.stop(Some(parent), arg);
+            return pool.stop(Some(parent), arg);
         }
-        ensure!(
-            !hub.peers.all().is_empty(),
-            "No paired Mac on this coordinator"
-        );
+        let peers = peers.context(
+            "No paired Compute link on this LAN. Check the paired Macs and their Riff versions.",
+        )?;
         if name == "power_open" {
             ensure!(arg == &json!({}), "No arguments expected");
             all.get_mut(parent).unwrap().present(
@@ -66,7 +64,7 @@ impl Chats {
             "This turn has no explicit request for this Riff Compute operation"
         );
         if owner.dispatch.power_started || !start && owner.dispatch.power_assessed {
-            let prior = hub.power.read(Some(parent));
+            let prior = pool.read(Some(parent));
             ensure!(
                 prior.is_object(),
                 "The permission for this turn has already been used"
@@ -89,13 +87,13 @@ impl Chats {
                     && t.dispatch.power.allowed(start)
             })
             .context("Turn changed")?;
-        let reply = hub.power.launch(
+        let reply = pool.launch(
             crate::host::power::Scope {
                 owner: parent,
                 turn: &turn,
                 stop: task.stop.clone(),
                 root,
-                peers: hub.peers.clone(),
+                peers,
             },
             start,
             arg,

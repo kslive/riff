@@ -4,7 +4,7 @@ import AppKit
 // The mic is started only from a foreground tap. Slots discard late recognition
 // callbacks, including a permission dialog answered after a cancellation.
 final class Dictation {
-  typealias Update = (String, String, Double, Double) -> Void
+  typealias Update = (String, String, Double, Double, Bool) -> Void
   private var engine: AVAudioEngine?
   private var decoder: TinyASR?
   private var onResult: ((String, String) -> Void)?
@@ -22,7 +22,7 @@ final class Dictation {
     onResult = reply
     onUpdate = update
     let slot = current
-    update("waiting", "", 0, 0)
+    update("waiting", "", 0, 0, false)
     AVCaptureDevice.requestAccess(for: .audio) { [weak self] granted in
       DispatchQueue.main.async {
         guard let self, self.current == slot else { return }
@@ -99,13 +99,14 @@ final class Dictation {
         do {
           let level = try stream.append(copy)
           let words = stream.transcript
+          let seconds = stream.seconds
+          let settled = stream.settled
           DispatchQueue.main.async {
             guard let self, self.current == slot, !self.ending else { return }
-            let now = ProcessInfo.processInfo.systemUptime
-            if now - self.lastUpdate >= 0.08 || words != self.latest {
+            if seconds - self.lastUpdate >= 0.08 || words != self.latest {
               self.latest = words
-              self.lastUpdate = now
-              self.onUpdate?("listening", words, level, now - self.started)
+              self.lastUpdate = seconds
+              self.onUpdate?("listening", words, level, seconds, settled)
             }
           }
         } catch {
@@ -121,7 +122,8 @@ final class Dictation {
       capture.prepare()
       try capture.start()
       started = ProcessInfo.processInfo.systemUptime
-      onUpdate?("listening", "", 0, 0)
+      lastUpdate = 0
+      onUpdate?("listening", "", 0, 0, false)
       DispatchQueue.main.asyncAfter(deadline: .now() + 180) { [weak self] in
         if let self, self.current == slot { self.finish() }
       }
@@ -145,12 +147,16 @@ final class Dictation {
     ending = true
     endAudio()
     let slot = current
-    onUpdate?("finishing", latest, 0, ProcessInfo.processInfo.systemUptime - started)
+    onUpdate?("finishing", latest, 0, ProcessInfo.processInfo.systemUptime - started, false)
     audioQueue.async { [weak self] in
       let final = try? decoder.finish()
       DispatchQueue.main.async {
         guard let self, self.current == slot else { return }
-        if let final, !final.isEmpty { self.latest = final }
+        guard let final else {
+          self.complete(riffText("TinyASR не ответил", "TinyASR didn’t respond"))
+          return
+        }
+        self.latest = final
         self.complete(
           self.latest.isEmpty
             ? riffText(
@@ -160,8 +166,7 @@ final class Dictation {
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
       guard let self, self.current == slot else { return }
-      self.complete(
-        self.latest.isEmpty ? riffText("TinyASR не ответил", "TinyASR didn’t respond") : "")
+      self.complete(riffText("TinyASR не ответил", "TinyASR didn’t respond"))
     }
   }
   func cancel() {

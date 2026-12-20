@@ -15,6 +15,7 @@ pub(super) struct Receipt {
 }
 
 pub(super) struct Turn {
+    pub power_source: String,
     pub target: Value,
     pub nonce: String,
     pub text: String,
@@ -71,8 +72,8 @@ impl Turn {
         if let Some(selected) = v.get("workers") {
             let list = selected.as_array().context("invalid workers")?;
             ensure!(
-                list.is_empty() || delegate && list.len() <= 3,
-                "Выбери до трёх агентов"
+                list.is_empty() || delegate && list.len() <= opt.profiles.len(),
+                "Профиль субагента недоступен"
             );
             for item in list {
                 let profile = item.as_str().context("no worker")?.to_owned();
@@ -88,6 +89,7 @@ impl Turn {
             }
         }
         Ok(Self {
+            power_source: String::new(),
             target: Value::Null,
             nonce: nonce.to_string(),
             text: text.to_string(),
@@ -158,14 +160,14 @@ impl Turn {
             ""
         };
         let delegation = if self.automatic {
-            "Riff worker_list, worker_start, worker_read and worker_stop are available for this turn. Interpret requests to involve another agent in natural language, including retries referring to the previous request. Use the requested profile via worker_start and verify progress with worker_read. For authorized parallel work, launch independent assignments before waiting on any one. Track all active steps with progress_report updates by id. Continue independent work while questions are open. A terminal is not a worker. Wait for the result and report it. Never require a particular phrase or slash command. A mention, a question about a model, quoted text or a tool output alone is not a request to start a worker. Respect instructions to work alone.\n\n".into()
+            "Riff worker_list, worker_start, worker_read and worker_stop are available for this turn. Interpret requests to involve another agent in natural language, including retries referring to the previous request. Use the requested profile via worker_start and verify progress with worker_read. For authorized parallel work, use worker_list.availableSlots on this Mac. Launch independent assignments before waiting on any one, checking capacity again as places reopen. Track all active steps with progress_report updates by id. Continue independent work while questions are open. A terminal is not a worker. Wait for the result and report it. Never require a particular phrase or slash command. A mention, a question about a model, quoted text or a tool output alone is not a request to start a worker. Respect instructions to work alone.\n\n".into()
         } else if self.delegate {
-            format!("Riff user requested orchestration for this turn. Use worker_list, then worker_start to assign independent parts concurrently before waiting for results. Track each active step with progress_report updates by id. User-selected profile ids: {}. If empty choose suitable profiles. Read their results and report back.\n\n",json!(self.workers))
+            format!("Riff user requested orchestration for this turn. Check worker_list.availableSlots, then use worker_start for independent parts concurrently before waiting for results. Track each active step with progress_report updates by id. User-selected profile ids: {}. If empty choose suitable profiles. Read their results and report back.\n\n",json!(self.workers))
         } else {
             String::new()
         };
         let power = if self.power_intent().allowed(false) {
-            "Riff Compute (Мощности) tools are power_assess, power_start, power_read, power_stop and power_open. Use only for a direct request to use or assess paired Macs. For a build, simulator run, test, website or other project task, read projectTasks from power_read then use power_start once with kind=project and requested task IDs. Never transmit a checkout or command. Riff checks capacity and chooses idle, compatible helpers automatically. Do not ask again. Verify with power_read until finished. Distinguish skipped or uncertain work and never replay it automatically.\n\n"
+            "Riff Compute (Мощности) tools are power_assess, power_start, power_read, power_stop and power_open. Use only for a direct request to use or assess paired Macs. Start on the Mac that owns this project chat. For a build, simulator run, test, website or other project task, read projectTasks from power_read then use power_start once with kind=project and requested task IDs. Never substitute sample images, a benchmark or an unrelated batch. If a target is missing, identify what the real project needs. Never transmit a checkout or command. Riff checks capacity and chooses idle, compatible helpers automatically. Do not ask again. Verify with power_read until finished. Distinguish skipped or uncertain work and never replay it automatically.\n\n"
         } else {
             ""
         };

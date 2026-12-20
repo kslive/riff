@@ -108,18 +108,21 @@ pub(in crate::host) fn send(
 }
 
 pub(super) fn exchange(client: &Client, socket: TcpStream, op: &str, data: Value) -> Result<Value> {
-    let timeout = Duration::from_secs(match op {
+    client.direct(
+        socket,
+        json!({"type":"power_peer","v":1,"op":op,"data":data}),
+        timeout(op),
+    )
+}
+
+pub(super) fn timeout(op: &str) -> Duration {
+    Duration::from_secs(match op {
         "probe" => 20,
         "work" => 75,
         "project" => 3605,
         "part" | "space" => 15,
         _ => 4,
-    });
-    client.direct(
-        socket,
-        json!({"type":"power_peer","v":1,"op":op,"data":data}),
-        timeout,
-    )
+    })
 }
 
 #[cfg(test)]

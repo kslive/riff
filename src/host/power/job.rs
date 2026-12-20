@@ -1,9 +1,9 @@
 //! One in-memory job per coordinating host. A job outlives a single MCP call,
 //! never the turn that requested it. No telemetry or project paths in the journal.
 use super::{
-    super::routes::Directory,
     batch::Input,
     capacity::{Meter, Stats},
+    mesh::Peers,
     plan::Estimate,
     recipe::Kind,
 };
@@ -67,7 +67,7 @@ impl Node {
 pub(super) struct Job {
     pub view: Mutex<View>,
     pub start: Instant,
-    pub peers: Directory,
+    pub peers: Peers,
     pub kind: Kind,
     pub meter: Meter,
     owner: String,
@@ -87,7 +87,7 @@ pub(super) struct Request {
     pub root: PathBuf,
     pub kind: Kind,
     pub input: Option<Input>,
-    pub peers: Directory,
+    pub peers: Peers,
     #[cfg(test)]
     pub simulated_ms: Option<u64>,
 }

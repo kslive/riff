@@ -3,7 +3,7 @@
 //! name, a historical speedup or an agent-provided performance claim.
 use serde::Serialize;
 
-pub(super) const MAX_HELPERS: usize = 3;
+pub(super) const MAX_HELPERS: usize = 8;
 pub(super) const TEST_BYTES: usize = 192 * 1024;
 const MIN_SECONDS: f64 = 30.0;
 const MIN_GAIN: f64 = 0.15;

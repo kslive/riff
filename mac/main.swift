@@ -398,11 +398,12 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
       if op == "voice_start", NSApp.isActive, window.isKeyWindow {
         dictation.start(
           cmd["lang"] as? String ?? "system",
-          update: { [weak self] phase, words, level, seconds in
+          update: { [weak self] phase, words, level, seconds, settled in
             self?.web.callAsyncJavaScript(
-              "window.coveVoiceUpdate?.(id,phase,words,level,seconds)",
+              "window.coveVoiceUpdate?.(id,phase,words,level,seconds,settled)",
               arguments: [
                 "id": id, "phase": phase, "words": words, "level": level, "seconds": seconds,
+                "settled": settled,
               ],
               in: nil, in: .page, completionHandler: nil)
           }

@@ -65,7 +65,13 @@ function jobDock(c) {
 }
 function updateJobs(c) {
   if (c?.id !== s.id || s.assistant) return
-  uiTree.patch($('#jobs'), jobDock(c))
+  const dock = $('#jobs')
+  if (!dock) return
+  const html = jobDock(c)
+  const view = !!html !== !!dock.firstElementChild ? $('.transcript') : null
+  const follow = view && endDistance(view) <= 3 && window.getSelection()?.isCollapsed
+  uiTree.patch(dock, html)
+  if (follow) view.scrollTop = view.scrollHeight
 }
 function inspectJob(t, interrupt) {
   return rpc(t.p, {

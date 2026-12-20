@@ -184,9 +184,6 @@ impl Host {
     pub fn enable_primary(&mut self) {
         let peers = routes::Directory::default();
         self.chats.enable_hub(self.own_key(), peers.clone());
-        if let Some(pool) = self.chats.power() {
-            pool.set_outputs(self.helper.space.outputs.clone());
-        }
         self.primary = Some(peers)
     }
     pub fn create(
@@ -224,10 +221,13 @@ impl Host {
             invites,
             grants: Vec::new(),
         });
+        let helper = power::Helper::at(&options.state);
+        let chats = chats::Chats::default();
+        chats.power().set_outputs(helper.space.outputs.clone());
         Ok((
             Self {
                 addr,
-                helper: power::Helper::at(&options.state),
+                helper,
                 options,
                 keys,
                 primary: None,
@@ -244,7 +244,7 @@ impl Host {
                 simulators: Default::default(),
                 checkout: Default::default(),
                 browser: Default::default(),
-                chats: Default::default(),
+                chats,
                 registry,
                 terminals: Default::default(),
             },
@@ -315,6 +315,7 @@ impl Host {
                 let g = registry.grants.swap_remove(i);
                 self.save_grants(&registry)?;
                 drop(registry);
+                self.chats.network().forget(Some(&g.device));
                 self.helper.revoke(Some(&g.device));
                 self.uploads.release(&g.device);
                 self.terminals.lock().unwrap().retain(|key, _| {
@@ -344,6 +345,26 @@ impl Host {
             let data = self.notifications(req, &grant)?;
             return Ok(json!({"data":data}));
         }
+        if matches!(req["type"].as_str(), Some("power_link" | "power_result")) {
+            let (local, remote) = path.context("direct LAN required")?;
+            ensure!(power::link::accepts(local, remote), "direct LAN required");
+            // Do not block a host update or hold a registry lock during long polls.
+            drop(guard);
+            let result = self
+                .chats
+                .network()
+                .receive(&self.own_key(), &device, req)?;
+            ensure!(
+                self.registry
+                    .lock()
+                    .unwrap()
+                    .grants
+                    .iter()
+                    .any(|g| g.device == device),
+                "revoked session"
+            );
+            return Ok(json!({"data":result}));
+        }
         let indirect = req["type"] == "through";
         let (device, req) = if indirect {
             routes::allow(&req["operation"])?;
@@ -370,15 +391,11 @@ impl Host {
                 | "file_chat" | "profile_save" | "profile_remove" | "group_save" | "group_remove",
             ) => Preferences::update(&self.options, req),
             Some("power_status") => Ok(self.compute_panel(!indirect && device == "cove-owner0")),
-            Some("power_stop") => self
-                .chats
-                .power()
-                .context("not a primary Mac")?
-                .stop(None, req),
+            Some("power_stop") => self.chats.power().stop(None, req),
             Some("power_peer") if !indirect => {
                 let (local, remote) = path.context("direct LAN required")?;
                 ensure!(power::link::accepts(local, remote), "direct LAN required");
-                Ok(self.helper.handle(&device, req, || self.workload()))
+                Ok(self.helper.handle(&device, req, || self.compute_workload()))
             }
             Some("power_storage") if !indirect => {
                 if let Some(host) = req["host"].as_str() {
@@ -400,7 +417,7 @@ impl Host {
                 } else {
                     ensure!(device == "cove-owner0", "requires local owner");
                     ensure!(
-                        req["action"] != "clear" || !self.chats.power().is_some_and(|p| p.busy()),
+                        req["action"] != "clear" || !self.chats.power().busy(),
                         "busy"
                     );
                     self.helper.storage(None, req)
@@ -576,8 +593,13 @@ impl Host {
                     "reserved chat"
                 );
                 let _guard = self.checkout.switching.lock().unwrap();
-                self.chats
-                    .submit(&self.options, req, None, self.uploads.take(&device, req)?)
+                self.chats.submit_from(
+                    device.split('.').next().unwrap_or_default(),
+                    &self.options,
+                    req,
+                    None,
+                    self.uploads.take(&device, req)?,
+                )
             }
             Some("chat") => self
                 .chats
@@ -608,7 +630,16 @@ impl Host {
         out.map(|r| json!({"data":r}))
     }
     fn busy(&self) -> bool {
-        self.helper.busy() || self.chats.power().is_some_and(power::Pool::busy) || self.workload()
+        self.helper.busy() || self.chats.power().busy() || self.workload()
+    }
+    fn compute_workload(&self) -> bool {
+        // try_lock reports contention as busy. Concurrent health checks can
+        // overlap briefly. A real foreground task still preempts the helper.
+        if !self.workload() {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        self.workload()
     }
     fn workload(&self) -> bool {
         self.uploads.busy()
@@ -815,6 +846,7 @@ impl Host {
         );
         catalog::models::refresh(&self.options.profiles);
         let shared = Arc::new(self);
+        power::mesh::start(&shared);
         if let Some(owner) = service {
             owner.start(&shared)?;
         }

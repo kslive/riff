@@ -753,6 +753,7 @@ def main():
                 nonce="allow",
                 text="delegate",
                 delegate=True,
+                workers=["codex", "claude", "kimi", "omp"],
             )
             assert "три отчёта" in until(right, "chat-lead", "done")[-1]["text"]
             workers = [
@@ -760,7 +761,7 @@ def main():
                 for r in request(right, type="snapshot")["chats"]
                 if r.get("parent") == "chat-lead"
             ]
-            assert len(workers) == 7 and {t["profile"] for t in workers} == {
+            assert len(workers) == 10 and {t["profile"] for t in workers} == {
                 "claude",
                 "omp",
                 "kimi",
@@ -775,7 +776,7 @@ def main():
             )
             assert until(right, "chat-lead", "done")[-1]["text"] == "no delegation"
             print(
-                "PASS per-turn authorization, reusable worker slots, scoped cancellation and no recursion"
+                "PASS six overlapping workers, four selected profiles, reusable host slots, scoped cancellation and no recursion"
             )
             request(
                 left,

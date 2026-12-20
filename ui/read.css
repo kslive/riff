@@ -343,8 +343,14 @@
     transform: scale(0.95);
   }
 }
-/* This floating control must never reflow the thread on command events. */
-.real-thread {
+/* Reserve space for the floating command button only while it is visible. */
+.real-thread:has(> .working-note:last-child) {
+  padding-bottom: 4px;
+}
+.real-thread > .working-note:last-child {
+  margin-top: auto;
+}
+.transcript:has(+ .compose-wrap #jobs .job-list) > .real-thread {
   padding-bottom: 47px;
 }
 #jobs {

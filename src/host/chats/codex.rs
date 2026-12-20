@@ -161,12 +161,12 @@ impl Launch {
             let intent = message.power_intent();
             if intent == crate::host::power::Intent::Local {
                 task.dispatch.power = intent;
-                if let Some(pool) = self.chats.power() {
-                    let state = pool.read(Some(&self.id));
-                    let _ = pool.stop(Some(&self.id), &json!({"id":state["id"],"mode":"local"}));
-                }
+                let pool = self.chats.power();
+                let state = pool.read(Some(&self.id));
+                let _ = pool.stop(Some(&self.id), &json!({"id":state["id"],"mode":"local"}));
             } else if intent.allowed(false) && !task.dispatch.power_started {
                 task.dispatch.power = intent;
+                task.dispatch.power_source = message.power_source.clone();
             }
             task.session.push("user", &message.label(), false);
             task.set_receipt(nonce, "done", "");

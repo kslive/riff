@@ -15,6 +15,8 @@ final class TinyASR {
   private var preroll = [Int16]()
   private var hasSignal = false
   private var provisional = ""
+  private(set) var seconds = 0.0
+  var settled: Bool { !committed.isEmpty && provisional.isEmpty }
   var transcript: String {
     [committed, provisional].filter { !$0.isEmpty }.joined(separator: " ")
   }
@@ -184,6 +186,7 @@ final class TinyASR {
     }
     let count = Int(dest.frameLength)
     if count == 0 { return 0 }
+    seconds += Double(count) / 16000
     var energy = 0.0
     for i in 0..<count {
       let n = Double(channel[i]) / 32768

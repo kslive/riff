@@ -128,6 +128,7 @@ function editProposedProfile(el) {
   overlay()
 }
 const voiceMode = () => fromStore('commands', true)
+const voiceAutoSend = () => fromStore('speech-auto-send', true)
 const languages = () => [
   ['system', tr("Как на устройстве")],
   ['ru-RU', 'Русский'],
@@ -240,7 +241,12 @@ function preferenceDetail(p, page) {
         tr("Микрофон в чате"),
         pick('voice-mode:1', tr("Команды и диктовка"), voiceMode()) +
           pick('voice-mode:0', tr("Только диктовка"), !voiceMode()),
-        tr("Диктовка заполняет черновик. Отправляешь ты."),
+      ) +
+      group(
+        tr("После паузы в речи"),
+        pick('voice-send:auto', tr("Отправить сообщение"), voiceAutoSend()) +
+          pick('voice-send:draft', tr("Оставить в черновике"), !voiceAutoSend()),
+        tr("Продолжи говорить, чтобы отложить отправку. Карандаш оставит текст для правки."),
       ) +
       group(
         tr("Язык распознавания"),
@@ -376,6 +382,7 @@ function preferenceAction(k, v, index) {
     window.CoveAndroid.alerts?.(nativeTicket, v)
     return
   } else if (k === 'voice-mode') remember('commands', v === '1')
+  else if (k === 'voice-send') remember('speech-auto-send', v === 'auto')
   else if (k === 'voice-lang') remember('speech-language', v)
   else if (k === 'profile-driver' && !s.profileEdit.id) {
     if (s.profileEdit.tools === v) return

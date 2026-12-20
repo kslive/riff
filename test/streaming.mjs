@@ -98,6 +98,26 @@ await pilot(engine, async ({ page, goto, click }) => {
       return { atBottom, typing: Math.abs(top - view.scrollTop) < 2 }
     })
     assert(result.atBottom && result.typing, JSON.stringify(result))
+    const gaps = await page.evaluate(() => {
+      const c = current()
+      const view = $('.transcript')
+      view.scrollTop = view.scrollHeight
+      const gap = () => Math.round($('.composer').getBoundingClientRect().top -
+        $('.working-note').getBoundingClientRect().bottom)
+      const active = c.activeCommands
+      c.activeCommands = []
+      updateJobs(c)
+      const empty = gap()
+      c.activeCommands = active
+      updateJobs(c)
+      const clear = $('.job-list').getBoundingClientRect().top >= $('.working-note').getBoundingClientRect().bottom
+      const atEnd = endDistance(view) < 2
+      c.activeCommands = []
+      updateJobs(c)
+      return [empty, clear, atEnd, gap()]
+    })
+    assert(gaps[1] && gaps[2] && [gaps[0], gaps[3]].every((px) => Math.abs(px - 12) <= 1),
+      JSON.stringify(gaps))
     console.log(
       engine,
       hash || 'light',

@@ -106,11 +106,11 @@ final class LocalDictation {
             ui.postDelayed(watchdog, 1000);
             new Thread(this::recognize, "Riff local dictation").start();
         }
-        void update(String phase, String text, double level, double seconds) {
+        void update(String phase, String text, double level, double seconds, boolean settled) {
             ui.post(() -> {
                 if (current != this) return;
                 activity.evaluate("window.coveVoiceUpdate?.(" + id + "," + JSONObject.quote(phase)
-                        + "," + JSONObject.quote(text) + "," + level + "," + seconds + ")");
+                        + "," + JSONObject.quote(text) + "," + level + "," + seconds + "," + settled + ")");
             });
         }
         void capture() {
@@ -126,7 +126,7 @@ final class LocalDictation {
                 if (mic.getState() != AudioRecord.STATE_INITIALIZED) throw new IOException("microphone");
                 mic.startRecording();
                 if (mic.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) throw new IOException("microphone");
-                update("listening", "", 0, 0);
+                update("listening", "", 0, 0, false);
                 int bytes = 0;
                 // Keep capture independent from inference. Fail explicitly instead of dropping words.
                 while (!cancelled && !finish && bytes < RATE * 2 * 180) {
@@ -169,10 +169,10 @@ final class LocalDictation {
                     engine.append(frame, frame.length);
                     tick = SystemClock.elapsedRealtime();
                     bytes += frame.length;
-                    update("listening", engine.transcript(), level(frame), bytes / (2.0 * RATE));
+                    update("listening", engine.transcript(), level(frame), bytes / (2.0 * RATE), engine.settled());
                 }
                 if (error == 0 && !cancelled) {
-                    update("finishing", engine.transcript(), 0, bytes / (2.0 * RATE));
+                    update("finishing", engine.transcript(), 0, bytes / (2.0 * RATE), false);
                     words = engine.finish();
                     if (words.isEmpty()) error = R.string.speech_empty;
                 }

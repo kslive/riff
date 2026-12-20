@@ -217,7 +217,7 @@ pub(super) fn execute(job: &Job, root: &Path, input: Option<Input>) -> Result<Op
     let small = remaining.div_ceil(slots as usize) as u64 * ms < 30_000;
     let reason = if !job.sharing() {
         Some("local")
-    } else if job.peers.all().is_empty() {
+    } else if job.peers.len() == 0 {
         Some("noPeers")
     } else if small {
         Some("small")

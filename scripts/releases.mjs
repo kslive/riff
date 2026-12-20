@@ -94,6 +94,16 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      46: [
+        'Share work from any connected Mac and see dictation as you speak',
+        [
+          'Open a project chat on any connected Mac and ask Compute to run a build or test on idle Macs. Keep the primary Mac online to relay the request. Helpers still require permission and a compatible project for builds.',
+          'A single chat can use more than three subagents. Riff checks available slots across all chats on that Mac before each launch.',
+          'On Mac and Android, follow the live transcript and pause to send. Tap the pencil to keep a draft or the cross to cancel. Choose Keep as a draft in Voice control to turn off automatic sending.',
+          'On small screens, the input stays close to the working indicator when there are no background commands.',
+          'Update the Mac app, Riff Server and Android client to 0.1.36 to use these features together.',
+        ],
+      ],
       45: [
         'Folders remember their state across devices',
         [
@@ -370,6 +380,16 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      46: [
+        'Мощности с любого подключённого Мака и текст во время диктовки',
+        [
+          'Попроси в чате проекта на любом подключённом Маке передать сборку или тесты свободным Макам. Для связи оставь основной Мак включённым. Помощникам по-прежнему нужны разрешение владельца и подходящая копия проекта для сборки.',
+          'В одном чате могут работать больше трёх субагентов. Перед запуском Riff проверяет, сколько мест свободно с учётом всех чатов на этом Маке.',
+          'На Маке и Android текст виден во время диктовки. После паузы Riff отправляет сообщение. Карандаш оставит текст в черновике, крестик отменит запись. Чтобы отключить автоотправку, выбери «Оставить в черновике» в настройках голосового управления.',
+          'На небольших экранах поле ввода теперь ближе к строке «В работе», когда нет фоновых команд.',
+          'Обнови приложение для Mac, Riff Server и клиент Android до 0.1.36, чтобы все изменения работали вместе.',
+        ],
+      ],
       45: [
         'Папки запоминают своё состояние на всех устройствах',
         [

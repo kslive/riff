@@ -46,6 +46,11 @@ def progress(text):
     result = send(messages)
     assert "macs_list" in {t["name"] for t in result[1]["tools"]}
     allowed = {t["name"] for t in result[1]["tools"]}
+    if text == "worker-barrier":
+        from pathlib import Path
+        assert "worker_start" not in allowed
+        Path(".active-" + env["COVE_RUN"]).write_text(str(os.getpid()))
+        time.sleep(10)
     if text == "worker":
         assert "worker_start" not in allowed
     if not env["COVE_RUN"].startswith("chat-hub-"):
@@ -436,29 +441,43 @@ Riff.onState((choice,theme)=>{
         wait_worker(failed, "error")
         free = tool("worker_list")
         assert free["canStart"], "completed or failed launches exhausted the turn"
-        assert free["availableSlots"] == free["maxConcurrent"] == 3
+        capacity = free["availableSlots"]
+        assert capacity == free["maxConcurrent"] == free["hostLimit"] - free["hostActive"]
+        assert capacity >= 6 and free["activeWorkers"] == 0
         assert "remainingThisTurn" not in free
         assert not any(w["running"] for w in free["workers"])
-        # A fourth start in this same turn must work, including a different profile.
+        # Six genuinely overlapping processes, including multiple jobs on one profile.
         live = [
-            tool("worker_start", nonce=f"live{i}", profile=profile, task="slow")
-            for i, profile in enumerate(("kimi", "omp", "claude"))
+            tool("worker_start", nonce=f"live{i}", profile=profile, task="worker-barrier")
+            for i, profile in enumerate(("kimi", "omp", "claude", "kimi", "omp", "claude"))
         ]
-        full = tool("worker_list")
-        assert not full["canStart"] and full["availableSlots"] == 0
-        assert {w["id"] for w in full["workers"] if w["running"]} == {w["id"] for w in live}
-        tool("worker_start", False, nonce="blocked", profile="kimi", task="worker")
-        retry = tool("worker_start", nonce="live0", profile="kimi", task="slow")
+        from pathlib import Path
+        from progress_parallel import wait_for
+        markers = [Path(".active-" + w["id"]) for w in live]
+        wait_for(lambda: all(p.is_file() and p.stat().st_size for p in markers))
+        pids = {int(p.read_text()) for p in markers}
+        assert len(pids) == 6
+        for pid in pids:
+            os.kill(pid, 0)
+        for p in markers:
+            p.unlink()
+        busy = tool("worker_list")
+        assert busy["availableSlots"] == capacity - len(live)
+        assert busy["activeWorkers"] == len(live)
+        assert busy["canStart"] == (capacity > len(live))
+        assert {w["id"] for w in busy["workers"] if w["running"]} == {w["id"] for w in live}
+        assert all(tool("worker_read", id=w["id"])["worker"]["running"] for w in live)
+        retry = tool("worker_start", nonce="live0", profile="kimi", task="worker-barrier")
         assert retry["duplicate"] and retry["id"] == live[0]["id"]
         tool("worker_stop", id=live[0]["id"])
         wait_worker(live[0], "error")
-        assert tool("worker_list")["availableSlots"] == 1
+        assert tool("worker_list")["availableSlots"] == capacity - len(live) + 1
         replacement = tool("worker_start", nonce="replacement", profile="omp", task="worker")
         assert wait_worker(replacement, "done")["latest"] == "ok-worker"
         for worker in live[1:]:
             tool("worker_stop", id=worker["id"])
             wait_worker(worker, "error")
-        assert tool("worker_list")["availableSlots"] == 3
+        assert tool("worker_list")["availableSlots"] == capacity
         return "Получил три отчёта. У каждого агента свой диалог."
     state = json.loads(result[2]["content"][0]["text"])
     if not state:

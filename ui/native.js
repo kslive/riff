@@ -156,10 +156,28 @@ function nativeGo(page) {
 }
 const localSpeech = () => desktop() || android()
 let recording = null
-function endDictation(cancel) {
+function endDictation(cancel, mode = 'draft') {
   if (!recording) return
   if (cancel) recording.discard = true
+  if (recording.ending && !cancel) {
+    if (mode !== 'send') recording.ending = 'draft'
+    return
+  }
+  recording.ending = mode
   if (localSpeech()) bridge({ op: cancel ? 'voice_cancel' : 'voice_finish' }).catch(() => {})
+}
+// Only send to the room for which the mic was opened. Permission and question
+// inputs always keep their explicit submit action.
+function voiceDestination() {
+  const c = current()
+  if (s.assistant) {
+    const room = assistantRoom()
+    if (!room || room.pending) return null
+    return JSON.stringify([room.key, room.target?.host, room.target?.chat, room.text || ''])
+  }
+  if (!c || (c.live && !c.agentChat) || c.submitting || readingFiles(c) || c.permission?.question)
+    return null
+  return JSON.stringify([c.hostId, c.id, c.draft || '', (c.files || []).map((f) => f.name)])
 }
 async function nativeVoice(request = null) {
   if (localSpeech() && recording) return
@@ -168,6 +186,8 @@ async function nativeVoice(request = null) {
     chat: current()?.id,
     room: s.assistant ? assistantRoom()?.key : '',
     assistant: s.assistant,
+    destination: !request && voiceAutoSend() ? voiceDestination() : null,
+    draft: (s.assistant ? assistantRoom()?.text : current()?.draft) || '',
   }
   recording = source
   if (!localSpeech()) {
@@ -192,9 +212,13 @@ async function nativeVoice(request = null) {
   }
 }
 window.coveVoice = (t) => {
+  let auto = false
   if (recording) {
     const from = recording
     recording = null
+    auto = from.ending === 'send' && from.destination && from.destination === voiceDestination() &&
+      windowActive && !document.hidden && !s.prefs && !s.nav &&
+      (from.assistant ? assistantState.listening : s.voice) && !!$('[data-voice]')?.getClientRects().length
     if (localSpeech()) {
       s.voice = false
       assistantState.listening = false
@@ -224,13 +248,23 @@ window.coveVoice = (t) => {
       }
       return
     }
+    if ((from.ending && !auto) || document.hidden || !windowActive) {
+      return from.assistant ? receiveAssignment(t) : dictate(t)
+    }
   }
   const key = t
     .toLowerCase()
     .trim()
     .replace(/[.!?]+$/, '')
-  if (s.assistant) return receiveAssignment(t)
-  if (!voiceMode()) return dictate(t)
+  if (s.assistant) {
+    receiveAssignment(t)
+    if (auto) return sendAssistant()
+    return
+  }
+  const message = () => {
+    if (dictate(t, auto) && auto) return action('send')
+  }
+  if (!voiceMode()) return message()
   const call = /^\s*(?:рифф?|riff|ков|cove|ассистент|assistant)[\s,]+/iu.exec(t)
   if (call && assistantMac()) return receiveAssignment(t.slice(call[0].length))
   // Voice actions require a complete command. A Mac name inside a sentence is just text.
@@ -282,9 +316,9 @@ window.coveVoice = (t) => {
     }
     return action('toggle:' + command)
   }
-  return dictate(t)
+  return message()
 }
-function dictate(t) {
+function dictate(t, auto = false) {
   const c = current()
   if (c && (!s.terminal || s.terminal.chatId) && (!c.live || c.agentChat || c.status === 0)) {
     const field = $('#draft')
@@ -303,9 +337,9 @@ function dictate(t) {
       field.setSelectionRange(prefix.length, prefix.length)
       growDraft(field)
       commandMenu(field, true)
-      if (!small() && !s.popup && !s.full) field.focus({ preventScroll: true })
+      if (!auto && !small() && !s.popup && !s.full) field.focus({ preventScroll: true })
     }
-    return
+    return true
   }
   toast(tr("Скажи «покажи задачи», «открой терминал» или «покажи симуляторы»"))
 }

@@ -27,7 +27,7 @@ await pilot(engine, async ({ page, goto, click, a }) => {
       const q = cmd.request?.request || cmd.request || {}
       if (q.type === 'snapshot') return reply(qa.snapshot?.() || {})
       if (q.type?.startsWith('power_')) {
-        qa.calls.push(q)
+        qa.calls.push({ ...q, hostKey: cmd.request?.host || cmd.host })
         if (q.type === 'power_stop') {
           if (q.mode === 'cancel') {
             qa.view.job.finished = true
@@ -206,6 +206,19 @@ await pilot(engine, async ({ page, goto, click, a }) => {
     await page.locator('.toolpane').screenshot({ path: output + '-' + tag + '.png' })
   }
   await capture('idle')
+  await page.evaluate(() => {
+    qa.calls = []
+    current().hostId = qa.macs[1].host
+    s.hostId = qa.macs[1].host
+    powerPanel.sync()
+  })
+  await page.waitForFunction(() => qa.calls.some(q => q.hostKey === 'mini' && q.type === 'power_status'))
+  await shell.locator('[data-action=node-0]').first().filter({ hasText: 'Mac mini' }).waitFor()
+  await page.evaluate(() => {
+    current().hostId = qa.macs[0].host
+    s.hostId = qa.macs[0].host
+    powerPanel.sync()
+  })
   await language('en')
   await shell.getByText('Start with a chat request').waitFor()
   await checkEnglish()
@@ -276,7 +289,7 @@ await pilot(engine, async ({ page, goto, click, a }) => {
   await shell.getByText('The forecast compares', { exact: false }).waitFor()
   await checkEnglish()
   await shell.locator('[data-action=detail]').click()
-  await shell.getByText('Return to primary', { exact: true }).waitFor()
+  await shell.getByText('Return to project Mac', { exact: true }).waitFor()
   await shell.getByRole('button', { name: 'Cancel entire batch' }).waitFor()
   await capture('en-live')
   await shell.locator('[data-action=node-3]').click()

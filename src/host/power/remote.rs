@@ -1,5 +1,6 @@
 //! Direct peer RPC and measured, revocable reservations. Never follow a host
 //! supplied address or silently jump to a different grant during a job.
+use super::mesh::Endpoint;
 use super::{
     capacity::Stats,
     job::{Job, Node},
@@ -7,26 +8,24 @@ use super::{
     plan::{Candidate, TEST_BYTES},
     recipe::{self, PACKED_LIMIT},
 };
-use crate::wire::Client;
 use anyhow::{ensure, Context, Result};
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
-use std::net::{Shutdown, SocketAddr, TcpStream};
+use std::net::{Shutdown, TcpStream};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
-    Arc, Mutex,
+    Mutex,
 };
 use std::time::{Duration, Instant};
 
-const MAX_PROBES: usize = 8;
+const MAX_PROBES: usize = super::plan::MAX_HELPERS;
 pub(super) struct Remote<'a> {
     pub job: &'a Job,
     pub offer: Candidate,
     pub capabilities: BTreeMap<usize, String>,
     pub memory_mb: u32,
-    client: Arc<Client>,
-    address: SocketAddr,
+    endpoint: Endpoint,
     pub id: String,
     host: String,
     closed: AtomicBool,
@@ -70,8 +69,8 @@ fn stats(v: &Value) -> Result<Stats> {
     ensure!(s.valid() && s.slots > 0, "incompatible");
     Ok(s)
 }
-fn call(client: &Client, address: SocketAddr, op: &str, data: Value) -> Result<Value> {
-    response(link::send(client, address, op, data))
+fn call(endpoint: &Endpoint, op: &str, data: Value) -> Result<Value> {
+    response(endpoint.send(op, data, || true))
 }
 fn response(reply: Result<Value>) -> Result<Value> {
     let reply = reply.context("unavailable")?;
@@ -82,28 +81,14 @@ fn response(reply: Result<Value>) -> Result<Value> {
 }
 
 pub(super) fn probe<'a>(job: &'a Job, runtime: &str) -> Vec<Remote<'a>> {
-    let mut peers: Vec<_> = job
-        .peers
-        .all()
-        .into_iter()
-        .map(|(host, c)| (link::endpoint(&c, &host), host, c))
-        .collect();
-    peers.sort_by_key(|(address, ..)| address.is_none());
+    let mut peers = job.peers.entries();
+    peers.sort_by_key(|(_, _, endpoint)| endpoint.is_none());
     let names = peers
         .iter()
-        .enumerate()
-        .map(|(i, (address, _, c))| {
-            let name = c.metadata["name"]
-                .as_str()
-                .unwrap_or("Mac")
-                .chars()
-                .filter(|c| !c.is_control())
-                .take(48)
-                .collect();
-            let status = if address.is_none() {
+        .map(|(_, name, endpoint)| {
+            let name = name.chars().filter(|c| !c.is_control()).take(48).collect();
+            let status = if endpoint.is_none() {
                 "lan"
-            } else if i >= MAX_PROBES {
-                "limited"
             } else {
                 "checking"
             };
@@ -118,35 +103,42 @@ pub(super) fn probe<'a>(job: &'a Job, runtime: &str) -> Vec<Remote<'a>> {
         v.peers = names;
         v.phase = "assessing";
     });
-    std::thread::scope(|s| {
-        let handles: Vec<_> = peers
-            .into_iter()
-            .enumerate()
-            .take(MAX_PROBES)
-            .filter_map(|(index, (address, host, c))| Some((index, address?, host, c)))
-            .map(|(index, address, host, c)| {
-                s.spawn(move || {
-                    let result = Remote::assess(job, host, c, address, index, runtime);
-                    if let Err(e) = &result {
-                        job.edit(|v| v.peers[index].status = super::reason(e));
-                    }
-                    result.ok()
+    // Bound the number of simultaneous surveys, not the set of paired Macs
+    // we consider. The only compatible checkout might be in a later group.
+    let mut candidates = peers
+        .into_iter()
+        .enumerate()
+        .filter_map(|(index, (host, _, endpoint))| Some((index, host, endpoint?)));
+    let mut offers = Vec::new();
+    while job.sharing() {
+        let group: Vec<_> = candidates.by_ref().take(MAX_PROBES).collect();
+        if group.is_empty() {
+            break;
+        }
+        std::thread::scope(|s| {
+            let handles: Vec<_> = group
+                .into_iter()
+                .map(|(index, host, endpoint)| {
+                    s.spawn(move || {
+                        let result = Remote::assess(job, host, endpoint, index, runtime);
+                        if let Err(e) = &result {
+                            job.edit(|v| v.peers[index].status = super::reason(e));
+                        }
+                        result.ok()
+                    })
                 })
-            })
-            .collect();
-        handles
-            .into_iter()
-            .filter_map(|h| h.join().ok().flatten())
-            .collect()
-    })
+                .collect();
+            offers.extend(handles.into_iter().filter_map(|h| h.join().ok().flatten()));
+        });
+    }
+    offers
 }
 
 impl<'a> Remote<'a> {
     fn assess(
         job: &'a Job,
         host: String,
-        client: Arc<Client>,
-        address: SocketAddr,
+        endpoint: Endpoint,
         index: usize,
         runtime: &str,
     ) -> Result<Self> {
@@ -155,7 +147,7 @@ impl<'a> Remote<'a> {
         if job.kind == recipe::Kind::Project && runtime != super::project::PROBE {
             data["tasks"] = job.edit(|v| json!(v.tasks.iter().map(|t| t.slot).collect::<Vec<_>>()));
         }
-        let probe = call(&client, address, "probe", data.clone())?;
+        let probe = call(&endpoint, "probe", data.clone())?;
         let capabilities = if data["tasks"].is_array() {
             let list: Vec<(usize, String)> =
                 serde_json::from_value(probe["capabilities"].clone()).context("incompatible")?;
@@ -186,8 +178,7 @@ impl<'a> Remote<'a> {
                 round_trip_ms: 0,
             },
             host,
-            client,
-            address,
+            endpoint,
             id,
             closed: AtomicBool::new(false),
             released: AtomicBool::new(false),
@@ -196,8 +187,7 @@ impl<'a> Remote<'a> {
         ensure!(r.live(), "released");
         let begin = Instant::now();
         let received = call(
-            &r.client,
-            r.address,
+            &r.endpoint,
             "rate",
             json!({"id":r.id,"pad":"x".repeat(TEST_BYTES)}),
         )?;
@@ -215,15 +205,11 @@ impl<'a> Remote<'a> {
     pub fn live(&self) -> bool {
         self.job.sharing()
             && !self.closed.load(Ordering::Acquire)
-            && self
-                .job
-                .peers
-                .client(&self.host)
-                .is_ok_and(|c| Arc::ptr_eq(&c, &self.client))
+            && self.endpoint.live(&self.job.peers, &self.host)
     }
     fn refresh(&self, op: &str) -> Result<()> {
         ensure!(self.live(), "released");
-        let data = call(&self.client, self.address, op, json!({"id":self.id}))?;
+        let data = call(&self.endpoint, op, json!({"id":self.id}))?;
         let stats = stats(&data)?;
         ensure!(stats.slots == self.offer.slots, "capacity");
         self.job.edit(|v| {
@@ -291,14 +277,24 @@ impl<'a> Remote<'a> {
     }
     fn release(&self) -> Result<()> {
         if !self.released.swap(true, Ordering::AcqRel) {
-            let ack = call(&self.client, self.address, "release", json!({"id":self.id}))?;
+            let ack = call(&self.endpoint, "release", json!({"id":self.id}))?;
             ensure!(ack["released"] == true, "unavailable");
         }
         Ok(())
     }
+    fn execute(&self, index: usize, op: &str, data: Value) -> Result<Value> {
+        match &self.endpoint {
+            Endpoint::Direct(client, address) => self.flights.track(
+                index,
+                link::connect(*address).context("unavailable")?,
+                || self.live(),
+                |socket| response(link::exchange(client, socket, op, data)),
+            ),
+            Endpoint::Via(..) => response(self.endpoint.send(op, data, || self.live())),
+        }
+    }
     pub fn project_call(&self, index: usize, offset: Option<u64>) -> Result<Value> {
         ensure!(self.live(), "released");
-        let socket = link::connect(self.address).context("unavailable")?;
         let mut data = json!({"id":self.id,"index":index});
         let op = if let Some(n) = offset {
             data["offset"] = json!(n);
@@ -306,12 +302,7 @@ impl<'a> Remote<'a> {
         } else {
             "project"
         };
-        let out = self.flights.track(
-            index,
-            socket,
-            || self.live(),
-            |socket| response(link::exchange(&self.client, socket, op, data)),
-        )?;
+        let out = self.execute(index, op, data)?;
         ensure!(self.live(), "released");
         ensure!(
             out["id"] == self.id
@@ -323,14 +314,8 @@ impl<'a> Remote<'a> {
     }
     pub fn unit(&self, index: usize, hash: &str, packed: &[u8]) -> Result<Vec<u8>> {
         ensure!(self.live(), "released");
-        let socket = link::connect(self.address).context("unavailable")?;
         let data = json!({"id":self.id,"index":index,"hash":hash,"body":B64.encode(packed)});
-        let out = self.flights.track(
-            index,
-            socket,
-            || self.live(),
-            |socket| response(link::exchange(&self.client, socket, "work", data)),
-        )?;
+        let out = self.execute(index, "work", data)?;
         ensure!(self.live(), "released");
         ensure!(
             out["id"] == self.id && out["index"] == index && out["input"] == hash,

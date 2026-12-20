@@ -19,6 +19,9 @@ struct Peer {
 }
 impl Peer {
     fn pair(peers: &Directory, name: &str) -> Self {
+        Self::new(peers, name, false)
+    }
+    fn new(peers: &Directory, name: &str, primary: bool) -> Self {
         let temp = tempfile::tempdir().unwrap();
         let options = Options {
             root: temp.path().into(),
@@ -34,6 +37,9 @@ impl Peer {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         listener.set_nonblocking(true).unwrap();
         let (mut host, invites) = Host::create(options, listener.local_addr().unwrap(), 1).unwrap();
+        if primary {
+            host.enable_primary()
+        }
         host.helper.meter = Meter::free();
         host.helper.enable(true);
         let host = Arc::new(host);
@@ -92,7 +98,7 @@ fn request(dir: &tempfile::TempDir, peers: &Directory, count: usize) -> Request 
             files: Some(files),
             manifest: None,
         }),
-        peers: peers.clone(),
+        peers: peers.clone().into(),
         owner: "room".into(),
         turn: "t1".into(),
         kind: Kind::Png,
@@ -116,6 +122,31 @@ fn wait(pool: &Pool, condition: impl Fn(&Value) -> bool) -> Value {
 }
 fn finished(pool: &Pool) -> Value {
     wait(pool, |v| v["finished"] == true)
+}
+
+#[test]
+fn survey_finds_the_only_idle_peer_beyond_the_first_group() {
+    let dir = tempfile::tempdir().unwrap();
+    let peers = Directory::default();
+    let hosts = (0..=super::plan::MAX_HELPERS)
+        .map(|_| Peer::pair(&peers, "Helper"))
+        .collect::<Vec<_>>();
+    let last = peers.all().pop().unwrap().0;
+    for h in &hosts {
+        h.host.helper.enable(h.host.own_key() == last);
+    }
+    let mut r = request(&dir, &peers, 0);
+    r.input = None;
+    let pool = Pool::default();
+    pool.begin(r).unwrap();
+    let result = finished(&pool);
+    let states = result["peers"].as_array().unwrap();
+    assert_eq!(states.len(), hosts.len());
+    assert_eq!(states.last().unwrap()["status"], "free");
+    assert_eq!(
+        states.iter().filter(|s| s["status"] == "disabled").count(),
+        hosts.len() - 1
+    );
 }
 
 #[test]
@@ -371,7 +402,7 @@ fn remembered_primary_cleans_only_recorded_outputs_after_restart() {
     fs::create_dir(&folder).unwrap();
     fs::write(folder.join("keep.txt"), "keep").unwrap();
     let host = open();
-    let pool = host.chats.power().unwrap();
+    let pool = host.chats.power();
     pool.begin(request(&tmp, &Directory::default(), 2)).unwrap();
     let v = finished(pool);
     let path = root.join(v["result"].as_str().unwrap());
@@ -401,4 +432,97 @@ fn remembered_primary_cleans_only_recorded_outputs_after_restart() {
             .unwrap()["outputs"],
         0
     );
+}
+
+// Three separate hosts with only the primary's two original pairings.
+// Neither secondary has direct credentials, endpoint hints or a local hub.
+fn cluster() -> (Peer, Peer, Peer, super::mesh::Peers) {
+    let primary = Peer::new(&Directory::default(), "Primary", true);
+    let links = primary.host.primary.as_ref().unwrap();
+    let source = Peer::pair(links, "Project");
+    let helper = Peer::pair(links, "Helper");
+    let device = source.host.registry.lock().unwrap().grants[0]
+        .device
+        .clone();
+    super::mesh::start(&primary.host);
+    let started = Instant::now();
+    loop {
+        if let Some(peers) = source.host.chats.network().peers(&device) {
+            assert!(source.host.chats.network().peers("other").is_none());
+            assert_eq!(peers.len(), 2);
+            assert!(peers
+                .entries()
+                .iter()
+                .all(|(k, _, _)| k != &source.host.own_key()));
+            return (primary, source, helper, peers);
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "pairing not visible"
+        );
+        std::thread::sleep(Duration::from_millis(5))
+    }
+}
+#[test]
+fn secondary_reaches_idle_primary_and_other_secondary_over_existing_pairings() {
+    let (main, source, helper, peers) = cluster();
+    let pool = source.host.chats.power();
+    let mut batch = request(&source._state, &Directory::default(), 128);
+    batch.peers = peers;
+    pool.begin(batch).unwrap();
+    let result = finished(pool);
+    assert_eq!(result["phase"], "done", "{result}");
+    assert_eq!(result["completed"], 128);
+    let ui = pool.read(None);
+    for name in ["Helper", "Primary"] {
+        let n = ui["peers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["name"] == name)
+            .unwrap();
+        assert!(n["completed"].as_u64().unwrap() > 0, "{ui}");
+        assert_eq!(n["status"], "released", "{ui}");
+    }
+    for p in [&main, &helper] {
+        assert!(!p.host.helper.busy());
+    }
+    assert!(source
+        ._state
+        .path()
+        .join(result["result"].as_str().unwrap())
+        .is_file());
+}
+#[test]
+fn secondary_cannot_route_other_requests_or_borrow_another_grant() {
+    let (main, source, helper, peers) = cluster();
+    for (_, _, e) in peers.entries() {
+        let e = e.unwrap();
+        for op in [
+            "turn",
+            "space",
+            "route",
+            "power_link",
+            "power_permission",
+            "lease",
+            "release",
+            "work",
+            "project",
+        ] {
+            let value = e
+                .send(op, json!({"id":"other","action":"clear"}), || true)
+                .unwrap();
+            assert!(value["reason"].is_string(), "{op} {value}");
+        }
+    }
+    assert!(super::super::routes::allow(&json!({"type":"power_link"})).is_err());
+    assert!(super::super::routes::allow(&json!({"type":"power_result"})).is_err());
+    assert!(!main.host.helper.busy());
+    assert!(!helper.host.helper.busy());
+    let owner = source.host.registry.lock().unwrap().grants[0]
+        .device
+        .clone();
+    source.host.chats.network().forget(Some(&owner));
+    assert_eq!(peers.len(), 0);
+    assert!(source.host.chats.network().peers(&owner).is_none());
 }

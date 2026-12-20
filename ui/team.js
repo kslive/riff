@@ -140,7 +140,6 @@ function requestedProfiles(c) {
   }
   return matches
     .sort((a, b) => a[0] - b[0])
-    .slice(0, 3)
     .map((v) => v[1])
 }
 // An ordinary conversation permits a coordinator to interpret the actual
@@ -177,7 +176,7 @@ function requestsWorkers(c) {
     requestedProfiles(c).length
   )
     return true
-  return /(?:запусти|используй|подключи|назначь|привлеки|делегируй|позови|поручи|создай|вызови)\s+(?:(?:до\s+)?(?:\d|тр[её]х|двух|нескольких|пару|тр[оё]их)\s+)?с[ау]б[ -]?агент|(?:с|через|включи|запусти|используй) оркестрац|\b(?:use|launch|spawn|call)\s+(?:[1-3]\s+)?sub[ -]?agents?\b/i.test(
+  return /(?:запусти|используй|подключи|назначь|привлеки|делегируй|позови|поручи|создай|вызови)\s+(?:(?:до\s+)?(?:\d+|тр[её]х|двух|нескольких|пару|тр[оё]их|четыр[её]х|пяти|шести)\s+)?с[ау]б[ -]?агент|(?:с|через|включи|запусти|используй) оркестрац|\b(?:use|launch|spawn|call)\s+(?:\d+\s+)?sub[ -]?agents?\b/i.test(
     text,
   )
 }
@@ -189,7 +188,6 @@ function teamExample(c = demos[0], profiles = null, fixture = true) {
     ? profiles
     : choices
         .filter((v) => v.label !== c.provider)
-        .slice(0, 3)
         .map((v) => v.id)
   c.teamExample = fixture
   if (!workersOf(c).length) {
@@ -198,10 +196,11 @@ function teamExample(c = demos[0], profiles = null, fixture = true) {
       [tr("Переход между экранами"), tr("Проверяю поворот и смену окна на Fold."), 1],
       [tr("Внешний экран"), tr("При складывании есть два варианта."), 0],
     ]
-    ids.slice(0, 3).forEach((key, i) => {
+    const selected = fixture ? ids.slice(0, items.length) : ids
+    selected.forEach((key, i) => {
       const v = choices.find((v) => v.id === key)
       if (!v) return
-      let [title, note, status] = items[i]
+      let [title, note, status] = items[i] || []
       if (!fixture) {
         status = 1
         note = tr("В работе")
@@ -210,8 +209,8 @@ function teamExample(c = demos[0], profiles = null, fixture = true) {
       const child = {
         ...demos[1],
         id: 'worker-' + randomId(),
-        updated: ago(3 - i),
-        began: ago(6 - i),
+        updated: ago(selected.length - i),
+        began: ago(selected.length + 3 - i),
         hostId: p.host,
         hostLabel: p.name,
         project: c.project,

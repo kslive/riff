@@ -2,7 +2,7 @@
 //! The caller cannot select its parent, a different host, or a program path.
 mod compute;
 
-use super::{worker_slots, Chats, Options, Task, MAX_CONCURRENT_WORKERS};
+use super::{agent_capacity, worker_slots, Chats, Options, Task};
 use crate::host::journal::id;
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::{json, Value};
@@ -63,6 +63,8 @@ impl Control {
         let origin = path.clone();
         let hub = chats.1.clone();
         let store = chats.2.clone();
+        let pool = chats.power().clone();
+        let network = chats.network().clone();
         std::thread::Builder::new()
             .name("cove-chat".into())
             .spawn(move || {
@@ -71,7 +73,13 @@ impl Control {
                         break;
                     }
                     let Some(state) = weak.upgrade() else { break };
-                    let chats = Chats(state, hub.clone(), store.clone());
+                    let chats = Chats(
+                        state,
+                        hub.clone(),
+                        store.clone(),
+                        pool.clone(),
+                        network.clone(),
+                    );
                     let mut out = &connection;
                     let reply = receive(&connection, 3)
                         .and_then(|call| chats.route(&opts, &parent, &call, &origin));
@@ -238,10 +246,16 @@ impl Chats {
             return self.illustrate(parent, turn, arg);
         }
         if name == "macs_list" {
+            let source = owner.dispatch.power_source.clone();
             drop(all);
             let mut rows = self.1.get().map(|h| h.peers.list()).unwrap_or_default();
             if let Some(h) = self.1.get() {
                 rows.insert(0,json!({"host":h.own,"name":crate::host::preferences::Preferences::load(options)?.name(options),"local":true}));
+            } else {
+                rows = self.network().list(
+                    &source,
+                    crate::host::preferences::Preferences::load(options)?.name(options),
+                );
             }
             return Ok(
                 json!({"connected":rows,"nearby":crate::host::network::scan(Duration::from_millis(650)).unwrap_or_default()}),
@@ -382,8 +396,10 @@ impl Chats {
                     row
                 })
                 .collect();
+            let capacity = agent_capacity();
+            let running = workers().filter(|t| t.running).count();
             let slots = if owner.delegating && !profiles.is_empty() {
-                worker_slots(&all, parent)
+                worker_slots(&all, capacity)
             } else {
                 0
             };
@@ -391,7 +407,8 @@ impl Chats {
                 "canStart": slots > 0,
                 "coordinator":{"profile":owner.session.profile,"model":owner.session.model,
                     "effort":owner.session.effort,"serviceTier":owner.session.service_tier,"permissionMode":owner.session.permission_mode},
-                "maxConcurrent": MAX_CONCURRENT_WORKERS,
+                "hostLimit":capacity, "hostActive":all.values().filter(|t| t.running).count(),
+                "activeWorkers":running, "maxConcurrent":running+slots,
                 "availableSlots": slots,
                 "profiles": profiles,
                 "workers": workers().map(summary).collect::<Vec<_>>()
@@ -451,14 +468,116 @@ impl Chats {
 
 #[cfg(test)]
 mod tests {
-    use super::super::MAX_ACTIVE_AGENTS;
     use super::*;
     use std::collections::BTreeMap;
 
     #[test]
+    fn project_chat_can_only_use_the_grant_that_delivered_the_turn() {
+        let temp = tempfile::tempdir().unwrap();
+        let options = Options {
+            root: temp.path().into(),
+            state: temp.path().into(),
+            panels: None,
+            name: "Project".into(),
+            devices: false,
+            desktop: None,
+            quotas: false,
+            profiles: vec![],
+            scanner: None,
+        };
+        let chats = Chats::default();
+        let key = "chat-source";
+        let control = Control::spawn(key.into(), &chats, options.clone()).unwrap();
+        let origin = control.path.clone();
+        let device = "project-mac";
+        let mut owner = Task {
+            running: true,
+            control: Some(control),
+            ..Task::default()
+        };
+        owner.session.id = key.into();
+        owner.dispatch.active = "turn1".into();
+        owner.dispatch.power =
+            crate::host::power::Intent::user("Check idle Macs for C++ compilation");
+        owner.dispatch.power_source = "other".into();
+        chats.0.lock().unwrap().insert(key.into(), owner);
+        let route = |name: &str, args: Value| {
+            chats.route(
+                &options,
+                key,
+                &json!({"key":key, "name":name, "args":args}),
+                &origin,
+            )
+        };
+        let network = chats.network().clone();
+        let lane = "a".repeat(22);
+        let incoming = std::thread::spawn(move || {
+            let req = network
+                .receive(
+                    "project",
+                    device,
+                    &json!({
+                        "type":"power_link","v":1,"lane":lane,
+                        "nodes":[{"host":"b".repeat(43),"name":"Remote"}]
+                    }),
+                )
+                .unwrap();
+            assert_eq!(req["op"], "probe");
+            network
+                .receive(
+                    "project",
+                    device,
+                    &json!({"type":"power_result","v":1,
+                "lane":lane,"id":req["id"],"result":{"reason":"disabled"}}),
+                )
+                .unwrap();
+        });
+        let start = std::time::Instant::now();
+        while !chats.network().available() {
+            assert!(start.elapsed() < Duration::from_secs(3));
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(route("power_read", json!({})).unwrap()["paired"], 0);
+        assert!(route("power_assess", json!({"kind":"png"})).is_err());
+        chats
+            .0
+            .lock()
+            .unwrap()
+            .get_mut(key)
+            .unwrap()
+            .dispatch
+            .power_source = device.into();
+        let read = route("power_read", json!({})).unwrap();
+        assert_eq!(read["paired"], 1);
+        assert_eq!(read["canAssess"], true);
+        assert_eq!(read["canStart"], false);
+        assert!(route(
+            "power_start",
+            json!({"kind":"png","files":["a.png","b.png"]})
+        )
+        .is_err());
+        route("power_assess", json!({"kind":"png"})).unwrap();
+        incoming.join().unwrap();
+        while !route("power_read", json!({})).unwrap()["job"]["finished"]
+            .as_bool()
+            .unwrap_or(false)
+        {
+            assert!(start.elapsed() < Duration::from_secs(5));
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let read = route("power_read", json!({})).unwrap();
+        assert_eq!(read["job"]["phase"], "assessed");
+        assert_eq!(read["job"]["peers"][0]["status"], "disabled");
+        assert_eq!(read["canAssess"], false);
+        chats.network().forget(Some(device));
+        assert_eq!(route("power_read", json!({})).unwrap()["paired"], 0);
+    }
+
+    #[test]
     fn slots_follow_live_children_and_shared_host_capacity() {
         let mut tasks = BTreeMap::new();
-        for i in 0..MAX_ACTIVE_AGENTS {
+        let capacity = 12;
+        for i in 0..capacity {
             let mut task = Task {
                 running: true,
                 ..Task::default()
@@ -466,14 +585,21 @@ mod tests {
             task.session.parent = Some(if i < 3 { "first" } else { "other" }.into());
             tasks.insert(i.to_string(), task);
         }
-        assert_eq!(worker_slots(&tasks, "unused"), 0);
-        tasks.values_mut().last().unwrap().running = false;
-        assert_eq!(worker_slots(&tasks, "unused"), 1);
-        assert_eq!(worker_slots(&tasks, "first"), 0);
+        assert_eq!(worker_slots(&tasks, capacity), 0);
+        assert_eq!(worker_slots(&tasks, 20), 8);
+        tasks.get_mut("11").unwrap().running = false;
+        assert_eq!(worker_slots(&tasks, capacity), 1);
         tasks["0"].stop.store(true, Ordering::Relaxed);
-        assert_eq!(worker_slots(&tasks, "first"), 0);
+        assert_eq!(worker_slots(&tasks, capacity), 1);
         tasks.get_mut("0").unwrap().running = false;
-        assert_eq!(worker_slots(&tasks, "first"), 1);
-        assert_eq!(worker_slots(&tasks, "unused"), 2);
+        assert_eq!(worker_slots(&tasks, capacity), 2);
+        for i in 3..capacity {
+            tasks.get_mut(&i.to_string()).unwrap().running = false;
+        }
+        assert_eq!(worker_slots(&tasks, capacity), 10);
+        for i in capacity..super::super::MAX_SESSIONS {
+            tasks.insert(i.to_string(), Task::default());
+        }
+        assert_eq!(worker_slots(&tasks, capacity), 0);
     }
 }

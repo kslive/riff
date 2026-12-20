@@ -30,7 +30,7 @@ const powerView = (() => {
   function status(code) {
     const labels = {
       idle: uiLabel('Подключён', 'Connected'),
-      source: uiLabel('Основной Мак', 'Primary Mac'),
+      source: uiLabel('Мак проекта', 'Project Mac'),
       preparing: uiLabel('Проверка файлов', 'Validating inputs'),
       checking: uiLabel('Оценка', 'Assessing'),
       measuring: uiLabel('Пробный запуск', 'Local sample'),
@@ -95,8 +95,8 @@ const powerView = (() => {
   function explanation(job, available) {
     if (!available)
       return uiLabel(
-        'Для распределения нужен чат на основном Маке с поддержкой «Мощностей».',
-        'Start from a project chat on a primary Mac that supports Compute.',
+        'Проверь подключение Маков к одной локальной сети и обнови Riff на каждом из них.',
+        'Check that your Macs share one LAN and run an up-to-date version of Riff.',
       )
     if (!job)
       return uiLabel(
@@ -126,7 +126,7 @@ const powerView = (() => {
         ),
         duplicate: uiLabel('В списке есть повторяющиеся файлы.', 'The batch contains duplicate files.'),
         manifest: uiLabel('Проверь JSON со списком путей.', 'Check the JSON list of input paths.'),
-        disk: uiLabel('Освободи место на основном Маке.', 'Free up space on the primary Mac.'),
+        disk: uiLabel('Освободи место на Маке проекта.', 'Free up space on the project Mac.'),
         write: uiLabel(
           'Не удалось сохранить результат в проекте.',
           'Could not save the output in the project folder.',
@@ -177,38 +177,38 @@ const powerView = (() => {
       )
     if (job.assessment)
       return uiLabel(
-        'Только оценка. Файлы проекта остались на основном Маке. Перед запуском Riff проверит доступность заново.',
-        'Assessment only. All files stayed on the primary Mac. Riff will check availability again before sharing work.',
+        'Только оценка. Файлы проекта остались на Маке проекта. Перед запуском Riff проверит доступность заново.',
+        'Assessment only. All files stayed on the project Mac. Riff will check availability again before sharing work.',
       )
     if (job.reason === 'local' || job.localOnly)
       return uiLabel(
-        'Оставшаяся работа передана основному Маку.',
-        'Remaining work was returned to the primary Mac.',
+        'Оставшаяся работа передана Маку проекта.',
+        'Remaining work was returned to the project Mac.',
       )
     if (job.reason === 'small')
       return uiLabel(
         'По пробному запуску вся оставшаяся партия займёт меньше 30 секунд. Передача не окупится.',
-        'The first file took so little time that the rest should take under 30 seconds on the primary Mac.',
+        'The first file took so little time that the rest should take under 30 seconds on the project Mac.',
       )
     if (job.reason === 'noHelp' || job.reason === 'noPeers')
       return job.finished
         ? uiLabel(
-            'Свободных Маков не было. Основной Мак обработал все файлы.',
-            'No helpers were available. The primary Mac processed all files.',
+            'Свободных Маков не было. Мак проекта обработал все файлы.',
+            'No helpers were available. The project Mac processed all files.',
           )
         : uiLabel(
             'Подходящих свободных Маков нет. Партия обрабатывается локально.',
-            'No helpers are available. The primary Mac is processing the batch.',
+            'No helpers are available. The project Mac is processing the batch.',
           )
     if (job.reason === 'unprofitable')
       return uiLabel(
         'С учётом передачи ожидаемый выигрыш меньше 30 секунд или 15%. Выбрана локальная обработка.',
-        'After transfers, the estimated savings fall below 30 seconds or 15%. Work stays on the primary Mac.',
+        'After transfers, the estimated savings fall below 30 seconds or 15%. Work stays on the project Mac.',
       )
     if (job.retries)
       return uiLabel(
-        'Часть работы вернулась на основной Мак. Готовые файлы приняты один раз.',
-        'Some work returned to the primary Mac. Each result was accepted once.',
+        'Часть работы вернулась на Мак проекта. Готовые файлы приняты один раз.',
+        'Some work returned to the project Mac. Each result was accepted once.',
       )
     if (job.phase === 'done')
       return uiLabel(
@@ -218,7 +218,7 @@ const powerView = (() => {
     if (job.phase === 'sharing')
       return uiLabel(
         'Маки получают по одному файлу на процесс. Если владелец вернётся, оставшаяся работа продолжится здесь.',
-        'Each process handles one file at a time. If an owner returns, the primary Mac takes over unfinished work.',
+        'Each process handles one file at a time. If an owner returns, the project Mac takes over unfinished work.',
       )
     return uiLabel(
       'Проверяем независимые файлы и измеряем время локальной обработки.',
@@ -422,7 +422,7 @@ const powerView = (() => {
     const why = explanation(job, available)
     const estimate = job?.estimate
     if (!job)
-      return `<div class="impact intro"><strong>${available ? uiLabel('Запуск по просьбе в чате', 'Start with a chat request') : uiLabel('Нужен основной Мак', 'Primary Mac required')}</strong><p>${why}</p></div>`
+      return `<div class="impact intro"><strong>${available ? uiLabel('Запуск по просьбе в чате', 'Start with a chat request') : uiLabel('Нет связи с другими Маками', 'No Compute connection')}</strong><p>${why}</p></div>`
     if (job.finished && !job.assessment && job.phase === 'done') {
       const used = (job.peers || []).filter((p) => p.completed > 0).length
       return `<div class="impact"><div class="section-title"><strong>${uiLabel('Помогали', 'Helpers')} · ${used}</strong><span>${uiLabel('Время', 'Elapsed')} ${fmt(job.elapsedSeconds)}</span></div><p>${why}</p></div>`
@@ -430,7 +430,7 @@ const powerView = (() => {
     if (!estimate?.savedSeconds || job.localOnly || job.finished || job.reason)
       return `<div class="impact"><p>${why}</p></div>`
     const forecast = `<span><small>${uiLabel('Прогноз для остатка', 'Estimated time left')}</small><b><s>${fmt(estimate.localSeconds)}</s>${ic('arrow', 13)}${fmt(estimate.sharedSeconds)}</b></span><span><small>${uiLabel('Экономия', 'Est. savings')}</small><b class="benefit">${fmt(estimate.savedSeconds)}</b></span>${ic('right', 13)}`
-    return `<div class="impact">${button('detail', uiLabel('Как рассчитан прогноз', 'How the forecast works'), forecast, 'effect', 'aria-expanded="' + detail + '"')}${detail ? `<p>${uiLabel('Сравниваем пробную операцию на основном Маке с работой в несколько потоков с учётом времени передачи. Минимальный выигрыш — 30 секунд и 15%.', 'The forecast compares the local sample against parallel work including transfer time. Sharing requires savings of at least 30 seconds and 15%.')}</p>` : ''}</div>`
+    return `<div class="impact">${button('detail', uiLabel('Как рассчитан прогноз', 'How the forecast works'), forecast, 'effect', 'aria-expanded="' + detail + '"')}${detail ? `<p>${uiLabel('Сравниваем пробную операцию на Маке проекта с работой в несколько потоков с учётом времени передачи. Минимальный выигрыш — 30 секунд и 15%.', 'The forecast compares the local sample against parallel work including transfer time. Sharing requires savings of at least 30 seconds and 15%.')}</p>` : ''}</div>`
   }
   function rack(nodes, job, available) {
     const items = nodes
@@ -539,8 +539,8 @@ const powerView = (() => {
       active && !job.localOnly && !job.assessment && ['sharing', 'assessing', 'measuring'].includes(job.phase)
         ? button(
             'local',
-            job.kind === 'project' ? uiLabel('Остановить задания и сохранить полученное', 'Stop tasks and keep verified outputs') : uiLabel('Продолжить на основном Маке', 'Continue on the primary Mac'),
-            ic('recall', 13) + (job.kind === 'project' ? uiLabel('Сохранить готовое', 'Keep completed') : uiLabel('Вернуть на основной', 'Return to primary')),
+            job.kind === 'project' ? uiLabel('Остановить задания и сохранить полученное', 'Stop tasks and keep verified outputs') : uiLabel('Продолжить на Маке проекта', 'Continue on the project Mac'),
+            ic('recall', 13) + (job.kind === 'project' ? uiLabel('Сохранить готовое', 'Keep completed') : uiLabel('Вернуть на Мак проекта', 'Return to project Mac')),
             'recall',
           )
         : ''

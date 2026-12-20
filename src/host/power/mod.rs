@@ -5,6 +5,7 @@ mod consent;
 mod helper;
 mod job;
 pub(super) mod link;
+pub(super) mod mesh;
 mod outputs;
 mod plan;
 mod project;
@@ -106,7 +107,7 @@ pub(super) struct Scope<'a> {
     pub turn: &'a str,
     pub stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub root: std::path::PathBuf,
-    pub peers: super::routes::Directory,
+    pub peers: mesh::Peers,
 }
 
 impl Pool {
@@ -170,8 +171,8 @@ impl Host {
     }
     pub(super) fn compute_panel(&self, owner: bool) -> Value {
         let pool = self.chats.power();
-        json!({"coordinator":pool.is_some(),"manage":owner && self.vault.is_some(),"storageVersion":1,
-            "helper":self.helper.status(),"job":pool.map(|p|p.read(None)),
+        json!({"coordinator":self.primary.is_some() || self.chats.network().available(),"manage":owner && self.vault.is_some(),"storageVersion":1,
+            "helper":self.helper.status(),"job":pool.read(None),
             "projects":owner.then(||self.project_grants())})
     }
 }

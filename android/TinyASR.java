@@ -106,6 +106,7 @@ final class TinyASR implements AutoCloseable {
             }
         }
     }
+    boolean settled() { return committed.length() > 0 && provisional.isEmpty(); }
     String transcript() { return (committed + " " + provisional).trim(); }
     void append(byte[] pcm, int bytes) throws Exception {
         if (bytes < 2 || bytes > 10240 || bytes % 2 != 0) throw new IOException("audio");

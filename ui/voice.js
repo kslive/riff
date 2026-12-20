@@ -1,5 +1,4 @@
-// The bridge owns a recording until the final text or cancellation. Partial results
-// are transient. Nothing here submits a turn, edits the draft or repaints a panel.
+// Interim text stays on screen. Only a final native result can enter the send path.
 function voiceClock(seconds) {
   return [Math.floor(seconds / 60), Math.floor(seconds) % 60]
     .map((n) => String(n).padStart(2, '0'))
@@ -7,18 +6,22 @@ function voiceClock(seconds) {
 }
 function voiceStage(hub = false, target = '') {
   const phase = recording?.phase || (edition === 'native' ? 'waiting' : 'listening')
-  const title = voicePhase(phase)
-  const label = edition === 'native' ? tr("Готово") : tr("Вставить пример")
+  const title = voiceStatus(recording, phase)
+  const label = edition === 'native' ? tr("Оставить в черновике") : tr("Вставить пример")
   const words = recording?.words || ''
   const cancel = btn(hub ? 'hub-cancel' : 'voicecancel', 'x', tr("Отменить диктовку"), 'voice-discard', 20)
-  const done = btn(hub ? 'hub-transcript' : 'voiceok', 'check', label, 'send voice-done', 20)
+  const done = btn(hub ? 'hub-transcript' : 'voiceok', 'pencil', label, 'send voice-done', 20)
   const timer = `<time data-voice-time>${voiceClock(recording?.seconds || 0)}</time>`
   const source = android() ? tr("TinyASR · На устройстве") : desktop() ? tr("TinyASR · На этом Маке") : tr("Диктовка")
-  const caption = `<div data-voice-words data-source="${esc(source)}" dir="auto">${esc(words)}</div>`
+  const caption = `<div data-voice-words data-source="${esc(tr("Говори, текст появится здесь"))}" dir="auto" aria-live="polite">${esc(words)}</div>`
   const status = `<span data-voice-phase role="status">${title}</span>`
   const bars = `<canvas width="248" height="44" data-voice-level aria-hidden="true"></canvas>`
   if (!hub)
-    return `<div class="dictation-strip" data-independent data-voice>${caption}<div>${cancel}${status}${bars}${timer}${done}</div></div>`
+    return `<div class="dictation-strip" data-independent data-voice>
+      ${recording?.draft ? `<div class="dictation-draft" dir="auto">${esc(recording.draft)}</div>` : ''}
+      ${caption}
+      <div>${cancel}${status}${timer}${done}</div>
+    </div>`
   return `<section class="voice-stage" data-independent data-voice>
     <div class="voice-focus">
       <canvas width="420" height="420" data-voice-orb aria-hidden="true"></canvas>
@@ -36,10 +39,33 @@ function voicePhase(phase) {
     { waiting: tr("Подключаю микрофон"), listening: tr("Слушаю"), finishing: tr("Завершаю запись") }[phase] || ''
   )
 }
-window.coveVoiceUpdate = (id, phase, words, level, seconds) => {
+function voiceStatus(src, phase) {
+  if (src?.ending === 'send') return tr("Отправляю…")
+  if (phase !== 'listening' || !src?.destination) return voicePhase(phase)
+  if (src.quiet >= 0.4) return tr("Отправка через {0} с", 1)
+  return tr("Отправлю после паузы")
+}
+// TinyASR commits at a phrase boundary, including pauses between sentences.
+// Require consecutive quiet audio *after* that boundary. A JS timer would
+// also fire on a stalled microphone, slow decoder or suspended web view.
+function trackSpeechEnd(src, phase, words, seconds, settled) {
+  const delta = seconds - src.seconds
+  const gap = !(delta > 0 && delta <= 0.35)
+  const noise = Math.max(0.047, Math.min(0.18, (src.floor || 0) * 1.65))
+  if (phase !== 'listening' || !src.destination || src.ending || !settled ||
+      !words.trim() || words !== src.words || gap || document.hidden || !windowActive) {
+    src.quiet = 0
+    src.floor = undefined
+    return
+  }
+  src.floor = Math.min(src.floor ?? src.level, src.level)
+  src.quiet = src.level > noise ? 0 : (src.quiet || 0) + delta
+}
+window.coveVoiceUpdate = (id, phase, words, level, seconds, settled = false) => {
   const src = recording
   if (!src || src.id !== id || src.discard) return
   src.level = Math.max(0, Math.min(1, level || 0))
+  trackSpeechEnd(src, phase, words, seconds, settled)
   Object.assign(src, { words, phase, seconds })
   const view = $('[data-voice]')
   if (!view) return
@@ -52,9 +78,13 @@ window.coveVoiceUpdate = (id, phase, words, level, seconds) => {
   }
   update('[data-voice-time]', voiceClock(seconds))
   update('[data-voice-words]', words)
-  update('[data-voice-phase]', voicePhase(phase))
+  if (src.quiet >= 1.4 && !src.ending && view.getClientRects().length && !s.nav && !s.prefs) {
+    endDictation(false, src.destination === voiceDestination() ? 'send' : 'draft')
+  }
+  update('[data-voice-phase]', voiceStatus(src, phase))
+  view.classList.toggle('voice-ready', src.quiet >= 0.4)
   const done = view.querySelector('.voice-done')
-  if (done) done.disabled = phase !== 'listening'
+  if (done) done.disabled = phase !== 'listening' || !!src.ending
   renderMicLevels(view, src)
 }
 function renderMicLevels(view, src) {

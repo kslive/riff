@@ -207,6 +207,7 @@ impl Host {
         reg.invites.clear();
         self.save_grants(&reg)?;
         drop(reg);
+        self.chats.network().forget(None);
         self.helper.revoke(None);
         self.uploads.clear();
         self.terminals.lock().unwrap().clear();

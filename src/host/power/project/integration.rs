@@ -90,7 +90,7 @@ fn build(dir: &tempfile::TempDir, peers: &Directory, tasks: &[&str]) -> Request 
             files: None,
             manifest: None,
         }),
-        peers: peers.clone(),
+        peers: peers.clone().into(),
         owner: "room".into(),
         turn: "start".into(),
         kind: Kind::Project,
@@ -125,6 +125,39 @@ fn single_remote_build_streams_verified_large_file() {
     );
     assert!(!peer.host.helper.busy());
     assert!(!v.to_string().contains("job\""));
+}
+#[test]
+fn secondary_builds_website_on_paired_peer_and_returns_archive() {
+    if Command::new("npm").arg("--version").output().is_err() {
+        return;
+    }
+    let tasks = json!([{"id":"site","runner":"web","target":"build","artifact":"dist","outputMiB":1,"memoryMiB":768,"seconds":60}]);
+    let dir = fixture(tasks.clone());
+    let remote = fixture(tasks);
+    let (main, source, peer, peers) = cluster();
+    main.host.helper.enable(false);
+    trust(&peer, &remote);
+    let mut job = build(&dir, &Directory::default(), &["site"]);
+    job.peers = peers;
+    let pool = source.host.chats.power();
+    pool.begin(job).unwrap();
+    let v = finished(pool);
+    assert_eq!(v["phase"], "done", "{v}");
+    assert_eq!(v["local"]["completed"], 0);
+    let archive = dir
+        .path()
+        .join(v["result"].as_str().unwrap())
+        .with_file_name("site.zip");
+    let html = Command::new("/usr/bin/unzip")
+        .arg("-p")
+        .arg(archive)
+        .arg("dist/index.html")
+        .output()
+        .unwrap();
+    assert_eq!(html.stdout, b"<h1>Built with npm</h1>");
+    assert!(!dir.path().join("dist").exists());
+    assert!(!peer.host.helper.busy());
+    assert!(!main.host.helper.busy());
 }
 #[test]
 fn builds_real_website_only_on_helper_and_returns_archive() {
@@ -264,6 +297,44 @@ fn cancellation_does_not_repeat_a_project_job_or_publish_a_partial_result() {
     assert!(state["result"].is_null());
     assert_eq!(state["retries"], 0);
     assert_eq!(peer.host.helper.status()["running"], 0);
+}
+
+#[test]
+fn routed_cancellation_and_loss_of_route_release_the_helper_without_replay() {
+    for cancel in [true, false] {
+        let tasks = json!([task("slow", "wait")]);
+        let dir = fixture(tasks.clone());
+        let remote = fixture(tasks);
+        let (main, source, peer, peers) = cluster();
+        main.host.helper.enable(false);
+        trust(&peer, &remote);
+        let mut job = build(&dir, &Directory::default(), &["slow"]);
+        job.peers = peers;
+        let pool = source.host.chats.power();
+        pool.begin(job).unwrap();
+        let state = wait(pool, |_| peer.host.helper.status()["running"] == 1);
+        let now = Instant::now();
+        if cancel {
+            pool.stop(Some("room"), &json!({"mode":"cancel","id":state["id"]}))
+                .unwrap();
+        } else {
+            // Revoke the original direct grant while the command is still running.
+            source.host.revoke_all().unwrap();
+        }
+        let result = finished(pool);
+        if cancel {
+            assert_eq!(result["phase"], "cancelled", "{result}");
+        }
+        assert_eq!(result["tasks"][0]["status"], "failed", "{result}");
+        assert_eq!(result["retries"], 0);
+        assert!(result["result"].is_null());
+        while peer.host.helper.busy() && now.elapsed() < Duration::from_secs(10) {
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        assert!(!peer.host.helper.busy());
+        assert_eq!(peer.host.helper.status()["running"], 0);
+        assert!(now.elapsed() < Duration::from_secs(12));
+    }
 }
 
 fn install_fixture() -> tempfile::TempDir {

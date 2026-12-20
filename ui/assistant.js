@@ -551,7 +551,7 @@ async function hubAction(k, v, anchor) {
     return action(k === 'hub-settings' ? 'prefs:voice' : 'prefs:agents')
   }
   if (edition === 'native' && (k === 'hub-cancel' || k === 'hub-transcript'))
-    return endDictation(k === 'hub-cancel')
+    return endDictation(k === 'hub-cancel', 'edit')
   if (k === 'hub-transcript') return receiveAssignment(tr("Где нужен мой ответ?"))
   if (k === 'hub-cancel') {
     assistantState.listening = false

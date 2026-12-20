@@ -200,7 +200,7 @@ function action(a, anchor) {
   if (k.startsWith('my-')) return myAction(k, v)
   if (k.startsWith('lib-')) return libraryAction(a, anchor)
   if (k === 'back') return back()
-  if (k === 'prefs' || k.startsWith('profile-') || k === 'voice-mode' || k === 'voice-lang' || k === 'alerts')
+  if (k === 'prefs' || k.startsWith('profile-') || k === 'voice-mode' || k === 'voice-send' || k === 'voice-lang' || k === 'alerts')
     return preferenceAction(k, v, a.split(':')[2])
   if (k === 'menu') {
     s.askBranch = null
@@ -345,7 +345,7 @@ function action(a, anchor) {
     if (s.terminal?.max) s.terminal.max = false
     s.voice = true
   } else if (k === 'voiceok' || k === 'voicecancel') {
-    if (edition === 'native') return endDictation(k === 'voicecancel')
+    if (edition === 'native') return endDictation(k === 'voicecancel', 'edit')
     s.voice = false
     if (k === 'voiceok' && c) c.draft = tr("Покажи плеер на планшете")
   } else if (k === 'send') {

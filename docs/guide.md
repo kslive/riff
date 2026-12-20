@@ -62,7 +62,7 @@ When first enabled, only pending requests appear. After a connection loss Riff c
 | See activity in a collapsed folder or Mac | A blue ring shows running chats and an orange dot marks pending input. Counts appear for multiple chats and include nested folders. Workers in one chat count together. |
 | Keep the same folders open across devices | Expand or collapse a sidebar folder or project. Riff syncs each one automatically, including nested folders. Search and moving chats preserve the layout. Offline changes sync on reconnect unless a newer choice is already saved on the Mac. Use 0.1.35 or later on both clients, the primary Mac and the Mac that owns the folder. |
 | Set up builds and remove outputs | Add a trusted checkout under **⌘I**. Enable dependency setup separately. To clear generated files, open **Compute → Storage**. [Task examples](compute.md) |
-| Share work with idle Macs | Ask in a project chat on the primary Mac. [Compute](compute.md) appears in the plugin drawer when at least two Macs are connected to Riff. |
+| Share work with idle Macs | Ask in a project chat on any connected Mac. Keep the primary Mac online to relay requests. [Compute](compute.md) appears in the plugin drawer when at least two Macs are connected to Riff. |
 | Inspect a simulator | Open **Myness**. Android emulator input is supported. Mac windows, screens and the iOS Simulator are view-only. |
 | Request Screen Recording | Select a chat on the source Mac, then choose **Myness → Windows and screen → Request access**. Confirm in macOS on the source Mac and select **Check again**. For a simulator, choose its device tile. It works without Mac Screen Recording. |
 | Pin a plugin reading | Open **Usage → Plugin metrics** on the Mac that owns the panel. Click a reading to pin or unpin it. The list appears when a plugin publishes metrics. [Plugin API](plugin-metrics.md) |
@@ -96,7 +96,7 @@ To remove a chat, right-click its name on Mac or press and hold it on Android. C
 
 ### Dictation
 
-Choose the microphone beside the composer or open Assistant. TinyASR transcribes English and Russian on the device on both Mac and Android. The models are included. Grant microphone access at first use. Check the transcript before sending it. Cancel to keep your previous draft. In **Settings → Voice control**, choose the language or use dictation only to avoid triggering voice commands.
+Choose the microphone beside the composer or open Assistant. TinyASR transcribes English and Russian on the device on both Mac and Android. The models are included. Grant microphone access at first use. Read the live transcript while speaking. Riff sends your message after a pause by default. Tap the pencil to keep a draft, or cancel to restore the previous one. To review every message, select **Keep as a draft** in Voice control. In **Settings → Voice control**, choose the language or use dictation only to avoid triggering voice commands.
 
 ## Build from source
 

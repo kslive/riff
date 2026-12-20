@@ -1,4 +1,4 @@
-// One shadow tree and one cancellable poll for the visible primary. Opening
+// One shadow tree and one cancellable poll for the current chat’s Mac. Opening
 // this panel only reads existing state. It cannot assess or dispatch work.
 const powerPanel = (() => {
   let currentView = null
@@ -45,7 +45,7 @@ const powerPanel = (() => {
   async function manageStorage(view, action) {
     const read = async (storage, row, kind) => {
       const host = row.peer === view.owner ? undefined : row.peer.host
-      const target = host ? view.main : view.owner
+      const target = host ? view.broker : view.owner
       if (!valid(view) || !powerMacs().includes(row.peer) || storage !== view.storage) return
       row.usage = await rpc(target, { type: 'power_storage', host, action: kind ? 'clear' : 'inspect', kind,
           snapshot: kind === 'outputs' ? row.usage?.snapshot : undefined })
@@ -57,7 +57,7 @@ const powerPanel = (() => {
     if (current?.busy) return
     if (action === 'storage') {
       if (current) { view.storage = null; paint(view); return }
-      const rows = powerMacs().filter((p) => p === view.owner || (p !== view.main && view.main.primary)).map((peer) => ({ peer }))
+      const rows = powerMacs().filter((p) => p === view.owner || (p !== view.broker && view.broker)).map((peer) => ({ peer }))
       const storage = view.storage = { rows }
       paint(view)
       await Promise.all(rows.map((row) => read(storage, row)))
@@ -107,9 +107,10 @@ const powerPanel = (() => {
     const shell = $('#power-panel')
     if (!shell || s.panel !== 'power' || document.hidden || !powerVisible()) return leave()
     const peers = powerMacs().filter((p) => p.snapshot.power === 1)
-    const main = peers.find((p) => p.primary && p === activeMac()) || peers.find((p) => p.primary) || peers[0]
+    const broker = peers.find((p) => p.primary && !p.via)
+    const main = peers.find((p) => p === activeMac()) || broker || peers[0]
     const owner = peers.find((p) => p.local && !p.via)
-    if (currentView?.shell === shell && currentView.main === main && currentView.owner === owner) {
+    if (currentView?.shell === shell && currentView.main === main && currentView.owner === owner && currentView.broker === broker) {
       paint(currentView)
       return
     }
@@ -120,7 +121,7 @@ const powerPanel = (() => {
     style.textContent = powerStyles
     mount.className = 'lb-mount'
     root.replaceChildren(style, mount)
-    const view = { main, owner, shell, mount, selection: { index: 0, detail: false } }
+    const view = { main, broker, owner, shell, mount, selection: { index: 0, detail: false } }
     currentView = view
     mount.addEventListener('click', (event) => {
       const b = event.target.closest('button[data-action]')

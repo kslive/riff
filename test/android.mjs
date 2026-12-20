@@ -134,6 +134,24 @@ export async function verifyAndroid({ page, a, click, goto }) {
   await page.reload()
   await wait(() => current()?.remote === 'chat-shared' && peer()?.via)
   assert.equal(await page.evaluate(() => current().effort), 'persistent')
+  await click('voice')
+  await page.evaluate(() => {
+    const id = CoveAndroid.voiceId
+    for (let i = 1; i < 25; i++) window.coveVoiceUpdate(id, 'listening', 'Voice draft', 0.1, i / 10, false)
+  })
+  await page.locator('[data-voice-words]').filter({ hasText: 'Voice draft' }).waitFor()
+  if (process.env.RIFF_VOICE_QA)
+    await page.locator('.composer:has(.dictation-strip)').screenshot({ path: 'out/mesh/voice-android.png' })
+  await page.evaluate(() => {
+    const id = CoveAndroid.voiceId
+    for (let i = 25; i < 48; i++) window.coveVoiceUpdate(id, 'listening', 'Voice interim', 0.01, i / 10, true)
+    window.coveReply(id, JSON.stringify({ data: 'duplicate' }))
+  })
+  await page.locator('.real-thread').getByText('ok-Voice note', {exact: true}).first().waitFor()
+  await idle()
+  assert.equal(await page.locator('.real-thread').getByText('ok-Voice note', {exact: true}).count(), 1)
+  assert.equal(await draft.inputValue(), '')
+  console.log('Android · final transcript auto-sent once through paired chat')
   await draft.fill('attach')
   // Drop only the routed snapshots. Neither client loses its pairing.
   const recovery = await page.evaluate(async () => {
@@ -220,6 +238,14 @@ export async function verifyAndroid({ page, a, click, goto }) {
   await wait(() => current()?.profile === 'queue-test')
   await send('block')
   await ready()
+  const statusGap = (selector) => page.evaluate((selector) => {
+    const view = $('.transcript')
+    view.scrollTop = view.scrollHeight
+    return Math.round($(selector).getBoundingClientRect().top - $('.working-note').getBoundingClientRect().bottom)
+  }, selector)
+  const plainGap = await statusGap('.composer')
+  assert(Math.abs(plainGap - 12) <= 1)
+  if (process.env.RIFF_VOICE_QA) await page.screenshot({path: 'out/mesh/gap-android.png'})
   await draft.fill('Прямое сообщение')
   const immediate = a('send-now')
   await immediate.waitFor()
@@ -238,6 +264,9 @@ export async function verifyAndroid({ page, a, click, goto }) {
   await draft.fill('Оставь меня здесь')
   await page.setViewportSize({ width: 320, height: 418 })
   await page.waitForFunction(() => window.innerHeight === 418)
+  const queueGap = await statusGap('.queue-list')
+  assert(Math.abs(queueGap - 12) <= 1)
+  console.log('Android · status gap in CSS px', plainGap, 'with queued message', queueGap)
   assert.equal(await row.locator('.queue-now').innerText(), 'Сразу')
   const fit = await row.evaluate((el) =>
     [...el.querySelectorAll('button')].every((b) => {

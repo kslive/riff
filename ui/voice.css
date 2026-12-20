@@ -13,11 +13,21 @@
   align-items: center;
   gap: 10px;
 }
-.dictation-strip [data-voice-level] {
+.dictation-strip [data-voice-phase] {
   flex: 1;
-  width: 0;
-  object-fit: contain;
-  min-width: 24px;
+  min-width: 0;
+  line-height: 1.3;
+}
+[data-voice].voice-ready [data-voice-phase] {
+  color: var(--blue);
+}
+.dictation-draft {
+  padding-inline: 5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 2.8em;
+  overflow-y: auto;
+  color: var(--soft);
 }
 [data-voice-words] {
   overflow: auto;
@@ -28,11 +38,14 @@
   -webkit-user-select: text;
 }
 .dictation-strip [data-voice-words] {
-  line-height: 1.55;
+  line-height: 1.45;
   padding-inline: 5px;
-  min-height: 1.55em;
-  max-height: 5em;
-  font-size: var(--chat-size, 13px);
+  color: var(--ink);
+  min-height: 1.45em;
+  max-height: min(8.7em, 26dvh);
+  font-size: max(16px, var(--chat-size, 16px));
+  letter-spacing: -0.015em;
+  overscroll-behavior: contain;
 }
 .dictation-strip [data-voice-words]:empty::before {
   content: attr(data-source);

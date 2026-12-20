@@ -32,9 +32,16 @@ use std::time::Duration;
 use turn::{Receipt, Turn};
 type StaticLabel = &'static str;
 
-const MAX_ACTIVE_AGENTS: usize = 8;
-const MAX_CONCURRENT_WORKERS: usize = 3;
 const MAX_SESSIONS: usize = 256;
+
+// All conversations, including coordinators, draw from the same host budget.
+// Preserve the previous eight host slots on smaller Macs and scale with the
+// CPU parallelism the OS makes available. There is no per-chat quota.
+fn agent_capacity() -> usize {
+    std::thread::available_parallelism()
+        .map_or(8, usize::from)
+        .clamp(8, MAX_SESSIONS)
+}
 
 /// Text without item IDs can only extend an adjacent chunk. Codex also
 /// identifies a message across interleaved command and delta events.
@@ -216,15 +223,9 @@ struct Task {
 }
 // A worker holds a slot until its process has actually stopped. Use the same
 // live counts for discovery and admission, under the chat map lock.
-fn worker_slots(all: &BTreeMap<String, Task>, parent: &str) -> usize {
-    let active = all.values().filter(|task| task.running);
-    let children = active
-        .clone()
-        .filter(|task| task.session.parent.as_deref() == Some(parent))
-        .count();
-    MAX_CONCURRENT_WORKERS
-        .saturating_sub(children)
-        .min(MAX_ACTIVE_AGENTS.saturating_sub(active.count()))
+fn worker_slots(all: &BTreeMap<String, Task>, capacity: usize) -> usize {
+    capacity
+        .saturating_sub(all.values().filter(|task| task.running).count())
         .min(MAX_SESSIONS.saturating_sub(all.len()))
 }
 struct Acp {
@@ -240,6 +241,8 @@ pub struct Chats(
     Arc<Mutex<BTreeMap<String, Task>>>,
     Arc<std::sync::OnceLock<assistant::Hub>>,
     Arc<std::sync::OnceLock<Arc<super::vault::Vault>>>,
+    super::power::Pool,
+    super::power::mesh::Network,
 );
 struct Launch {
     profile: Profile,
@@ -312,8 +315,18 @@ impl Chats {
         drop(all);
         drop(retiring);
     }
-    pub(super) fn power(&self) -> Option<&super::power::Pool> {
-        self.1.get().map(|hub| &hub.power)
+    pub(super) fn power(&self) -> &super::power::Pool {
+        &self.3
+    }
+    pub(super) fn network(&self) -> &super::power::mesh::Network {
+        &self.4
+    }
+    fn compute_peers(&self, source: &str) -> Option<super::power::mesh::Peers> {
+        self.1
+            .get()
+            .filter(|h| !h.peers.all().is_empty())
+            .map(|h| h.peers.clone().into())
+            .or_else(|| self.network().peers(source))
     }
     pub fn busy(&self) -> bool {
         // An in-flight chat mutation also counts as busy. The updater checks
@@ -355,6 +368,16 @@ impl Chats {
         parent: Option<String>,
         uploaded: Option<super::workspace::Attachments>,
     ) -> Result<Value> {
+        self.submit_from("", opt, v, parent, uploaded)
+    }
+    pub(super) fn submit_from(
+        &self,
+        source: &str,
+        opt: &Options,
+        v: &Value,
+        parent: Option<String>,
+        uploaded: Option<super::workspace::Attachments>,
+    ) -> Result<Value> {
         let get = |k: &str| v[k].as_str().unwrap_or("");
         let id = get("id");
         let nonce = get("nonce");
@@ -380,6 +403,7 @@ impl Chats {
             .find(|p| p.id == get("profile") && p.adapter().is_some())
             .context("profile unavailable")?;
         let mut turn = Turn::parse(opt, profile, v, parent.is_none(), uploaded)?;
+        turn.power_source = source.to_owned();
         let mut all = self.0.lock().unwrap();
         if let Some(ref parent) = parent {
             let root = all.get(parent).context("unknown coordinator")?;
@@ -392,7 +416,10 @@ impl Chats {
                     && (root.workers.is_empty() || root.workers.contains(&profile.id)),
                 "worker not permitted for this turn"
             );
-            ensure!(worker_slots(&all, parent) > 0, "no available worker slots");
+            ensure!(
+                worker_slots(&all, agent_capacity()) > 0,
+                "No free slots on this Mac. Check worker_list before retrying."
+            );
             // Only the host can propagate a live grant. worker_start has no
             // permission argument. A different profile keeps its own boundary.
             let mode = root.session.permission_mode.as_str();
@@ -511,7 +538,7 @@ impl Chats {
             );
         }
         ensure!(
-            all.values().filter(|t| t.running).count() < MAX_ACTIVE_AGENTS
+            all.values().filter(|t| t.running).count() < agent_capacity()
                 || all.get(id).is_some_and(|t| t.running),
             "all agent slots busy"
         );
@@ -662,6 +689,7 @@ impl Chats {
                 item.dispatch = queue::Dispatch {
                     active: turn.nonce.clone(),
                     power: turn.power_intent(),
+                    power_source: turn.power_source.clone(),
                     steer: launch.profile.codex_server(),
                     automatic: turn.automatic,
                     ..Default::default()
@@ -747,9 +775,7 @@ impl Chats {
             }
             t.pending = None;
             t.session.permission = None;
-            if let Some(pool) = self.power() {
-                pool.end_turn(&launch.id, &t.dispatch.active)
-            }
+            self.power().end_turn(&launch.id, &t.dispatch.active);
             let interrupted = t.dispatch.priority == queue::Priority::Interrupt;
             t.dispatch = Default::default();
             if interrupted {
@@ -975,7 +1001,6 @@ impl Launch {
         let mut catalog = Catalog::for_project(&self.root);
         catalog.control = self.control.clone();
         catalog.power_actions = self.control.is_some()
-            && self.chats.power().is_some()
             && !assistant::reserved(&self.id)
             && turn.power_intent().allowed(false)
             && turn.permission_mode == "full-access";

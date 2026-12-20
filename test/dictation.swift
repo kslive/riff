@@ -23,6 +23,18 @@ struct SpeechTest {
         first = first ?? Double(audio.framePosition) / audio.processingFormat.sampleRate
       }
     }
+    // Feed the same stream a pause without invoking finish. The UI can only
+    // auto-send after the decoder has committed a non-empty phrase.
+    let silence = AVAudioPCMBuffer(pcmFormat: audio.processingFormat, frameCapacity: 2048)!
+    silence.frameLength = 2048
+    for channel in UnsafeMutableAudioBufferListPointer(silence.mutableAudioBufferList) {
+      memset(channel.mData!, 0, Int(channel.mDataByteSize))
+    }
+    let before = stream.seconds
+    while stream.seconds - before < 4 {
+      _ = try stream.append(silence)
+    }
+    precondition(stream.settled == (args[4] != "-"))
     let final = try stream.finish()
     print(
       args[3], "first", (first ?? 0) * 1000, "ms of audio ·", revisions.count, "updates ·", final)

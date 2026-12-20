@@ -129,11 +129,11 @@ def check():
         team = request(a, type="snapshot")["chats"]
         children = [c["id"] for c in team if c.get("parent") == "chat-team"]
         # The delegation fixture finishes three workers, fails one at startup
-        # and stops a full batch of three. Profiles can occupy multiple slots.
+        # and stops six parallel jobs. Profiles can occupy multiple slots.
         from collections import Counter
         assert Counter((c["profile"], c["status"]) for c in team if c.get("parent") == "chat-team") == {
-            ("claude", "done"): 1, ("omp", "done"): 2, ("claude", "error"): 2,
-            ("omp", "error"): 1, ("kimi", "error"): 1,
+            ("claude", "done"): 1, ("omp", "done"): 2, ("claude", "error"): 3,
+            ("omp", "error"): 2, ("kimi", "error"): 2,
         }
         for child in children:
             rejected(b, **deletion(child))
