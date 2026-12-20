@@ -366,8 +366,8 @@ impl Host {
         }
         let out = match req["type"].as_str() {
             Some(
-                "appearance" | "folder_save" | "folder_remove" | "rename_chat" | "file_chat"
-                | "profile_save" | "profile_remove" | "group_save" | "group_remove",
+                "appearance" | "folder_save" | "folder_remove" | "folder_fold" | "rename_chat"
+                | "file_chat" | "profile_save" | "profile_remove" | "group_save" | "group_remove",
             ) => Preferences::update(&self.options, req),
             Some("power_status") => Ok(self.compute_panel(!indirect && device == "cove-owner0")),
             Some("power_stop") => self

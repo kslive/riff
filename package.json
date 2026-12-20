@@ -11,6 +11,7 @@
     "test:uploads": "RIFF_LARGE_CHECK=1 npm run test:photos && python3 test/uploads.py target/debug/cove",
     "test": "npm run build && node --test test/*.test.mjs",
     "test:mac": "npm test && cargo build --locked && swiftc mac/HostReplies.swift test/HostRepliesTest.swift -o out/test-host-replies && out/test-host-replies && npm run test:mac-alerts && npm run test:myness && node test/mac_suite.mjs",
+    "test:folders": "npm run build && cargo build --locked && python3 test/folder_sync.py target/debug/cove && RIFF_FOLDER_SYNC=1 node test/live.mjs chromium && RIFF_FOLDER_SYNC=1 node test/live.mjs webkit",
     "test:power": "npm run build && cargo test --locked --lib host::power && cargo build --locked && python3 test/power_mcp.py target/debug/cove && node test/power.mjs webkit && node test/power.mjs chromium && RIFF_ANDROID=1 node test/power.mjs chromium && RIFF_POWER_CHECK=1 node test/live.mjs webkit && RIFF_POWER_CHECK=1 node test/live.mjs chromium",
     "test:myness": "swiftc mac/Language.swift mac/Surfaces.swift test/ScreenAccessTest.swift -o out/test-screen-access && out/test-screen-access && python3 test/myness.py target/debug/cove",
     "test:mac-alerts": "swiftc mac/Language.swift mac/AlertLedger.swift mac/AgentAlerts.swift test/AgentAlertsTest.swift -o out/test-agent-alerts && out/test-agent-alerts",

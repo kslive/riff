@@ -60,6 +60,7 @@ When first enabled, only pending requests appear. After a connection loss Riff c
 | Review a question or file | Open **Progress**. Files and terminals open in their own tabs next to the chat. |
 | Review work across Macs | Choose **Tasks**. On a phone, swipe in from the left to open the sidebar. |
 | See activity in a collapsed folder or Mac | A blue ring shows running chats and an orange dot marks pending input. Counts appear for multiple chats and include nested folders. Workers in one chat count together. |
+| Keep the same folders open across devices | Expand or collapse a sidebar folder or project. Riff syncs each one automatically, including nested folders. Search and moving chats preserve the layout. Offline changes sync on reconnect unless a newer choice is already saved on the Mac. Use 0.1.35 or later on both clients, the primary Mac and the Mac that owns the folder. |
 | Set up builds and remove outputs | Add a trusted checkout under **⌘I**. Enable dependency setup separately. To clear generated files, open **Compute → Storage**. [Task examples](compute.md) |
 | Share work with idle Macs | Ask in a project chat on the primary Mac. [Compute](compute.md) appears in the plugin drawer when at least two Macs are connected to Riff. |
 | Inspect a simulator | Open **Myness**. Android emulator input is supported. Mac windows, screens and the iOS Simulator are view-only. |

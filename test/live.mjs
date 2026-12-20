@@ -80,6 +80,10 @@ try {
     await chat('chat-shared').click()
     await reply('ok-first')
     await wait(() => peer().via && current()?.remote === 'chat-shared' && current().loaded != null)
+    if (process.env.RIFF_FOLDER_SYNC === '1') {
+      const { verifyFolders } = await import('./folder-sync.mjs')
+      return verifyFolders({ page, bridge, engine })
+    }
     if (process.env.RIFF_PHOTO_CHECK) return verifyPhotos({ page, click })
     await verifyStreamingSteps(page)
     if (process.env.RIFF_CHOICE_SYNC === '1') return verifyChoices({ page, click, bridge, engine })

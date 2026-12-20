@@ -94,6 +94,15 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      45: [
+        'Folders remember their state across devices',
+        [
+          'Expand or collapse a sidebar folder on your Mac or Android device. Riff syncs that choice automatically and keeps it after you reopen the app.',
+          'Nested folders and project groups remember their own state. Searching, renaming a folder or moving a chat leaves your choices intact.',
+          'If the connection drops, Riff saves your change locally. On reconnect, a newer choice already saved on another device takes priority.',
+          'Update the Mac app, Riff Server and Android client to 0.1.35 for two-way sync.',
+        ],
+      ],
       44: [
         'See active chats in collapsed folders and share project builds',
         [
@@ -361,6 +370,15 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      45: [
+        'Папки запоминают своё состояние на всех устройствах',
+        [
+          'Сверни или раскрой папку в боковой панели на Маке или Android. Riff автоматически передаст выбор другим устройствам и запомнит его после перезапуска.',
+          'Riff отдельно запоминает, какие вложенные папки и проекты открыты. Поиск, переименование и перенос чатов на это не влияют.',
+          'Если связь пропадёт, Riff сохранит изменение на устройстве. Когда связь вернётся, более свежий выбор с другого устройства останется в силе.',
+          'Для двусторонней синхронизации обнови приложение для Mac, Riff Server и клиент Android до 0.1.35.',
+        ],
+      ],
       44: [
         'Работа в свёрнутых папках и сборки на свободных Маках',
         [

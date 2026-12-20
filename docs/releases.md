@@ -4,27 +4,24 @@
 
 Open source · MIT · Apple Silicon and ARM64
 
-## [0.1.34 · See active chats in collapsed folders and share project builds](https://github.com/kslive/riff/releases/tag/v0.1.34)
+## [0.1.35 · Folders remember their state across devices](https://github.com/kslive/riff/releases/tag/v0.1.35)
 
-**19 December 2026** · Build 44 · Release
+**20 December 2026** · Build 45 · Release
 
 **A lightweight Orca clone with a Rust core.** Chat with coding agents, run commands and review the result in one window.
 
 ![A chat, a radio player preview, terminal test results and a Progress panel.](release/hero.en.png)
 
-- Collapsed folders and Mac groups show running chats and pending replies. Counts include nested folders and group workers by chat.
-- Ask Compute to run a site build, an Android task, an iOS Simulator test or a project tool on idle Macs. Riff chooses helpers with a matching trusted checkout and enough resources.
-- Add a project under ⌘I and review its riff.compute.json tasks. Dependency setup requires separate permission. Existing processes stay on their original Mac.
-- Open Compute → Storage to review temporary files, outputs, caches and tools per Mac. Riff keeps modified outputs and blocks cleanup during a job.
-- Update the Mac app, Riff Server and Android client to use the new controls together.
-
-[Set up builds and clean up outputs](compute.md)
+- Expand or collapse a sidebar folder on your Mac or Android device. Riff syncs that choice automatically and keeps it after you reopen the app.
+- Nested folders and project groups remember their own state. Searching, renaming a folder or moving a chat leaves your choices intact.
+- If the connection drops, Riff saves your change locally. On reconnect, a newer choice already saved on another device takes priority.
+- Update the Mac app, Riff Server and Android client to 0.1.35 for two-way sync.
 
 | Package | Download | Size |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.34/Riff-macOS.zip) | 46.7 MB |
-| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.34/Riff-arm64.apk) | 38.7 MB |
-| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.34/Riff-Server.zip) | 3.2 MB |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.35/Riff-macOS.zip) | 46.8 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.35/Riff-arm64.apk) | 38.7 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.35/Riff-Server.zip) | 3.2 MB |
 
 ### Assistant · What needs my input?
 
@@ -51,7 +48,27 @@ Check for updates in Settings → Management → Riff. The Mac can fetch public 
 
 These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.
 
-[Checksums](https://github.com/kslive/riff/releases/download/v0.1.34/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.34/Riff-Releases.html) · [Explore Riff](../README.md)
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.35/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.35/Riff-Releases.html) · [Explore Riff](../README.md)
+
+## [0.1.34 · See active chats in collapsed folders and share project builds](https://github.com/kslive/riff/releases/tag/v0.1.34)
+
+**19 December 2026** · Build 44 · Release
+
+- Collapsed folders and Mac groups show running chats and pending replies. Counts include nested folders and group workers by chat.
+- Ask Compute to run a site build, an Android task, an iOS Simulator test or a project tool on idle Macs. Riff chooses helpers with a matching trusted checkout and enough resources.
+- Add a project under ⌘I and review its riff.compute.json tasks. Dependency setup requires separate permission. Existing processes stay on their original Mac.
+- Open Compute → Storage to review temporary files, outputs, caches and tools per Mac. Riff keeps modified outputs and blocks cleanup during a job.
+- Update the Mac app, Riff Server and Android client to use the new controls together.
+
+[Set up builds and clean up outputs](compute.md)
+
+| Package | Download | Size |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.34/Riff-macOS.zip) | 46.7 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.34/Riff-arm64.apk) | 38.7 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.34/Riff-Server.zip) | 3.2 MB |
+
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.34/SHA256SUMS)
 
 ## [0.1.33 · Revise estimates while work continues](https://github.com/kslive/riff/releases/tag/v0.1.33)
 

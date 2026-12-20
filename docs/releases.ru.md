@@ -4,27 +4,24 @@
 
 Открытый код · MIT · Apple Silicon и ARM64
 
-## [0.1.34 · Работа в свёрнутых папках и сборки на свободных Маках](https://github.com/kslive/riff/releases/tag/v0.1.34)
+## [0.1.35 · Папки запоминают своё состояние на всех устройствах](https://github.com/kslive/riff/releases/tag/v0.1.35)
 
-**19 декабря 2026 г.** · Сборка 44 · Релиз
+**20 декабря 2026 г.** · Сборка 45 · Релиз
 
 **Лёгкий клон Orca с ядром на Rust.** Общайся с агентами, запускай команды и проверяй результат в одном окне.
 
 ![Чат, макет плеера, результаты тестов в терминале и панель прогресса.](release/hero.ru.png)
 
-- На свёрнутой папке и в строке Мака видно, где идёт работа и где ждут ответа. Счётчик учитывает вложенные папки и объединяет субагентов одного чата.
-- Попроси «Мощности» собрать сайт, выполнить задачу Android, запустить тест на симуляторе iOS или инструмент проекта. Riff подберёт свободные Маки с подходящей доверенной копией и запасом ресурсов.
-- Добавь проект через ⌘I и проверь задания в riff.compute.json. Установка зависимостей включается отдельно. Запущенные процессы остаются на своём Маке.
-- В разделе «Мощности → Хранилище» можно отдельно убрать временные файлы, результаты, кэш и инструменты на каждом Маке. Riff сохраняет изменённые результаты и блокирует очистку во время задания.
-- Для совместной работы обнови приложение для Mac, Riff Server и клиент Android.
-
-[Подготовка проекта и очистка результатов](compute.ru.md)
+- Сверни или раскрой папку в боковой панели на Маке или Android. Riff автоматически передаст выбор другим устройствам и запомнит его после перезапуска.
+- Riff отдельно запоминает, какие вложенные папки и проекты открыты. Поиск, переименование и перенос чатов на это не влияют.
+- Если связь пропадёт, Riff сохранит изменение на устройстве. Когда связь вернётся, более свежий выбор с другого устройства останется в силе.
+- Для двусторонней синхронизации обнови приложение для Mac, Riff Server и клиент Android до 0.1.35.
 
 | Пакет | Скачать | Размер |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.34/Riff-macOS.zip) | 46,7 МБ |
-| Android · Телефон или планшет · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.34/Riff-arm64.apk) | 38,7 МБ |
-| Riff Server · Фоновый сервер · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.34/Riff-Server.zip) | 3,2 МБ |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.35/Riff-macOS.zip) | 46,8 МБ |
+| Android · Телефон или планшет · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.35/Riff-arm64.apk) | 38,7 МБ |
+| Riff Server · Фоновый сервер · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.35/Riff-Server.zip) | 3,2 МБ |
 
 ### Ассистент · Где нужен мой ответ?
 
@@ -51,7 +48,27 @@ Riff использует системные WebKit и Android WebView. В об�
 
 На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».
 
-[Контрольные суммы](https://github.com/kslive/riff/releases/download/v0.1.34/SHA256SUMS) · [Руководство](guide.ru.md) · [Обновление и OTA](updates.ru.md) · [Страница релизов для скачивания](https://github.com/kslive/riff/releases/download/v0.1.34/Riff-Releases.html) · [Знакомство с Riff](../README.ru.md)
+[Контрольные суммы](https://github.com/kslive/riff/releases/download/v0.1.35/SHA256SUMS) · [Руководство](guide.ru.md) · [Обновление и OTA](updates.ru.md) · [Страница релизов для скачивания](https://github.com/kslive/riff/releases/download/v0.1.35/Riff-Releases.html) · [Знакомство с Riff](../README.ru.md)
+
+## [0.1.34 · Работа в свёрнутых папках и сборки на свободных Маках](https://github.com/kslive/riff/releases/tag/v0.1.34)
+
+**19 декабря 2026 г.** · Сборка 44 · Релиз
+
+- На свёрнутой папке и в строке Мака видно, где идёт работа и где ждут ответа. Счётчик учитывает вложенные папки и объединяет субагентов одного чата.
+- Попроси «Мощности» собрать сайт, выполнить задачу Android, запустить тест на симуляторе iOS или инструмент проекта. Riff подберёт свободные Маки с подходящей доверенной копией и запасом ресурсов.
+- Добавь проект через ⌘I и проверь задания в riff.compute.json. Установка зависимостей включается отдельно. Запущенные процессы остаются на своём Маке.
+- В разделе «Мощности → Хранилище» можно отдельно убрать временные файлы, результаты, кэш и инструменты на каждом Маке. Riff сохраняет изменённые результаты и блокирует очистку во время задания.
+- Для совместной работы обнови приложение для Mac, Riff Server и клиент Android.
+
+[Подготовка проекта и очистка результатов](compute.ru.md)
+
+| Пакет | Скачать | Размер |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.34/Riff-macOS.zip) | 46,7 МБ |
+| Android · Телефон или планшет · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.34/Riff-arm64.apk) | 38,7 МБ |
+| Riff Server · Фоновый сервер · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.34/Riff-Server.zip) | 3,2 МБ |
+
+[Контрольные суммы](https://github.com/kslive/riff/releases/download/v0.1.34/SHA256SUMS)
 
 ## [0.1.33 · Переоценка задач по ходу работы](https://github.com/kslive/riff/releases/tag/v0.1.33)
 

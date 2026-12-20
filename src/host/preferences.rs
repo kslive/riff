@@ -64,6 +64,16 @@ struct Folder {
     emoji: String,
     #[serde(default)]
     pinned: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    fold: Option<FolderFold>,
+}
+// A separate revision per folder keeps independent offline edits mergeable.
+// The per-edit nonce identifies an acknowledged write even if its reply was lost.
+#[derive(Serialize, Deserialize)]
+struct FolderFold {
+    rev: u64,
+    collapsed: bool,
+    change: String,
 }
 fn short(s: &str, n: usize) -> bool {
     !s.trim().is_empty()
@@ -152,6 +162,8 @@ impl Organization {
                     "Проверь имя и значок папки"
                 );
                 f.name = f.name.trim().to_string();
+                // Appearance edits from an older client may omit or echo stale fold data.
+                f.fold = None;
                 if f.id.is_empty() {
                     ensure!(self.folders.len() < 192, "Слишком много папок");
                     f.id = generated("group")?;
@@ -162,6 +174,7 @@ impl Organization {
                         .iter_mut()
                         .find(|v| v.id == f.id)
                         .context("Папка удалена")?;
+                    f.fold = old.fold.take();
                     *old = f;
                 }
                 self.check_folders()?;
@@ -807,7 +820,39 @@ impl Preferences {
                 "Chat was deleted"
             );
         }
-        let value = if req["type"] == "clear_chats" {
+        let value = if req["type"] == "folder_fold" {
+            let key = slot(req, "id")?;
+            let collapsed = req["collapsed"].as_bool().context("missing folder state")?;
+            let rev = req["rev"].as_u64().context("missing folder revision")?;
+            let change = slot(req, "change")?;
+            ensure!(
+                rev < (1 << 53) - 1
+                    && change.len() == 24
+                    && change.bytes().all(|c| c.is_ascii_hexdigit()),
+                "invalid folder update"
+            );
+            let folder = prefs
+                .organization
+                .folders
+                .iter_mut()
+                .find(|f| f.id == key)
+                .context("Папка удалена")?;
+            if let Some(old) = &folder.fold {
+                if old.change == change {
+                    ensure!(old.collapsed == collapsed, "inconsistent folder update");
+                    return Ok(json!({"fold":old}));
+                }
+            }
+            if folder.fold.as_ref().map_or(0, |f| f.rev) != rev {
+                return Ok(json!({"fold":folder.fold,"conflict":true}));
+            }
+            folder.fold = Some(FolderFold {
+                rev: rev + 1,
+                collapsed,
+                change,
+            });
+            json!({"fold":folder.fold})
+        } else if req["type"] == "clear_chats" {
             // Internal operation. The device cannot supply this list directly.
             for key in req["ids"].as_array().context("missing IDs")? {
                 let key = key.as_str().context("invalid ID")?;

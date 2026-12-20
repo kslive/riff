@@ -1,6 +1,5 @@
 // Groups and pins never cross a host boundary. Chats retain their original ID.
-const expandedLists = new Set(),
-  closedFolders = new Set()
+const expandedLists = new Set()
 const org = (p) => p?.organization || { folders: [], chats: {}, identity: null }
 const localKey = (c) => c?.remote || c?.id
 const swatches = [
@@ -18,6 +17,7 @@ const emojiSet = ['🍎', '💻', '🍊', '🍒', '🪐', '🧊', '🌿', '⛰�
 function applyOrg(p, data) {
   if (!data) return
   p.defaultName ||= p.name
+  mergeFolds(p, data)
   p.organization = data
   p.name = data.identity?.name || p.defaultName
   p.identity = data.identity
@@ -112,7 +112,7 @@ function folderRows(p, i, matches, activity) {
       : ''
     function groupRow(f) {
       const key = i + ':' + f.id,
-        open = !closedFolders.has(p.host + '/' + f.id)
+        open = !folderCollapsed(p, f)
       const signal = branchSignal(!open && activity.get(f.id))
       const face = act('lib-add:' + key, folderGlyph(f), 'folder-face', tr("Настроить · ") + f.name)
       const title = act(
@@ -120,6 +120,7 @@ function folderRows(p, i, matches, activity) {
         `<span class="grow">${esc(f.name)}</span>${f.pinned ? icon('pin', 12) : ''}${signal.html}${icon(open ? 'chevron-down' : 'chevron-right', 13)}`,
         'group-name',
         f.name + signal.label,
+        open,
       )
       const subtree = open && branch(f.id, depth + 1)
       const add = act('lib-add:' + key, icon('plus', 14) + tr("Добавить"), 'in-folder-add')
@@ -502,8 +503,9 @@ async function libraryAction(a, node) {
   const token = macs()[Number(v)]?.host + '/' + id
   try {
     if (k === 'lib-fold' || k === 'lib-more') {
-      const collection = k === 'lib-fold' ? closedFolders : expandedLists
-      collection.has(token) ? collection.delete(token) : collection.add(token)
+      if (k === 'lib-fold') toggleFolder(macs()[Number(v)], id)
+      else if (expandedLists.has(token)) expandedLists.delete(token)
+      else expandedLists.add(token)
       draw()
       return
     }
@@ -612,7 +614,6 @@ async function libraryAction(a, node) {
     } else if (k === 'lib-into') {
       if (!c) return
       await storeOrg(p, { type: 'file_chat', chat: localKey(c), folder: v })
-      closedFolders.delete(p.host + '/' + v)
       s.popup = ''
       draw()
       return
@@ -779,7 +780,6 @@ function libraryEvents() {
     clearDrop()
     try {
       await storeOrg(host, { type: 'file_chat', chat, folder })
-      closedFolders.delete(host.host + '/' + folder)
       draw()
     } catch {
       toast(tr("Не удалось переместить чат"))

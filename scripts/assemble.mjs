@@ -181,6 +181,7 @@ const source = [
   'power/view',
   'power/client',
   'preferences',
+  'folder-state',
   'library',
   'updates',
   'ota',

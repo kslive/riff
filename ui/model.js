@@ -12,8 +12,8 @@ const icon = (k, n = 18) =>
   `<svg class="icon" width="${n}" height="${n}" aria-hidden="true"><use href="#i-${k}"/></svg>`
 const btn = (a, ic, t, cl = '', n = 18) =>
   `<button data-a="${esc(a)}" class="btn ${cl}" aria-label="${esc(t)}" title="${esc(t)}">${icon(ic, n)}</button>`
-const act = (a, body, cl = '', title = '') =>
-  `<button data-a="${esc(a)}" class="${cl}" ${title ? 'title="' + esc(title) + '" aria-label="' + esc(title) + '"' : ''}>${body}</button>`
+const act = (a, body, cl = '', title = '', expanded) =>
+  `<button data-a="${esc(a)}" class="${cl}"${typeof expanded === 'boolean' ? ' aria-expanded="' + expanded + '"' : ''} ${title ? 'title="' + esc(title) + '" aria-label="' + esc(title) + '"' : ''}>${body}</button>`
 const line = (a, ic, t, tail = '', cl = '') =>
   act(a, icon(ic) + `<span class="grow">${esc(t)}</span>` + tail, 'line ' + cl)
 const hint = (t) => `<span class="hint">${esc(t)}</span>`

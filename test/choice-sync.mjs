@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 
 // Independent storage, one primary, same remote chat. Share only the test transport.
-export async function verifyChoices({ page, click, bridge, engine }) {
+export async function testTablet({ page, bridge, engine }) {
   const tablet = await page
     .context()
     .browser()
@@ -45,6 +45,11 @@ export async function verifyChoices({ page, click, bridge, engine }) {
       },
     }
   }, engine)
+  return { tablet, errors }
+}
+
+export async function verifyChoices({ page, click, bridge, engine }) {
+  const { tablet, errors } = await testTablet({ page, bridge, engine })
   const openTablet = async () => {
     await tablet.waitForFunction(() => ls.peers.length === 2)
     if (await tablet.evaluate(() => current()?.remote !== 'chat-shared')) {

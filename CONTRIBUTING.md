@@ -26,6 +26,7 @@ cargo test --locked
 | Agent discovery, chat, shell, files | `src/host` | `cargo build --locked` then `python3 test/agent_discovery.py` and `python3 test/network.py` |
 | UI and responsive layouts | `ui` | `npx playwright install chromium webkit` then `npm run test:ui` |
 | Desktop and phone bridges | `mac`, `android` | [Native build instructions](docs/guide.md#build-from-source) |
+| Sidebar folder sync | `ui/folder-state.js`, `src/host/preferences.rs` | `npm run test:folders` with both browser engines installed |
 | Agent tools | `agents`, `examples` | `npm run test:live` with both browser engines installed |
 | Updates and release gallery | `src/ota`, `scripts`, `docs/release` | [Rebuild the gallery](docs/updates.md#rebuild-the-release-page) |
 
