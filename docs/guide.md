@@ -57,6 +57,7 @@ When first enabled, only pending requests appear. After a connection loss Riff c
 | Delegate to a conversation | **Assistant** above the device list. Choose a target with `@` or name a chat by voice. |
 | Add a second Codex account | On the Mac that runs the chat, open **Settings → Agents → Add Codex account**. Give the login a name, choose **Add and sign in** and finish signing in with ChatGPT. Choose an account under **Codex** for a new chat or the Assistant. The same numbers appear in chats and **Usage**, where you can pin each account’s limits separately. Repeat on each Mac you want to use. |
 | Steer a busy agent | **Enter** queues a message. **⌘Enter** sends the first queued message and keeps your draft. If the queue is empty, it sends the draft immediately. |
+| Check background commands | A command that runs for at least 1.5 seconds appears above the message box. Open the list to see running commands. Quick agent commands stay in the activity log. |
 | Review a question or file | Open **Progress**. Files and terminals open in their own tabs next to the chat. |
 | Review work across Macs | Choose **Tasks**. On a phone, swipe in from the left to open the sidebar. |
 | See activity in a collapsed folder or Mac | A blue ring shows running chats and an orange dot marks pending input. Counts appear for multiple chats and include nested folders. Workers in one chat count together. |

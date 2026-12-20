@@ -422,7 +422,7 @@ async function pump(t) {
       seq: t.ack + 1,
     })
     t.opened = true
-    t.job = out.job
+    setTerminalJob(t, out.job)
     if (t.closed || t.ending) return
     t.ack = out.ack
     t.idle = input || out.output || out.job ? 0 : (t.idle || 0) + 1

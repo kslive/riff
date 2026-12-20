@@ -94,6 +94,14 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      47: [
+        'A steadier background command indicator',
+        [
+          'On Mac and Android, quick agent commands stay in the activity log without moving the conversation.',
+          'Commands appear above the message box after running for at least 1.5 seconds. Short commands no longer make the count jump while a longer job is running.',
+          'A delayed chat update or a single missed terminal check no longer hides a running command.',
+        ],
+      ],
       46: [
         'Share work from any connected Mac and see dictation as you speak',
         [
@@ -380,6 +388,14 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      47: [
+        'Плашка фоновых команд без мигания',
+        [
+          'На Маке и Android короткие команды агента остаются в истории действий. Переписка больше не прыгает при каждом запуске.',
+          'На плашку над полем ввода попадают команды, которые выполняются от 1,5 секунды. Пока идёт долгая сборка, короткие команды не меняют счётчик.',
+          'Запоздалое обновление чата или один пропущенный ответ терминала больше не скрывают работающую команду.',
+        ],
+      ],
       46: [
         'Мощности с любого подключённого Мака и текст во время диктовки',
         [

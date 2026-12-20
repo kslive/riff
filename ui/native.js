@@ -1093,7 +1093,8 @@ async function loadBody(c, watch = false) {
     active.turnRev = Math.max(active.turnRev || 0, active.loaded)
     active.working = r.session.status === 'working'
     active.permission = r.session.permission
-    active.activeCommands = r.session.activeCommands || []
+    // The Mac list may already have newer command state than this body delta.
+    if (r.session.rev === active.turnRev) active.activeCommands = r.session.activeCommands || []
     active.resumeWaiting = !!r.session.resumeWaiting
     active.nativeWorkers = r.session.nativeWorkers || []
     active.context = r.session.context

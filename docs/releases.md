@@ -4,25 +4,23 @@
 
 Open source · MIT · Apple Silicon and ARM64
 
-## [0.1.36 · Share work from any connected Mac and see dictation as you speak](https://github.com/kslive/riff/releases/tag/v0.1.36)
+## [0.1.37 · A steadier background command indicator](https://github.com/kslive/riff/releases/tag/v0.1.37)
 
-**20 December 2026** · Build 46 · Release
+**20 December 2026** · Build 47 · Release
 
 **A lightweight Orca clone with a Rust core.** Chat with coding agents, run commands and review the result in one window.
 
 ![A chat, a radio player preview, terminal test results and a Progress panel.](release/hero.en.png)
 
-- Open a project chat on any connected Mac and ask Compute to run a build or test on idle Macs. Keep the primary Mac online to relay the request. Helpers still require permission and a compatible project for builds.
-- A single chat can use more than three subagents. Riff checks available slots across all chats on that Mac before each launch.
-- On Mac and Android, follow the live transcript and pause to send. Tap the pencil to keep a draft or the cross to cancel. Choose Keep as a draft in Voice control to turn off automatic sending.
-- On small screens, the input stays close to the working indicator when there are no background commands.
-- Update the Mac app, Riff Server and Android client to 0.1.36 to use these features together.
+- On Mac and Android, quick agent commands stay in the activity log without moving the conversation.
+- Commands appear above the message box after running for at least 1.5 seconds. Short commands no longer make the count jump while a longer job is running.
+- A delayed chat update or a single missed terminal check no longer hides a running command.
 
 | Package | Download | Size |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.36/Riff-macOS.zip) | 46.9 MB |
-| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.36/Riff-arm64.apk) | 38.7 MB |
-| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.36/Riff-Server.zip) | 3.2 MB |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.37/Riff-macOS.zip) | 46.9 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.37/Riff-arm64.apk) | 38.7 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.37/Riff-Server.zip) | 3.2 MB |
 
 ### Assistant · What needs my input?
 
@@ -49,7 +47,25 @@ Check for updates in Settings → Management → Riff. The Mac can fetch public 
 
 These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.
 
-[Checksums](https://github.com/kslive/riff/releases/download/v0.1.36/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.36/Riff-Releases.html) · [Explore Riff](../README.md)
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.37/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.37/Riff-Releases.html) · [Explore Riff](../README.md)
+
+## [0.1.36 · Share work from any connected Mac and see dictation as you speak](https://github.com/kslive/riff/releases/tag/v0.1.36)
+
+**20 December 2026** · Build 46 · Release
+
+- Open a project chat on any connected Mac and ask Compute to run a build or test on idle Macs. Keep the primary Mac online to relay the request. Helpers still require permission and a compatible project for builds.
+- A single chat can use more than three subagents. Riff checks available slots across all chats on that Mac before each launch.
+- On Mac and Android, follow the live transcript and pause to send. Tap the pencil to keep a draft or the cross to cancel. Choose Keep as a draft in Voice control to turn off automatic sending.
+- On small screens, the input stays close to the working indicator when there are no background commands.
+- Update the Mac app, Riff Server and Android client to 0.1.36 to use these features together.
+
+| Package | Download | Size |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.36/Riff-macOS.zip) | 46.9 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.36/Riff-arm64.apk) | 38.7 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.36/Riff-Server.zip) | 3.2 MB |
+
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.36/SHA256SUMS)
 
 ## [0.1.35 · Folders remember their state across devices](https://github.com/kslive/riff/releases/tag/v0.1.35)
 
