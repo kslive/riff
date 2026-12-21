@@ -344,11 +344,18 @@
   }
 }
 /* Reserve space for the floating command button only while it is visible. */
-.real-thread:has(> .working-note:last-child) {
+.real-thread:has(> .working-note:last-child),
+.mac-mode .real-thread:has(> [data-msg]) {
   padding-bottom: 4px;
 }
+/* Keep a short Mac conversation together at the input. Auto margins collapse
+   on overflow, so the first message stays reachable in a long conversation. */
+.mac-mode .real-thread:has(> [data-msg]) > :first-child,
 .real-thread > .working-note:last-child {
   margin-top: auto;
+}
+.mac-mode .real-thread:has(> [data-msg]) > .working-note:not(:first-child) {
+  margin-top: 0;
 }
 .transcript:has(+ .compose-wrap #jobs .job-list) > .real-thread {
   padding-bottom: 47px;

@@ -29,11 +29,16 @@ function appUpdateRow() {
   const mock = edition !== 'native' || !s.live
   const info = updateInfo()
   const next = offeredUpdate(info)
+  const restart = desktop() && next?.restartOnly
   let label = tr("Проверить"),
     note = info ? `${tr("Версия")} ${info.version} · ${info.current}` : '',
     job = 'ota-check',
     disabled = false
-  if (u.install && next) {
+  if (u.install && restart) {
+    label = tr("Подготовка…")
+    note = tr("Проверяю пакет и готовлю перезапуск…")
+    disabled = true
+  } else if (u.install && next) {
     const percent = appUpdatePercent()
     label = percent === 100 ? tr("Установка…") : percent + '%'
     note = percent < 100
@@ -46,9 +51,11 @@ function appUpdateRow() {
     label = tr("Проверяю…")
     disabled = true
   } else if (next) {
-    note = `${next.version} · ${next.build} · ${appUpdateSize(next)}`
-    label = desktop() ? tr("Обновить и перезапустить") : tr("Обновить")
+    note = `${next.version} · ${next.build} · ${restart ? tr("Уже установлено") : appUpdateSize(next)}`
+    label = appUpdateAction(restart)
     job = 'ota-install'
+  } else if (desktop() && info?.installedAhead) {
+    note = tr("На диске более новая версия. Заверши Riff через ⌘Q и открой снова.")
   } else if (info?.disabled) {
     note = tr("Сборка без канала обновлений")
     label = ''
@@ -62,8 +69,8 @@ function appUpdateRow() {
   } else if (info && u.stamp && !mock) {
     note = `${info?.version || ''} · ${info?.current || ''} · ${tr("актуальная")}`
   }
-  if (u.error && !u.busy) {
-    note = u.error
+  if ((u.error || u.installError) && !u.busy) {
+    note = u.error || u.installError
     label = next ? tr("Повторить") : tr("Проверить")
   }
   const button = label
@@ -75,6 +82,10 @@ function appUpdateRow() {
 // panels. It owns its own DOM so a download never redraws a conversation.
 const updateSlot = '<div id="update-slot" data-independent></div>'
 
+function appUpdateAction(restart) {
+  if (restart) return tr("Перезапустить")
+  return desktop() ? tr("Обновить и перезапустить") : tr("Обновить")
+}
 function appUpdateSize(next) {
   return Number(next.size / 1048576).toFixed(1).replace('.', appLanguage === 'ru' ? ',' : '.') + ' ' + tr("МБ")
 }
@@ -104,7 +115,8 @@ function updateBanner(next = offeredUpdate()) {
   }
   if (next.build === u.dismissed && !u.install) return ''
   const later = tr("Скрыть до следующей версии")
-  const install = desktop() ? tr("Обновить и перезапустить") : tr("Обновить")
+  const restart = desktop() && next.restartOnly
+  const install = appUpdateAction(restart)
   const name = 'Riff ' + esc(next.version)
   const percent = appUpdatePercent()
   const failure = !u.install && u.installError
@@ -112,13 +124,15 @@ function updateBanner(next = offeredUpdate()) {
     ? percent === 100 ? tr("Установка…") : tr("Загружаю обновление")
     : failure || tr("Доступно обновление")
   const smallNote = desktop() ? tr("С перезапуском") : tr("Новая версия")
-  const detail = u.install || failure
+  const detail = restart && !failure
+    ? esc(u.install ? tr("Проверяю пакет и готовлю перезапуск…") : tr("Уже установлено"))
+    : u.install || failure
     ? esc(note)
     : `<span class="update-wide">${esc(note)}</span><span class="update-short">${esc(smallNote)}</span><span class="update-size"> · ${appUpdateSize(next)}</span>`
   const action = u.install
-    ? `<span class="update-amount">${percent}%</span><div class="update-track" role="progressbar" aria-label="${tr("Загружаю обновление")}" aria-valuenow="${percent}"><i style="width:${percent}%"></i></div>`
+    ? restart ? '' : `<span class="update-amount">${percent}%</span><div class="update-track" role="progressbar" aria-label="${tr("Загружаю обновление")}" aria-valuenow="${percent}"><i style="width:${percent}%"></i></div>`
     : `<button type="button" class="update-now" data-a="ota-apply:${next.build}" title="${esc(install)}" ${u.busy ? 'disabled' : ''}>
-        <span class="update-wide">${failure ? tr("Повторить") : esc(install)}</span><span class="update-short">${failure ? tr("Повторить") : tr("Обновить")}</span>
+        <span class="update-wide">${failure ? tr("Повторить") : esc(install)}</span><span class="update-short">${failure ? tr("Повторить") : restart ? esc(install) : tr("Обновить")}</span>
       </button>
       <button type="button" class="update-later" data-a="ota-later:${next.build}" aria-label="${later}" title="${later}">${icon('x', 15)}</button>`
   return `<div class="update-banner${failure ? ' update-warning' : ''}" role="group" aria-label="${name}">
@@ -198,7 +212,8 @@ async function checkAppUpdate(explicit = false, localOnly = false) {
       u.nextOnlineCheck = Date.now() + (result.source === 'unavailable' ? 5 * 60 : 6 * 3600) * 1000
     else if (desktop() && !result.source) result.source = u.info?.source
     if (host !== updateSource()) return
-    if (result.available?.build !== u.info?.available?.build || explicit) u.installError = ''
+    if (result.available?.build !== u.info?.available?.build ||
+        result.available?.restartOnly !== u.info?.available?.restartOnly || explicit) u.installError = ''
     u.info = result
   } catch {
     u.error = tr("Проверка недоступна")
@@ -219,13 +234,14 @@ async function installAppUpdate() {
   const next = offeredUpdate(),
     host = updateSource()
   if (!next || !host || host !== u.source) return checkAppUpdate(true)
+  const restart = desktop() && next.restartOnly === true
   u.error = ''
   u.installError = ''
   u.bytes = 0
   u.busy = u.install = true
   showUpdates()
   let reading = false, active = true
-  const timer = setInterval(async () => {
+  const timer = restart ? null : setInterval(async () => {
     if (reading) return
     reading = true
     try {
@@ -241,15 +257,22 @@ async function installAppUpdate() {
     }
   }, 450)
   try {
-    await bridge({ op: 'ota_prepare', host, build: next.build, sha256: next.sha256 })
+    const request = { op: 'ota_prepare', host, build: next.build, sha256: next.sha256 }
+    if (restart) request.restartOnly = true
+    const prepared = await bridge(request)
+    if (desktop() && prepared === true) return // Quitting. Keep the action disabled.
   } catch (e) {
     u.installError = u.error = e.message || tr("Не удалось обновить приложение")
+    u.stamp = 0
   } finally {
     active = false
     clearInterval(timer)
-    u.busy = u.install = false
-    showUpdates()
   }
+  u.busy = u.install = false
+  showUpdates()
+  // The installed copy or the signed offer can change while preflight runs.
+  // Refresh locally so Retry never repeats an obsolete installation request.
+  if (desktop() && u.installError) await checkAppUpdate(false, true)
 }
 window.covePackagesLoaded = async (message) => {
   appUpdate.stamp = 0

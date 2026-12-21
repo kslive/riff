@@ -10,6 +10,12 @@ Open **Settings → Management → Riff**. Choose **Check**. The download button
 - **Android** · Checks the main Mac over its existing paired connection about every five minutes while the app is active. The phone needs no GitHub credentials. When you tap Update, Riff downloads the APK. Android may ask you to allow installations from Riff. Confirm the system dialog. If Android closes the app, reopen it. Do not uninstall first, since that deletes the pairing keys.
 - **Additional Macs** · A paired Mac with the graphical app can receive a signed archive. Installation still requires local confirmation. A Mac running only **Riff Server** uses the separate server package.
 
+### If Riff keeps offering the installed version
+
+From 0.1.39, the Mac app checks both the running version and the copy at its launch location. If the installed build matches the signed update, choose **Restart**. Riff verifies the installed files and checks whether the local host is busy before quitting. If the copy changes during the check, Riff cancels the restart and refreshes the offer.
+
+If the running version predates this fix, or the channel has no matching package, save your drafts, finish local work and quit with **⌘Q**. Open the updated copy in Applications. Closing the window alone can leave Riff running in the background.
+
 If a QR request stopped responding in 0.1.9 or earlier, save any drafts, wait for active tasks to finish, quit Riff with **⌘Q** and reopen it. Start the update before requesting another QR code. Version 0.1.10 fixes this issue.
 
 ### If the release is unavailable

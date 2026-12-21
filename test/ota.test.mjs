@@ -67,3 +67,14 @@ test('ignore disabled, current and invalid update offers in both views', async (
     assert.doesNotMatch(env.appUpdateRow(), /ota-install/)
   }
 })
+
+test('an installed copy ahead of the channel asks for a manual restart without a downgrade', async () => {
+  const { env } = client()
+  env.bridge = async () => ({
+    current: 17, version: '0.1.7', installedAhead: true, source: 'checked',
+  })
+  await env.checkAppUpdate(true)
+  assert.equal(env.updateBanner(), '')
+  assert.match(env.appUpdateRow(), /⌘Q/)
+  assert.doesNotMatch(env.appUpdateRow(), /ota-install|актуальная/)
+})

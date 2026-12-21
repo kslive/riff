@@ -94,6 +94,14 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      49: [
+        'Mac updates and chat spacing',
+        [
+          'When a signed update is already installed on the Mac, Riff offers Restart. It verifies the installed files and checks whether the local host is busy before closing.',
+          'If an older version keeps offering the same update, save your drafts, finish local work, quit with ⌘Q and reopen Riff from Applications.',
+          'On Mac, the latest message or the working indicator stays close to the message box, even in a short conversation. Background commands take up space only when their button is visible.',
+        ],
+      ],
       48: [
         'Progress in long conversations',
         [
@@ -396,6 +404,14 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      49: [
+        'Обновление на Маке и отступ в чате',
+        [
+          'Если подписанное обновление уже установлено на Маке, Riff предлагает «Перезапустить». Перед выходом приложение проверяет файлы и занятость локального сервера.',
+          'Если старая версия снова предлагает то же обновление, сохрани черновики, заверши локальную работу, выйди через ⌘Q и открой Riff из папки «Программы».',
+          'На Маке последнее сообщение или строка «В работе» остаётся рядом с полем ввода даже в коротком чате. Место под фоновые команды появляется, только когда видна их кнопка.',
+        ],
+      ],
       48: [
         'Прогресс в длинных чатах',
         [

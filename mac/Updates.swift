@@ -5,7 +5,7 @@ import Darwin
 // The renderer requests an exact build, never a URL, a filesystem path or a command.
 // The native shell only stages a bundle after the Rust verifier has checked its signature.
 enum AppRelease {
-  enum Failure: Error { case package, disk, busy, launch }
+  enum Failure: Error { case package, disk, busy, launch, changed }
   static let files = FileManager.default
   static let root = files.homeDirectoryForCurrentUser.appendingPathComponent(
     "Library/Application Support/Cove/Releases", isDirectory: true)
@@ -56,6 +56,36 @@ enum AppRelease {
     else { throw Failure.package }
     return meta
   }
+  static func installedBuild(_ app: URL) throws -> Int {
+    guard try app.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true,
+      let value = try info(app)["CFBundleVersion"] as? String,
+      let build = Int(value), build > 0
+    else { throw Failure.package }
+    return build
+  }
+  // The verifier compares the channel to the running binary. A package may
+  // already be on disk if the user replaced Riff while its host was running.
+  static func offer(_ raw: String, at target: URL) -> String {
+    guard var result = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any],
+      var data = result["data"] as? [String: Any], let current = data["current"] as? Int,
+      let installed = try? installedBuild(target), installed > current
+    else { return raw }
+    if var next = data["available"] as? [String: Any], let build = next["build"] as? Int,
+      build >= installed
+    {
+      if build > installed { return raw }
+      next["restartOnly"] = true
+      data["available"] = next
+    } else {
+      // No matching signed package. Do not offer a downgrade or automatically
+      // launch a bundle based on a version number alone.
+      data.removeValue(forKey: "available")
+      data["installedAhead"] = true
+    }
+    result["data"] = data
+    guard let bytes = try? JSONSerialization.data(withJSONObject: result) else { return raw }
+    return String(decoding: bytes, as: UTF8.self)
+  }
   static func team(_ app: URL) throws -> String {
     let sign = URL(fileURLWithPath: "/usr/bin/codesign")
     _ = try run(sign, ["--verify", "--strict", "--deep", app.path])
@@ -71,6 +101,21 @@ enum AppRelease {
     let target: URL
     let incoming: URL
     let parent: URL
+    let previous: Int
+    let restartOnly: Bool
+    func activate() throws {
+      guard try installedBuild(target) == previous else { throw Failure.changed }
+      if restartOnly {
+        // Ad-hoc code signing alone doesn't authenticate an installed copy.
+        // Compare its contents to the exact archive verified by the channel.
+        guard files.contentsEqual(
+          atPath: target.appendingPathComponent("Contents").path,
+          andPath: incoming.appendingPathComponent("Contents").path)
+        else { throw Failure.changed }
+      } else {
+        try swap()
+      }
+    }
     func swap() throws {
       guard renamex_np(incoming.path, target.path, UInt32(RENAME_SWAP)) == 0 else {
         throw Failure.disk
@@ -78,26 +123,28 @@ enum AppRelease {
     }
     func clean() { try? files.removeItem(at: parent) }
   }
-  static func stage(_ target: URL, storage: URL, release: [String: Any]) throws -> Candidate {
+  static func stage(
+    _ target: URL, storage: URL, release: [String: Any], restartOnly: Bool = false
+  ) throws -> Candidate {
     let zip = storage.appendingPathComponent("verified/Riff-macOS.zip")
     let bytes = try Data(contentsOf: zip, options: .mappedIfSafe)
     guard release["target"] as? String == "macos-arm64",
       let hash = release["sha256"] as? String,
       hash == SHA256.hash(data: bytes).map({ String(format: "%02x", $0) }).joined(),
       let build = release["build"] as? Int,
-      let version = release["version"] as? String,
-      let oldBuild = try info(target)["CFBundleVersion"] as? String,
-      let old = Int(oldBuild), build > old
+      let version = release["version"] as? String
     else { throw Failure.package }
-    let base = target.deletingLastPathComponent()
-    guard files.isWritableFile(atPath: base.path), !base.path.contains("/AppTranslocation/"),
-      try target.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true
+    let old = try installedBuild(target)
+    guard restartOnly ? build == old : build > old else { throw Failure.changed }
+    let base = restartOnly ? files.temporaryDirectory : target.deletingLastPathComponent()
+    guard files.isWritableFile(atPath: base.path), !target.path.contains("/AppTranslocation/")
     else { throw Failure.disk }
     let folder = base.appendingPathComponent(".cove-update-" + UUID().uuidString, isDirectory: true)
     try files.createDirectory(
       at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
     let app = folder.appendingPathComponent("Riff.app", isDirectory: true)
-    let candidate = Candidate(target: target, incoming: app, parent: folder)
+    let candidate = Candidate(
+      target: target, incoming: app, parent: folder, previous: old, restartOnly: restartOnly)
     do {
       // Make a private copy of the exact verified bytes used for extraction.
       let archive = folder.appendingPathComponent("release.zip")
@@ -118,9 +165,9 @@ enum AppRelease {
       throw error
     }
   }
-  static func relaunch() throws {
+  static func relaunch(at target: URL) throws {
     let runner = Process()
-    runner.executableURL = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/Riff")
+    runner.executableURL = target.appendingPathComponent("Contents/MacOS/Riff")
     runner.arguments = ["--after-update"]
     runner.standardInput = FileHandle.nullDevice
     runner.standardOutput = FileHandle.nullDevice
@@ -165,16 +212,46 @@ enum AppRelease {
       let meta = response["data"] as? [String: Any]
     else { throw Failure.package }
     let previous = try self.info(old)["CFBundleVersion"] as? String
+    guard offer(raw, at: old) == raw else { throw Failure.package }
     let c = try stage(old, storage: scratch, release: meta)
-    try c.swap()
+    try c.activate()
     guard let after = try self.info(old)["CFBundleVersion"] as? String,
       after != previous, try self.info(c.incoming)["CFBundleVersion"] as? String == previous
     else { throw Failure.package }
-    _ = try team(old)
+    let updated = offer(raw, at: old)
+    guard let check = try JSONSerialization.jsonObject(with: Data(updated.utf8)) as? [String: Any],
+      let state = check["data"] as? [String: Any],
+      let offered = state["available"] as? [String: Any],
+      offered["restartOnly"] as? Bool == true,
+      offered["sha256"] as? String == meta["sha256"] as? String
+    else { throw Failure.package }
+    let restart = try stage(old, storage: scratch, release: meta, restartOnly: true)
+    defer { restart.clean() }
+    let inode = try files.attributesOfItem(atPath: old.path)[.systemFileNumber] as? NSNumber
+    try restart.activate()
+    guard inode != nil,
+      try files.attributesOfItem(atPath: old.path)[.systemFileNumber] as? NSNumber == inode
+    else { throw Failure.package }
+    do {
+      try c.activate()
+      throw Failure.package
+    } catch Failure.changed {}
+    let extra = old.appendingPathComponent("Contents/Resources/unexpected")
+    try Data("changed".utf8).write(to: extra, options: .withoutOverwriting)
+    do {
+      try restart.activate()
+      throw Failure.package
+    } catch Failure.changed {}
+    try files.removeItem(at: extra)
     try c.swap()
     guard try self.info(old)["CFBundleVersion"] as? String == previous else {
       throw Failure.package
     }
+    do {
+      try restart.activate()
+      throw Failure.package
+    } catch Failure.changed {}
+    print("PASS already installed build, restart without replacement, stale and altered copies rejected")
     print(
       "PASS verified signed Mac update, WebKit preflight, atomic swap \(previous ?? "") to \(after), rollback"
     )
@@ -231,21 +308,34 @@ extension Workspace {
       }
     }
   }
-  func releaseRequest(_ text: String, _ id: Int, _ op: String) {
+  func releaseRequest(_ text: String, _ id: Int, _ op: String, restartOnly: Bool) {
     guard !smoke else {
       reply(
         id, "{\"error\":\(jsonString(riffText("Проверка недоступна", "Update check unavailable")))}"
       )
       return
     }
-    let pipe = requests
-    let response = replies
-    let running = process
-    let active = NSApp.isActive && window.isKeyWindow
+    if op == "ota_prepare" {
+      guard !applyingUpdate, !startingHost, NSApp.isActive, window.isKeyWindow else {
+        reply(id, "{\"error\":\(jsonString(riffText("Повтори в активном окне Riff", "Retry in the active Riff window")))}")
+        return
+      }
+      applyingUpdate = true
+    }
     bridgeQueue.async { [weak self] in
       guard let self else { return }
+      var restarting = false
+      defer {
+        if op == "ota_prepare" && !restarting {
+          DispatchQueue.main.async { self.applyingUpdate = false }
+        }
+      }
       _ = AppRelease.seed
       let raw = AppRelease.native(text, root: AppRelease.root)
+      if op == "ota_check" {
+        self.reply(id, AppRelease.offer(raw, at: self.updateTarget))
+        return
+      }
       guard op == "ota_prepare",
         let result = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any],
         let release = result["data"] as? [String: Any]
@@ -253,13 +343,17 @@ extension Workspace {
         self.reply(id, raw)
         return
       }
-      var held = false
+      var held: FileHandle?
       do {
-        guard active else { throw AppRelease.Failure.launch }
         let candidate = try AppRelease.stage(
-          Bundle.main.bundleURL, storage: AppRelease.root, release: release)
+          self.updateTarget, storage: AppRelease.root, release: release, restartOnly: restartOnly)
         var remove = true
         defer { if remove { candidate.clean() } }
+        // A host can start or stop during preflight. Reserve the current one.
+        let (starting, running, pipe, response) = DispatchQueue.main.sync {
+          (self.startingHost, self.process, self.requests, self.replies)
+        }
+        guard !starting else { throw AppRelease.Failure.busy }
         if let p = running, p.isRunning {
           let ok: Bool = try self.controlQueue.sync {
             guard let pipe, let response else { throw HostReplies.Failure.closed }
@@ -274,18 +368,21 @@ extension Workspace {
             }
           }
           guard ok else { throw AppRelease.Failure.busy }
-          held = true
+          held = pipe
         }
-        try candidate.swap()
-        do { try AppRelease.relaunch() } catch {
-          do { try candidate.swap() } catch { remove = false }
+        try candidate.activate()
+        do { try AppRelease.relaunch(at: candidate.target) } catch {
+          if !candidate.restartOnly {
+            do { try candidate.swap() } catch { remove = false }
+          }
           throw AppRelease.Failure.launch
         }
+        restarting = true
         self.reply(id, "{\"data\":true}")
         DispatchQueue.main.async { NSApp.terminate(nil) }
       } catch {
-        if held {
-          self.controlQueue.sync { try? pipe?.write(contentsOf: Data("cancel_update\n".utf8)) }
+        if let held {
+          self.controlQueue.sync { try? held.write(contentsOf: Data("cancel_update\n".utf8)) }
         }
         let message: String
         switch error {
@@ -299,8 +396,16 @@ extension Workspace {
             "The local server didn’t respond. The update was cancelled. Try again.")
         case AppRelease.Failure.busy:
           message = riffText(
-            "Дождись завершения запросов и закрой активные терминалы",
-            "Wait for requests to finish and close active terminals")
+            "Перезапуск отложен. Заверши локальные задачи и закрой активные терминалы, затем повтори.",
+            "Restart paused. Finish local tasks and close active terminals, then retry.")
+        case AppRelease.Failure.changed:
+          message = riffText(
+            "Сборка на диске изменилась. Проверь обновления ещё раз.",
+            "The installed build changed. Check for updates again.")
+        case AppRelease.Failure.launch:
+          message = riffText(
+            "Не удалось перезапустить Riff. Заверши приложение через ⌘Q и открой снова.",
+            "Riff couldn’t restart. Quit with ⌘Q and reopen the app.")
         default:
           message = riffText(
             "Не удалось проверить и установить пакет macOS",

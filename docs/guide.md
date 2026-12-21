@@ -71,7 +71,7 @@ When first enabled, only pending requests appear. After a connection loss Riff c
 | Inspect a command | Expand the action group and select the command. Available output depends on the provider. |
 | Keep the Mac awake | Choose the cup in the sidebar, then always, while an agent works, or off. |
 | Change text size | Use **⌘−** or **⌘+** on Mac, or **Settings → Appearance**. |
-| Update Riff itself | Open **Settings → Management → Riff** and choose **Check**. |
+| Update Riff itself | Open **Settings → Management → Riff** and choose **Check**. If the update is already installed on the Mac, choose **Restart**. [About updates](updates.md) |
 
 Provider accounts and prices belong to each provider. Riff has no shared sign-in. Stopping a host ends its terminal sessions.
 

@@ -16,7 +16,7 @@ await pilot(engine, async ({ page, goto, click }) => {
   })
   await page.addInitScript((mobile) => {
     if (window !== window.top) return
-    window.qa = { requests: [], offer: null }
+    window.qa = { requests: [], offer: null, polls: 0 }
     const post = ({ id, message }) => {
       const cmd = JSON.parse(message)
       const reply = (data) => queueMicrotask(() => window.coveReply(id, JSON.stringify(data)))
@@ -24,9 +24,13 @@ await pilot(engine, async ({ page, goto, click }) => {
       if (cmd.op === 'ota_prepare') {
         qa.requests.push(cmd)
         qa.fail = () => reply({ error: 'Retry <img src=x>' })
+        qa.success = () => reply({ data: true })
         return
       }
-      if (cmd.op === 'ota_progress') return reply({ data: qa.offer.size / 2 })
+      if (cmd.op === 'ota_progress') {
+        qa.polls++
+        return reply({ data: qa.offer.size / 2 })
+      }
       reply({ data: [] })
     }
     if (mobile) {
@@ -157,6 +161,46 @@ await pilot(engine, async ({ page, goto, click }) => {
       draw()
     })
     assert.equal(await banner.count(), 0)
+  } else {
+    await page.evaluate(async () => {
+      qa.offer.restartOnly = true
+      await checkAppUpdate(true)
+    })
+    for (const width of [1240, 360]) {
+      await page.setViewportSize({ width, height: 755 })
+      await page.waitForFunction((width) => {
+        const el = document.querySelector('.update-banner')
+        return innerWidth === width && el?.clientWidth > 240 && el.scrollWidth === el.clientWidth
+      }, width)
+      assert.match(await banner.innerText(), /Already installed/)
+      assert.equal(await banner.locator('.update-now').innerText(), 'Restart')
+      assert.equal(await banner.locator('.update-size').count(), 0)
+    }
+    const row = await page.evaluate(() => appUpdateRow())
+    assert.match(row, /Already installed/)
+    assert.match(row, />Restart</)
+    assert.doesNotMatch(row, /MB/)
+    const before = await page.evaluate(() => qa.polls)
+    await click('ota-apply:10')
+    await page.evaluate(() => installAppUpdate())
+    await page.waitForTimeout(510)
+    assert.equal(await page.evaluate(() => qa.polls), before)
+    assert.equal(await banner.locator('[role="progressbar"]').count(), 0)
+    assert.deepEqual(await page.evaluate(() => qa.requests.slice(1)), [
+      { op: 'ota_prepare', host: 'local', build: 10, sha256: 'a'.repeat(64), restartOnly: true },
+    ])
+    await page.evaluate(() => qa.fail())
+    await banner.locator('.update-now').waitFor()
+    assert.match(await banner.innerText(), /Retry/)
+    await page.evaluate(() => changeLanguage('ru'))
+    await page.evaluate(() => checkAppUpdate(true))
+    assert.match(await banner.innerText(), /Перезапустить/)
+    assert.ok(await banner.evaluate((el) => el.scrollWidth === el.clientWidth))
+    await click('ota-apply:10')
+    await page.evaluate(() => qa.success())
+    await page.evaluate(() => installAppUpdate())
+    assert.equal(await page.evaluate(() => qa.requests.length), 3)
+    assert.equal(await banner.locator('.update-now').count(), 0)
   }
   console.log(
     engine,

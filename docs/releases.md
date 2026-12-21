@@ -4,23 +4,23 @@
 
 Open source · MIT · Apple Silicon and ARM64
 
-## [0.1.38 · Progress in long conversations](https://github.com/kslive/riff/releases/tag/v0.1.38)
+## [0.1.39 · Mac updates and chat spacing](https://github.com/kslive/riff/releases/tag/v0.1.39)
 
-**21 December 2026** · Build 48 · Release
+**21 December 2026** · Build 49 · Release
 
 **A lightweight Orca clone with a Rust core.** Chat with coding agents, run commands and review the result in one window.
 
 ![A chat, a radio player preview, terminal test results and a Progress panel.](release/hero.en.png)
 
-- Long conversations now keep their earlier activity in a separate archive. A full history in one chat no longer blocks step updates, revised estimates or new files in other chats.
-- On Mac and Android, Progress shows current steps while earlier activity loads. Saved answers, file numbers and time spent on parallel steps stay in place.
-- Update the Mac running the chat or its Riff Server. Existing plans are handled automatically. If an older version rejected a report, ask the agent to verify the result and submit the missing change again.
+- When a signed update is already installed on the Mac, Riff offers Restart. It verifies the installed files and checks whether the local host is busy before closing.
+- If an older version keeps offering the same update, save your drafts, finish local work, quit with ⌘Q and reopen Riff from Applications.
+- On Mac, the latest message or the working indicator stays close to the message box, even in a short conversation. Background commands take up space only when their button is visible.
 
 | Package | Download | Size |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.38/Riff-macOS.zip) | 46.9 MB |
-| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.38/Riff-arm64.apk) | 38.7 MB |
-| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.38/Riff-Server.zip) | 3.2 MB |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.39/Riff-macOS.zip) | 46.9 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.39/Riff-arm64.apk) | 38.7 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.39/Riff-Server.zip) | 3.2 MB |
 
 ### Assistant · What needs my input?
 
@@ -47,7 +47,23 @@ Check for updates in Settings → Management → Riff. The Mac can fetch public 
 
 These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.
 
-[Checksums](https://github.com/kslive/riff/releases/download/v0.1.38/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.38/Riff-Releases.html) · [Explore Riff](../README.md)
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.39/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.39/Riff-Releases.html) · [Explore Riff](../README.md)
+
+## [0.1.38 · Progress in long conversations](https://github.com/kslive/riff/releases/tag/v0.1.38)
+
+**21 December 2026** · Build 48 · Release
+
+- Long conversations now keep their earlier activity in a separate archive. A full history in one chat no longer blocks step updates, revised estimates or new files in other chats.
+- On Mac and Android, Progress shows current steps while earlier activity loads. Saved answers, file numbers and time spent on parallel steps stay in place.
+- Update the Mac running the chat or its Riff Server. Existing plans are handled automatically. If an older version rejected a report, ask the agent to verify the result and submit the missing change again.
+
+| Package | Download | Size |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.38/Riff-macOS.zip) | 46.9 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.38/Riff-arm64.apk) | 38.7 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.38/Riff-Server.zip) | 3.2 MB |
+
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.38/SHA256SUMS)
 
 ## [0.1.37 · A steadier background command indicator](https://github.com/kslive/riff/releases/tag/v0.1.37)
 

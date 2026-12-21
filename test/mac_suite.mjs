@@ -24,6 +24,7 @@ const suites = [
   'voice',
   'streaming',
   'mac_stream',
+  'mac_chat_spacing',
   'chat_history',
   'progress_layout',
   'update_banner',

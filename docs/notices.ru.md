@@ -6,7 +6,7 @@
 
 | Компонент | Условия и исходный код |
 | --- | --- |
-| Утилита и речевая модель TinyASR для Mac и Android | [GPL](../LICENSES/TinyASR.txt) · [Исходная версия](https://github.com/dkaraush/tinyasr/tree/5ee3fa3c24119d34ef9789da3b27111e1c1d40c8) · [Исходники утилиты и инструкция по сборке](https://github.com/kslive/riff/releases/download/v0.1.38/tinyasr-cli-source.tar.gz) |
+| Утилита и речевая модель TinyASR для Mac и Android | [GPL](../LICENSES/TinyASR.txt) · [Исходная версия](https://github.com/dkaraush/tinyasr/tree/5ee3fa3c24119d34ef9789da3b27111e1c1d40c8) · [Исходники утилиты и инструкция по сборке](https://github.com/kslive/riff/releases/download/v0.1.39/tinyasr-cli-source.tar.gz) |
 | Silero VAD | [MIT](../LICENSES/Silero.txt) · [Исходный код](https://github.com/snakers4/silero-vad) |
 | Панели и оформление | [Прогресс](../vendor/progress/LICENSE) · [Задачи](../vendor/tasks/LICENSE) · [OLED](../vendor/oled/LICENSE) |
 | Шрифты и значки | [Geist](../vendor/progress/licenses/Geist.txt) · [Lucide](../vendor/progress/licenses/Lucide.txt) |

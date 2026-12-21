@@ -114,6 +114,9 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
   var web: WKWebView!
   var window: CoveWindow!
   var process: Process?
+  // Keep the launch location even if the running bundle is moved to a backup.
+  let updateTarget = Bundle.main.bundleURL
+  var applyingUpdate = false
   let sharing = SharePanel()
   var requests: FileHandle?
   var replies: HostReplies?
@@ -371,7 +374,7 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
     if let cmd = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
       let op = cmd["op"] as? String, op.hasPrefix("ota_")
     {
-      releaseRequest(text, id, op)
+      releaseRequest(text, id, op, restartOnly: cmd["restartOnly"] as? Bool == true)
       return
     }
     if let cmd = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
@@ -496,6 +499,7 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
   }
 
   func launch(_ config: Sharing, quiet: Bool) {
+    guard !applyingUpdate else { return }
     let host = Process()
     let pipe = Pipe()
     host.executableURL = Bundle.main.executableURL!.deletingLastPathComponent()
