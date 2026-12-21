@@ -94,6 +94,14 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      48: [
+        'Progress in long conversations',
+        [
+          'Long conversations now keep their earlier activity in a separate archive. A full history in one chat no longer blocks step updates, revised estimates or new files in other chats.',
+          'On Mac and Android, Progress shows current steps while earlier activity loads. Saved answers, file numbers and time spent on parallel steps stay in place.',
+          'Update the Mac running the chat or its Riff Server. Existing plans are handled automatically. If an older version rejected a report, ask the agent to verify the result and submit the missing change again.',
+        ],
+      ],
       47: [
         'A steadier background command indicator',
         [
@@ -388,6 +396,14 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      48: [
+        'Прогресс в длинных чатах',
+        [
+          'Riff сохраняет ранние записи длинных чатов в отдельном архиве. Теперь история одного чата не мешает обновлять шаги, уточнять оценки и прикладывать файлы в других чатах.',
+          'На Маке и Android «Прогресс» сразу показывает текущие шаги и подгружает историю. Сохраняются ответы, номера файлов и время работы над параллельными шагами.',
+          'Обнови Riff или Riff Server на Маке, где идёт работа. Существующие планы обновятся автоматически. Если старая версия отклонила отчёт, попроси агента проверить результат и повторно внести пропущенное изменение.',
+        ],
+      ],
       47: [
         'Плашка фоновых команд без мигания',
         [

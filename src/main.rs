@@ -17,6 +17,7 @@ cove host [--bind 127.0.0.1:0] [--name Mac] [--project DIR] [--state DIR]
           [--primary] [--releases DIR] [--clients 1] [--panels DIR] [--profiles FILE] [--terminal] [--agents [--updates]] [--devices [--desktop]] [--usage] [--json] [--control]
 riff-host host --service --state DIR --bind lan:48376  background server for one account
 riff-host status|invite|revoke [--state DIR]            local server administration
+riff-host compact-progress --state DIR                 checkpoint Progress without interrupting chats
 riff-host power-on|power-off|power-status [--state DIR]  allow or stop helping paired LAN Macs
 riff-host power-storage | power-clear-work | power-clear-cache | power-clear-tools | power-clear-outputs SNAPSHOT [--state DIR]
 riff-host power-projects | power-project inspect PATH | power-project allow PATH KEY [SETUP_KEY] | power-project remove KEY [--state DIR]
@@ -147,6 +148,15 @@ fn main() -> Result<()> {
     let base = parse(&mut args, "--state")?
         .or_else(|| std::env::var("COVE_STATE").ok())
         .map(PathBuf::from);
+    if op == "compact-progress" {
+        let dir = base.context("set --state")?;
+        ensure!(
+            args.is_empty() && dir.is_dir(),
+            "expected a state directory"
+        );
+        println!("{}", json!({"changed":journal::compact(&dir)?}));
+        return Ok(());
+    }
     if op == "power-clear-outputs" {
         ensure!(
             args.len() == 1

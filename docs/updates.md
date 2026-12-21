@@ -34,6 +34,8 @@ bash scripts/push-server.sh SSH_ALIAS Riff-Server.zip --install
 
 A busy host refuses replacement. Existing pairing keys stay in place.
 
+The updated server stores long Progress histories in separate files on startup. If an older server is busy and reports `journal is full`, run `bash scripts/push-server.sh SSH_ALIAS Riff-Server.zip --compact-progress` from 0.1.38 or later. This uses the verified package and the journal lock while chats keep running. Install the update once the server is idle. Include the entire `State` directory, including hidden files, in backups.
+
 ### Myness after an update
 
 macOS may ask for Screen Recording again because the [local signature identifies a single build](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements). For a running simulator, select its device tile in Myness. No Mac screen access is needed.

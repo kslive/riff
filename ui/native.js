@@ -553,6 +553,31 @@ function rebuildRuns() {
   ls.runs = drafts.concat(rows)
   for (const c of rows) acceptPresentations(c)
 }
+// Large live indexes travel in bounded snapshot parts. Never mix revisions,
+// or replace the last complete screen if a chat changed during the transfer.
+async function completeRunIndex(p, fresh, epoch) {
+  let part = fresh.runsPart
+  const { size, revision } = part
+  if (!Number.isSafeInteger(size) || size <= 0 || size > 40 * 1024 * 1024 ||
+      revision !== fresh.runsRevision) throw Error('Invalid progress index')
+  const data = new Uint8Array(size)
+  let offset = 0
+  for (;;) {
+    if (part.revision !== revision || part.size !== size || part.offset !== offset)
+      throw Error('Invalid progress part')
+    const bytes = baseBytes(part.body)
+    if (!bytes.length || offset + bytes.length > size) throw Error('Invalid progress length')
+    data.set(bytes, offset)
+    offset += bytes.length
+    if (offset === size) break
+    part = await rpc(p, { type: 'snapshot', runsPart: { revision, offset } })
+    if (part.changed || !ls.peers.includes(p) || p.chatEpoch !== epoch) return false
+  }
+  fresh.runs = JSON.parse(new TextDecoder().decode(data))
+  if (!Array.isArray(fresh.runs)) throw Error('Invalid progress rows')
+  delete fresh.runsPart
+  return true
+}
 async function refreshOne(p, scan = false) {
   if (p.loading) return p.loading
   const update = async () => {
@@ -563,6 +588,7 @@ async function refreshOne(p, scan = false) {
       const surfaces = !localSimulatorsOnly(p) && s.panel === 'myness' && peer() === p && !s.preview
       let fresh = await rpc(p, {
         type: 'snapshot',
+        progressPaging: true,
         assistant: s.assistant && !!p.primary,
         surfaces,
         simulators: scan === true || (s.panel === 'myness' && peer() === p && !s.preview),
@@ -574,6 +600,7 @@ async function refreshOne(p, scan = false) {
       if (!ls.peers.includes(p) || p.chatEpoch !== chatEpoch) return
       if (fresh.same && p.snapshot) fresh = p.snapshot
       else {
+        if (fresh.runsPart && !(await completeRunIndex(p, fresh, chatEpoch))) return
         if (fresh.runsSame) {
           if (!p.snapshot?.runs || fresh.runsRevision !== p.snapshot.runsRevision)
             throw Error(tr("Состояние изменилось"))

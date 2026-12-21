@@ -208,6 +208,11 @@ impl Host {
             "missing project or state"
         );
         Self::validate_profiles(&options.profiles)?;
+        // Upgrade existing journals before the first snapshot. A storage
+        // failure must not prevent chat access. Writes retry under the lock.
+        if journal::compact(&options.state).is_err() {
+            eprintln!("Could not checkpoint Progress during startup");
+        }
         let keys = keypair()?;
         let pin = keys.public.as_slice().try_into()?;
         let mut invites = Vec::new();

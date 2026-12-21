@@ -26,6 +26,7 @@ cargo test --locked
 | Поиск агентов, чаты, терминал, файлы | `src/host` | `cargo build --locked`, затем `python3 test/agent_discovery.py` и `python3 test/network.py` |
 | Интерфейс и адаптивная вёрстка | `ui` | `npx playwright install chromium webkit`, затем `npm run test:ui` |
 | Интеграция с ОС | `mac`, `android` | [Сборка под macOS и Android](docs/guide.ru.md#собрать-из-исходников) |
+| Журнал «Прогресса» и история на устройствах | `src/host/journal`, `src/host/snapshot.rs`, `ui` | `npm run test:progress` с обоими браузерными движками |
 | Синхронизация папок боковой панели | `ui/folder-state.js`, `src/host/preferences.rs` | `npm run test:folders` с обоими браузерными движками |
 | Инструменты агентов | `agents`, `examples` | `npm run test:live` с обоими браузерными движками |
 | Обновления и галерея релизов | `src/ota`, `scripts`, `docs/release` | [Сборка страницы релизов](docs/updates.ru.md) |

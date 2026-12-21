@@ -4,23 +4,23 @@
 
 Open source · MIT · Apple Silicon and ARM64
 
-## [0.1.37 · A steadier background command indicator](https://github.com/kslive/riff/releases/tag/v0.1.37)
+## [0.1.38 · Progress in long conversations](https://github.com/kslive/riff/releases/tag/v0.1.38)
 
-**20 December 2026** · Build 47 · Release
+**21 December 2026** · Build 48 · Release
 
 **A lightweight Orca clone with a Rust core.** Chat with coding agents, run commands and review the result in one window.
 
 ![A chat, a radio player preview, terminal test results and a Progress panel.](release/hero.en.png)
 
-- On Mac and Android, quick agent commands stay in the activity log without moving the conversation.
-- Commands appear above the message box after running for at least 1.5 seconds. Short commands no longer make the count jump while a longer job is running.
-- A delayed chat update or a single missed terminal check no longer hides a running command.
+- Long conversations now keep their earlier activity in a separate archive. A full history in one chat no longer blocks step updates, revised estimates or new files in other chats.
+- On Mac and Android, Progress shows current steps while earlier activity loads. Saved answers, file numbers and time spent on parallel steps stay in place.
+- Update the Mac running the chat or its Riff Server. Existing plans are handled automatically. If an older version rejected a report, ask the agent to verify the result and submit the missing change again.
 
 | Package | Download | Size |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.37/Riff-macOS.zip) | 46.9 MB |
-| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.37/Riff-arm64.apk) | 38.7 MB |
-| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.37/Riff-Server.zip) | 3.2 MB |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.38/Riff-macOS.zip) | 46.9 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.38/Riff-arm64.apk) | 38.7 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.38/Riff-Server.zip) | 3.2 MB |
 
 ### Assistant · What needs my input?
 
@@ -47,7 +47,23 @@ Check for updates in Settings → Management → Riff. The Mac can fetch public 
 
 These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.
 
-[Checksums](https://github.com/kslive/riff/releases/download/v0.1.37/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.37/Riff-Releases.html) · [Explore Riff](../README.md)
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.38/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.38/Riff-Releases.html) · [Explore Riff](../README.md)
+
+## [0.1.37 · A steadier background command indicator](https://github.com/kslive/riff/releases/tag/v0.1.37)
+
+**20 December 2026** · Build 47 · Release
+
+- On Mac and Android, quick agent commands stay in the activity log without moving the conversation.
+- Commands appear above the message box after running for at least 1.5 seconds. Short commands no longer make the count jump while a longer job is running.
+- A delayed chat update or a single missed terminal check no longer hides a running command.
+
+| Package | Download | Size |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.37/Riff-macOS.zip) | 46.9 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.37/Riff-arm64.apk) | 38.7 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.37/Riff-Server.zip) | 3.2 MB |
+
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.37/SHA256SUMS)
 
 ## [0.1.36 · Share work from any connected Mac and see dictation as you speak](https://github.com/kslive/riff/releases/tag/v0.1.36)
 

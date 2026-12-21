@@ -79,6 +79,8 @@ Provider accounts and prices belong to each provider. Riff has no shared sign-in
 
 Ask the agent to revise the remaining estimates or add a step in **Progress**. The agent can update the current plan and keep the same results and history. Each estimate includes time already spent on that step. If an estimate runs out, the panel calls for a new one. Overlapping intervals count once toward elapsed time. When steps run together, the sum of the remaining work can exceed the time to finish.
 
+In a long conversation, **Progress** shows the current steps while earlier activity loads from the Mac running the chat. If an earlier version rejected an update with `journal is full`, update Riff on that Mac and ask the agent to verify the results and record the missing changes in the same plan. Saved reports and file numbers stay in place.
+
 You can answer a question later while independent work continues. Steps that need your decision or an explicit permission can still wait. When you request parallel work, subagents in the same project and profile inherit the active model, reasoning effort, speed and supported access mode. Another profile uses its own settings.
 
 Open the model menu to see which speeds Codex offers for the selected account and model. Faster modes can use more of your allowance. Changing speed leaves reasoning effort unchanged.

@@ -236,6 +236,7 @@ async function request(method, arg = {}) {
       const version = JSON.stringify([
         r.id,
         r.rev,
+        r.restoredPages,
         r.title,
         r.project,
         r.hostLabel,

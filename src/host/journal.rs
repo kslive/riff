@@ -1,4 +1,5 @@
-//! Small, atomic host journal shared by the preview daemon and stdio MCP.
+//! Atomic host journal shared by the preview daemon and stdio MCP.
+pub(super) mod pages;
 mod plan;
 
 use anyhow::{bail, ensure, Context, Result};
@@ -50,7 +51,10 @@ pub fn load(dir: &Path) -> Result<Vec<Run>> {
         return Ok(vec![]);
     }
     let file = File::open(path)?;
-    ensure!(file.metadata()?.len() < 2_000_000, "state too large");
+    ensure!(
+        file.metadata()?.len() < pages::INDEX_LIMIT,
+        "state too large"
+    );
     let mut runs: Vec<Run> = serde_json::from_reader(std::io::BufReader::new(file))?;
     for r in &mut runs {
         if r.status == "waiting" {
@@ -109,7 +113,7 @@ pub(super) fn forget_chats(dir: &Path, runs: &mut Vec<Run>, keys: &[String]) -> 
         temp.as_file().sync_all()?;
         temp.persist(dir.join("runs.json"))?;
     }
-    // Only the journal's own flat archive and snapshot names. No paths
+    // Only the journal's own flat archive, event and snapshot names. No paths
     // from attachments, agent messages or projects participate in deletion.
     let prefixes = keys
         .iter()
@@ -124,16 +128,34 @@ pub(super) fn forget_chats(dir: &Path, runs: &mut Vec<Run>, keys: &[String]) -> 
         let file = file?;
         let name = file.file_name();
         let Some(name) = name.to_str() else { continue };
-        if prefixes.iter().any(|(history, result)| {
-            name.strip_prefix(history)
-                .and_then(|v| v.strip_suffix(".json"))
-                .or_else(|| name.strip_prefix(result))
-                .is_some_and(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
-        }) {
+        if keys.iter().any(|key| pages::belongs(name, key))
+            || prefixes.iter().any(|(history, result)| {
+                name.strip_prefix(history)
+                    .and_then(|v| v.strip_suffix(".json"))
+                    .or_else(|| name.strip_prefix(result))
+                    .is_some_and(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
+            })
+        {
             std::fs::remove_file(file.path())?;
         }
     }
     Ok(())
+}
+
+// A maintenance pass is safe while older clients are appending reports.
+// It uses the same lock as a normal write and never advances a revision.
+pub fn compact(dir: &Path) -> Result<bool> {
+    let index = dir.join("runs.json");
+    if !index.try_exists()? || index.metadata()?.len() < pages::ROTATE as u64 {
+        return Ok(false);
+    }
+    let _guard = lock(dir)?;
+    let mut runs = load(dir)?;
+    let (data, changed) = pages::prepare(dir, &mut runs)?;
+    if changed {
+        commit(dir, &data, None)?;
+    }
+    Ok(changed)
 }
 
 pub fn change(dir: &Path, key: &str, op: &str, arg: &Value) -> Result<Value> {
@@ -277,19 +299,17 @@ pub fn change(dir: &Path, key: &str, op: &str, arg: &Value) -> Result<Value> {
     }
     r.updated = now;
     r.rev += 1;
-    let result = plan::view(r, now);
+    let (data, _) = pages::prepare(dir, &mut runs)?;
+    commit(dir, &data, previous)?;
+    Ok(plan::view(runs.iter().find(|r| r.id == key).unwrap(), now))
+}
+
+fn commit(dir: &Path, data: &[u8], previous: Option<Run>) -> Result<()> {
     let mut temp = tempfile::NamedTempFile::new_in(dir)?;
-    {
-        let mut writer = std::io::BufWriter::new(&mut temp);
-        serde_json::to_writer(&mut writer, &runs)?;
-        writer.flush()?;
-    }
-    ensure!(
-        temp.as_file().metadata()?.len() < 2_000_000,
-        "journal is full"
-    );
+    temp.write_all(data)?;
     temp.as_file_mut().sync_all()?;
     if let Some(old) = previous {
+        let key = &old.id;
         // Preserve the full journal locally without replaying prior questions
         // or step counts as part of the next task's dashboard.
         let mut archive = tempfile::NamedTempFile::new_in(dir)?;
@@ -299,7 +319,7 @@ pub fn change(dir: &Path, key: &str, op: &str, arg: &Value) -> Result<Value> {
         archive.persist(dir.join(format!("history-{}-{key}-{}.json", key.len(), old.rev)))?;
     }
     temp.persist(dir.join("runs.json"))?;
-    Ok(result)
+    Ok(())
 }
 pub fn agent_call(dir: &Path, key: &str, name: &str, args: &Value) -> Result<Value> {
     match name {
@@ -334,10 +354,11 @@ pub fn agent_call(dir: &Path, key: &str, name: &str, args: &Value) -> Result<Val
         | "worker_start"
         | "worker_read"
         | "worker_stop" => super::chats::control::call(key, name, args),
-        "progress_read" => Ok(load(dir)?
-            .into_iter()
-            .find(|r| r.id == key)
-            .map_or(Value::Null, |r| plan::view(&r, super::usage::now()))),
+        "progress_read" => match load(dir)?.into_iter().find(|r| r.id == key) {
+            None => Ok(Value::Null),
+            Some(r) if args.get("page").is_some() => pages::read(dir, key, &r.events, args),
+            Some(r) => Ok(plan::view(&r, super::usage::now())),
+        },
         "answer" => bail!("only the connected user answers"),
         _ => change(dir, key, name, args),
     }
@@ -355,7 +376,7 @@ fn tools_for(key: &str) -> Vec<Value> {
     let mut list=vec![
  tool("macs_list","Discover Riff Macs on this LAN. A visible Mac must be paired before control.",json!({})),
  tool("tasks_list","Read task states and pending questions. On the primary this includes connected Macs. No transcripts. Задачи и вопросы.",json!({})),
- tool("progress_read","Read current plan, estimates, overdue steps and the user's answer. Проверить ответ на вопрос.",json!({})),
+ tool("progress_read","Read current plan, estimates, overdue steps and the user's answer. When events[0].eventArchive exists, pass its generation and a zero-based page to read older events. Проверить ответ на вопрос.",json!({})),
  tool("progress_start","Start once with named steps and realistic minutes per step. Reuse an active plan with progress_report. Начать прогресс.",json!({"title":text,"total":num})),
  tool("progress_report","Track real changes as they happen. Re-estimate minutes in the current plan. Use updates for individual or parallel steps. Works with an open question. Обновить шаги.",json!({"step":num,"note":text})),
  tool("progress_question","Ask a decision without stopping independent work. Continue progress_report and attachments. Read progress_read before dependent work. Задать вопрос.",json!({"question":text,"options":{"type":"array","items":text,"minItems":2,"maxItems":5}})),
@@ -455,6 +476,9 @@ fn tools_for(key: &str) -> Vec<Value> {
                 fields["motion"] =
                     json!({"type":"string","enum":["none","pulse","float","spin","rock"]});
                 fields["color"] = json!({"type":"string","pattern":"^#[0-9a-fA-F]{6}$"});
+            }
+            "progress_read" => {
+                t["inputSchema"]["properties"] = json!({"page":num,"generation":num});
             }
             "progress_start" | "progress_report" => plan::schema(t),
             "progress_question" => {

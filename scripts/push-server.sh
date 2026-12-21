@@ -6,8 +6,8 @@ export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 target="${1:-}"
 package="${2:-out/Riff-Server.zip}"
 mode="${3:---check}"
-if [[ ! $target =~ ^[a-zA-Z0-9_][a-zA-Z0-9@._-]*$ || ! -f $package || ( $mode != --install && $mode != --check ) ]];then
-  echo 'Usage: push-server.sh SSH_ALIAS Riff-Server.zip [--check|--install]' >&2
+if [[ ! $target =~ ^[a-zA-Z0-9_][a-zA-Z0-9@._-]*$ || ! -f $package || ( $mode != --install && $mode != --check && $mode != --compact-progress ) ]];then
+  echo 'Usage: push-server.sh SSH_ALIAS Riff-Server.zip [--check|--compact-progress|--install]' >&2
   exit 2
 fi
 digest="$(shasum -a 256 < "$package"|cut -d' ' -f1)"

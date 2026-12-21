@@ -18,6 +18,59 @@ function panelRow(c) {
   if (c.local) row.hasProgress = false
   return row
 }
+// The live events alone paint the current state, including all clocks,
+// results and pending questions. Only the open panel needs older activity.
+let progressHistory
+function includeProgressHistory(row) {
+  const archive = row?.events?.[0]?.eventArchive
+  const p = archive && ls.peers.find((peer) => peer.host === row.hostId)
+  if (!p?.snapshot?.progressPaging || !row.remote || !Number.isSafeInteger(archive.generation) ||
+      !Number.isSafeInteger(archive.pages) || archive.pages < 1 ||
+      !Number.isSafeInteger(archive.skip) || archive.skip < 1 || archive.skip > row.events.length) {
+    progressHistory = null
+    return
+  }
+  const { generation, pages, skip } = archive
+  if (progressHistory?.peer !== p || progressHistory.id !== row.remote ||
+      progressHistory.generation !== generation || progressHistory.epoch !== p.chatEpoch)
+    progressHistory = { peer: p, id: row.remote, epoch: p.chatEpoch, generation, events: [], pages: 0 }
+  const history = progressHistory
+  if (history.pages === pages) {
+    if (history.source !== row.events) {
+      history.source = row.events
+      history.all = history.events.concat(row.events.slice(skip))
+    }
+    row.events = history.all
+    row.restoredPages = pages
+  } else if (history.pages < pages && !history.loading && !p.offline &&
+             !(history.retryAt > Date.now())) {
+    loadProgressHistory(history, pages)
+  }
+}
+async function loadProgressHistory(history, pages) {
+  const { peer: p, id, epoch, generation } = history
+  history.loading = true
+  try {
+    while (history.pages < pages && s.panel === 'progress') {
+      const page = history.pages
+      const data = await rpc(p, { type: 'snapshot', progressPage: { id, generation, page } })
+      if (history !== progressHistory || epoch !== p.chatEpoch || !ls.peers.includes(p)) return
+      if (data.id !== id || data.generation !== generation || data.page !== page ||
+          !Array.isArray(data.events) || !data.events.length) throw Error('Invalid progress page')
+      for (const event of data.events) history.events.push(event)
+      history.pages++
+      history.source = null
+    }
+  } catch {
+    history.retryAt = Date.now() + 5000
+    setTimeout(() => {
+      if (history === progressHistory && s.panel === 'progress') sendState()
+    }, 5100)
+  } finally {
+    history.loading = false
+  }
+  if (history === progressHistory && s.panel === 'progress') sendState()
+}
 function pluginData() {
   const target = s.assistant ? assistantRoom()?.target : null
   const active = s.assistant
@@ -34,6 +87,8 @@ function pluginData() {
   const runs = chats()
     .filter((c) => !c.local || (s.panel === 'progress' && c.id === active))
     .map(panelRow)
+  if (s.live && s.panel === 'progress') includeProgressHistory(runs.find((r) => r.id === active))
+  else progressHistory = null
   return {
     runs,
     macs: macList,

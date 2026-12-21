@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 const MAX_STEPS: usize = 64;
 const STATUSES: [&str; 5] = ["not_started", "working", "blocked", "done", "skipped"];
 
-#[derive(Serialize, Default)]
+#[derive(Serialize, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
 struct Ticket {
     id: String,
@@ -67,17 +67,21 @@ impl Ticket {
 // absent. Such unmarked plans cannot be distinguished from explicit equal
 // estimates. Preserve the journal and let individual corrections confirm them.
 fn tickets(run: &Run) -> Vec<Ticket> {
-    let legacy = run
-        .events
-        .first()
-        .is_none_or(|e| e["estimates"] != "explicit")
-        && run
-            .events
+    project(&run.events)
+}
+
+pub(super) fn same_plan(before: &[Value], after: &[Value]) -> bool {
+    project(before) == project(after)
+}
+
+fn project(events: &[Value]) -> Vec<Ticket> {
+    let legacy = events.first().is_none_or(|e| e["estimates"] != "explicit")
+        && events
             .iter()
             .filter(|e| e["type"] == "ticket.add" && e["explicit"] != true)
             .all(|e| e["estimateMin"] == 15);
     let mut list = Vec::<Ticket>::new();
-    for e in &run.events {
+    for e in events {
         let Some(id) = e["id"].as_str() else { continue };
         match e["type"].as_str() {
             Some("ticket.add") => {

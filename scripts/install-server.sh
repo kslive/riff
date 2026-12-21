@@ -39,8 +39,8 @@ case "$mode" in
     fi
     echo 'Riff Server stopped. Private data retained.'
     exit ;;
-  --install|--check) ;;
-  *) die 'Usage: install-server.sh [--install|--check|--status|--invite|--revoke|--power-on|--power-off|--power-status|--power-projects|--power-project|--power-storage|--power-clear-work|--power-clear-cache|--power-clear-tools|--power-clear-outputs|--stop]' ;;
+  --install|--check|--compact-progress) ;;
+  *) die 'Usage: install-server.sh [--install|--check|--compact-progress|--status|--invite|--revoke|--power-on|--power-off|--power-status|--power-projects|--power-project|--power-storage|--power-clear-work|--power-clear-cache|--power-clear-tools|--power-clear-outputs|--stop]' ;;
 esac
 [[ $(sw_vers -productVersion|cut -d. -f1) -ge 14 ]] || die 'macOS 14 or newer required.'
 (cd "$source_dir" && shasum -c --status SHA256SUMS)
@@ -59,6 +59,12 @@ if [[ -e "$root/bin" && ! -x "$bin" ]];then die 'Unexpected installation folder.
 if [[ "$mode" == --check ]];then
   echo 'Riff Server package and user domain verified'
   exit 0
+fi
+if [[ "$mode" == --compact-progress ]];then
+  [[ -d "$state" && -x "$bin" && ! -L "$state/runs.json" && ! -L "$state/journal.lock" ]] || die 'Expected an installed server with local state.'
+  [[ "$(stat -f %u "$state")" == "$(id -u)" && "$(stat -f %OLp "$state")" == "700" ]] || die 'A private server directory is required.'
+  # Use the verified package even while the installed server runs an older build.
+  exec "$source_dir/riff-host" compact-progress --state "$state"
 fi
 mkdir -p "$HOME/Library/LaunchAgents" "$state" "$root/Panels"
 for dir in "$root" "$state" "$root/Panels"; do

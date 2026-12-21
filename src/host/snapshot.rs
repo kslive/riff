@@ -3,7 +3,8 @@
 //! on every read so an agent's update is visible without restarting Riff.
 use super::catalog::Inventory;
 use super::{catalog::Catalog, chats, journal, plugins, workspace, Host, Options, Preferences};
-use anyhow::Result;
+use anyhow::{ensure, Context, Result};
+use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -39,6 +40,16 @@ pub(super) struct Journal {
 // wire only. The original journal, attachment ids and optimistic revision
 // must remain usable by the next user-initiated turn.
 type Interruptions = BTreeMap<String, (String, u64)>;
+
+impl Journal {
+    fn version(&self, stops: &Interruptions) -> String {
+        if stops.is_empty() {
+            self.revision.clone()
+        } else {
+            digest(&json!([self.revision, stops]))
+        }
+    }
+}
 
 fn interruptions(sessions: &[Value]) -> Interruptions {
     sessions
@@ -147,6 +158,53 @@ struct Names {
     tags: Vec<(PathBuf, Stamp)>,
     inventory: Inventory,
 }
+// Leave space for the rest of the snapshot and the primary's routing envelope.
+// The transport itself still enforces the same maximum frame for every peer.
+const RUN_BATCH: usize = 1024 * 1024;
+fn run_batch(data: &[u8], offset: usize, revision: &str) -> Result<Value> {
+    ensure!(
+        offset < data.len() && offset.is_multiple_of(RUN_BATCH),
+        "invalid progress offset"
+    );
+    let end = (offset + RUN_BATCH).min(data.len());
+    Ok(
+        json!({"offset":offset,"revision":revision,"size":data.len(),
+        "body":STANDARD.encode(&data[offset..end])}),
+    )
+}
+
+fn include_runs(result: &mut Value, mut rows: Value, paging: bool, revision: &str) -> Result<()> {
+    let data = serde_json::to_vec(&rows)?;
+    if paging && data.len() > RUN_BATCH {
+        result["runsPart"] = run_batch(&data, 0, revision)?;
+        return Ok(());
+    }
+    if !paging && data.len() >= 2_000_000 {
+        // Old clients cannot request the rest. Keep each chat, its current
+        // state and open decision. Prefer full details for recent active runs.
+        let list = rows.as_array_mut().context("missing progress")?;
+        let mut size = data.len();
+        let mut order: Vec<_> = list.iter_mut().collect();
+        order.sort_by_key(|r| {
+            (
+                r["status"] == "waiting",
+                r["status"] != "done",
+                r["updated"].as_u64(),
+            )
+        });
+        for r in order {
+            if size < 2_000_000 {
+                break;
+            }
+            if let Some(events) = r["events"].as_array_mut() {
+                size -= serde_json::to_vec(&events)?.len() - 2;
+                events.clear();
+            }
+        }
+    }
+    result["runs"] = rows;
+    Ok(())
+}
 #[derive(Default)]
 pub(super) struct Cache {
     runs: Mutex<Option<Arc<Journal>>>,
@@ -220,6 +278,29 @@ impl Cache {
 }
 impl Host {
     pub(super) fn snapshot(&self, req: &Value, indirect: bool) -> Result<Value> {
+        if let Some(page) = req.get("progressPage") {
+            let key = page["id"].as_str().context("missing progress id")?;
+            let history = self.snapshots.journal(&self.options.state)?;
+            let events = history
+                .runs
+                .as_array()
+                .and_then(|runs| runs.iter().find(|r| r["id"] == key))
+                .and_then(|r| r["events"].as_array())
+                .context("progress unavailable")?;
+            return journal::pages::read(&self.options.state, key, events, page);
+        }
+        if let Some(part) = req.get("runsPart") {
+            let history = self.snapshots.journal(&self.options.state)?;
+            let stops = interruptions(&self.chats.list());
+            let revision = history.version(&stops);
+            if part["revision"] != revision {
+                return Ok(json!({"changed":true}));
+            }
+            let offset = part["offset"].as_u64().context("missing progress offset")?;
+            let mut rows = history.runs.clone();
+            pause_working_steps(&mut rows, &stops);
+            return run_batch(&serde_json::to_vec(&rows)?, offset.try_into()?, &revision);
+        }
         let prefs = self.snapshots.preferences(&self.options)?;
         let effective = prefs.options(&self.options)?;
         let panels = plugins::catalog(self.options.panels.as_deref());
@@ -245,14 +326,10 @@ impl Host {
         }
         let history = self.snapshots.journal(&self.options.state)?;
         let stops = interruptions(&sessions);
-        let runs_revision = if stops.is_empty() {
-            history.revision.clone()
-        } else {
-            digest(&json!([history.revision, stops]))
-        };
+        let runs_revision = history.version(&stops);
         let inventory = self.snapshots.names(&effective);
         let mut result = json!({
-            "power":1,"runsRevision":runs_revision,"choiceSync":true,"chatDelete":true,
+            "power":1,"runsRevision":runs_revision,"progressPaging":true,"choiceSync":true,"chatDelete":true,
             "folderSync":true,
             "attachmentLimit":workspace::MAX_INPUT,
             "remotes":self.primary.as_ref().filter(|_|!indirect).map(|p|p.list()),
@@ -276,7 +353,12 @@ impl Host {
         } else {
             let mut rows = history.runs.clone();
             pause_working_steps(&mut rows, &stops);
-            result["runs"] = rows;
+            include_runs(
+                &mut result,
+                rows,
+                req["progressPaging"] == true,
+                &runs_revision,
+            )?;
         }
         Ok(result)
     }
