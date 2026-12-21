@@ -62,8 +62,8 @@ function updateJump(view) {
 function onThreadScroll(e) {
   updateJump(e.currentTarget)
 }
-// Android resizes the WebView for the IME. By the time the resize event
-// fires the old bottom looks like a manual scroll into history.
+// Compare with the previous height. After a keyboard resize the old bottom
+// otherwise looks like a manual scroll into history.
 let phoneThread, phoneSizer
 function followKeyboard(view) {
   if (!android() || phoneThread === view) return
@@ -81,6 +81,32 @@ function followKeyboard(view) {
     updateJump(view)
   })
   phoneSizer.observe(view)
+}
+// Android moves the native WebView with the IME. Reserve its hidden top at
+// rest so the DOM, taps and caret all agree. Only measure at transition
+// boundaries. Returning physical pixels keeps the frame loop out of JS.
+window.coveImeLayout = (pixels) => {
+  const scale = window.devicePixelRatio || 1
+  const inset = pixels ? pixels / scale + 'px' : ''
+  if (surface.style.paddingTop !== inset) {
+    surface.style.paddingTop = inset
+    surface.toggleAttribute('data-ime', !!pixels)
+    positionPopup()
+    geometry()
+  }
+  const view = $('.transcript')
+  const composer = $('.compose-wrap')
+  if (!view || !composer || s.nav || s.popup || !composer.offsetHeight) return []
+  const box = view.getBoundingClientRect()
+  const frame = app.getBoundingClientRect()
+  const px = (value) => Math.round(value * scale)
+  return [
+    px(box.left),
+    px(box.right),
+    px(box.top - frame.top),
+    px(frame.bottom - composer.getBoundingClientRect().top),
+    view.scrollHeight > view.clientHeight && endDistance(view) <= 3 && window.getSelection()?.isCollapsed,
+  ]
 }
 function jumpLatest() {
   const view = $('.transcript')

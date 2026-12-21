@@ -304,6 +304,49 @@ export async function verifyAndroid({ page, a, click, goto }) {
   await page.setViewportSize({ width: 320, height: 316 })
   await settle()
   assert.ok(await page.evaluate(() => Math.abs($('.transcript').scrollTop - 18) < 3))
+
+  // On Android 11+ the native layer moves with the IME. The WebView keeps
+  // its size, and the final inset is handed over in physical pixels.
+  const keyboard = async (height) => {
+    const pane = await page.evaluate((dp) => window.coveImeLayout(Math.round(dp * devicePixelRatio)), height)
+    await settle()
+    return pane
+  }
+  await page.setViewportSize({ width: 320, height: 398 })
+  await draft.fill('Привет')
+  await draft.evaluate((el) => el.setSelectionRange(2, 2))
+  await settle()
+  await page.evaluate(() => { $('.transcript').scrollTop = 18 })
+  const reading = await keyboard(0)
+  assert.equal(reading[4], false)
+  const composerBottom = () => draft.evaluate((el) => el.closest('.composer').getBoundingClientRect().bottom)
+  const bottom = await composerBottom()
+  await keyboard(110)
+  assert.equal(await page.evaluate(() => app.clientHeight), 288)
+  assert.ok(Math.abs((await composerBottom()) - bottom) < 1)
+  assert.ok(await page.evaluate(() => Math.abs($('.transcript').scrollTop - 18) < 3))
+  await keyboard(0)
+  await page.evaluate(() => { $('.transcript').scrollTop = 1e7 })
+  const [left, right, head, dock, follow] = await keyboard(0)
+  assert.ok(right > left && head > 0 && dock > 0 && follow)
+  await keyboard(110)
+  assert.ok(await page.evaluate(() => endDistance($('.transcript')) <= 3))
+  assert.equal(await draft.inputValue(), 'Привет')
+  assert.ok(await draft.evaluate((el) => document.activeElement === el && el.selectionStart === 2))
+  await keyboard(0)
+  assert.ok(await page.evaluate(() => app.clientHeight === innerHeight && !surface.style.paddingTop))
+
+  await page.setViewportSize({ width: 863, height: 360 })
+  await settle()
+  await draft.fill('Строка 1\nСтрока 2\nСтрока 3\nСтрока 4')
+  await keyboard(237)
+  assert.ok(await draft.evaluate((el) => {
+    const box = el.closest('.composer').getBoundingClientRect()
+    const pane = app.getBoundingClientRect()
+    return box.top >= pane.top && box.bottom <= pane.bottom + 1
+  }))
+  await keyboard(0)
+  await draft.fill('')
   console.log('Android · immediate send, queued steer, independent draft and keyboard at 320 dp')
 
   // The phone asks the agent on the paired secondary host. Only that Mac

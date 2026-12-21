@@ -266,6 +266,29 @@
     padding-block: 5px;
   }
 }
+/* A landscape keyboard can leave less height than the header and composer.
+   The native WebView stays full size, so measure the remaining chat pane. */
+#surface[data-ime] .main:has(> .compose-wrap) {
+  container: ime / size;
+  justify-content: flex-end;
+}
+@container ime (max-height: 270px) {
+  .compose-wrap textarea {
+    max-height: max(30px, 100cqh - 118px);
+  }
+  .compose-wrap .context-bar {
+    display: none;
+  }
+}
+@container ime (max-height: 150px) {
+  .main > .topbar {
+    height: 34px;
+    min-height: 34px;
+  }
+  .main > .compose-wrap {
+    padding-block: 1px 3px;
+  }
+}
 .lab-usage {
   gap: 6px;
   padding: 7px 8px;

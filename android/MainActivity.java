@@ -37,7 +37,6 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
         alerts.receive(getIntent());
-        FrameLayout root=new FrameLayout(this);
         nearby=Nearby.shared(this);
         exports=new Transfers(this);
         web=new WebView(this);
@@ -46,17 +45,16 @@ public final class MainActivity extends Activity {
         boolean initialDark=getPreferences(MODE_PRIVATE).getBoolean("dark",night);
         web.setVerticalScrollBarEnabled(false);
         web.setHorizontalScrollBarEnabled(false);
-        root.addView(web);
-        setContentView(root);
+        FrameLayout root;
         if (Build.VERSION.SDK_INT>=30) {
             getWindow().setDecorFitsSystemWindows(false);
-            root.setOnApplyWindowInsetsListener((v,insets)->{
-                android.graphics.Insets edges=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
-                v.setPadding(edges.left,edges.top,edges.right,edges.bottom);
-                return insets;
-            });
-            root.requestApplyInsets();
+            root=new ImeFrame(web);
+        } else {
+            root=new FrameLayout(this);
+            root.addView(web);
         }
+        setContentView(root);
+        root.requestApplyInsets();
         applyColors(initialDark);
         WebSettings settings=web.getSettings();
         settings.setDomStorageEnabled(true);

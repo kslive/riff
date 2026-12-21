@@ -94,6 +94,14 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      51: [
+        'The message box follows the Android keyboard',
+        [
+          'On Android 11 and later, the message box moves with the keyboard as it opens and closes. The chat header stays in place.',
+          'If you’re reading earlier messages, you keep your place. If you’re at the bottom, the latest message stays in view.',
+          'In landscape, the message box leaves room for the Send button even with a multiline draft. Update the Android app to get the fix.',
+        ],
+      ],
       49: [
         'Mac updates and chat spacing',
         [
@@ -404,6 +412,14 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      51: [
+        'Поле ввода движется вместе с клавиатурой на Android',
+        [
+          'На Android 11 и новее поле ввода поднимается и опускается вместе с клавиатурой. Заголовок чата остаётся на месте.',
+          'Если читаешь историю, чат сохраняет место прокрутки. Если ты в конце переписки, последнее сообщение остаётся видимым.',
+          'В альбомной ориентации кнопка отправки остаётся доступной даже с многострочным черновиком. Для исправления достаточно обновить приложение на Android.',
+        ],
+      ],
       49: [
         'Обновление на Маке и отступ в чате',
         [
