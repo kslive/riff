@@ -64,6 +64,24 @@ await pilot(engine, async ({ page, goto, click, a }) => {
   assert.equal(await signals('fold:0').count(),0)
   await page.evaluate(()=>changeLanguage('en'))
   assert.match(await a(parent).getAttribute('aria-label'), /Running 1.*Waiting 1/)
+  // Two unread replies, including a row beyond the five recent chats.
+  // Keep the worker, question and error states independent of the dot.
+  await page.evaluate(()=>{
+    const p = demoMacs[0]
+    p.seenResults = new Map()
+    for (const n of [1, 2, 3, 4, 5, 6, 7]) demos[n].completedTurn = 'reply-' + n
+    demos[2].permission = {id:'request'}
+    demos[3].nativeWorkers = [{status:1}]
+    demos[4].failed = true
+    demos[5].queued = 1
+    draw()
+  })
+  assert.equal(await signals(parent).locator('.unread-result').count(),1)
+  assert.match(await a(parent).getAttribute('aria-label'), /New result 2/)
+  await click(parent)
+  assert.equal(await a('chat:root6').locator('.unread-result').count(),1)
+  assert.equal(await page.locator('.chat-row:visible .unread-result').count(),2)
+  await click(parent)
   await page.evaluate(()=>{demoMacs[0].offline=true;draw()})
   assert.equal(await signals(parent).count(),0)
   console.log(engine,mobile?'phone':'Mac','collapsed nested folders, pins, workers, hidden chats, refresh, locale and offline')

@@ -169,6 +169,7 @@ const source = [
   'wake',
   'timeline',
   'outgoing',
+  'unread',
   'history',
   'stream',
   'activity',

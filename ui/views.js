@@ -20,9 +20,11 @@ function chatMark(c) {
 function row(c) {
   const f = profileOf(c), p = hostOf(c)
   const selected = c.id === s.id
+  const unread = unreadResult(c, p)
   return act(
     'chat:' + c.id,
     agentIcon(f ? profileLogo(f) : c.provider, 16) + accountMark(p, f) +
+      (unread ? resultDot : '') +
       `<span class="grow">${esc(c.title)}</span>` +
       (pinnedChat(c) ? '<span class="tiny-pin">' + icon('pin', 12) + '</span>' : '') +
       (c.status < 3 ||
@@ -33,7 +35,8 @@ function row(c) {
           ? ''
           : hint(since(c.updated))),
     'chat-row ' + (c.parent ? 'is-child ' : '') + (selected ? 'active' : ''),
-    c.title + ' · ' + (codexNumber(p, f) ? accountLabel(p, f) : c.provider),
+    c.title + ' · ' + (codexNumber(p, f) ? accountLabel(p, f) : c.provider) +
+      (unread ? ' · ' + tr("Новый результат") : ''),
   )
 }
 function macList(p, i) {
@@ -172,6 +175,7 @@ const utilityMenus = new Set([
 ])
 function overlay() {
   reportAlertFocus()
+  scheduleResultRead()
   if (
     !['profiles', 'hubProfiles'].includes(s.popup) &&
     !(s.popup === 'settings' && s.prefPage === 'agents')

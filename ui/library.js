@@ -53,7 +53,8 @@ function branchActivity(p, matches) {
   for (const c of matches) {
     if (c.parent) continue
     const { running, waiting } = families.get(c.id)
-    if (!running && !waiting) continue
+    const unread = !running && !waiting && unreadResult(c, p)
+    if (!running && !waiting && !unread) continue
     const path = new Set([''])
     let folder = state.chats[localKey(c)]
     while (folder && parents.has(folder) && !path.has(folder)) {
@@ -61,10 +62,11 @@ function branchActivity(p, matches) {
       folder = parents.get(folder)
     }
     for (const id of path) {
-      if (!counts.has(id)) counts.set(id, [0, 0])
+      if (!counts.has(id)) counts.set(id, [0, 0, 0])
       const row = counts.get(id)
       if (waiting) row[0]++
       if (running) row[1]++
+      if (unread) row[2]++
     }
   }
   return counts
@@ -72,8 +74,10 @@ function branchActivity(p, matches) {
 function branchSignal(counts) {
   if (!counts) return { html: '', label: '' }
   const states = [1, 0].filter((k) => counts[k])
-  const label = states.map((k) => ' · ' + statusLabel(k) + ' ' + counts[k]).join('')
-  const marks = states.map((k) => mark(k) + (counts[k] > 1 ? counts[k] : '')).join('')
+  const label = states.map((k) => ' · ' + statusLabel(k) + ' ' + counts[k]).join('') +
+    (counts[2] ? ' · ' + tr("Новый результат") + ' ' + counts[2] : '')
+  const marks = states.map((k) => mark(k) + (counts[k] > 1 ? counts[k] : '')).join('') +
+    (counts[2] ? resultDot : '')
   return { html: `<span class="branch-activity" aria-hidden="true">${marks}</span>`, label }
 }
 function folderRows(p, i, matches, activity) {
@@ -98,7 +102,7 @@ function folderRows(p, i, matches, activity) {
     const pins = all.filter(pinnedChat),
       other = all.filter((v) => !pinnedChat(v))
     const more = expandedLists.has(token)
-    const recent = other.filter((c, n) => n < 5 || c.id === s.id)
+    const recent = other.filter((c, n) => n < 5 || c.id === s.id || unreadResult(c, p))
     const list = more ? other : recent
     const hidden = other.length - recent.length
     const next = hidden

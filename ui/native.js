@@ -93,6 +93,7 @@ function initNative() {
       }, windowActive ? 950 : 6000)
   }
   document.addEventListener('visibilitychange', queuePoll)
+  document.addEventListener('visibilitychange', scheduleResultRead)
   queuePoll()
   if (desktop()) {
     let rest
@@ -109,6 +110,7 @@ function initNative() {
       motion()
       queuePoll()
       if (active) {
+        scheduleResultRead()
         refreshVisible()
         scheduleStream()
       }
@@ -965,16 +967,18 @@ function liveChats(p, previous) {
   const reports = new Map((p.snapshot?.runs || []).map((r) => [r.id, r]))
   const threads = p.snapshot?.chats || []
   const known = new Set(threads.map((t) => t.id))
+  if (p.snapshot?.chats) syncSeenResults(p, threads, known)
   const rows = threads.concat([...reports.values()].filter((r) => !known.has(r.id)))
   const folders = new Map(Object.entries(p.snapshot?.chatGit || {}))
   return rows.map((t) => {
     const r = reports.get(t.id),
       id = p.host + '.' + t.id,
       old = previous.get(id),
+      listedRev = t.rev,
       time = Date.now(),
       hasProfile = !!t.profile
     const choice = hasProfile ? chatChoice(p, t) : {}
-    if (hasProfile && old?.loaded > t.rev) t = { ...t, ...old.lastSession }
+    if (hasProfile && old?.loaded > t.rev) t = { ...t, ...old.lastSession, completedTurn: null }
     const git = t.cwd ? folders.get(t.cwd) ?? t.git : null
     const preferences = old?.profile === t.profile ? old : null
     const changed = old?.rev !== (r?.rev || 0)
@@ -1017,6 +1021,7 @@ function liveChats(p, previous) {
       fromChat: t.fork ? p.host + '.' + t.fork : null,
       branchType: t.branchType,
       lastPublic: t.lastPublic,
+      completedTurn: !r || r.status === 'done' ? t.completedTurn : null,
       resumeWaiting: !!t.resumeWaiting,
       nativeWorkers: t.nativeWorkers || [],
       activeCommands: t.activeCommands || [],
@@ -1031,6 +1036,7 @@ function liveChats(p, previous) {
       queueExpanded: old?.queueExpanded,
       queuePending: old?.queuePending,
       turnRev: hasProfile ? t.rev : 0,
+      listedRev,
       loaded: old?.loaded,
       lastSession: old?.lastSession,
       hasProgress: !!r,
@@ -1166,6 +1172,7 @@ async function readBody(p, c, watch) {
     active.bodyRetryAt = null
     active.loaded = r.session.rev
     active.lastSession = r.session
+    if (active.loaded > active.turnRev) active.completedTurn = null
     active.turnRev = Math.max(active.turnRev || 0, active.loaded)
     active.working = r.session.status === 'working'
     active.permission = r.session.permission

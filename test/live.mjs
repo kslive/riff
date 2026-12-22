@@ -78,8 +78,12 @@ try {
       return verifyCompute({ page, a, click, chat, engine })
     }
     await chat('chat-shared').click()
-    await reply('ok-first')
+    await reply(process.env.RIFF_UNREAD_CHECK ? 'ok-unpublished' : 'ok-first')
     await wait(() => peer().via && current()?.remote === 'chat-shared' && current().loaded != null)
+    if (process.env.RIFF_UNREAD_CHECK) {
+      const { verifyUnread } = await import('./unread.mjs')
+      return verifyUnread({ page, click })
+    }
     if (process.env.RIFF_IMMEDIATE_CHECK) {
       const { verifyImmediate } = await import('./immediate.mjs')
       return verifyImmediate({ page, draft, bridge, wait, send, reply, engine })

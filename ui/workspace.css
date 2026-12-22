@@ -1537,6 +1537,20 @@
 .branch-activity .wait {
   margin-inline-start: 2px;
 }
+.unread-result {
+  display: inline-block;
+  flex: none;
+  width: 5px;
+  height: 5px;
+  margin-inline: 1px 2px;
+  border-radius: 50%;
+  background: #119750;
+  box-shadow: 0 0 0 3px #23b36624, 0 0 6px #23b36638;
+}
+.dark .unread-result {
+  background: #48de82;
+  box-shadow: 0 0 0 3px #48de8221, 0 0 6px #48de8238;
+}
 .mac-mode .group-name .branch-activity + .icon:last-child {
   margin-left: 0;
 }

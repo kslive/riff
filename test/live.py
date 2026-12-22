@@ -9,6 +9,7 @@ from contextlib import ExitStack
 from tempfile import TemporaryDirectory
 import sys
 import json
+import os
 from network import line, link, machine, request
 from roundtrip import until, config
 
@@ -59,12 +60,15 @@ def main():
         monitor, description = link(stack, leafenv, others[0])
         assert line(primary, "link " + others[1])["host"] == description["host"]
 
+        # "first" opens an unfinished plan. Start the unread check instead
+        # with two plain, successful replies that predate the first launch.
+        first = "unpublished" if os.environ.get("RIFF_UNREAD_CHECK") else "first"
         request(
             session,
             type="turn",
             id="chat-main",
             profile="claude",
-            text="first",
+            text=first,
             nonce="start1",
         )
         request(
@@ -72,7 +76,7 @@ def main():
             type="turn",
             id="chat-shared",
             profile="codex",
-            text="first",
+            text=first,
             nonce="start2",
         )
         until(session, "chat-main", "done")

@@ -75,6 +75,7 @@ function restorePosition(view, pos, c) {
   updateJump(view)
 }
 function updateJump(view) {
+  scheduleResultRead()
   const button = $('[data-a="latest"]')
   if (!button || !view) return
   button.hidden = !view.__moreRecent && endDistance(view) < 40
