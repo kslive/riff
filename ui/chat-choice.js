@@ -174,7 +174,7 @@ function refreshChoiceControls(p) {
   } else if (current()?.hostId === p.host && current().agentChat) {
     const c = current()
     const label = $('[data-a="menu:models"] span')
-    if (label) label.textContent = displayModel(c.model || c.provider, profileOf(c))
+    if (label) label.textContent = composerModel(c, profileOf(c))
   }
   if (catalogUI?.host === p.host || (s.popup === 'models' && hostOf(current()) === p)) overlay()
 }

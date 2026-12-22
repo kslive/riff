@@ -7,18 +7,45 @@ use std::collections::BTreeMap;
 use std::io::{Read, Seek};
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use wait_timeout::ChildExt;
 
 type Table = BTreeMap<String, ModelCapabilities>;
+type ClaudeTables = Arc<Mutex<BTreeMap<String, Arc<Table>>>>;
 #[derive(Clone, Default)]
 pub struct Discovery {
     local: Arc<Table>,
     // Every profile of the same OMP install shares one asynchronous query.
     fresh: Option<Arc<OnceLock<Table>>>,
+    // Login-specific tables shared by clones of this scanner. A snapshot
+    // always uses a single immutable table for both choices and capabilities.
+    claude: Option<ClaudeTables>,
 }
 impl Discovery {
+    pub(super) fn reuse_claude(&mut self, older: &Self) {
+        if self.claude.is_some() && older.claude.is_some() {
+            self.claude.clone_from(&older.claude);
+        }
+    }
+    pub(in crate::host) fn select_claude(&mut self, id: &str) {
+        if let Some(tables) = &self.claude {
+            self.local = tables.lock().unwrap().get(id).cloned().unwrap_or_default();
+        }
+    }
+    pub(in crate::host) fn update_claude(&self, id: &str, models: Table) {
+        if let Some(tables) = &self.claude {
+            let mut tables = tables.lock().unwrap();
+            if models.is_empty() {
+                tables.remove(id);
+            } else {
+                tables.insert(id.to_owned(), Arc::new(models));
+            }
+        }
+    }
+    pub(in crate::host) fn claude_choices(&self) -> impl Iterator<Item = &String> {
+        self.local.keys().filter(|s| !s.is_empty())
+    }
     pub(in crate::host) fn get(&self, name: &str) -> Option<&ModelCapabilities> {
         self.fresh
             .as_ref()
@@ -278,6 +305,13 @@ fn codex_default(home: &Path, p: &mut Profile) -> Option<()> {
     Some(())
 }
 pub(super) fn populate(home: &Path, profiles: &mut [Profile]) {
+    let claude: ClaudeTables = Default::default();
+    for p in profiles
+        .iter_mut()
+        .filter(|p| p.adapter() == Some("claude") && p.argv == ["claude"])
+    {
+        p.discovery.claude = Some(claude.clone());
+    }
     for p in profiles
         .iter_mut()
         .filter(|p| p.adapter() == Some("codex") && p.model.is_none() && p.id == "codex")
@@ -339,6 +373,7 @@ pub(super) fn populate(home: &Path, profiles: &mut [Profile]) {
             p.discovery = Discovery {
                 local: main.clone(),
                 fresh: Some(fresh.clone()),
+                ..Default::default()
             };
             if p.id == "omp" && p.models.is_empty() {
                 p.models = initial.clone();

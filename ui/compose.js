@@ -51,7 +51,10 @@ function modelCaps(c) {
   return { efforts: [], fast: false }
 }
 function displayModel(name, profile) {
-  if (!name) return tr("По умолчанию")
+  if (!name) {
+    const resolved = profile?.tools === 'claude' && profile.capabilities?.['']?.title
+    return tr("По умолчанию") + (resolved ? ' · ' + displayModel(resolved).replace(/^Claude /, '') : '')
+  }
   const title = profile?.capabilities?.[name]?.title
   const label = (title && title !== name ? title : name.split('/').pop())
     .replace(/\s+\(Retiring .+\)$/, '')
@@ -69,7 +72,7 @@ function displayModel(name, profile) {
       /^claude-(\w+)-(\d+)-(\d+)(?:-\d{8})?$/i,
       (_, family, a, b) => 'Claude ' + family[0].toUpperCase() + family.slice(1) + ' ' + a + '.' + b,
     )
-    .replace(/^(opus|sonnet|haiku)$/i, (v) => v.charAt(0).toUpperCase() + v.slice(1))
+    .replace(/^(opus|sonnet|haiku|fable)$/i, (v) => v.charAt(0).toUpperCase() + v.slice(1))
     .replace(
       /^deepseek-(v[\d.]+-)?(.+)$/i,
       (_, version, model) =>
@@ -81,6 +84,10 @@ function displayModel(name, profile) {
     .replace(/^glm-([\d.]+)(.*)$/i, 'GLM $1$2')
     .replace(/^k([\d.]+)-pro$/i, 'K$1 Pro')
   return label || name
+}
+function composerModel(c, f) {
+  const resolved = f?.tools === 'claude' && f.capabilities?.['']?.title
+  return displayModel(c.model || resolved || c.provider, f)
 }
 function speedOptions(caps) {
   // A pre-tier host can advertise just the original Fast switch.
@@ -220,7 +227,7 @@ function modelMenu(c, p) {
       )
     })
     .join('')
-  return `<header>${agentIcon(agent ? profileLogo(agent) : c.provider, 16)}<b class="grow">${esc(codexNumber(p, agent) ? accountLabel(p, agent) : c.group && agent ? agent.label : c.provider)}</b>${hint(p?.name || '')}</header>${groupMembers(c, p)}<div class="model-rows">${choices}</div>${effortControl(c)}`
+  return `<header>${agentIcon(agent ? profileLogo(agent) : c.provider, 16)}<b class="grow">${esc(codexNumber(p, agent) ? accountLabel(p, agent) : c.group && agent ? agent.label : c.provider)}</b>${hint(p?.name || '')}</header>${claudeLimits(p, agent)}${groupMembers(c, p)}<div class="model-rows">${choices}</div>${effortControl(c)}`
 }
 function permissionModes(c) {
   const f = profileOf(c)

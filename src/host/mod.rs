@@ -497,7 +497,16 @@ impl Host {
                 scan.rescan()?;
                 preferences::refresh_catalogues();
                 let prefs = Preferences::load(&self.options)?;
-                Ok(json!(prefs.public(&prefs.options(&self.options)?)))
+                let effective = prefs.options(&self.options)?;
+                if effective.profiles.iter().any(|p| p.argv == ["claude"]) {
+                    self.quotas.read(
+                        &effective.state,
+                        effective.quotas,
+                        true,
+                        &effective.profiles,
+                    );
+                }
+                Ok(json!(prefs.public(&effective)))
             }
             Some("cli_check") => Ok(self
                 .updates
@@ -748,19 +757,35 @@ impl Host {
                 } else {
                     self.chats.approve_terminal(&effective, &run, offer)?
                 };
-                let on_exit = (login && p.codex_server()).then(|| {
+                let on_exit = if login && p.adapter() == Some("claude") {
                     let quotas = self.quotas.clone();
-                    let id = if p.argv.iter().any(|s| s.starts_with("CODEX_HOME=")) {
-                        p.id.clone()
-                    } else {
-                        "codex".into()
-                    };
-                    let home = preferences::codex_home(&argv);
-                    Box::new(move || {
-                        preferences::refresh_login(&home);
-                        quotas.login_ended(&id);
-                    }) as Box<dyn FnOnce() + Send>
-                });
+                    let discovery = p.discovery.clone();
+                    let key = usage::claude::id(p, &effective.profiles);
+                    let state = self.options.state.clone();
+                    Some(Box::new(move || {
+                        for suffix in ["", "-week"] {
+                            let _ = std::fs::remove_file(
+                                state.join(format!("usage-{key}{suffix}.json")),
+                            );
+                        }
+                        quotas.login_ended(&key);
+                        discovery.update_claude(&key, Default::default());
+                    }) as Box<dyn FnOnce() + Send>)
+                } else {
+                    (login && p.codex_server()).then(|| {
+                        let quotas = self.quotas.clone();
+                        let id = if p.argv.iter().any(|s| s.starts_with("CODEX_HOME=")) {
+                            p.id.clone()
+                        } else {
+                            "codex".into()
+                        };
+                        let home = preferences::codex_home(&argv);
+                        Box::new(move || {
+                            preferences::refresh_login(&home);
+                            quotas.login_ended(&id);
+                        }) as Box<dyn FnOnce() + Send>
+                    })
+                };
                 let opened =
                     Terminal::open(&scoped.root, req, &argv, &run, &self.options.state, on_exit);
                 if opened.is_err() && !offer.is_empty() {

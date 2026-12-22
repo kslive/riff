@@ -97,6 +97,12 @@ function reportsFor(p) {
     : samples.filter((q) => !p || p.profiles.some((x) => x.label === q.provider))
   const extra = codexLogins(p)
   return rows.map(usageReport).flatMap((q) => {
+    if (q.provider === 'Claude' && q.id?.startsWith('claude-')) {
+      const login = p?.profiles?.find((f) => f.tools === 'claude' && f.usageId === q.id)
+      if (!login && q.id.startsWith('claude-profile-')) return []
+      const windows = q.windows.filter((w) => !w.reset || w.reset > Date.now())
+      return windows.length ? [{ ...q, windows, cliLabel: login?.separate ? login.label : 'Claude Code' }] : []
+    }
     if (q.provider !== 'Codex') return [q]
     // Hide a stale sample as soon as its separate profile is removed.
     const f = q.id === 'codex'
@@ -120,6 +126,8 @@ function adjacentCodex(rows, report = (row) => row) {
 }
 function uLabel(q, p = usageHost()) {
   if (q.codexLabel) return q.codexLabel
+  if (q.cliLabel) return q.cliLabel
+  if (q.id?.startsWith('omp-anthropic-')) return ('Claude ' + (q.account || '')).trim() + ' · OMP'
   if (!q.account) return q.provider
   if (q.account === '1' && reportsFor(p).filter((v) => v.provider === q.provider).length < 2)
     return q.provider
@@ -207,6 +215,14 @@ function usagePins(p) {
     const ix = first.findIndex((r) => r.q === balance.q)
     first[ix >= 0 ? ix : 3] = balance
   }
+  // Keep the active Claude Code account visible even on Macs with many
+  // providers. The explicit pin list (including an empty one) always wins.
+  const c = s.live && !s.terminal && current()
+  const f = c && hostOf(c) === p && profileOf(c)
+  if (f?.tools === 'claude') {
+    const active = rows.find((w) => w.q.id === claudeUsageId(p, f))
+    if (active && !first.includes(active)) first.push(active)
+  }
   return first
 }
 // Plugin readings use their own pin group. The first metric pin must not
@@ -288,10 +304,10 @@ function usageSidebar() {
   const runs = []
   for (const [q, windows] of groups) {
     const last = runs.at(-1)
-    const same = q.account && last?.provider === q.provider
-    if (!same) runs.push({ provider: q.account && q.provider, items: [] })
+    const same = !q.cliLabel && q.account && last?.provider === q.provider
+    if (!same) runs.push({ provider: !q.cliLabel && q.account && q.provider, items: [] })
     const provider = uLabel(q, p)
-    const account = q.account && provider !== q.provider ? `<small class="number">${esc(q.account)}</small>` : ''
+    const account = !q.cliLabel && q.account && provider !== q.provider ? `<small class="number">${esc(q.account)}</small>` : ''
     const values = windows
       .map((w) => {
         const hint = [provider, limitTitle(w), remaining(w, true), w.reset ? until(w.reset) : '']
@@ -340,8 +356,15 @@ function usageSidebar() {
     tr("Лимиты · ") + p.name + (label ? ' · ' + label : ''),
   )
 }
+function claudeUsageId(p, profile) {
+  // Older hosts only have numbered statusLine reports.
+  const slot = (p.profiles || []).filter((f) => f.tools === 'claude').findIndex((f) => f.id === profile.id)
+  return profile.usageId || 'claude-' + (slot + 1)
+}
 function profileUsage(p, label, profile, index = 0) {
   const reports = reportsFor(p)
+  if (s.live && profile?.tools === 'claude')
+    return reports.find((r) => r.id === claudeUsageId(p, profile))
   const match = reports.find((r) => r.id === profile?.id)
   if (match) return match
   if (profile?.tools === 'codex' && s.live)
@@ -357,6 +380,17 @@ function profileUsage(p, label, profile, index = 0) {
   return reports.find(
     (r) => !r.windows[0]?.count && r.provider.toLowerCase() === provider && Number(r.account || 1) === index + 1,
   )
+}
+function claudeLimits(p, f) {
+  if (!s.live || !p || f?.tools !== 'claude') return ''
+  const q = profileUsage(p, f.label, f)
+  const windows = q?.windows || []
+  const caption = windows.length ? (s.used ? tr("Использовано") : tr("Осталось")) : tr("Лимиты")
+  const values = windows.map((w) =>
+    `<span title="${esc(w.reset ? until(w.reset) : quotaPeriod(w))}">${esc(limitTitle(w, true))} <b>${esc(remaining(w))}</b></span>`,
+  ).join('')
+  const status = p.offline ? tr("Мак не в сети") : p.snapshot?.usage?.busy ? tr("Обновляю…") : tr("Без данных")
+  return act('usage', `<span class="grow">${caption}</span>${values || esc(status)}${icon('chevron-right', 13)}`, 'model-limits', tr("Открыть лимиты этого Мака"))
 }
 function mainWindow(report) {
   return report?.windows[0] || (report?.balance != null ? report : null)
@@ -455,6 +489,11 @@ function usageUnavailable(p) {
         'kimi-code': 'Kimi',
       }[family] || { codex: 'Codex', claude: 'Claude', kimi: 'Kimi' }[f.tools]
     if (!driver || (f.custom && !f.separate)) continue
+    if (f.tools === 'claude') {
+      const label = f.separate ? f.label : 'Claude Code'
+      if (!all.some((q) => q.id === claudeUsageId(p, f)) && !missing.includes(label)) missing.push(label)
+      continue
+    }
     if (driver === 'Codex' && codexNumber(p, f)) {
       const id = f.separate ? f.id : 'codex'
       const name = accountLabel(p, f)

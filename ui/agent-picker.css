@@ -35,6 +35,28 @@
 .menu.menu-models header .hint {
   font-size: 11px;
 }
+.menu-models .model-limits {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  margin-bottom: 4px;
+  padding: 7px 9px;
+  border-radius: 7px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  color: var(--soft);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  white-space: nowrap;
+}
+.menu-models .model-limits b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.menu-models .model-limits:hover {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
 .menu.menu-models .model-rows {
   max-height: min(260px, 43dvh);
 }

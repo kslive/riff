@@ -276,7 +276,7 @@ struct Agent {
 pub fn valid_model(s: &str) -> bool {
     short(s, 128) && !s.starts_with('-') && !s.chars().any(char::is_whitespace)
 }
-fn account_dir(id: &str) -> PathBuf {
+pub(super) fn account_dir(id: &str) -> PathBuf {
     catalog::directory().join("accounts").join(id)
 }
 // Apply the same isolation to interactive login, chat, resume and worker
@@ -367,7 +367,7 @@ use codex::codex_models;
 pub(super) use codex::{codex_home, refresh_catalogues, refresh_login};
 pub(super) fn capabilities(p: &Profile, model: Option<&str>) -> ModelCapabilities {
     if p.adapter() != Some("codex") {
-        if let Some(caps) = model.and_then(|m| p.discovery.get(m)) {
+        if let Some(caps) = p.discovery.get(model.unwrap_or_default()) {
             return caps.clone();
         }
     }
@@ -439,7 +439,12 @@ pub fn choices(p: &Profile, profiles: &[Profile]) -> Vec<String> {
     }
     match p.adapter() {
         Some("claude") => {
-            models.extend(["opus", "sonnet", "haiku"].map(String::from));
+            let mut advertised = p.discovery.claude_choices().peekable();
+            if advertised.peek().is_some() {
+                models.extend(advertised.cloned());
+            } else {
+                models.extend(["opus", "sonnet", "haiku"].map(String::from));
+            }
         }
         Some("codex") => {
             models.extend(codex_models(p).into_keys().filter(|v| !v.is_empty()));
@@ -457,8 +462,8 @@ pub fn choices(p: &Profile, profiles: &[Profile]) -> Vec<String> {
         .filter(|v| v.adapter() == p.adapter())
         .filter_map(|v| v.model.as_ref())
     {
-        if p.adapter() == Some("codex") && !models.contains(model) {
-            // Different CODEX_HOME accounts can expose different catalogues.
+        if matches!(p.adapter(), Some("codex" | "claude")) && !models.contains(model) {
+            // Separate logins can expose different catalogues.
             continue;
         }
         if p.adapter() == Some("omp")
@@ -558,7 +563,7 @@ impl Preferences {
             let mut profile = template.clone();
             profile.id = a.id.clone();
             profile.model = a.model.clone();
-            if a.separate {
+            if a.separate && a.tools != "claude" {
                 profile.discovery = Default::default();
             }
             profile.label = a.label.clone();
@@ -574,6 +579,13 @@ impl Preferences {
                 if let Some(p) = options.profiles.iter_mut().find(|p| p.id == a.id) {
                     *p = profile
                 }
+            }
+        }
+        for i in 0..options.profiles.len() {
+            let p = &options.profiles[i];
+            if p.adapter() == Some("claude") {
+                let key = super::usage::claude::id(p, &options.profiles);
+                options.profiles[i].discovery.select_claude(&key);
             }
         }
         Ok(options)
@@ -598,6 +610,9 @@ impl Preferences {
                     }
                 }
                 if p.adapter().is_some() {
+                    if p.adapter() == Some("claude") {
+                        v["usageId"] = json!(super::usage::claude::id(p, &opt.profiles));
+                    }
                     let names = choices(p, &opt.profiles);
                     let mut caps = if p.adapter() == Some("codex") {
                         codex_models(p)

@@ -1312,6 +1312,10 @@ impl Launch {
                         _ => {}
                     }
                 } else {
+                    if e["type"] == "rate_limit_event" {
+                        let slot = super::usage::claude::slot(&self.profile, self.slot);
+                        let _ = super::usage::capture_claude(&self.state, &slot, e);
+                    }
                     self.claude_commands(e);
                     remember_id(external, &e["session_id"]);
                     if e["type"] == "assistant" {

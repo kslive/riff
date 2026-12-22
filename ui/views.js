@@ -87,7 +87,7 @@ function composer(c) {
  ${!c.live || c.agentChat ? permissionButton(c) : ''}
  ${c.agentChat ? '<span id="queue-shortcut" data-independent></span>' : ''}
  <span class="spacer"></span>
- ${!c.live || c.agentChat ? act('menu:models', agentIcon(f ? profileLogo(f) : c.provider, 16) + accountMark(p, f) + `<span>${esc(displayModel(c.model || c.provider, f))}${c.account ? ' · ' + (c.account + 1) : ''}</span>` + icon('chevron-down', 13), 'model-choice', codexNumber(p, f) ? accountLabel(p, f) : '') : ''}
+ ${!c.live || c.agentChat ? act('menu:models', agentIcon(f ? profileLogo(f) : c.provider, 16) + accountMark(p, f) + `<span>${esc(composerModel(c, f))}${c.account ? ' · ' + (c.account + 1) : ''}</span>` + icon('chevron-down', 13), 'model-choice', codexNumber(p, f) ? accountLabel(p, f) : '') : ''}
  ${contextMeter(c)}${btn('voice', 'mic', voiceMode() ? tr("Команда или диктовка") : tr("Диктовка"), '', 18)}
  ${btn('send', 'arrow-up', tr("Отправить"), 'send', 18)}</div>`
   return `<div class="compose-wrap">${c.live ? jumpButton() : ''}<div id="jobs" data-independent></div><div id="worker-area">${workerDock(c)}</div>${c.agentChat ? '<div id="chat-queue" data-independent></div>' : ''}<div class="composer">${attachments(c)}${c.plan ? act('mode:default', icon('list-checks', 14) + tr("Планирование") + icon('x', 13), 'delegate-chip plan-active', tr("Выйти из планирования")) : ''}${transcript}</div>

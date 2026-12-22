@@ -33,7 +33,7 @@ cove release fetch DIR
 cove catalog                        local MCP and agent counts without credentials
 cove peers                          discover Riff Macs on this LAN without MCP
 cove updates                        read-only CLI inventory and available versions
-cove usage                          normalized quotas from Codex and OMP
+cove usage                          normalized quotas from Codex, Claude Code and OMP
 cove mcp --state DIR --run ID
 cove report --state DIR --run ID TOOL 'JSON'
 cove client                         read invitation, then requests as JSON lines on stdin

@@ -292,6 +292,7 @@ impl Catalog {
         match p.adapter() {
             Some("claude") => {
                 let exe = std::env::current_exe()?;
+                let slot = super::usage::claude::slot(p, slot);
                 let status = format!(
                     "{} claude-status --state {} --slot {slot}",
                     quote(&exe),
@@ -434,9 +435,18 @@ impl Profile {
         list
     }
     pub fn slot(&self, profiles: &[Self]) -> usize {
+        // Model shortcuts using the same native CLI share one login.
+        let profile = if self.adapter() == Some("claude") && self.argv == ["claude"] {
+            profiles
+                .iter()
+                .find(|p| p.adapter() == Some("claude") && p.argv == self.argv)
+                .unwrap_or(self)
+        } else {
+            self
+        };
         1 + profiles
             .iter()
-            .take_while(|r| r.id != self.id)
+            .take_while(|r| r.id != profile.id)
             .filter(|r| r.adapter() == self.adapter())
             .count()
     }
@@ -477,7 +487,19 @@ impl Scanner {
         if last.is_some_and(|t| t.elapsed().as_secs() < 4) {
             return Ok(());
         }
-        let next = Self::read(&self.0.fixed)?;
+        let mut next = Self::read(&self.0.fixed)?;
+        if let Some(old) = self
+            .0
+            .snapshot
+            .read()
+            .unwrap()
+            .iter()
+            .find(|p| p.argv == ["claude"])
+        {
+            for p in next.iter_mut().filter(|p| p.argv == ["claude"]) {
+                p.discovery.reuse_claude(&old.discovery);
+            }
+        }
         models::refresh(&next);
         *self.0.snapshot.write().unwrap() = next;
         *last = Some(std::time::Instant::now());

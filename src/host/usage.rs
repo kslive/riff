@@ -1,5 +1,6 @@
 //! Only normalized numbers and local profile aliases cross the wire.
 use super::{rpc::StdioClient, Profile};
+pub(super) mod claude;
 mod deepseek;
 mod zai;
 use anyhow::{bail, ensure, Context, Result};
@@ -264,31 +265,34 @@ fn omp() -> Result<Vec<Report>> {
     Ok(out)
 }
 pub fn capture_claude(dir: &Path, slot: &str, raw: &Value) -> Result<()> {
+    let id = format!("claude-{slot}");
     ensure!(
-        slot.len() <= 3 && slot.parse::<u16>().is_ok(),
+        super::journal::id(&id)
+            && (slot.starts_with("profile-")
+                || (slot.len() <= 3
+                    && slot.bytes().all(|b| b.is_ascii_digit())
+                    && !slot.is_empty())),
         "invalid slot"
     );
-    let windows: Vec<_> = [("five_hour", 5.), ("seven_day", 168.)]
-        .iter()
-        .filter_map(|(k, h)| {
-            let w = &raw["rate_limits"][k];
-            Some(Window {
-                count: None,
-                kind: None,
-                hours: *h,
-                remaining: (100. - w["used_percentage"].as_f64()?).clamp(0., 100.),
-                reset: epoch_ms(&w["resets_at"]),
-            })
-        })
-        .collect();
+    let windows = claude::windows(raw);
     if windows.is_empty() {
         return Ok(());
     }
-    let report = Report::new(format!("claude-{slot}"), "Claude", slot.into(), windows);
-    let name = dir.join(format!("usage-{}.json", report.id));
-    let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
-    serde_json::to_writer(&mut tmp, &report)?;
-    tmp.persist(name)?;
+    let account = if slot.starts_with("profile-") {
+        ""
+    } else {
+        slot
+    };
+    // A rate_limit_event can update just one window. Give the two readings
+    // independent timestamps and atomic writes, even across concurrent chats.
+    for window in windows {
+        let suffix = if window.hours == 168. { "-week" } else { "" };
+        let name = dir.join(format!("usage-{id}{suffix}.json"));
+        let report = Report::new(id.clone(), "Claude", account.into(), vec![window]);
+        let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+        serde_json::to_writer(&mut tmp, &report)?;
+        tmp.persist(name)?;
+    }
     Ok(())
 }
 fn local(dir: &Path) -> Vec<Report> {
@@ -310,16 +314,34 @@ fn local(dir: &Path) -> Vec<Report> {
         })
         .filter(Report::valid)
         .collect::<Vec<_>>();
-    reports.sort_by(|a, b| a.id.cmp(&b.id));
+    reports.sort_by(|a, b| a.id.cmp(&b.id).then(a.at.cmp(&b.at)));
     reports
 }
 pub fn current() -> Value {
-    current_for(&super::catalog::profiles().unwrap_or_default())
+    current_for(&super::catalog::profiles().unwrap_or_default(), None)
 }
-fn current_for(profiles: &[Profile]) -> Value {
+fn current_for(profiles: &[Profile], cache: Option<&Cache>) -> Value {
     let mut reports = Vec::new();
     let mut missing = Vec::new();
+    let accounts = claude::accounts(profiles);
     std::thread::scope(|scope| {
+        let native: Vec<_> = accounts
+            .iter()
+            .map(|(id, p)| {
+                let p = *p;
+                let task = scope.spawn(move || {
+                    claude::query(p, |table| {
+                        if let Some(cache) = cache {
+                            let data = cache.0.lock().unwrap();
+                            if data.when.is_some() {
+                                p.discovery.update_claude(id, table);
+                            }
+                        }
+                    })
+                });
+                (id, p, task)
+            })
+            .collect();
         let mut calls = vec![
             ("codex", scope.spawn(|| codex(None))),
             ("omp", scope.spawn(omp)),
@@ -365,6 +387,13 @@ fn current_for(profiles: &[Profile]) -> Value {
                 _ => missing.push(src),
             }
         }
+        for (id, p, task) in native {
+            if let Ok(Ok(windows)) = task.join() {
+                reports.push(claude::report(id, p.slot(profiles), windows));
+            } else {
+                missing.push(id);
+            }
+        }
     });
     if profiles.iter().any(|p| p.id == "omp-zai") && !reports.iter().any(|r| r.provider == "GLM") {
         if let Some(record) = std::env::var_os("HOME").and_then(|h| zai::query(Path::new(&h))) {
@@ -385,15 +414,44 @@ fn current_for(profiles: &[Profile]) -> Value {
     json!({"reports":reports,"partial":!missing.is_empty(),"missing":missing,"at":now()})
 }
 fn merge(rows: &mut Vec<Value>, incoming: impl IntoIterator<Item = Value>) {
-    for item in incoming {
+    let now = now();
+    for mut item in incoming {
         if let Some(old) = rows.iter_mut().find(|r| r["id"] == item["id"]) {
             if item["at"].as_u64() > old["at"].as_u64() {
-                *old = item
+                std::mem::swap(old, &mut item);
+            }
+            if old["provider"] == "Claude"
+                && old["id"]
+                    .as_str()
+                    .is_some_and(|id| id.starts_with("claude-"))
+            {
+                if let Some(windows) = old["windows"].as_array_mut() {
+                    for w in item["windows"].as_array().into_iter().flatten() {
+                        if !windows
+                            .iter()
+                            .any(|existing| existing["hours"] == w["hours"])
+                        {
+                            windows.push(w.clone());
+                        }
+                    }
+                    windows.sort_by_key(|w| w["hours"].as_f64().unwrap_or_default() as u32);
+                }
             }
         } else {
             rows.push(item)
         }
     }
+    rows.retain_mut(|r| {
+        if r["provider"] != "Claude"
+            || !r["id"].as_str().is_some_and(|id| id.starts_with("claude-"))
+        {
+            return true;
+        }
+        r["windows"].as_array_mut().is_some_and(|windows| {
+            windows.retain(|w| w["reset"].as_u64().is_none_or(|t| t > now));
+            !windows.is_empty()
+        })
+    });
 }
 // A failed refresh may reuse only that source's last value. Dropping a
 // profile must not resurrect its limits when a different provider is down.
@@ -435,7 +493,7 @@ struct Snapshot {
     when: Option<Instant>,
     busy: bool,
     values: Value,
-    codex_profiles: Vec<String>,
+    logins: Vec<String>,
 }
 #[derive(Clone, Default)]
 pub struct Cache(Arc<Mutex<Snapshot>>);
@@ -450,14 +508,18 @@ impl Cache {
         }
     }
     pub fn read(&self, dir: &Path, enabled: bool, force: bool, profiles: &[Profile]) -> Value {
-        let mut data = self.0.lock().unwrap();
-        let codex_profiles: Vec<_> = profiles
+        let native = claude::accounts(profiles);
+        // A rescan may have found Claude Code after the host was started.
+        let enabled = enabled || !native.is_empty();
+        let logins: Vec<_> = profiles
             .iter()
             .filter(|p| p.codex_server() && p.argv.iter().any(|a| a.starts_with("CODEX_HOME=")))
             .map(|p| p.id.clone())
+            .chain(native.into_iter().map(|(id, _)| id))
             .collect();
-        if codex_profiles != data.codex_profiles {
-            data.codex_profiles = codex_profiles;
+        let mut data = self.0.lock().unwrap();
+        if logins != data.logins {
+            data.logins = logins;
             data.when = None;
         }
         let age = if force { 15 } else { 300 };
@@ -472,7 +534,7 @@ impl Cache {
             let cache = self.clone();
             let profiles = profiles.to_owned();
             std::thread::spawn(move || {
-                let mut values = current_for(&profiles);
+                let mut values = current_for(&profiles, Some(&cache));
                 let mut data = cache.0.lock().unwrap();
                 data.busy = false;
                 if data.when.is_none() {
@@ -489,7 +551,11 @@ impl Cache {
         values["busy"] = json!(data.busy);
         let mut rows = values["reports"].as_array().cloned().unwrap_or_default();
         drop(data);
-        merge(&mut rows, local(dir).into_iter().map(|r| json!(r)));
+        let now = now();
+        let local = local(dir)
+            .into_iter()
+            .filter(|r| !r.id.starts_with("claude-") || now.saturating_sub(r.at) <= 3_600_000);
+        merge(&mut rows, local.map(|r| json!(r)));
         values["reports"] = Value::Array(rows);
         values
     }
