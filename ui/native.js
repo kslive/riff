@@ -1261,7 +1261,9 @@ async function sendTurn(c, immediate = {}) {
     if (current() === c && !s.assistant) {
       if (files.length) draw()
       else liveMessages(c)
-      if (!item.queued) restorePosition($('.transcript'), null, c)
+      // liveMessages already follows a pinned tail. Do not discard a
+      // reading position in the archive when steering a running turn.
+      if (!item.queued && !immediate.now) restorePosition($('.transcript'), null, c)
     }
     await sendDraftFiles(p, c, files, request)
     accepted = true

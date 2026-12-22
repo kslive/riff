@@ -6,6 +6,11 @@ function endDistance(el) {
 function editingDraft(el = document.activeElement) {
   return el?.id === 'draft' && (el.value !== el.__entryValue || el.selectionStart !== el.value.length)
 }
+function atThreadEnd(view) {
+  if (!view || view.__moreRecent || endDistance(view) > 3) return false
+  const sel = window.getSelection()
+  return !sel || sel.isCollapsed || !view.contains(sel.anchorNode)
+}
 function savePosition(view = $('.transcript')) {
   if (!view) return null
   const editing = document.activeElement
@@ -13,9 +18,7 @@ function savePosition(view = $('.transcript')) {
     !!editing?.value &&
     (editingDraft(editing) ||
       ['assistant-note', 'provider-reply', 'worker-answer', 'queue-text'].includes(editing.id))
-  const sel = window.getSelection()
-  const selecting = sel && !sel.isCollapsed && view.contains(sel.anchorNode)
-  const bottom = !view.__moreRecent && endDistance(view) <= 3 && !typing && !selecting
+  const bottom = !typing && atThreadEnd(view)
   const pos = { room: view.__room, top: Math.max(0, view.scrollTop), bottom }
   if (!bottom) {
     // Anchor on the first visible message, also across history pagination and resizing.
@@ -385,7 +388,9 @@ function messageHistory(c, groups, viewport) {
     } else if (m.role === 'assistant') {
       html += assistantMessage(m.text, c.id + '-' + (start + i))
     } else if (m.role === 'user') {
-      html += `<div data-msg="${key}" class="bubble">${esc(m.text)}</div>`
+      // Reuse the outgoing node when the host assigns the transcript offset.
+      const keep = m.nonce ? ` data-keep="sending-${esc(m.nonce)}"` : ''
+      html += `<div data-msg="${key}"${keep} class="bubble">${esc(m.text)}</div>`
     } else if (m.role === 'notice' && i === all.length - 1 && c.failed && c.progressStatus === 2) {
       html += stoppedTurn(c, m.text, key)
     } else html += `<div data-msg="${key}" class="action-note">${icon('info', 14)}${esc(m.role === 'notice' ? hostNotice(m.text) : m.text)}</div>`

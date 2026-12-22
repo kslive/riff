@@ -39,6 +39,7 @@ def main():
                     sys.executable,
                     str(Path(__file__).with_name("chat_queue.py").resolve()),
                     "serve",
+                    str(root / "release-steer"),
                 ],
             }
         )
@@ -89,6 +90,9 @@ def main():
                 payload = {"data": meta}
             elif op == "peers":
                 payload = {"data": []}
+            elif op == "release-steer":
+                (root / "release-steer").touch()
+                payload = {"data": True}
             elif op == "ota_check":
                 payload = {"data": {"version": "local", "current": 1, "disabled": True}}
             elif op == "call" and command["host"] == meta["host"]:

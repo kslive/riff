@@ -28,8 +28,8 @@ const identity = new Set([
 function key(el) {
   if (el.nodeType !== 1) return
   if (el.id) return 'id-' + el.id
-  if (el.dataset.msg) return 'msg-' + el.dataset.msg
   if (el.dataset.keep) return 'keep-' + el.dataset.keep
+  if (el.dataset.msg) return 'msg-' + el.dataset.msg
   if (el.dataset.mac) return 'mac-' + el.dataset.mac
   const cls = el.classList[0]
   if (identity.has(cls)) return 'part-' + cls + (cls === 'menu' ? ' ' + el.classList[1] : '')

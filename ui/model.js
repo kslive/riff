@@ -8,6 +8,9 @@ const esc = (v) =>
     /[<>"'&]/g,
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
   )
+// HTML strips the first LF directly after a textarea start tag.
+// Supply that LF ourselves so Shift+Enter survives a redraw, even at offset 0.
+const textareaText = (value) => '\n' + esc(value)
 const icon = (k, n = 18) =>
   `<svg class="icon" width="${n}" height="${n}" aria-hidden="true"><use href="#i-${k}"/></svg>`
 const btn = (a, ic, t, cl = '', n = 18) =>

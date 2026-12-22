@@ -82,7 +82,7 @@ function composer(c) {
   const f = profileOf(c), p = hostOf(c)
   const transcript = s.voice
     ? voiceStage()
-    : `<textarea id="draft" rows="1" autocapitalize="off" autocomplete="off" placeholder="${c.live && !c.agentChat ? tr("Ответить на вопрос…") : tr("Написать сообщение…")}" aria-label="${tr("Сообщение")}">${esc(c.draft)}</textarea>
+    : `<textarea id="draft" rows="1" autocapitalize="off" autocomplete="off" placeholder="${c.live && !c.agentChat ? tr("Ответить на вопрос…") : tr("Написать сообщение…")}" aria-label="${tr("Сообщение")}">${textareaText(c.draft)}</textarea>
  <div class="compose-tools">${!c.live || c.agentChat ? btn('file-choose', 'plus', tr("Прикрепить файл"), '', 19) : ''}
  ${!c.live || c.agentChat ? permissionButton(c) : ''}
  ${c.agentChat ? '<span id="queue-shortcut" data-independent></span>' : ''}

@@ -36,13 +36,14 @@ function queueEditor(edit, stale, busy) {
   const label = stale ? tr("В черновик") : tr("Сохранить")
   return `<div class="queue-editor" data-keep="edit-${esc(edit.nonce)}">
     ${stale ? `<small>${tr("Очередь изменилась. Можно сохранить правку в черновик.")}</small>` : ''}
-    <textarea id="queue-text" aria-label="${tr("Изменить сообщение в очереди")}" rows="2">${esc(edit.text)}</textarea>
+    <textarea id="queue-text" aria-label="${tr("Изменить сообщение в очереди")}" rows="2">${textareaText(edit.text)}</textarea>
     <div>${act('queue-cancel', tr("Отмена"))}<button data-a="queue-save" ${busy ? 'disabled' : ''}>${label}</button></div>
   </div>`
 }
 function queueList(c) {
+  const echo = immediateEcho(c)
   const pending = (c.outgoing || []).filter((item) => item.queued)
-  const rows = (c.queueItems || []).concat(
+  const rows = (echo ? c.queueItems.slice(1) : c.queueItems || []).concat(
     pending.map(({ nonce, label }) => ({ nonce, text: label, pending: true })),
   ),
     edit = c.queueEdit
@@ -53,7 +54,7 @@ function queueList(c) {
     .map((item, i) => {
       const id = item.nonce
       if (!orphan && edit?.nonce === id) return queueEditor(edit, false, busy)
-      const sending = item.pending || (!i && c.delivery?.busy) || c.queuePending === 'send:' + id
+      const sending = item.pending || (!i && !echo && c.delivery?.busy) || c.queuePending === 'send:' + id
       const key = !i ? queueShortcut() : ''
       const files = item.files || []
       const title = [item.text, files.join(' · ')].filter(Boolean).join('\n')
@@ -115,6 +116,7 @@ function syncQueue(c) {
     c.working,
     c.permission?.id,
     c.queuePending,
+    immediateEcho(c)?.nonce,
     c.outgoing?.filter((item) => item.queued).map((item) => item.nonce),
     c.submitting,
     c.queueExpanded,

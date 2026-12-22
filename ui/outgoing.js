@@ -12,6 +12,14 @@ function startOutgoing(room, nonce, text, files = [], queued = false) {
   ;(room.outgoing ??= []).push(item)
   return item
 }
+// The host briefly puts an immediate send at the front of the queue
+// while the provider accepts it. Keep the local bubble in the thread.
+// A rejected steer becomes a regular editable row once busy clears.
+function immediateEcho(room) {
+  const head = room.delivery?.busy && room.queueItems?.[0]
+  if (head) return room.outgoing?.find((item) =>
+    item.nonce === head.nonce && !item.queued && !item.failed)
+}
 function reconcileOutgoing(room, history = room) {
   const restored = room.retry?.restored
   if (!room.outgoing?.length && !restored) return
@@ -40,7 +48,8 @@ function reconcileOutgoing(room, history = room) {
     }
     if (item) item.seen = true
   }
-  room.outgoing = room.outgoing.filter((item) => !item.seen)
+  const held = immediateEcho(room)
+  room.outgoing = room.outgoing.filter((item) => !item.seen || item === held)
   // The host may have committed the turn before the connection dropped.
   // Only undo our own rollback, never an edit made after the failure.
   if (restored?.seen) {

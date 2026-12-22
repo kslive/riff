@@ -64,15 +64,26 @@ function growDraft(el) {
   const c = current()
   if (button) button.disabled = !!c?.submitting || readingFiles(c) || (!el.value.trim() && !c?.files?.length)
   if (el.id === 'assistant-note') updateHubButton(el)
+  // Measure before either the queue or the textarea changes the viewport.
+  // Growing the composer is different from receiving more text while typing.
+  const view = el.id === 'draft' && c?.agentChat ? $('.transcript') : null
+  const pinned = atThreadEnd(view)
+  const top = view?.scrollTop
   if (el.id === 'draft' && c?.agentChat) syncQueue(c)
   const shape = [el.value, el.clientWidth, s.scale].join('|')
-  if (el.__shape === shape && el.style.height) return
-  el.__shape = shape
-  const pos = el.scrollTop
-  el.style.height = 'auto'
-  const height = Math.min(el.scrollHeight, 128)
-  el.style.height = height + 'px'
-  if (pos && height === 128) el.scrollTop = pos
+  if (el.__shape !== shape || !el.style.height) {
+    el.__shape = shape
+    const pos = el.scrollTop
+    el.style.height = 'auto'
+    const height = Math.min(el.scrollHeight, 128)
+    el.style.height = height + 'px'
+    if (pos && height === 128) el.scrollTop = pos
+  }
+  // Measuring at height:auto temporarily shrinks the draft. The browser
+  // may clamp scrollTop even if the final height has not changed.
+  if (pinned) {
+    if (endDistance(view) > 1) view.scrollTop = view.scrollHeight
+  } else if (view && view.scrollTop !== top) view.scrollTop = top
 }
 function action(a, anchor) {
   let [k, v] = a.split(':'),

@@ -37,7 +37,10 @@ def serve():
             tid = "turn-" + text
             reply(req, turn={"id": tid})
             event("turn/started", turn={"id": tid})
-            if text in ("block", "reject", "race", "wait", "unknown"):
+            if text == "screen-hold":
+                for n in range(32):
+                    event("item/agentMessage/delta", itemId=f"row{n}", delta=f"Проверяю строку {n}")
+            if text in ("block", "reject", "race", "wait", "unknown", "screen-hold"):
                 event("item/agentMessage/delta", itemId="first", delta="working")
                 steer = json.loads(input())
                 if steer["method"] == "turn/interrupt":
@@ -46,6 +49,14 @@ def serve():
                 p = steer["params"]
                 assert p["threadId"] == thread and p["expectedTurnId"] == tid
                 body = p["input"][0]["text"].splitlines()[-1]
+                if text == "screen-hold":
+                    # Let the browser inspect the priority row before replying.
+                    gate = Path(sys.argv[2])
+                    deadline = time.monotonic() + 10
+                    while not gate.exists():
+                        assert time.monotonic() < deadline, "browser did not release steer"
+                        time.sleep(0.02)
+                    gate.unlink()
                 if text == "unknown":
                     reply(steer, turnId="unrelated")
                 elif text == "reject":

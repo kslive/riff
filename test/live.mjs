@@ -80,6 +80,10 @@ try {
     await chat('chat-shared').click()
     await reply('ok-first')
     await wait(() => peer().via && current()?.remote === 'chat-shared' && current().loaded != null)
+    if (process.env.RIFF_IMMEDIATE_CHECK) {
+      const { verifyImmediate } = await import('./immediate.mjs')
+      return verifyImmediate({ page, draft, bridge, wait, send, reply, engine })
+    }
     if (process.env.RIFF_SESSION_CHECK) {
       const { verifySessionID } = await import('./session-id.mjs')
       return verifySessionID({ page, click, mobile: false })
