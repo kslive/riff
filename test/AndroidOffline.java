@@ -54,7 +54,9 @@ public final class AndroidOffline implements AlertLedger.Sink {
         update("b","terminal","t","b/terminal");
         update("b","stopped","5","b/stopped");
         update("a","error","index-19");
-        update("a","error","index-20","a/error");
+        update("a","error","index-20");
+        update("a","working","next","a/cancel");
+        update("a","error","index-20","a/cancel");
         events.clear();
         alerts.update(new JSONObject("{\"hosts\":[\"a\"],\"nodes\":[]}"),this);
         check(events.equals(Arrays.asList("b/cancel")) && !alerts.since().has("b"));
@@ -65,7 +67,7 @@ public final class AndroidOffline implements AlertLedger.Sink {
         check(copy.title.contains("Review") && copy.source.equals("Studio · Codex"));
         check(copy.body.equals("Which layout?") && copy.expanded.endsWith("Wide · Compact"));
         copy = new AlertContent(String::valueOf,"Studio",row,detail,false);
-        check(!copy.expanded.contains("Which") && !copy.expanded.contains("Compact"));
+        check(!copy.expanded.contains("Which") && !copy.expanded.contains("Compact") && !copy.title.contains("Review"));
         row.put("status","approval");
         copy = new AlertContent(String::valueOf,"Studio",row,detail,true);
         check(!copy.expanded.contains("Which") && !copy.expanded.contains("Compact"));
@@ -77,6 +79,15 @@ public final class AndroidOffline implements AlertLedger.Sink {
         check(!copy.body.contains("\n") && copy.title.startsWith(String.valueOf(R.string.alerts_reply)));
         detail.put("step",3);
         check(!copy.title.equals(new AlertContent(String::valueOf,"Studio",row,detail,true).title));
+        check(!AlertLedger.suppress("done",detail));
+        detail.put("topic","Release build");
+        check(new AlertContent(String::valueOf,"Studio",row,detail,true).title.equals("Release build"));
+        check(!new AlertContent(String::valueOf,"Studio",row,detail,false).title.contains("Release build"));
+        check(AlertLedger.suppress("done",detail.put("step", 1)));
+        row.put("status","error");
+        detail.put("action","blocked").put("preview","Missing design");
+        check(new AlertContent(String::valueOf,"Studio",row,detail,true).body.equals("Missing design"));
+        check(!new AlertContent(String::valueOf,"Studio",row,detail,false).body.contains("Missing"));
         System.out.println("PASS notification details, offline counts, no duplicate replay and private mode");
     }
 
@@ -103,6 +114,7 @@ public final class AndroidOffline implements AlertLedger.Sink {
     }
     public static void main(String[] args) throws Exception {
         new AndroidOffline().notifications();
+        if (args.length == 1 && "--alerts".equals(args[0])) return;
         recognize(args, "en","en-US","calendar","time");
         recognize(args, "ru","ru-RU","задачи","покажи");
         recognize(args, "ru","system","задачи","покажи");

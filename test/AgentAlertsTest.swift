@@ -56,20 +56,32 @@ func invokeRust(_ message: String) -> String { fatalError("unexpected network ca
     precondition(run([node(remote, "f", [row("question", "3", "codex")])]).isEmpty)
     precondition(run([node(remote, "g", [row("question", "3")])]).count == 1)
     precondition(run([node(remote, "h", [])]).count == 1)
+    var replay = AlertLedger()
+    _ = replay.apply(.init(hosts: both, nodes: [old], online: both), from: home)
+    let transient = node(home, "t", [row("working", "1")])
+    _ = replay.apply(.init(hosts: both, nodes: [transient], online: both), from: home)
+    let again = replay.apply(.init(hosts: both, nodes: [old], online: both), from: home)
+    guard case .dismiss = again.first else { fatalError("replayed result") }
+    var child = row("question", "q")
+    child.parent = "main"
+    let children = node(remote, "child", [child])
+    precondition(replay.apply(.init(hosts: both, nodes: [children], online: both), from: home).isEmpty)
+    precondition(AgentAlerts.Detail(step: 1, total: 2).suppress("done"))
+    precondition(!AgentAlerts.Detail(step: 1, total: 2).suppress("question"))
     var fresh = AlertLedger()
     let seed = AlertFeed(
       hosts: both, nodes: [node(home, "a", [row("question", "1")]), ended], online: both)
     precondition(fresh.apply(seed, from: home).count == 1)
     let privateNote = AgentAlerts.request(
-      event, preview: "Sensitive text", previews: false, sound: false)
+      event, detail: .init(preview: "Sensitive text", topic: "Private project"), previews: false, sound: false)
     precondition(privateNote.trigger == nil && privateNote.content.sound == nil)
     precondition(privateNote.content.body == "Codex · Mac" && privateNote.content.subtitle.isEmpty)
     precondition(
       privateNote.content.userInfo.count == 3
         && AlertTarget(privateNote.content.userInfo) == event.target)
     let visible = AgentAlerts.request(
-      event, preview: String(repeating: "Я", count: 300), previews: true, sound: true)
-    precondition(visible.content.sound != nil && visible.content.body.count == 240)
+      event, detail: .init(preview: String(repeating: "Я", count: 300), topic: "Build"), previews: true, sound: true)
+    precondition(visible.content.sound != nil && visible.content.body.count == 220 && visible.content.title == "Build")
     precondition(visible.content.subtitle == "Private name · Mac")
     precondition(visible.identifier == privateNote.identifier)
     precondition(AlertTarget(host: home, chat: chat)?.identifier != visible.identifier)

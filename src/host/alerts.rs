@@ -6,7 +6,7 @@ use crate::wire::Client;
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
@@ -36,11 +36,32 @@ struct State {
     mac: String,
     rows: Vec<Row>,
     rev: String,
+    #[serde(default, rename = "mainOnly")]
+    main_only: bool,
 }
 impl State {
     fn new(mac: String, rows: Vec<Row>) -> Self {
-        let rev = stamp(&(&mac, &rows));
-        Self { mac, rows, rev }
+        let rev = stamp(&("main-only", &mac, &rows));
+        Self {
+            mac,
+            rows,
+            rev,
+            main_only: true,
+        }
+    }
+
+    fn from_peer(value: Value, index: impl FnOnce() -> Result<State>) -> Result<Self> {
+        let mut state: Self = serde_json::from_value(value)?;
+        if !state.main_only {
+            // Pre-0.1.45 notification feeds include workers without any parent
+            // field. The ranked chat index already excludes them. Match ids,
+            // never infer parentage from a name, provider or id length.
+            let roots: BTreeSet<_> = index()?.rows.into_iter().map(|row| row.chat).collect();
+            state.rows.retain(|row| roots.contains(&row.chat));
+            state.main_only = true;
+            // Keep the peer's original revision for its next long poll.
+        }
+        Ok(state)
     }
 }
 
@@ -117,9 +138,7 @@ impl Remote {
                         previous(&client).map(Some)
                     }
                     Ok(v) if v["same"] == true => Ok(None),
-                    Ok(v) => serde_json::from_value::<State>(v)
-                        .map(Some)
-                        .map_err(Into::into),
+                    Ok(v) => State::from_peer(v, || previous(&client)).map(Some),
                     Err(e) => Err(e),
                 }
             };
@@ -179,7 +198,7 @@ impl Host {
     fn alert_state(&self) -> Result<State> {
         let prefs = self.snapshots.preferences(&self.options)?;
         let runs = self.snapshots.journal(&self.options.state)?;
-        let mut rows = self.chats.alert_rows(&runs.runs);
+        let mut rows = self.chats.alert_rows(&runs);
         for row in &mut rows {
             if let Some(alias) = prefs.organization.aliases.get(&row.chat) {
                 row.alias.clone_from(alias)
@@ -253,4 +272,29 @@ impl Host {
             std::thread::sleep(Duration::from_millis(650));
         }
     }
+}
+
+#[test]
+fn old_peers_only_notify_ids_in_the_main_chat_index() {
+    let old = json!({"mac":"Mac","rev":"old-rev","rows":[
+        {"chat":"chat-main","status":"question","event":"1"},
+        {"chat":"chat-child","status":"done","event":"2"},
+        {"chat":"chat-unknown","status":"error","event":"3"}
+    ]});
+    let filtered = State::from_peer(old.clone(), || {
+        Ok(State::new(
+            "Mac".into(),
+            vec![Row {
+                chat: "chat-main".into(),
+                ..Default::default()
+            }],
+        ))
+    })
+    .unwrap();
+    assert_eq!(filtered.rows.len(), 1);
+    assert_eq!(filtered.rows[0].chat, "chat-main");
+    assert_eq!(filtered.rev, "old-rev");
+    assert!(State::from_peer(old, || anyhow::bail!("index unavailable")).is_err());
+    let current = State::from_peer(json!(filtered), || panic!("duplicate index call")).unwrap();
+    assert!(current.main_only);
 }

@@ -39,6 +39,8 @@ final class AlertContent {
             case "error":
                 if ("busy".equals(action)) return R.string.alerts_busy;
                 if ("unsent".equals(action)) return R.string.alerts_unsent;
+                if ("restart".equals(action)) return R.string.alerts_restart;
+                if ("blocked".equals(action)) return R.string.alerts_blocked;
                 return R.string.alerts_generic_error;
             case "question": return R.string.alerts_generic_question;
             case "terminal": return R.string.alerts_generic_terminal;
@@ -57,13 +59,21 @@ final class AlertContent {
 
     AlertContent(IntFunction<String> text, String mac, JSONObject row, JSONObject detail, boolean allowPreview) {
         String status = row.optString("status");
-        String label = row.has("profile") ? text.apply(R.string.alerts_assistant) : row.optString("alias");
+        String label = row.has("profile") ? text.apply(R.string.alerts_assistant)
+                : allowPreview ? row.optString("alias") : "";
         String agent = shortText(row.optString("agent"), 24);
         label = shortText(label, 48);
         boolean partial = "done".equals(status) && detail.optInt("step") < detail.optInt("total");
-        title = join(text.apply(partial ? R.string.alerts_reply : statusTitle(status)), label.isEmpty() ? agent : label);
+        String topic = allowPreview ? shortText(detail.optString("topic"), 68) : "";
+        String who = label.isEmpty() ? agent : label;
+        boolean blocked = "error".equals(status) && "blocked".equals(detail.optString("action"));
+        String heading = text.apply(blocked ? R.string.alerts_help :
+                partial ? R.string.alerts_reply : statusTitle(status));
+        title = "done".equals(status) && !topic.isEmpty() ? topic
+                : join(heading, topic.isEmpty() ? who : topic);
         String origin = shortText(mac, 32);
-        if (!label.isEmpty() && !label.equals(agent)) origin = join(origin, agent);
+        if (!topic.isEmpty()) origin = join(origin, who);
+        else if (!label.isEmpty() && !label.equals(agent)) origin = join(origin, agent);
         source = join(origin, duration(text, detail.optLong("seconds")));
 
         int choices = detail.optInt("choices"), steps = detail.optInt("total");
@@ -72,7 +82,7 @@ final class AlertContent {
         if (steps > 0) facts = text.apply(R.string.alerts_steps) + " " + detail.optInt("step") + "/" + steps;
         if (files > 0) facts = join(facts, text.apply(R.string.alerts_results_count) + " " + files);
         if (actions > 0) facts = join(facts, text.apply(R.string.alerts_actions) + " " + actions);
-        String preview = allowPreview && ("question".equals(status) || "done".equals(status))
+        String preview = allowPreview && ("question".equals(status) || "done".equals(status) || blocked)
                 ? shortText(detail.optString("preview"), 220) : "";
         if (choices > 0) {
             JSONArray options = detail.optJSONArray("options");

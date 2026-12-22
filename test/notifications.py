@@ -98,7 +98,7 @@ def check():
         token = rows[studio][sid]["event"]
         run = next(r for r in request(direct, type="snapshot")["runs"] if r["id"] == sid)
         request(direct, type="answer", id=sid, rev=run["rev"], answer="Fold")
-        expect(lambda: status(laptop) == "done")
+        expect(lambda: status(laptop) == "idle")
         assert detail(laptop, row=question) == {"stale": True}
         assert detail(laptop) == {"stale": True}
         turn(tablet, "unpublished", "unpublished-3")
@@ -115,6 +115,70 @@ def check():
         assert "preview" not in detail(studio, row=proposal)
         assert detail(studio, row=proposal, profile="") == {"stale": True}
         print("PASS identical chat IDs, remote question and answer, instant second turn, Assistant, private fields")
+
+        plan = "chat-progress"
+        for i, (action, outcome) in enumerate([
+            ("partial", "idle"), ("parallel", "idle"), ("blocked", "error"), ("finish", "done")
+        ]):
+            turn(tablet, "notify-" + action, "run-" + str(i), plan)
+            try:
+                until(tablet, plan, "done")
+            except RuntimeError as err:
+                raise AssertionError(action) from err
+            watch(0)
+            assert status(studio, plan) == outcome, rows[studio][plan]
+            row = rows[studio][plan]
+            if outcome == "idle":
+                assert detail(studio, row=row) == {"stale": True}
+            elif outcome == "done":
+                project = detail(studio, row=row)
+                assert project["preview"] == "Собрал приложение и проверил обновление."
+                assert project["topic"] == "Notification check"
+                private = detail(studio, False, row)
+                assert private["step"] == private["total"] == 2
+                assert not {"topic", "preview"}.intersection(private)
+            else:
+                assert detail(studio, row=row)["action"] == "blocked"
+                assert detail(studio, row=row)["preview"] == "Cannot continue"
+        print("PASS partial replies and concurrent work stay quiet, genuine blocker and final result notify")
+
+        coordinator = "chat-team"
+        request(tablet, type="turn", id=coordinator, profile="codex", delegate=True,
+                text="Попроси кими написать ок как саб агента", nonce="team1")
+        until(tablet, coordinator, "done")
+        children = [c["id"] for c in request(tablet, type="snapshot")["chats"]
+                    if c.get("parent") == coordinator]
+        assert len(children) == 1
+        expect(lambda: status(studio, coordinator) == "done")
+        assert children[0] not in rows[studio]
+        assert detail(studio, row=rows[studio][coordinator], id=children[0]) == {"stale": True}
+        print("PASS child results and child plans do not produce separate alerts")
+
+        terminal = "chat-interactive"
+        turn(tablet, "interactive", "offer", terminal)
+        until(tablet, terminal, "done")
+        expect(lambda: status(studio, terminal) == "terminal")
+        offer = request(tablet, type="chat", id=terminal)["session"]["terminal"]
+        request(tablet, type="terminal_decline", id=terminal, offer=offer["id"])
+        watch(0)
+        assert status(studio, terminal) == "idle"
+        turn(tablet, "unpublished", "next-turn", terminal)
+        until(tablet, terminal, "done")
+        expect(lambda: status(studio, terminal) == "done")
+        print("PASS terminal offer, no result on decline, next turn can still finish")
+
+        queued = "chat-queue"
+        turn(tablet, "notify-queue", "queue-first", queued)
+        expect(lambda: status(studio, queued) == "working")
+        turn(tablet, "unpublished", "queue-last", queued)
+        watch(0)
+        assert status(studio, queued) == "working"
+        (root / "Studio" / "release-queue").touch()
+        until(tablet, queued, "done")
+        expect(lambda: status(studio, queued) == "done")
+        assert detail(studio, row=rows[studio][queued])["preview"] == "ok-unpublished"
+        assert not watch(0)["nodes"]
+        print("PASS a queue of two requests produces only the final reply")
 
         profiles = [{"id": "codex", "tools": "codex", "label": "Codex", "model": "demo/codex",
                      "argv": [sys.executable, str(Path(__file__).with_name("app_server.py").resolve()), "serve"]}]

@@ -23,7 +23,9 @@ final class AgentAlerts: NSObject, UNUserNotificationCenterDelegate {
     get { defaults.bool(forKey: "riffAgentAlerts") }
     set { defaults.set(newValue, forKey: "riffAgentAlerts") }
   }
-  private var previews: Bool { defaults.bool(forKey: "riffAlertPreviews") }
+  private var previews: Bool {
+    defaults.object(forKey: "riffAlertSummaries") as? Bool ?? defaults.bool(forKey: "riffAlertPreviews")
+  }
   private var sound: Bool { !defaults.bool(forKey: "riffAlertSilent") }
   private var enabled: Bool { wanted && allowed }
   var watchingInBackground: Bool { enabled && !targets.isEmpty }
@@ -100,7 +102,8 @@ final class AgentAlerts: NSObject, UNUserNotificationCenterDelegate {
       seen.removeAll()
       defaults.removeObject(forKey: "riffAlertSeen")
     case "preview", "private":
-      defaults.set(action == "preview", forKey: "riffAlertPreviews")
+      defaults.set(action == "preview", forKey: "riffAlertSummaries")
+      if action == "private" { defaults.set(false, forKey: "riffAlertPreviews") }
       if !previews {
         pending.removeAll()
         center.removeAllPendingNotificationRequests()
@@ -211,9 +214,46 @@ final class AgentAlerts: NSObject, UNUserNotificationCenterDelegate {
       }
     }
   }
-  private struct Detail: Decodable {
-    let stale: Bool?
-    let preview: String?
+  struct Detail: Decodable {
+    var stale: Bool?
+    var preview, topic, action: String?
+    var step, total, results, actions: Int?
+
+    // Older hosts may signal the end of one reply in the middle of a plan.
+    func suppress(_ status: String) -> Bool {
+      if stale == true { return true }
+      if status == "done", let step, let total, step < total { return true }
+      return false
+    }
+
+    var facts: String {
+      var parts: [String] = []
+      if let step, let total, total > 0 {
+        parts.append(riffText("Шаги \(step)/\(total)", "Steps \(step)/\(total)"))
+      }
+      if let results, results > 0 {
+        parts.append(riffText("Вложения \(results)", "Files \(results)"))
+      }
+      if parts.isEmpty, let actions, actions > 0 {
+        parts.append(riffText("Действия \(actions)", "Actions \(actions)"))
+      }
+      return parts.joined(separator: " · ")
+    }
+
+    func hint(_ status: String) -> String {
+      switch (status, action) {
+      case ("approval", "command"): return riffText("Проверь команду перед запуском", "Review the command before running it")
+      case ("approval", "files"): return riffText("Проверь изменения в файлах", "Review the file changes")
+      case ("approval", "access"): return riffText("Проверь запрос доступа", "Review the access request")
+      case ("approval", "proposal"): return riffText("Проверь предложение Ассистента", "Review the Assistant’s proposal")
+      case ("error", "busy"): return riffText("Чат занят. Сообщение не отправлено.", "Chat busy. Message not sent.")
+      case ("error", "unsent"): return riffText("Не удалось отправить сообщение", "Couldn’t send the message")
+      case ("error", "restart"): return riffText("Сервер перезапущен. Продолжи задачу в чате.", "The server restarted. Resume the task in chat.")
+      case ("error", "blocked"): return riffText("Агент не может продолжить работу", "The agent cannot continue")
+      case ("done", _) where !facts.isEmpty: return facts
+      default: return ""
+      }
+    }
   }
   private func show(_ event: AgentEvent, source: String) {
     let id = event.target.identifier
@@ -230,11 +270,11 @@ final class AgentAlerts: NSObject, UNUserNotificationCenterDelegate {
     let deliver: (Detail?) -> Void = { [weak self] detail in
       guard let self, self.enabled, self.pending[id] == token else { return }
       self.pending[id] = nil
-      guard detail?.stale != true else { return }
+      guard detail?.suppress(event.row.status) != true else { return }
       self.remember(event)
       guard !self.hidden(id) else { return }
       self.submit(
-        Self.request(event, preview: detail?.preview, previews: self.previews, sound: self.sound))
+        Self.request(event, detail: detail ?? Detail(), previews: self.previews, sound: self.sound))
     }
     if event.row.event.hasPrefix("index-") || event.row.status == "terminal" {
       deliver(nil)
@@ -259,17 +299,26 @@ final class AgentAlerts: NSObject, UNUserNotificationCenterDelegate {
     seen = Array((seen + [event.fingerprint]).suffix(256))
     defaults.set(seen, forKey: "riffAlertSeen")
   }
-  static func request(_ event: AgentEvent, preview: String?, previews: Bool, sound: Bool)
+  static func request(_ event: AgentEvent, detail: Detail, previews: Bool, sound: Bool)
     -> UNNotificationRequest
   {
     let note = UNMutableNotificationContent()
-    note.title = event.title
+    let status = event.row.status
     let source = event.source(previews: previews)
-    if previews, let preview, !preview.isEmpty {
-      note.subtitle = source
-      note.body = String(preview.prefix(240))
+    let topic = previews ? String((detail.topic ?? "").prefix(68)) : ""
+    let allowed = status == "done" || status == "question" || (status == "error" && detail.action == "blocked")
+    let summary = previews && allowed ? String((detail.preview ?? "").prefix(220)) : ""
+    let content = summary.isEmpty ? detail.hint(status) : summary
+    let heading = status == "error" && detail.action == "blocked"
+      ? riffText("Нужна помощь", "Needs attention") : event.title
+    if status == "done" && (!topic.isEmpty || !content.isEmpty) {
+      note.title = topic.isEmpty ? source : topic
+      note.body = content.isEmpty ? source : content
+      if !topic.isEmpty && !content.isEmpty { note.subtitle = source }
     } else {
-      note.body = source
+      note.title = topic.isEmpty ? heading : heading + " · " + topic
+      if !content.isEmpty { note.subtitle = source }
+      note.body = content.isEmpty ? source : content
     }
     if sound { note.sound = .default }
     note.userInfo = event.target.info

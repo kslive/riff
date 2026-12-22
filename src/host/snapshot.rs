@@ -6,7 +6,7 @@ use super::{catalog::Catalog, chats, journal, plugins, workspace, Host, Options,
 use anyhow::{ensure, Context, Result};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -34,6 +34,7 @@ pub(super) struct Journal {
     stamp: Stamp,
     revision: String,
     pub(super) runs: Value,
+    pub(super) blocked: BTreeSet<String>,
 }
 
 // An agent can fail between progress calls. Show the interruption on the
@@ -325,11 +326,15 @@ impl Cache {
         if let Some(old) = cached.as_ref().filter(|v| v.stamp == tag) {
             return Ok(old.clone());
         }
+        let mut blocked = BTreeSet::new();
         let runs = Value::Array(
             journal::load(dir)?
                 .into_iter()
                 .filter(|r| !chats::assistant::reserved(&r.id))
                 .map(|r| {
+                    if r.blocked() {
+                        blocked.insert(r.id.clone());
+                    }
                     let mut row = json!(r);
                     // Closed rows have no running clocks. Keep their wire
                     // representation identical, including paged responses.
@@ -346,6 +351,7 @@ impl Cache {
                 .collect(),
         );
         let next = Arc::new(Journal {
+            blocked,
             stamp: tag,
             revision: digest(&runs),
             runs,

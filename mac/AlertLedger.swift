@@ -6,6 +6,7 @@ struct AlertFeed: Decodable {
   struct Row: Decodable {
     let chat, status, event: String
     let alias, agent, profile: String?
+    var parent: String?
 
     var waiting: Bool { ["question", "approval", "terminal"].contains(status) }
     var finished: Bool { ["done", "stopped", "error"].contains(status) }
@@ -62,7 +63,7 @@ struct AgentEvent {
     case "question": return riffText("Агент ждёт ответа", "Your agent has a question")
     case "approval": return riffText("Нужно разрешение", "Approval needed")
     case "terminal": return riffText("Запрос на запуск терминала", "Terminal requested")
-    case "done": return riffText("Ответ готов", "Reply ready")
+    case "done": return riffText("Новый ответ", "New reply")
     case "stopped": return riffText("Запрос остановлен", "Request stopped")
     default: return riffText("Агент не завершил запрос", "Agent couldn’t finish the request")
     }
@@ -81,9 +82,12 @@ struct AgentEvent {
 struct AlertLedger {
   struct Entry {
     let status, event: String
+    let last: String?
     func matches(_ row: AlertFeed.Row) -> Bool {
+      // Old servers use an edit timestamp. Renames and settings changes
+      // can change it without a new turn or question.
       status == row.status
-        && (event == row.event || event.hasPrefix("index-") != row.event.hasPrefix("index-"))
+        && (event == row.event || event.hasPrefix("index-") || row.event.hasPrefix("index-"))
     }
   }
   enum Change {
@@ -110,14 +114,16 @@ struct AlertLedger {
       let old = previous[node.host]
       var next: [String: Entry] = [:]
       for row in node.state.rows {
-        guard node.host == source || row.profile == nil,
+        guard row.parent == nil, node.host == source || row.profile == nil,
           let target = AlertTarget(host: node.host, chat: row.chat, profile: row.profile ?? "")
         else { continue }
         let id = target.identifier
         let prior = old?[id]
-        next[id] = Entry(status: row.status, event: row.event)
+        let identity = row.status + "/" + row.event
+        let last = row.waiting || row.finished ? identity : prior?.last
+        next[id] = Entry(status: row.status, event: row.event, last: last)
         if prior?.matches(row) == true { continue }
-        if row.waiting || (old != nil && row.finished) {
+        if identity != prior?.last && (row.waiting || (old != nil && row.finished)) {
           changes.append(.show(AgentEvent(target: target, mac: node.state.mac, row: row)))
         } else if prior != nil {
           changes.append(.dismiss(id))

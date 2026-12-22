@@ -83,6 +83,7 @@ impl Task {
             "{:032x}",
             u128::from_le_bytes(crate::wire::random()?[..16].try_into()?)
         );
+        self.terminal_handoff = true;
         self.session.terminal = Some(Offer {
             id: id.clone(),
             label,

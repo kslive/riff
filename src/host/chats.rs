@@ -219,6 +219,7 @@ struct Task {
     import_branch: Option<import::Branch>,
     import_key: Option<String>,
     last_interval: Option<(u64, u64)>,
+    terminal_handoff: bool,
     session: Session,
     traces: VecDeque<(u64, activity::Details)>,
     visuals: visual::Gallery,
@@ -701,6 +702,7 @@ impl Chats {
                     return;
                 };
                 item.delegating = turn.delegate;
+                item.terminal_handoff = false;
                 item.workers = turn.workers.clone();
                 item.visuals.issued = 0;
                 item.dispatch = queue::Dispatch {

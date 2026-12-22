@@ -66,6 +66,11 @@ final class AlertLedger {
     private static boolean finished(String status) {
         return "done".equals(status) || "stopped".equals(status) || "error".equals(status);
     }
+    // Older servers can finish a reply while the main plan is still open.
+    static boolean suppress(String status, JSONObject detail) {
+        return detail.optBoolean("stale") || ("done".equals(status) &&
+                detail.has("step") && detail.optInt("step") < detail.optInt("total"));
+    }
     private static void remove(String host, JSONObject before, JSONObject after, Sink sink) {
         if (before == null) return;
         for (Iterator<String> it = before.keys(); it.hasNext();) {
@@ -99,15 +104,22 @@ final class AlertLedger {
             for (int j = 0; j < rows.length(); j++) {
                 JSONObject row = rows.getJSONObject(j);
                 String chat = row.getString("chat"), status = row.getString("status"), event = row.getString("event");
-                next.put(chat, new JSONObject().put("status", status).put("event", event));
+                if (!row.isNull("parent")) continue;
                 JSONObject prior = before == null ? null : before.optJSONObject(chat);
+                JSONObject entry = new JSONObject().put("status", status).put("event", event);
+                String last = prior == null ? "" : prior.optString("last");
+                String identity = status + "/" + event;
+                boolean eligible = waiting(status) || finished(status);
+                // Keep one opaque event across transient states and service restarts.
+                // Initial results count as seen too, even though we never post them.
+                if (eligible || !last.isEmpty()) entry.put("last", eligible ? identity : last);
+                next.put(chat, entry);
                 if (prior != null && status.equals(prior.optString("status"))) {
                     String token = prior.optString("event");
-                    // Older Mac servers identify a turn by last update time.
-                    // Upgrading one must not replay all completed conversations.
-                    if (token.equals(event) || token.startsWith("index-") != event.startsWith("index-")) continue;
+                    // Legacy timestamps also change on rename or preference edits.
+                    if (token.equals(event) || token.startsWith("index-") || event.startsWith("index-")) continue;
                 }
-                if (waiting(status) || (before != null && finished(status)))
+                if (!identity.equals(last) && (waiting(status) || (before != null && finished(status))))
                     sink.show(host, state.optString("mac", "Mac"), row);
                 else if (prior != null)
                     sink.dismiss(host, chat);

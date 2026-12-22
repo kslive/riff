@@ -84,6 +84,23 @@ fn tickets(run: &Run) -> Vec<Ticket> {
     project(&run.events)
 }
 
+impl Run {
+    // A single blocked branch does not mean the agent has run out of work.
+    pub(in crate::host) fn blocked(&self) -> bool {
+        if self.status != "working"
+            || self.question_rev.is_some()
+            || self
+                .events
+                .last()
+                .is_some_and(|e| e["type"] == "question.answer")
+        {
+            return false;
+        }
+        let steps = tickets(self);
+        steps.iter().any(|t| t.status == "blocked") && !steps.iter().any(|t| t.status == "working")
+    }
+}
+
 pub(super) fn same_plan(before: &[Value], after: &[Value]) -> bool {
     project(before) == project(after)
 }

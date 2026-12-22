@@ -46,6 +46,16 @@ def progress(text):
     result = send(messages)
     assert "macs_list" in {t["name"] for t in result[1]["tools"]}
     allowed = {t["name"] for t in result[1]["tools"]}
+    if text == "unpublished":
+        return "ok-" + text
+    if text == "notify-queue":
+        from pathlib import Path
+        flag = Path("release-queue")
+        for _ in range(150):
+            if flag.exists():
+                return "intermediate reply"
+            time.sleep(0.04)
+        raise AssertionError("missing queue signal")
     if text == "worker-barrier":
         from pathlib import Path
         assert "worker_start" not in allowed
@@ -92,7 +102,7 @@ def progress(text):
         "continue-claude",
         "review",
         "upgrade",
-    ) or text.startswith(("assistant-", "power-check-")):
+    ) or text.startswith(("assistant-", "power-check-", "notify-")):
 
         def tool(name, ok=True, **args):
             r = send(
@@ -110,6 +120,23 @@ def progress(text):
             if ok:
                 return json.loads(r["content"][0]["text"])
 
+        if text.startswith("notify-"):
+            if not json.loads(result[2]["content"][0]["text"]):
+                tool("progress_start", title="Notification check", total=2,
+                     steps=["First", "Second"], minutes=[2, 3])
+            if text == "notify-finish":
+                tool("progress_report", note="All steps done", updates=[
+                    {"id": "T01", "status": "done"}, {"id": "T02", "status": "done"}])
+                tool("progress_finish", note="Собрал приложение и проверил обновление.")
+            elif text == "notify-blocked":
+                tool("progress_report", note="Cannot continue", updates=[
+                    {"id": "T01", "status": "blocked"}, {"id": "T02", "status": "done"}])
+            elif text == "notify-parallel":
+                tool("progress_report", note="Other work continues", updates=[
+                    {"id": "T01", "status": "blocked"}, {"id": "T02", "status": "working"}])
+            else:
+                tool("progress_report", note="Partial", step=1)
+            return "ok-" + text
         if text == "progress-pause":
             tool("progress_start", title="Timing", total=2, steps=["Read","Review"], minutes=[4,8])
             q = tool("progress_question", question="Choose", options=["Первый", "Второй"], recommend="Второй")

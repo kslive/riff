@@ -318,7 +318,7 @@ public final class AgentAlerts extends Service implements AlertLedger.Sink {
                                       JSONObject row, JSONObject detail) {
         if (!current(key, event)) return;
         pending.remove(key);
-        if (detail.optBoolean("stale")) {
+        if (AlertLedger.suppress(row.optString("status"), detail)) {
             dismiss(host, row.optString("chat"));
             return;
         }

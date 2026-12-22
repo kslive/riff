@@ -2,34 +2,44 @@
 //! request a short excerpt for a single current question or final reply.
 use super::{activity, assistant, Chats, Task};
 use crate::host::alerts::{stamp, Row};
+use crate::host::snapshot::Journal;
 use regex::Regex;
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
 impl Chats {
-    pub(in crate::host) fn alert_rows(&self, runs: &Value) -> Vec<Row> {
-        let mut reports: BTreeMap<_, _> = runs
+    pub(in crate::host) fn alert_rows(&self, journal: &Journal) -> Vec<Row> {
+        let reports: BTreeMap<_, _> = journal
+            .runs
             .as_array()
             .into_iter()
             .flatten()
             .filter_map(|r| Some((r["id"].as_str()?, r)))
             .collect();
         let all = self.0.lock().unwrap();
-        let mut rows = Vec::new();
-        for task in all.values() {
-            rows.push(self.chat_alert(task, reports.remove(task.session.id.as_str())));
-        }
-        drop(all);
-        rows.extend(
-            reports
-                .into_iter()
-                .map(|(chat, run)| progress_alert(chat, run)),
-        );
-        rows
+        let busy: BTreeSet<_> = all
+            .values()
+            .filter(|t| t.running)
+            .filter_map(|t| t.session.parent.as_deref())
+            .collect();
+        // Only a known top-level conversation can notify. In particular, do
+        // not emit an unmatched worker's plan as a standalone completion.
+        all.values()
+            .filter(|t| t.session.parent.is_none())
+            .map(|task| {
+                let id = task.session.id.as_str();
+                self.chat_alert(
+                    task,
+                    reports.get(id).copied(),
+                    journal.blocked.contains(id),
+                    busy.contains(id),
+                )
+            })
+            .collect()
     }
 
-    fn chat_alert(&self, task: &Task, run: Option<&Value>) -> Row {
+    fn chat_alert(&self, task: &Task, run: Option<&Value>, blocked: bool, workers: bool) -> Row {
         let s = &task.session;
         let mut row = Row {
             chat: s.id.clone(),
@@ -67,27 +77,59 @@ impl Chats {
         {
             row.status = "stopped".into();
         }
+        if row.status == "done" {
+            let current = run.filter(|r| {
+                task.last_interval
+                    .is_some_and(|(start, _)| r["updated"].as_u64().is_some_and(|at| at >= start))
+            });
+            // An import, background handoff or an intermediate plan reply is
+            // not a new result. Never modify the underlying chat or plan here.
+            let status = if task.running || workers || !task.queue.is_empty() {
+                "working"
+            } else if task.receipts.is_empty()
+                || task.terminal_handoff
+                || row.profile.is_some()
+                    && self.1.get().is_some_and(|hub| {
+                        task.receipts
+                            .back()
+                            .is_some_and(|r| hub.handed_off(&s.id, &r.nonce))
+                    })
+            {
+                "idle"
+            } else if current.is_some_and(|r| r["status"] == "working") {
+                if blocked {
+                    "error"
+                } else {
+                    "idle"
+                }
+            } else {
+                "done"
+            };
+            row.status = status.into();
+        }
         row
     }
     // A detail read is bound to the exact event. Never use an older answer or
     // a later question if the state changed while Android was reconnecting.
-    pub(in crate::host) fn alert_detail(&self, req: &Value, runs: &Value) -> Value {
+    pub(in crate::host) fn alert_detail(&self, req: &Value, journal: &Journal) -> Value {
         let chat = req["id"].as_str().unwrap_or_default();
-        let run = runs
+        let run = journal
+            .runs
             .as_array()
             .into_iter()
             .flatten()
             .find(|r| r["id"] == chat);
         let all = self.0.lock().unwrap();
-        let task = all.get(chat);
-        let row = if let Some(t) = task {
-            self.chat_alert(t, run)
-        } else if let Some(r) = run {
-            progress_alert(chat, r)
-        } else {
+        let Some(task) = all.get(chat).filter(|t| t.session.parent.is_none()) else {
             return json!({"stale":true});
         };
-        if req["status"] != row.status
+        let workers = all
+            .values()
+            .any(|t| t.running && t.session.parent.as_deref() == Some(chat));
+        let blocked = journal.blocked.contains(chat);
+        let row = self.chat_alert(task, run, blocked, workers);
+        if matches!(row.status.as_str(), "idle" | "working")
+            || req["status"] != row.status
             || req["event"] != row.event
             || req["profile"].as_str().unwrap_or_default()
                 != row.profile.as_deref().unwrap_or_default()
@@ -97,7 +139,10 @@ impl Chats {
         let mut detail = json!({});
         let mut body = None;
         let mut labels = None;
-        let permission = task.and_then(|t| t.session.permission.as_ref());
+        let permission = task.session.permission.as_ref();
+        let current = run.filter(|r| {
+            row.status == "question" && permission.is_none() || belongs_to_turn(task, r)
+        });
         match row.status.as_str() {
             "question" => {
                 let (q, choices) = if let Some(ask) = permission.and_then(|p| p.question.as_ref()) {
@@ -135,85 +180,77 @@ impl Chats {
                 });
             }
             "done" | "error" | "stopped" => {
-                if let Some(t) = task {
-                    let mut count = 0;
-                    for m in t.session.history.iter().rev() {
-                        if m.role == "user" {
-                            if count > 0 {
-                                detail["actions"] = json!(count);
-                            }
-                            break;
+                let mut count = 0;
+                for m in task.session.history.iter().rev() {
+                    if m.role == "user" {
+                        if count > 0 {
+                            detail["actions"] = json!(count);
                         }
-                        if m.role == "tool" {
-                            count += 1;
-                        }
+                        break;
+                    }
+                    if m.role == "tool" {
+                        count += 1;
                     }
                 }
-                let interval = task.and_then(|t| t.last_interval);
-                if let Some((start, end)) = interval {
+                if let Some((start, end)) = task.last_interval {
                     detail["seconds"] = json!(end.saturating_sub(start).div_ceil(1000));
                 }
-                // A previous plan in the same chat may outlive its turn.
-                if let Some(r) = run.filter(|r| {
-                    task.is_none()
-                        || interval.is_some_and(|(start, _)| {
-                            r["updated"].as_u64().is_some_and(|at| at >= start)
-                        })
-                }) {
-                    // Answering a progress question may reveal an already
-                    // completed turn. The old reply is not a new result.
-                    if row.status == "done"
-                        && r["status"] == "working"
-                        && r["events"]
-                            .as_array()
-                            .and_then(|events| events.last())
-                            .is_some_and(|ev| {
-                                ev["type"] == "question.answer"
-                                    && interval.is_some_and(|(_, end)| {
-                                        ev["at"].as_u64().is_some_and(|at| at > end)
-                                    })
-                            })
-                    {
-                        return json!({"stale":true});
-                    }
+                if let Some(r) = current {
                     detail["step"] = r["step"].clone();
                     detail["total"] = r["total"].clone();
                     detail["results"] = json!(r["results"]
                         .as_u64()
                         .unwrap_or_default()
                         .saturating_sub(r["carried"].as_u64().unwrap_or_default()));
-                    if task.is_none() && row.status == "done" {
-                        body = r["note"].as_str();
-                    }
                 }
-                if let Some(t) = task {
-                    if row.status == "done" {
-                        // This field is replaced on every successful turn, even
-                        // when the final answer is empty or the turn was steered.
-                        body = Some(t.session.last_public.as_str());
-                    } else if row.status == "error" {
-                        let notice = t
-                            .session
-                            .history
-                            .back()
-                            .filter(|m| m.role == "notice")
-                            .map(|m| m.text.as_str());
-                        detail["action"] = json!(match notice {
-                            Some(s) if s.starts_with("Чат Codex занят") => "busy",
-                            Some(s)
-                                if s.contains("Сообщение не отправлено")
-                                    || s.starts_with("Не удалось запустить Codex") =>
-                                "unsent",
-                            _ => "review",
-                        });
-                    }
+                if row.status == "done" {
+                    // progress_finish is the agent's outcome for this specific
+                    // task. A later unrelated turn must never reuse that note.
+                    body = current
+                        .filter(|r| r["status"] == "done")
+                        .and_then(|r| r["note"].as_str());
+                } else if row.status == "error" {
+                    let notice = task
+                        .session
+                        .history
+                        .back()
+                        .filter(|m| m.role == "notice")
+                        .map(|m| m.text.as_str());
+                    detail["action"] = json!(match notice {
+                        Some(s) if s.starts_with("Чат Codex занят") => "busy",
+                        Some(s)
+                            if s.contains("Сообщение не отправлено")
+                                || s.starts_with("Не удалось запустить Codex") =>
+                            "unsent",
+                        Some(s) if s.starts_with("Хост был остановлен") =>
+                            "restart",
+                        _ if blocked && task.session.status == "done" => {
+                            body = current.and_then(|r| r["note"].as_str());
+                            "blocked"
+                        }
+                        _ => "review",
+                    });
                 }
             }
             _ => {}
         }
-        let text = body.filter(|_| req["preview"] == true).map(str::to_owned);
+        if req["preview"] != true {
+            return detail;
+        }
+        let text = body.map(str::to_owned);
+        let reply = (row.status == "done").then(|| task.session.last_public.clone());
         drop(all);
-        if let Some(text) = text.and_then(|s| excerpt(&s)) {
+        if let Some(topic) = current.and_then(|r| r["title"].as_str()).and_then(excerpt) {
+            detail["topic"] = json!(topic);
+        }
+        let preview = if row.status == "question" {
+            text.as_deref().and_then(excerpt)
+        } else {
+            text.as_deref()
+                .and_then(outcome)
+                .or_else(|| reply.as_deref().and_then(outcome))
+        };
+        if let Some(text) = preview {
             detail["preview"] = json!(text);
             if let Some(labels) = labels
                 .and_then(|items| items.iter().map(|s| excerpt(s)).collect::<Option<Vec<_>>>())
@@ -225,17 +262,37 @@ impl Chats {
     }
 }
 
-fn progress_alert(chat: &str, r: &Value) -> Row {
-    Row {
-        chat: chat.into(),
-        status: if r["status"] == "waiting" {
-            "question".into()
-        } else {
-            r["status"].as_str().unwrap_or("working").into()
-        },
-        event: stamp(&(&r["started"], &r["qid"])),
-        ..Default::default()
-    }
+fn belongs_to_turn(task: &Task, run: &Value) -> bool {
+    task.last_interval.is_some_and(|(start, end)| {
+        run["updated"]
+            .as_u64()
+            .is_some_and(|at| (start..=end).contains(&at))
+    })
+}
+
+// Skip a bare acknowledgement. Never include a command, link target,
+// credential or a second conversation just to fill a preview.
+fn outcome(source: &str) -> Option<String> {
+    let source = source
+        .lines()
+        .skip_while(|line| {
+            let line = line.trim_matches(|c: char| c.is_whitespace() || "*#_!.:✅".contains(c));
+            line.is_empty()
+                || matches!(
+                    line.to_lowercase().as_str(),
+                    "готово"
+                        | "всё готово"
+                        | "ответ готов"
+                        | "задача выполнена"
+                        | "done"
+                        | "completed"
+                        | "all done"
+                )
+        })
+        .take(8)
+        .collect::<Vec<_>>()
+        .join("\n");
+    excerpt(&source)
 }
 
 // Render a bounded, plain-text first paragraph. Exclude code, link targets,

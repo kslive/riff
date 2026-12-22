@@ -178,6 +178,15 @@ impl Hub {
             }
         }
     }
+    pub(super) fn handed_off(&self, room: &str, nonce: &str) -> bool {
+        self.ledger
+            .lock()
+            .unwrap()
+            .jobs
+            .iter()
+            .rev()
+            .any(|j| j["room"] == room && j["nonce"] == nonce)
+    }
     pub(super) fn proposal(&self, room: &str) -> Option<String> {
         self.ledger
             .lock()

@@ -31,6 +31,10 @@ struct Record {
     session: Session,
     history: VecDeque<Message>,
     receipts: VecDeque<Receipt>,
+    #[serde(default)]
+    terminal_handoff: bool,
+    #[serde(default)]
+    last_interval: Option<(u64, u64)>,
     requests: VecDeque<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     import_branch: Option<super::import::Branch>,
@@ -69,6 +73,8 @@ impl Chats {
             let mut t = Task {
                 session,
                 receipts: item.receipts,
+                terminal_handoff: item.terminal_handoff,
+                last_interval: item.last_interval,
                 rebase: item.external.is_none(),
                 import_branch: item.import_branch,
                 import_key: item.import_key,
@@ -130,6 +136,8 @@ impl Chats {
             },
             session,
             receipts: task.receipts.clone(),
+            terminal_handoff: task.terminal_handoff,
+            last_interval: task.last_interval,
             import_branch: task.import_branch.clone(),
             import_key: task.import_key.clone(),
             external: task.external.clone(),

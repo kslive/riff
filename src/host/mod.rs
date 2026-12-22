@@ -566,7 +566,7 @@ impl Host {
             Some("decision") => self.chats.decide(req),
             Some("notification_detail") => {
                 let journal = self.snapshots.journal(&self.options.state)?;
-                Ok(self.chats.alert_detail(req, &journal.runs))
+                Ok(self.chats.alert_detail(req, &journal))
             }
             Some("assistant_index") => Ok(self.chats.index(
                 &self.options,
