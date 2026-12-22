@@ -81,6 +81,42 @@ await pilot(engine, async ({ page, goto, click, a }) => {
   await click(parent)
   assert.equal(await a('chat:root6').locator('.unread-result').count(),1)
   assert.equal(await page.locator('.chat-row:visible .unread-result').count(),2)
+  // Compare the same row before and after the incremental list update.
+  const positions = await page.evaluate(() => {
+    const p = demoMacs[0], c = demos[1]
+    c.title = 'Длинное название чата для проверки положения индикатора'
+    function measure(status) {
+      c.status = status
+      uiTree.patch($('#tree'), macs().map(macList).join(''))
+      const el = $('[data-a="chat:root1"]')
+      const title = el.querySelector('.grow').getBoundingClientRect()
+      const mark = el.querySelector(status === 1 ? '.run' : '.unread-result')
+      const box = mark.getBoundingClientRect(), row = el.getBoundingClientRect()
+      return {
+        left: title.left, width: title.width, x: box.left + box.width / 2,
+        y: box.top - row.top + box.height / 2, last: el.lastElementChild === mark,
+        pin: !!el.querySelector('.tiny-pin'), time: !!el.querySelector('.hint'),
+      }
+    }
+    return [false, true].map((pinned) => {
+      remember('chats.' + p.host, pinned ? [c.remote] : [])
+      return [measure(1), measure(3)]
+    })
+  })
+  console.log(engine, mobile ? 'phone' : 'Mac', 'running → unread', JSON.stringify(positions))
+  for (const [running, unread] of positions) {
+    assert.ok(unread.last && !unread.time)
+    assert.deepEqual(unread, running, 'unread indicator must replace the spinner without moving the title')
+  }
+  assert.ok(positions[1][1].pin)
+  if (!mobile) {
+    const row = a('chat:root1')
+    await row.hover()
+    await a('lib-chat:root1').waitFor()
+    assert.equal(await row.locator('.unread-result').isVisible(), false)
+    await page.mouse.move(0, 0)
+    await row.locator('.unread-result').waitFor()
+  }
   await click(parent)
   await page.evaluate(()=>{demoMacs[0].offline=true;draw()})
   assert.equal(await signals(parent).count(),0)

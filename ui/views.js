@@ -20,20 +20,20 @@ function chatMark(c) {
 function row(c) {
   const f = profileOf(c), p = hostOf(c)
   const selected = c.id === s.id
-  const unread = unreadResult(c, p)
+  const unread = showResultDot(c, p)
+  const pinned = pinnedChat(c)
+  const tail = unread
+    ? resultDot
+    : c.status < 3 || c.offer?.status === 'offered' ||
+        workersOf(c).some((m) => m.permission || m.status === 0)
+      ? chatMark(c)
+      : pinned ? '' : hint(since(c.updated))
   return act(
     'chat:' + c.id,
     agentIcon(f ? profileLogo(f) : c.provider, 16) + accountMark(p, f) +
-      (unread ? resultDot : '') +
       `<span class="grow">${esc(c.title)}</span>` +
-      (pinnedChat(c) ? '<span class="tiny-pin">' + icon('pin', 12) + '</span>' : '') +
-      (c.status < 3 ||
-      c.offer?.status === 'offered' ||
-      workersOf(c).some((m) => m.permission || m.status === 0)
-        ? chatMark(c)
-        : pinnedChat(c)
-          ? ''
-          : hint(since(c.updated))),
+      (pinned ? '<span class="tiny-pin">' + icon('pin', 12) + '</span>' : '') +
+      tail,
     'chat-row ' + (c.parent ? 'is-child ' : '') + (selected ? 'active' : ''),
     c.title + ' · ' + (codexNumber(p, f) ? accountLabel(p, f) : c.provider) +
       (unread ? ' · ' + tr("Новый результат") : ''),

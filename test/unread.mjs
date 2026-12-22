@@ -103,10 +103,16 @@ export async function verifyUnread({ page, click, mobile = false }) {
   assert.equal(
     await chat(main)
       .locator('.unread-result')
-      .evaluate(
-        (dot) =>
-          getComputedStyle(dot).boxShadow !== 'none' && dot.clientWidth === 5 && dot.clientHeight === 5,
-      ),
+      .evaluate((dot) => {
+        const face = getComputedStyle(dot, '::before')
+        return (
+          dot.matches('.chat-row > .mark:last-child') &&
+          face.boxShadow !== 'none' &&
+          face.width === '5px' &&
+          face.height === '5px' &&
+          face.animationName === 'none'
+        )
+      }),
     true,
   )
   if (process.env.RIFF_UNREAD_SHOTS) {
@@ -159,11 +165,57 @@ export async function verifyUnread({ page, click, mobile = false }) {
   await viewed(shared)
   await reload()
   assert.equal(await unread(main), false)
+  await turn(shared, 'History\n'.repeat(100) + 'unpublished')
+  await viewed(shared)
+  // Hold a new reply while the reader is already at the bottom of the
+  // open chat. The list alone must neither flash a dot nor mark it read.
+  await page.evaluate(async () => {
+    const p = peer()
+    await p.loading
+    const { remote, loaded } = current()
+    const original = rpc
+    rpc = async (target, msg) => {
+      const response = await original(target, msg)
+      if (
+        target === p &&
+        msg.type === 'chat' &&
+        msg.id === remote &&
+        response.session?.status === 'done' &&
+        response.session.rev > loaded
+      ) {
+        rpc = original
+        await new Promise((resolve) => {
+          window.releaseTail = resolve
+        })
+      }
+      return response
+    }
+  })
+  await turn(shared, 'unpublished')
+  await wait(() => !!window.releaseTail)
+  assert.equal(await unread(shared), true)
+  if (!mobile) assert.equal(await chat(shared).locator('.unread-result').count(), 0)
+  await page.evaluate(() => {
+    $('.transcript').scrollTop = 40
+  })
+  await wait(() => endDistance($('.transcript')) > 100)
+  await page.evaluate(() => window.releaseTail())
+  await wait(() => current()?.loaded === current()?.turnRev)
+  assert.equal(await unread(shared), true)
+  await sidebar()
+  await chat(shared).locator('.unread-result').waitFor()
+  await chat(main).click()
+  await viewed(main)
+  await sidebar()
+  await chat(shared).locator('.unread-result').waitFor()
+  await chat(shared).click()
+  await viewed(shared)
+  assert.equal(await unread(shared), false)
+  if (!mobile) assert.equal(await chat(shared).locator('.hint').count(), 1)
+  console.log('PASS no active flash and no early acknowledgement on a delayed final body')
   await turn(main, 'unpublished')
   assert.equal(await unread(main), true)
   console.log('PASS delayed body, hidden client, read after foreground, persistence and repeat')
-  await turn(shared, 'History\n'.repeat(100) + 'unpublished')
-  await viewed(shared)
   await page.evaluate(() => {
     $('.transcript').scrollTop = 40
   })

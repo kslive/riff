@@ -53,7 +53,7 @@ function branchActivity(p, matches) {
   for (const c of matches) {
     if (c.parent) continue
     const { running, waiting } = families.get(c.id)
-    const unread = !running && !waiting && unreadResult(c, p)
+    const unread = !running && !waiting && showResultDot(c, p)
     if (!running && !waiting && !unread) continue
     const path = new Set([''])
     let folder = state.chats[localKey(c)]

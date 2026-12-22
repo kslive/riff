@@ -57,7 +57,32 @@ function unreadResult(c, p) {
     resultReady(c)
   )
 }
-const resultDot = '<span class="unread-result" aria-hidden="true"></span>'
+const resultDot = '<span class="mark unread-result" aria-hidden="true"></span>'
+function viewingLatest(c) {
+  if (
+    !s.live ||
+    c.id !== s.id ||
+    !windowActive ||
+    document.hidden ||
+    s.assistant ||
+    s.terminal ||
+    s.full ||
+    s.nav ||
+    s.popup ||
+    s.prefs ||
+    s.preview ||
+    workspaceFor(c).active
+  )
+    return false
+  const body = $('.real-thread'),
+    view = body?.parentElement
+  return body?.__chat === c.id && view.__room === c.id && !!view.clientHeight && atThreadEnd(view)
+}
+function showResultDot(c, p) {
+  // The list can finish before the visible thread. Avoid flashing the dot
+  // while following the tail, but don't acknowledge a reply until it loads.
+  return unreadResult(c, p) && !viewingLatest(c)
+}
 let readingResult = false
 function scheduleResultRead() {
   if (readingResult || !s.live) return
@@ -71,35 +96,19 @@ function scheduleResultRead() {
   readingResult = true
   requestAnimationFrame(() => {
     readingResult = false
-    if (
-      !windowActive ||
-      document.hidden ||
-      s.assistant ||
-      s.terminal ||
-      s.full ||
-      s.nav ||
-      s.popup ||
-      s.prefs ||
-      s.preview
-    )
-      return
     const c = current(),
       p = hostOf(c)
-    if (
-      !c?.agentChat ||
-      !p?.seenResults ||
-      p.host !== c.hostId ||
-      c.loaded !== c.turnRev ||
-      workspaceFor(c).active
-    )
-      return
+    if (!c?.agentChat || !p?.seenResults || p.host !== c.hostId || c.loaded !== c.turnRev) return
     const ahead = c.loaded > c.listedRev && c.lastSession?.status === 'done'
     if (ahead ? !resultReady(c) : !unreadResult(c, p)) return
-    const body = $('.real-thread'),
-      view = body?.parentElement
-    // A selected row can still be loading, showing an old page, or hidden
-    // behind a document. Only acknowledge the actual bottom of this reply.
-    if (body?.__chat !== c.id || view.__room !== c.id || !view.clientHeight || !atThreadEnd(view)) return
+    const tree = $('#tree')
+    if (!viewingLatest(c)) {
+      // The reader can scroll up between the list and the final body.
+      const row = tree?.querySelector('.chat-row.active')
+      if (!ahead && row && !row.querySelector('.unread-result'))
+        uiTree.patch(tree, macs().map(macList).join(''))
+      return
+    }
     if (ahead) {
       p.seenAhead ??= new Map()
       p.seenAhead.set(c.remote, c.loaded)
@@ -107,7 +116,6 @@ function scheduleResultRead() {
     }
     p.seenResults.set(c.remote, c.completedTurn)
     saveSeenResults(p)
-    const tree = $('#tree')
     if (tree?.querySelector('.unread-result')) uiTree.patch(tree, macs().map(macList).join(''))
   })
 }
