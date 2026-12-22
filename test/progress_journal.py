@@ -114,6 +114,75 @@ def check_history(root):
     print("PASS existing journal, complete history, two chats, question, attachments, restart")
 
 
+def check_busy_recovery(root):
+    """Repair a shared index without waiting for the old host to restart."""
+    target = root / "Busy"
+    target.mkdir()
+    report(target, "seed", "progress_start", title="Review", steps=["Check", "Report"],
+           total=2, minutes=[4, 6])
+    path = target / "runs.json"
+    seed = json.loads(path.read_bytes())[0]
+
+    def activity(i):
+        return dict(type="activity.add", id=f"A{i}", at=seed["started"] + i, text="Б" * 280)
+
+    # No individual chat reaches the normal rotation threshold. Only the
+    # aggregate size leaves the legacy writer unable to append one more event.
+    base = seed["events"] + [activity(i) for i in range(14)]
+    rows = [dict(seed, id=f"chat{i}", events=base.copy()) for i in range(173)]
+    size = len(encode(rows))
+    i = 14
+    while True:
+        event = activity(i)
+        size += len(encode(event)) + 1
+        if size >= 2_000_000:
+            break
+        rows[i % 32]["events"].append(event)
+        i += 1
+    assert max(len(encode(r["events"])) for r in rows) < 96 * 1024
+    path.write_bytes(encode(rows))
+    assert 1_999_000 <= path.stat().st_size < 2_000_000
+
+    def compact():
+        response = subprocess.check_output(
+            [exe, "compact-progress", "--state", target],
+            cwd=target, env={"HOME": str(target), "PATH": "/usr/bin:/bin"},
+        )
+        return json.loads(response)["changed"]
+
+    changed = compact()
+    assert changed
+    assert not compact()
+    live = json.loads(path.read_bytes())
+    assert len(live) == len(rows)
+    assert live[-1] == rows[-1]
+    for current, original in zip(live, rows):
+        assert dict(current, events=original["events"]) == original
+        if current["events"] == original["events"]:
+            continue
+        cursor = current["events"][0]["eventArchive"]
+        assert cursor["pages"] == 1
+        page = report(target, current["id"], "progress_read", generation=cursor["generation"], page=0)
+        assert page["events"] == original["events"]
+
+    # A running legacy writer appends to the live projection. On upgrade
+    # the new writer must keep both the archived prefix and this tail.
+    active = live[0]
+    cursor = active["events"][0]["eventArchive"]
+    active["events"].append(event)
+    active["rev"] += 1
+    active["updated"] = event["at"]
+    assert len(encode(live)) < 2_000_000
+    path.write_bytes(encode(live))
+    result = report(target, active["id"], "progress_report", note="Continued", step=1)
+    assert result["rev"] == active["rev"] + 1 and result["step"] == 1
+    assert result["events"][0]["eventArchive"] == cursor
+    assert result["events"][cursor["skip"]] == event
+    other = report(target, rows[-1]["id"], "progress_report", note="Other chat", step=2)
+    assert other["step"] == 2
+    print("PASS busy legacy host, aggregate pressure, live append and upgrade")
+
+
 def check_large_index(root):
     target = root / "Many"
     target.mkdir()
@@ -157,4 +226,5 @@ def check_large_index(root):
 if __name__ == "__main__":
     with TemporaryDirectory() as tmp:
         check_history(Path(tmp).resolve())
+        check_busy_recovery(Path(tmp).resolve())
         check_large_index(Path(tmp).resolve())
