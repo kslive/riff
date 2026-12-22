@@ -8,6 +8,14 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
+impl Task {
+    // The same opaque identity in the watch and the sidebar. A settings
+    // change can advance the session revision without delivering a new reply.
+    pub(super) fn turn_event(&self) -> String {
+        stamp(&self.receipts.back().map(|r| &r.nonce))
+    }
+}
+
 impl Chats {
     pub(in crate::host) fn alert_rows(&self, journal: &Journal) -> Vec<Row> {
         let reports: BTreeMap<_, _> = journal
@@ -46,7 +54,7 @@ impl Chats {
             agent: s.agent.clone(),
             profile: assistant::reserved(&s.id).then(|| s.profile.clone()),
             status: s.status.to_owned(),
-            event: stamp(&task.receipts.back().map(|r| &r.nonce)),
+            event: task.turn_event(),
             ..Default::default()
         };
         if let Some(q) = &s.permission {

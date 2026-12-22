@@ -73,6 +73,8 @@ def check():
         expect(lambda: status(studio) == "done" and status(laptop) == "question")
         assert set(watch(0)["online"]) == {studio, laptop}
         first, question = rows[studio][sid], rows[laptop][sid]
+        completed = next(c for c in request(tablet, type="snapshot")["chats"] if c["id"] == sid)
+        assert completed["completedTurn"] == first["event"] and "unpublished" not in first["event"]
         assert "preview" not in detail(studio, False)
         assert "preview" not in detail(laptop, False)
         assert detail(studio)["preview"] == "ok-unpublished"

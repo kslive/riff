@@ -282,6 +282,14 @@ impl Chats {
             .into_iter()
             .map(|t| {
                 let mut row = json!(t.session);
+                if t.session.status == "done"
+                    && t.session.parent.is_none()
+                    && !t.terminal_handoff
+                    && !t.session.last_public.trim().is_empty()
+                    && t.receipts.back().is_some_and(|r| r.status == "done")
+                {
+                    row["completedTurn"] = json!(t.turn_event());
+                }
                 if t.session.status == "error" {
                     // Whitelist the cause, never copy transcript text into the list.
                     let notice = t
