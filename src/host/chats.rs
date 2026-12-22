@@ -21,7 +21,13 @@ mod transcript;
 mod turn;
 mod visual;
 mod wake;
-use super::{catalog::Catalog, journal, rpc::StdioClient, usage::now, Options, Profile};
+use super::{
+    catalog::Catalog,
+    journal,
+    rpc::{StdioClient, StreamAction},
+    usage::now,
+    Options, Profile,
+};
 use anyhow::{bail, ensure, Context, Result};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -1292,6 +1298,8 @@ impl Launch {
         let mut output = false;
         let mut used = None;
         let mut failure = None;
+        let mut background = claude::Background::default();
+        let mut follow_up = false;
         let stream = process.stream(
             interactive,
             &text,
@@ -1300,9 +1308,11 @@ impl Launch {
                 if adapter == "claude"
                     && (e["parent_tool_use_id"].is_string()
                         || e["agent_id"].is_string()
-                        || claude::background_result(e))
+                        || e["type"] == "assistant"
+                            && e["message"]["model"] == "<synthetic>"
+                            && !claude::assistant_error(e))
                 {
-                    return Ok(false);
+                    return Ok(background.next(complete));
                 }
                 if adapter == "codex" {
                     match e["type"].as_str() {
@@ -1346,17 +1356,40 @@ impl Launch {
                         }
                         _ => {}
                     }
+                    return Ok(StreamAction::Read);
                 } else {
+                    background.observe(e);
+                    if claude::background_result(e) {
+                        // Only an already answered prompt can finish with a
+                        // silent task acknowledgement. On resume the original
+                        // prompt may not even have been read yet.
+                        if follow_up && !output && failure.is_none() {
+                            complete = true;
+                        }
+                        return Ok(background.next(complete));
+                    }
+                    if complete
+                        && (e["type"] == "system" && e["subtype"] == "init"
+                            || e["type"] == "assistant"
+                            || e["type"] == "result")
+                    {
+                        background.follow_up();
+                        follow_up = true;
+                        complete = false;
+                        output = false;
+                        used = None;
+                        failure = None;
+                    }
                     if e["type"] == "rate_limit_event" {
                         let slot = super::usage::claude::slot(&self.profile, self.slot);
                         let _ = super::usage::capture_claude(&self.state, &slot, e);
                     }
                     failure = claude::notice(e, failure);
                     if claude::result_error(e) {
-                        return Ok(true);
+                        return Ok(StreamAction::Finish);
                     }
                     if claude::assistant_error(e) || e["message"]["model"] == "<synthetic>" {
-                        return Ok(false);
+                        return Ok(StreamAction::Read);
                     }
                     self.claude_commands(e);
                     // A failed resume can emit a fresh, empty id. Keep the
@@ -1421,13 +1454,15 @@ impl Launch {
                         complete = true
                     }
                 }
-                Ok(complete)
+                Ok(background.next(complete))
             },
             confirm,
             stop,
         );
-        if adapter == "claude" && (!complete || stream.is_err()) {
-            let note = if complete && output {
+        if adapter == "claude" && (!complete || stream.is_err() || background.pending()) {
+            let note = if background.pending() && failure.is_none() {
+                claude::BACKGROUND_LOST
+            } else if complete && output {
                 claude::EXIT
             } else {
                 failure.unwrap_or(claude::LOST)

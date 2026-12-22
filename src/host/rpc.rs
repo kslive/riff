@@ -19,6 +19,14 @@ impl std::fmt::Display for ActiveWriter {
 }
 impl std::error::Error for ActiveWriter {}
 
+pub(super) enum StreamAction {
+    Read,
+    // The last background job finished. Give the CLI a chance to start
+    // its notification turn on the same input and permission channel.
+    AwaitFollowUp,
+    Finish,
+}
+
 pub struct StdioClient {
     process: Child,
     input: Option<ChildStdin>,
@@ -83,7 +91,7 @@ impl StdioClient {
         &mut self,
         interactive: Option<Value>,
         prompt: &str,
-        mut event: impl FnMut(&Value) -> Result<bool>,
+        mut event: impl FnMut(&Value) -> Result<StreamAction>,
         mut confirm: impl FnMut(&str, &Value) -> bool,
         cancel: &std::sync::atomic::AtomicBool,
     ) -> Result<()> {
@@ -94,6 +102,7 @@ impl StdioClient {
             let mut input = self.input.take().context("missing stdin")?;
             input.write_all(prompt.as_bytes())?;
         }
+        let mut follow_up_deadline = None;
         loop {
             if cancel.load(Ordering::Relaxed) {
                 if structured {
@@ -117,19 +126,33 @@ impl StdioClient {
                     } else {
                         json!({"subtype":"error","request_id":id,"error":"Unsupported control request"})
                     };
-                    self.send(json!({"type":"control_response","response":reply}))?
+                    self.send(json!({"type":"control_response","response":reply}))?;
+                    // Time waiting for the user must not consume the grace period.
+                    if let Some(deadline) = &mut follow_up_deadline {
+                        *deadline = Instant::now() + Duration::from_secs(3);
+                    }
                 }
                 Ok(item) => {
                     // Only the adapter can distinguish the main prompt's
                     // terminal result from background or child results.
-                    let finished = event(&item)?;
-                    if structured && finished {
-                        self.input.take();
-                        break;
+                    match event(&item)? {
+                        StreamAction::Finish if structured => {
+                            self.input.take();
+                            break;
+                        }
+                        StreamAction::AwaitFollowUp => {
+                            follow_up_deadline
+                                .get_or_insert_with(|| Instant::now() + Duration::from_secs(3));
+                        }
+                        _ => follow_up_deadline = None,
                     }
                 }
                 Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
-                Err(_) => continue,
+                Err(_) => {}
+            }
+            if follow_up_deadline.is_some_and(|until| Instant::now() >= until) {
+                self.input.take();
+                break;
             }
         }
         let status = self

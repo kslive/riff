@@ -21,6 +21,58 @@ def emit(**event):
     print(json.dumps(event), flush=True)
 
 
+def claude_watch(case):
+    """The CLI owns both exchanges and reads permissions on the same stdin."""
+    task = dict(task_id="watch", run_id="live", task_type="local_bash")
+    emit(type="system", subtype="background_tasks_changed", tasks=[task])
+    emit(type="system", subtype="task_started", is_backgrounded=True, **task)
+
+    def finish_job():
+        emit(type="system", subtype="task_updated", patch={"status": "completed"}, **task)
+        emit(type="system", subtype="task_notification", status="completed", **task)
+        emit(type="system", subtype="background_tasks_changed", tasks=[])
+
+    if case == "fast":
+        finish_job()
+    emit(type="assistant", message={"content": [{"type": "text", "text": "observing-" + case}]})
+    emit(type="result", subtype="success", is_error=False, result="observing-" + case,
+         session_id=sid, num_turns=2, terminal_reason="completed", stop_reason="end_turn")
+    if case == "lost":
+        sys.exit(0)
+    if case == "interrupt":
+        command = json.loads(sys.stdin.readline())
+        assert command["request"]["subtype"] == "interrupt"
+        from pathlib import Path
+        Path("watch-interrupted").touch()
+        emit(type="control_response", response={"request_id": command["request_id"], "subtype": "success"})
+        emit(type="result", is_error=True, result="private-fixture")
+        sys.exit(0)
+    if case == "slow":
+        time.sleep(3.5)
+    if case != "fast":
+        finish_job()
+    if case == "idle":
+        assert sys.stdin.readline() == ""
+        sys.exit(0)
+    emit(type="system", subtype="init", session_id=sid)
+    if case == "quiet":
+        emit(type="result", subtype="success", is_error=False, num_turns=0, stop_reason=None, result="")
+        sys.exit(0)
+    if case == "limit":
+        emit(type="result", subtype="error_during_execution", is_error=True,
+             errors=["rate_limit private-fixture"])
+        sys.exit(1)
+    if case == "missing":
+        emit(type="assistant", message={"content": [{"type": "text", "text": "partial"}]})
+        sys.exit(0)
+    emit(type="control_request", request_id="after-watch", request={"subtype": "test"})
+    assert json.loads(sys.stdin.readline())["response"]["request_id"] == "after-watch"
+    emit(type="result", subtype="success", is_error=False, num_turns=1,
+         result="finished-" + case, stop_reason="end_turn", session_id=sid)
+    assert sys.stdin.readline() == ""
+    sys.exit(1 if case == "exit" else 0)
+
+
 def progress(text):
     env = os.environ
     current = env["COVE_CLI"]
@@ -909,6 +961,10 @@ else:
                 sys.exit(0)
             assert args[args.index("--resume") + 1] == sid
             assert Path("graceful-interrupt").exists()
+            if text.startswith("claude-check-watch-"):
+                claude_watch(text.removeprefix("claude-check-watch-"))
+            if text == "claude-check-after-watch":
+                assert Path("watch-interrupted").exists()
             if text.startswith("claude-check-background"):
                 # Claude Code 2.1.355 replays a stopped background command before
                 # processing the SDK prompt. Neither result closes the main turn.

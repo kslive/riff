@@ -1,11 +1,15 @@
 //! Classify Claude stream events. Never forward provider errors, as these
 //! can contain private excerpts of the request or account details.
+use super::super::rpc::StreamAction;
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 pub(super) const LOST: &str =
     "Claude Code закрыл поток без результата. Проверь последние действия перед продолжением.";
 pub(super) const START: &str = "Не удалось запустить Claude Code на Маке. Сообщение не отправлено.";
 pub(super) const EXIT: &str = "Ответ Claude получен, но Claude Code завершился с ошибкой. Проверь результат перед продолжением.";
+pub(super) const BACKGROUND_LOST: &str =
+    "Claude Code закрыл поток во время фоновой работы. Проверь её состояние перед продолжением.";
 const AUTH: &str = "Claude Code не подтвердил вход. Проверь аккаунт Claude на этом Маке.";
 const LIMIT: &str = "Claude сообщил об ограничении запросов. Проверь лимиты перед продолжением.";
 const CONTEXT: &str =
@@ -68,6 +72,93 @@ pub(super) fn assistant_error(event: &Value) -> bool {
         && (event["error"].is_string() || event["isApiErrorMessage"] == true)
 }
 
+// A Claude SDK result ends one model exchange. A background shell command or
+// agent can still trigger another exchange without another user message.
+// Track only task identity, never command lines, descriptions or output paths.
+#[derive(Default)]
+pub(super) struct Background {
+    active: BTreeMap<String, String>,
+    settled: bool,
+}
+
+impl Background {
+    pub(super) fn pending(&self) -> bool {
+        !self.active.is_empty()
+    }
+
+    fn start(&mut self, task: &Value) {
+        let Some(id) = task["task_id"]
+            .as_str()
+            .filter(|s| !s.is_empty() && s.len() <= 160)
+        else {
+            return;
+        };
+        let run = task["run_id"]
+            .as_str()
+            .filter(|s| s.len() <= 160)
+            .unwrap_or_default();
+        if self.active.len() < 256 || self.active.contains_key(id) {
+            self.active.insert(id.to_owned(), run.to_owned());
+        }
+    }
+
+    pub(super) fn observe(&mut self, e: &Value) {
+        if e["type"] != "system" || e["ambient"] == true {
+            return;
+        }
+        let was_active = self.pending();
+        match e["subtype"].as_str() {
+            Some("background_tasks_changed") => {
+                if let Some(tasks) = e["tasks"].as_array() {
+                    self.active.clear();
+                    for task in tasks {
+                        self.start(task);
+                    }
+                }
+            }
+            Some("task_started") if e["is_backgrounded"] == true => self.start(e),
+            Some("task_notification" | "task_updated") => {
+                if e["subtype"] == "task_updated"
+                    && !matches!(
+                        e["patch"]["status"].as_str(),
+                        Some("completed" | "failed" | "killed" | "stopped" | "cancelled")
+                    )
+                {
+                    return;
+                }
+                if let Some(id) = e["task_id"].as_str() {
+                    let run = e["run_id"].as_str().unwrap_or_default();
+                    if self
+                        .active
+                        .get(id)
+                        .is_some_and(|known| known.is_empty() || run.is_empty() || known == run)
+                    {
+                        self.active.remove(id);
+                    }
+                }
+            }
+            _ => {}
+        }
+        // A fast command can finish *before* the first result is printed.
+        // Claude may still emit init, tool requests and another result for it.
+        self.settled |= was_active && !self.pending();
+    }
+
+    pub(super) fn next(&self, complete: bool) -> StreamAction {
+        if !complete || self.pending() {
+            StreamAction::Read
+        } else if self.settled {
+            StreamAction::AwaitFollowUp
+        } else {
+            StreamAction::Finish
+        }
+    }
+
+    pub(super) fn follow_up(&mut self) {
+        self.settled = false;
+    }
+}
+
 // On --resume, Claude Code can finish a stopped background command before
 // processing stdin. Its empty result has no model turn or termination reason.
 // The same process will still need stdin for the real prompt and permissions.
@@ -113,6 +204,36 @@ pub(super) fn notice(event: &Value, prior: Option<&'static str>) -> Option<&'sta
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn wait_only_for_active_background_runs() {
+        let mut jobs = Background::default();
+        let start = json!({"type":"system","subtype":"task_started","task_id":"a",
+            "task_type":"local_bash","is_backgrounded":false,"run_id":"new"});
+        jobs.observe(&start);
+        jobs.observe(&json!({"type":"system","subtype":"task_notification","task_id":"old"}));
+        assert!(matches!(jobs.next(true), StreamAction::Finish));
+        jobs.observe(
+            &json!({"type":"system","subtype":"background_tasks_changed",
+            "tasks":[{"task_id":"a","run_id":"new"},{"task_id":"b","run_id":"2"}]}),
+        );
+        let mut background = start;
+        background["is_backgrounded"] = json!(true);
+        jobs.observe(&background);
+        jobs.observe(
+            &json!({"type":"system","subtype":"task_notification","task_id":"a","run_id":"old"}),
+        );
+        jobs.observe(&json!({"type":"system","subtype":"task_updated","task_id":"b","patch":{"status":"completed"}}));
+        jobs.observe(&json!({"type":"system","subtype":"background_tasks_changed","ambient":true,"tasks":[]}));
+        assert!(matches!(jobs.next(true), StreamAction::Read));
+        jobs.observe(
+            &json!({"type":"system","subtype":"task_notification","task_id":"a","run_id":"new"}),
+        );
+        assert!(matches!(jobs.next(false), StreamAction::Read));
+        assert!(matches!(jobs.next(true), StreamAction::AwaitFollowUp));
+        jobs.follow_up();
+        assert!(matches!(jobs.next(true), StreamAction::Finish));
+    }
+
     #[test]
     fn only_a_zero_turn_background_ack_is_nonterminal() {
         let ack = json!({"type":"result","subtype":"success","num_turns":0,

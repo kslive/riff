@@ -2,6 +2,7 @@
   "Claude Code закрыл поток без результата. Проверь последние действия перед продолжением.": "Claude Code closed the stream without a result. Check the last actions before continuing.",
   "Не удалось запустить Claude Code на Маке. Сообщение не отправлено.": "Claude Code could not start on the Mac. Your message was not sent.",
   "Ответ Claude получен, но Claude Code завершился с ошибкой. Проверь результат перед продолжением.": "Claude replied, but Claude Code did not exit cleanly. Check the result before continuing.",
+  "Claude Code закрыл поток во время фоновой работы. Проверь её состояние перед продолжением.": "Claude Code closed the stream while a background task was running. Check its status before continuing.",
   "Claude Code не подтвердил вход. Проверь аккаунт Claude на этом Маке.": "Claude Code could not authenticate. Check your Claude account on this Mac.",
   "Claude сообщил об ограничении запросов. Проверь лимиты перед продолжением.": "Claude reported a request limit. Check usage before continuing.",
   "Claude сообщил, что контекст переполнен. Сократи контекст или начни новую ветку.": "Claude ran out of context. Shorten it or start a new branch.",
