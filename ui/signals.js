@@ -5,7 +5,7 @@ function runSignal(p = activeMac()) {
   if (p?.offline) return { state: 'empty', text: tr("Нет связи") }
   // A new turn can be running before its first plan arrives. The last
   // completed report stays accessible in the panel, without a stale check.
-  const prior = c.live && c.status === 1 && c.progressStatus === 3
+  const prior = c.live && c.status === 1 && (c.progressStatus === 3 || c.progressClockEnd)
   const hasPlan = !prior && (c.hasProgress ?? Boolean(c.tickets?.length))
   let summary
   if (hasPlan)

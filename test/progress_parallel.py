@@ -106,3 +106,27 @@ if __name__ == "__main__":
         assert final["status"] == "done" and final["step"] == 4
         assert "independent result" in request(b, type="preview", id=sid, ref="D1")["text"]
         print("PASS concurrent workers and out-of-order steps, revisions and file during Q1, delayed client answer, duplicate refused, full completion")
+
+        sid = "chat-clock"
+
+        def turn(name, response):
+            request(a, type="turn", id=sid, profile="codex", text="progress-" + name, nonce=name)
+            assert until(b, sid, "done")[-1]["text"] == response
+            snap = request(b, type="snapshot")
+            return (next(v for v in snap["chats"] if v["id"] == sid),
+                    next(v for v in snap["runs"] if v["id"] == sid))
+
+        session, waiting = turn("pause", "waiting")
+        stop = session["progressStoppedAt"]
+        assert waiting["status"] == "waiting"
+        request(b, type="answer", id=sid, answer="Второй", rev=waiting["rev"])
+        idle, inspected = turn("inspect", "inspected")
+        assert idle["progressStoppedAt"] == stop and inspected["rev"] == waiting["rev"] + 1
+        assert not any(e.get("betweenTurns") for e in inspected["events"])
+        ended, resumed = turn("resume", "resumed")
+        breaks = [e for e in resumed["events"] if e.get("betweenTurns")]
+        assert [e["status"] for e in breaks] == ["blocked", "working"]
+        assert breaks[0]["at"] == stop < breaks[1]["at"] <= ended["progressStoppedAt"]
+        assert resumed["rev"] == inspected["rev"] + 1 and resumed["answer"] == "Второй"
+        assert resumed["lastWorkAt"] == breaks[1]["at"]
+        print("PASS idle chat clock, mobile answer, read-only follow-up, one accepted resume")

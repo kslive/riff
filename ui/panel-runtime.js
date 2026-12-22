@@ -123,7 +123,7 @@ function chat(r) {
     workspaceId: r.project,
     workspaceName: r.project,
     directory: null,
-    state: ['waiting', 'working', 'done', 'done'][r.status],
+    state: r.progressClockEnd && r.status === 1 ? 'done' : ['waiting', 'working', 'done', 'done'][r.status],
   }
 }
 const dashboard = (r) => runDashboard(r, preferences)
@@ -132,7 +132,7 @@ function runSummary(r) {
   const d = dashboard(r)
   const summary = summarizeRun(chat(r), d)
   if (summary && d.tickets.length && d.tickets.every((t) => t.status === 'skipped')) summary.allSkipped = true
-  if (summary && (r.progressStatus === 2 || r.progressStatus === 0)) summary.working = []
+  if (summary && (r.progressClockEnd || r.progressStatus === 2 || r.progressStatus === 0)) summary.working = []
   return summary
 }
 function childRows(r) {
@@ -251,6 +251,7 @@ async function request(method, arg = {}) {
         r.hasProgress,
         r.status,
         r.progressStatus,
+        r.progressClockEnd,
         r.status === 1 ? null : r.updated,
         r.events?.length,
         r.events?.at(-1)?.at,

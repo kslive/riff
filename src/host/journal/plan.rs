@@ -231,6 +231,22 @@ fn edit(ticket: &mut Ticket, fields: &Value, now: u64, events: &mut Vec<Value>) 
     Ok(())
 }
 
+// Persist the gap only alongside the first accepted report. A failed
+// validation, an answer, and a read-only follow-up all leave it untouched.
+// Ordinary status transitions also work on earlier paired clients.
+pub(super) fn resume(r: &mut Run, at: u64, now: u64) {
+    let active = tickets(r)
+        .into_iter()
+        .filter(|t| t.status == "working")
+        .map(|t| t.id)
+        .collect::<Vec<_>>();
+    for (time, status) in [(at, "blocked"), (now, "working")] {
+        for id in &active {
+            r.events.push(json!({"type":"ticket.update","id":id,"at":time,"status":status,"betweenTurns":true}));
+        }
+    }
+}
+
 pub(super) fn report(r: &mut Run, arg: &Value, now: u64) -> Result<()> {
     ensure!(
         arg.as_object()

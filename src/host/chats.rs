@@ -111,6 +111,8 @@ pub struct Session {
     status: StaticLabel,
     started: u64,
     updated: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    progress_stopped_at: Option<u64>,
     rev: u64,
     queued: usize,
     parent: Option<String>,
@@ -587,6 +589,11 @@ impl Chats {
             },
             ..Default::default()
         });
+        if !task.running && matches!(task.session.status, "done" | "error") {
+            task.session
+                .progress_stopped_at
+                .get_or_insert(task.session.updated);
+        }
         let mut retiring = None;
         if task.session.profile != profile.id {
             // Keep the transcript and files, never reuse another account's ACP
@@ -666,8 +673,9 @@ impl Chats {
     }
     fn work(&self, mut launch: Launch) {
         let _awake = wake::Working::start();
+        let mut stopped_at = None;
         loop {
-            let (mut turn, stop, mut acp, mut external) = {
+            let (mut turn, stop, mut acp, mut external, previous_stop) = {
                 let mut all = self.0.lock().unwrap();
                 let item = all.get_mut(&launch.id).unwrap();
                 let Some(turn) = item.queue.pop_front() else {
@@ -680,6 +688,7 @@ impl Chats {
                     }
                     item.session.rev += 1;
                     item.session.updated = now();
+                    item.session.progress_stopped_at = stopped_at;
                     self.checkpoint(item);
                     return;
                 };
@@ -719,6 +728,7 @@ impl Chats {
                     item.stop.clone(),
                     item.acp.take(),
                     item.external.take(),
+                    item.session.progress_stopped_at,
                 )
             };
             let mut reply = String::new();
@@ -762,9 +772,17 @@ impl Chats {
                 // wait for its process while holding the whole chat map.
                 drop(acp.take());
             }
+            let ended = now();
+            // Read the journal without holding the chat map lock.
+            stopped_at = Some(journal::stop_clock(
+                &launch.state,
+                &launch.id,
+                previous_stop,
+                ended,
+            ));
             let mut all = self.0.lock().unwrap();
             let t = all.get_mut(&launch.id).unwrap();
-            t.last_interval = Some((started, now()));
+            t.last_interval = Some((started, ended));
             t.delegating = false;
             t.workers.clear();
             t.session.native_workers.clear();
@@ -804,6 +822,7 @@ impl Chats {
                     "Агент не завершил ход. Проверь последние действия перед повторной отправкой."
                 };
                 t.session.status = "error";
+                t.session.progress_stopped_at = stopped_at;
                 t.set_receipt(&turn.nonce, "error", note);
                 t.drain();
                 t.session.push("notice", note, false);

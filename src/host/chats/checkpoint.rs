@@ -52,6 +52,9 @@ impl Chats {
             session.requests = item.requests;
             session.queued = 0;
             if session.status == "working" {
+                // The restoration notice has a new timestamp. Preserve the
+                // last known work time before appending that notice.
+                session.progress_stopped_at.get_or_insert(session.updated);
                 session.status = "error";
                 session.push(
                     "notice",

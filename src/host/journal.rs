@@ -39,11 +39,66 @@ pub struct Run {
 }
 
 impl Run {
+    // An answer or file upload during a pause cannot restart a step clock.
+    pub(super) fn last_work_at(&self) -> u64 {
+        self.events
+            .iter()
+            .rev()
+            .find_map(|e| {
+                matches!(
+                    e["type"].as_str(),
+                    Some("ticker.set" | "ticket.add" | "ticket.update")
+                )
+                .then(|| e["at"].as_u64())
+                .flatten()
+            })
+            .unwrap_or(self.started)
+    }
+
+    fn clock_end(&self, stopped: Option<u64>) -> Option<u64> {
+        stopped.filter(|&at| {
+            self.status == "working" && self.started <= at && self.last_work_at() <= at
+        })
+    }
+
     fn remaining_attachments(&self) -> u64 {
         64u64
             .saturating_sub(self.results.saturating_sub(self.carried))
             .min(512u64.saturating_sub(self.results))
     }
+}
+
+// Keep the first stop across follow-up turns that only inspect the plan.
+// The session checkpoint owns this timestamp. Closing a turn never edits
+// runs.json, an open question, or the user's history.
+pub(super) fn stop_clock(dir: &Path, key: &str, prior: Option<u64>, now: u64) -> u64 {
+    prior
+        .and_then(|at| {
+            load(dir)
+                .ok()?
+                .iter()
+                .find(|r| r.id == key)?
+                .clock_end(Some(at))
+        })
+        .unwrap_or(now)
+        .min(now)
+}
+
+fn clock_from_host(key: &str) -> Option<u64> {
+    std::env::var_os("COVE_CONTROL")?;
+    super::chats::control::call(key, "progress_clock", &Value::Null)
+        .ok()?
+        .as_u64()
+}
+
+fn current_view(r: &Run, now: u64, stopped: Option<u64>) -> Value {
+    let end = r.clock_end(stopped).filter(|at| *at <= now);
+    let mut value = plan::view(r, end.unwrap_or(now));
+    if let Some(at) = end {
+        value["pausedAt"] = json!(at);
+        value["resumeGuidance"] = json!("The previous turn stopped here. Continue this plan with progress_report. Check the actual status of each working step by id.");
+    }
+    value
 }
 pub fn id(v: &str) -> bool {
     !v.is_empty()
@@ -188,6 +243,16 @@ pub fn compact(dir: &Path) -> Result<bool> {
 }
 
 pub fn change(dir: &Path, key: &str, op: &str, arg: &Value) -> Result<Value> {
+    change_with_clock(dir, key, op, arg, None)
+}
+
+fn change_with_clock(
+    dir: &Path,
+    key: &str,
+    op: &str,
+    arg: &Value,
+    stopped: Option<u64>,
+) -> Result<Value> {
     ensure!(id(key), "invalid run");
     let _guard = lock(dir)?;
     ensure!(!deleted(dir, key)?, "Chat was deleted");
@@ -278,7 +343,12 @@ pub fn change(dir: &Path, key: &str, op: &str, arg: &Value) -> Result<Value> {
                 let kind = super::artifacts::kind(&name);
                 r.events.push(json!({"type":"deliverable.add","id":id,"at":now,"title":title,"path":name,"kind":kind,"present":arg["present"]==true}));
             }
-            "progress_report" => plan::report(r, arg, now)?,
+            "progress_report" => {
+                if let Some(at) = r.clock_end(stopped).filter(|at| *at < now) {
+                    plan::resume(r, at, now);
+                }
+                plan::report(r, arg, now)?
+            }
             "progress_question" => {
                 ensure!(
                     r.question_rev.is_none(),
@@ -324,7 +394,11 @@ pub fn change(dir: &Path, key: &str, op: &str, arg: &Value) -> Result<Value> {
     r.rev += 1;
     let (data, _) = pages::prepare(dir, &mut runs)?;
     commit(dir, &data, previous)?;
-    Ok(plan::view(runs.iter().find(|r| r.id == key).unwrap(), now))
+    Ok(current_view(
+        runs.iter().find(|r| r.id == key).unwrap(),
+        now,
+        stopped,
+    ))
 }
 
 fn commit(dir: &Path, data: &[u8], previous: Option<Run>) -> Result<()> {
@@ -380,8 +454,11 @@ pub fn agent_call(dir: &Path, key: &str, name: &str, args: &Value) -> Result<Val
         "progress_read" => match load(dir)?.into_iter().find(|r| r.id == key) {
             None => Ok(Value::Null),
             Some(r) if args.get("page").is_some() => pages::read(dir, key, &r.events, args),
-            Some(r) => Ok(plan::view(&r, super::usage::now())),
+            Some(r) => Ok(current_view(&r, super::usage::now(), clock_from_host(key))),
         },
+        "progress_report" | "progress_question" | "progress_attach" => {
+            change_with_clock(dir, key, name, args, clock_from_host(key))
+        }
         "answer" => bail!("only the connected user answers"),
         _ => change(dir, key, name, args),
     }
@@ -556,6 +633,85 @@ pub fn serve(dir: &Path, key: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn idle_does_not_spend_the_budget_or_move_an_open_decision() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let key = "chat-clock";
+        let now = super::super::usage::now();
+        let end = now - 2 * 86_400_000;
+        let start = end - 120_000;
+        let mut run = Run {
+            id: key.into(),
+            title: "test".into(),
+            status: "working".into(),
+            detailed: true,
+            total: 3,
+            started: start,
+            updated: end,
+            rev: 7,
+            events: vec![
+                json!({"type":"run.start","at":start,"title":"Test","estimates":"explicit"}),
+            ],
+            ..Default::default()
+        };
+        plan::start(
+            &mut run,
+            &json!({"steps":["A","B","C"],"minutes":[5,8,2]}),
+            start,
+        )
+        .unwrap();
+        plan::report(
+            &mut run,
+            &json!({"note":"parallel","updates":[
+            {"id":"T02","status":"working"},{"id":"T03","status":"blocked"}]}),
+            start + 60_000,
+        )
+        .unwrap();
+        commit(dir, &serde_json::to_vec(&vec![run]).unwrap(), None).unwrap();
+        let call = |op, arg| change_with_clock(dir, key, op, &arg, Some(end));
+        let ask = call(
+            "progress_question",
+            json!({"question":"Target","options":["A","B"]}),
+        )
+        .unwrap();
+        assert_eq!(ask["pausedAt"], end);
+        assert_eq!(ask["plan"][0]["elapsedMinutes"], 2);
+        assert_eq!(stop_clock(dir, key, Some(end), now), end);
+        let pristine = std::fs::read(dir.join("runs.json")).unwrap();
+        assert!(call(
+            "progress_report",
+            json!({"note":"bad","updates":[{"id":"T88","status":"working"}]})
+        )
+        .is_err());
+        assert_eq!(std::fs::read(dir.join("runs.json")).unwrap(), pristine);
+        let resumed = call(
+            "progress_report",
+            json!({"note":"ready","updates":[{"id":"T02","status":"done"}]}),
+        )
+        .unwrap();
+        assert_eq!(resumed["questionRev"], ask["rev"]);
+        assert_eq!(resumed["rev"], ask["rev"].as_u64().unwrap() + 1);
+        assert!(resumed["pausedAt"].is_null());
+        assert!(resumed["reviewEstimates"].is_null());
+        assert_eq!(resumed["plan"][0]["elapsedMinutes"], 2);
+        assert_eq!(resumed["plan"][1]["elapsedMinutes"], 1);
+        assert_eq!(resumed["plan"][2]["status"], "blocked");
+        let answered = change(dir, key, "answer", &json!({"rev":ask["rev"],"answer":"B"})).unwrap();
+        assert_eq!(answered["answer"], "B");
+        let repeated = call("progress_report", json!({"note":"again"})).unwrap();
+        assert_eq!(
+            repeated["events"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|e| e["betweenTurns"] == true)
+                .count(),
+            4
+        );
+        assert_eq!(stop_clock(dir, key, Some(end), now), now);
+    }
+
     #[test]
     fn unicode_limits_and_multiday_estimates_match_the_mcp_schema() {
         let tmp = tempfile::tempdir().unwrap();

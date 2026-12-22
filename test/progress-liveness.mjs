@@ -25,8 +25,9 @@ await pilot(engine, async ({ page, goto }) => {
     function update(status, options = {}) {
       const { at = start, updated = at, stop = end, events = [], question = false, finish = false, skip = false } = options
       const id = 'chat-timing'
-      const t = { id, title: 'Review', profile: 'codex', status, rev: ++rev, started: at, updated: stop }
-      const r = { id, title: 'Plan', step: +finish, total: 1, started: at, updated, rev,
+      const t = { id, title: 'Review', profile: 'codex', status, rev: ++rev, started: at, updated: stop,
+        progressStoppedAt: options.pausedAt }
+      const r = { id, title: 'Plan', step: +finish, total: 1, started: at, updated, rev, lastWorkAt: options.lastWork || updated,
         status: finish ? 'done' : status === 'error' ? 'paused' : question ? 'waiting' : 'working',
         ...(question ? { questionRev: rev, question: 'Choose', qid: 1, options: ['A','B'] } : {}),
         events: [
@@ -46,7 +47,8 @@ await pilot(engine, async ({ page, goto }) => {
       ls.runs = [c]
       const d = runMetrics.dashboard(c)
       const signal = runSignal(host)
-      return [signal.state, signal.pct, d.stale, d.stuck.map((item) => item.key), d.tickets[0].clockEnd === stop, d.questions.open.length]
+      return [signal.state, signal.pct, d.stale, d.stuck.map((item) => item.key),
+        d.tickets[0].clockEnd === (options.pausedAt ?? stop), d.questions.open.length]
     }
     const checks = {
       idle: update('done'),
@@ -60,6 +62,12 @@ await pilot(engine, async ({ page, goto }) => {
       ] }),
       late: update('working', { stop: now }),
       priorPlan: update('working', { finish: true, stop: now }),
+      unrelated: update('working', { pausedAt: end, updated: now, lastWork: start, stop: now }),
+      answered: update('done', { pausedAt: end, updated: now, lastWork: start, stop: now }),
+      resumed: update('working', { pausedAt: end, updated: now, stop: now, events: [
+        { type: 'ticket.update', id: 'T01', at: end, status: 'blocked', betweenTurns: true },
+        { type: 'ticket.update', id: 'T01', at: now, status: 'working', betweenTurns: true },
+      ] }),
       finished: update('done', { finish: true }),
       skipped: update('done', { finish: true, skip: true }),
       parallel: update('working', { stop: now, updated: now, events: [
@@ -101,6 +109,9 @@ await pilot(engine, async ({ page, goto }) => {
   assert.deepEqual(results.realBlock.slice(0, 4), ['error', 0, false, ['blocked:T01']])
   assert.deepEqual(results.late.slice(0, 4), ['error', 0, true, ['overdue:T01']])
   assert.deepEqual(results.priorPlan.slice(0, 2), ['busy', null])
+  assert.deepEqual(results.unrelated, ['busy', null, false, [], true, 0])
+  assert.deepEqual(results.answered, ['paused', 0, false, [], true, 0])
+  assert.deepEqual(results.resumed, ['busy', 0, false, [], false, 0])
   assert.deepEqual(results.finished.slice(0, 2), ['check', 100])
   assert.deepEqual(results.skipped.slice(0, 2), ['check', null])
   assert.deepEqual(results.parallel[3], ['overdue:T02'])

@@ -942,6 +942,10 @@ function progressLane(report, session, waiting) {
       (report && session.profile && (session.status === 'done' || session.status === 'error'))) return 2
   return 1
 }
+function progressClockEnd(lastWorkAt, session) {
+  const end = session.progressStoppedAt
+  return lastWorkAt && end && lastWorkAt <= end ? end : undefined
+}
 function liveChats(p, previous) {
   const reports = new Map((p.snapshot?.runs || []).map((r) => [r.id, r]))
   const threads = p.snapshot?.chats || []
@@ -1016,6 +1020,8 @@ function liveChats(p, previous) {
       questionPending,
       questionRev: r?.questionRev,
       progressStatus: progressLane(r, t, waiting),
+      lastWorkAt: r?.lastWorkAt,
+      progressClockEnd: progressClockEnd(r?.lastWorkAt, t),
       afterStop: r?.status === 'paused' && r.updated > t.updated
         ? r.events?.findLast((e) => e.type === 'activity.add' && e.at > t.updated)?.text
         : undefined,
@@ -1139,6 +1145,7 @@ async function loadBody(c, watch = false) {
     active.status = active.failed ? 2 : active.working ? 1 : active.questionPending ? 0 : 3
     if (active.hasProgress && active.progressStatus !== 3 && r.session.rev === active.turnRev) {
       active.progressStatus = active.status === 0 ? 0 : active.working ? 1 : 2
+      active.progressClockEnd = progressClockEnd(active.lastWorkAt, r.session)
       if (!active.working) active.updated = Math.max(active.updated || 0, r.session.updated || 0)
     }
     active.queued = r.session.queued || 0

@@ -64,6 +64,9 @@ def progress(text):
         return os.path.basename(env.get("CODEX_HOME", ""))
     if text in (
         "progress-parallel",
+        "progress-pause",
+        "progress-inspect",
+        "progress-resume",
         "profile-added",
         "profile-removed",
         "delegate",
@@ -107,6 +110,19 @@ def progress(text):
             if ok:
                 return json.loads(r["content"][0]["text"])
 
+        if text == "progress-pause":
+            tool("progress_start", title="Timing", total=2, steps=["Read","Review"], minutes=[4,8])
+            q = tool("progress_question", question="Choose", options=["Первый", "Второй"], recommend="Второй")
+            assert q["pendingQuestion"] == "Q1"
+            return "waiting"
+        if text in ("progress-inspect", "progress-resume"):
+            r = tool("progress_read")
+            assert r["pausedAt"] >= r["started"] and r["answer"] == "Второй"
+            if text == "progress-inspect":
+                return "inspected"
+            resumed = tool("progress_report", note="В работе", updates=[dict(id="T01", stage="Сверка")])
+            assert "pausedAt" not in resumed
+            return "resumed"
         if text == "progress-parallel":
             from progress_parallel import coordinate
             try:

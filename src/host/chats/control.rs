@@ -171,6 +171,10 @@ impl Chats {
                 && !owner.stop.load(std::sync::atomic::Ordering::Relaxed),
             "coordinator is inactive"
         );
+        // Private timing metadata for this turn's own journal process.
+        if name == "progress_clock" {
+            return Ok(json!(owner.session.progress_stopped_at));
+        }
         if matches!(name, "sessions_list" | "session_import") {
             ensure!(
                 owner.session.group.is_none(),

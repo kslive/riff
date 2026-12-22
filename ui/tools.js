@@ -4,7 +4,7 @@ let frameKind = '',
   panelSignature = '',
   retirePanel = null
 const panelFields =
-  'id remote hostId hostLabel live title provider model project branch parent status failed terminal prompt rev questionRev questionPending began updated hasProgress events progressStatus progressTitle subtitle ticket tickets activities results note total step asked qid question subject options consequences recommend background answer'.split(
+  'id remote hostId hostLabel live title provider model project branch parent status failed terminal prompt rev questionRev questionPending began updated hasProgress events progressStatus progressClockEnd progressTitle subtitle ticket tickets activities results note total step asked qid question subject options consequences recommend background answer'.split(
     ' ',
   )
 const panelSettingKeys = new Set(

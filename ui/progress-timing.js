@@ -43,7 +43,7 @@ export function forecast(tickets, now) {
 // The upstream reducer omits estimate-only edits and repeated stages from
 // the ticket story. They still confirm work, without resetting elapsed time.
 function reconcileWarnings(d, run, now) {
-  const paused = run.progressStatus === 2 || run.progressStatus === 0
+  const paused = run.progressClockEnd || run.progressStatus === 2 || run.progressStatus === 0
   if (paused) d.stale = false
   if (!d.stuck.length) return
   const touched = new Map()
@@ -76,8 +76,9 @@ function reconcileWarnings(d, run, now) {
 
 export function projectTiming(d, run, now = Date.now()) {
   reconcileWarnings(d, run, now)
-  if (run.live && run.status !== 1 && run.updated > 0) {
-    for (const t of d.tickets) if (t.status === 'working') t.clockEnd = run.updated
+  const clockEnd = run.progressClockEnd || (run.status !== 1 && run.updated)
+  if (run.live && clockEnd > 0) {
+    for (const t of d.tickets) if (t.status === 'working') t.clockEnd = clockEnd
   }
   const counted = d.tickets.filter((t) => t.status !== 'skipped')
   const p = d.progress

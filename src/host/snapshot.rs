@@ -58,7 +58,12 @@ fn interruptions(sessions: &[Value]) -> Interruptions {
             let why = s["interruption"].as_str()?;
             Some((
                 s["id"].as_str()?.to_owned(),
-                (why.to_owned(), s["updated"].as_u64()?),
+                (
+                    why.to_owned(),
+                    s["progressStoppedAt"]
+                        .as_u64()
+                        .unwrap_or(s["updated"].as_u64()?),
+                ),
             ))
         })
         .collect()
@@ -77,7 +82,12 @@ fn pause_working_steps(runs: &mut Value, stops: &Interruptions) {
         {
             continue;
         }
-        let at = (*at).max(r["updated"].as_u64().unwrap_or(0));
+        let at = (*at).max(
+            r["lastWorkAt"]
+                .as_u64()
+                .or_else(|| r["updated"].as_u64())
+                .unwrap_or(0),
+        );
         let Some(events) = r["events"].as_array_mut() else {
             continue;
         };
@@ -234,6 +244,7 @@ impl Cache {
                 .filter(|r| !chats::assistant::reserved(&r.id))
                 .map(|r| {
                     let mut row = json!(r);
+                    row["lastWorkAt"] = json!(r.last_work_at());
                     // Legacy clients route answers and notifications by this wire status.
                     // New clients also see the independent lifetime of the question.
                     if r.question_rev.is_some() {
