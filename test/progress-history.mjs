@@ -32,6 +32,19 @@ await pilot(engine, async ({ page, goto }) => {
     const update = fresh()
     const ok = await completeRunIndex(host, update, 1)
     const deleted = await completeRunIndex(host, fresh(), 0)
+    const archived = () => ({ chats: [{id:'live',updated:2}], pastRevision:'r',pastPart:part(0,split) })
+    rpc = async (_, q) => q.pastPart?.offset === split ? part(split) : {changed:true}
+    const index = archived()
+    if (!await completeChats(host,index,1) || index.chats[1].title !== rows[0].title) throw Error('Missing archived chat')
+    const cached = {chats: [{id:'new',updated:3}],pastSame:true,pastRevision:'r'}
+    const peerSnapshot = host.snapshot
+    host.snapshot = index
+    if (!await completeChats(host,cached,1) || cached.chats[0].id !== 'new' ||
+        cached.chats[1].title !== rows[0].title || cached.chats.length !== 2) throw Error('Bad chat cache')
+    host.snapshot = peerSnapshot
+    rpc = async () => ({changed:true})
+    if (await completeChats(host,archived(),1)) throw Error('Stale chat page')
+    if (!await completeChats(host,{chats:[]},1)) throw Error('Legacy server')
     rpc = async () => part(split - 1)
     let invalid = false
     try {

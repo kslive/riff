@@ -144,6 +144,34 @@ fn summary(t: &Task) -> Value {
     json!({"id":s.id,"profile":s.profile,"title":s.title,"status":s.status,"running":t.running,"updated":s.updated,"parent":s.parent,
         "model":s.model,"effort":s.effort,"serviceTier":s.service_tier,"permissionMode":s.permission_mode})
 }
+// The control connection reads a bounded line. A large history must not
+// prevent a coordinator from checking its live capacity or finding a worker.
+fn worker_page(mut reply: Value, mut children: Vec<&Task>, args: &Value) -> Result<Value> {
+    let offset = match args.get("offset") {
+        None => 0,
+        Some(v) => usize::try_from(v.as_u64().context("invalid worker offset")?)?,
+    };
+    children.sort_by_key(|t| (!t.running, std::cmp::Reverse(t.session.updated)));
+    reply["totalWorkers"] = json!(children.len());
+    let mut budget = (120 * 1024usize).saturating_sub(serde_json::to_vec(&reply)?.len());
+    let mut rows = vec![];
+    for t in children.iter().skip(offset).take(64) {
+        let row = summary(t);
+        let bytes = serde_json::to_vec(&row)?.len() + 1;
+        if bytes > budget {
+            ensure!(!rows.is_empty(), "worker metadata too large");
+            break;
+        }
+        budget -= bytes;
+        rows.push(row);
+    }
+    let next = offset + rows.len();
+    if next < children.len() {
+        reply["nextOffset"] = json!(next);
+    }
+    reply["workers"] = Value::Array(rows);
+    Ok(reply)
+}
 impl Chats {
     fn route(
         &self,
@@ -407,16 +435,16 @@ impl Chats {
             } else {
                 0
             };
-            return Ok(json!({
+            let reply = json!({
                 "canStart": slots > 0,
                 "coordinator":{"profile":owner.session.profile,"model":owner.session.model,
                     "effort":owner.session.effort,"serviceTier":owner.session.service_tier,"permissionMode":owner.session.permission_mode},
                 "hostLimit":capacity, "hostActive":all.values().filter(|t| t.running).count(),
                 "activeWorkers":running, "maxConcurrent":running+slots,
                 "availableSlots": slots,
-                "profiles": profiles,
-                "workers": workers().map(summary).collect::<Vec<_>>()
-            }));
+                "profiles": profiles
+            });
+            return worker_page(reply, workers().collect(), arg);
         }
         if name == "worker_start" {
             ensure!(owner.delegating, "enable delegation for this turn first");
@@ -578,6 +606,130 @@ mod tests {
     }
 
     #[test]
+    fn a_full_legacy_archive_does_not_block_either_kind_of_turn() {
+        let temp = tempfile::tempdir().unwrap();
+        let options = Options {
+            root: temp.path().into(),
+            state: temp.path().into(),
+            panels: None,
+            name: "Capacity".into(),
+            devices: false,
+            desktop: None,
+            quotas: false,
+            // Exercise the real admission and cleanup paths with a local
+            // failing stub. No network, provider account or model required.
+            profiles: vec![serde_json::from_value(json!({
+                "id":"stub","label":"Stub","tools":"codex","appServer":false,
+                "argv":["/usr/bin/false"]
+            }))
+            .unwrap()],
+            scanner: None,
+        };
+        let chats = Chats::default();
+        let key = "chat-source";
+        let control = Control::spawn(key.into(), &chats, options.clone()).unwrap();
+        let origin = control.path.clone();
+        let mut owner = Task {
+            running: true,
+            delegating: true,
+            control: Some(control),
+            ..Task::default()
+        };
+        owner.session.id = key.into();
+        owner.session.profile = "stub".into();
+        owner.session.permission_mode = "ask".into();
+        owner.dispatch.active = "turn1".into();
+        {
+            let mut all = chats.0.lock().unwrap();
+            all.insert(key.into(), owner);
+            for i in 1..256 {
+                let mut old = Task::default();
+                old.session.id = format!("chat-old-{i}");
+                old.session.parent = Some(key.into());
+                old.session.status = "done";
+                all.insert(old.session.id.clone(), old);
+            }
+        }
+        let route = |name: &str, args: Value| {
+            chats
+                .route(
+                    &options,
+                    key,
+                    &json!({"key":key, "name":name, "args":args}),
+                    &origin,
+                )
+                .unwrap()
+        };
+        let list = route("worker_list", json!({}));
+        assert_eq!(list["canStart"], true);
+        assert_eq!(list["availableSlots"], agent_capacity() - 1);
+        let args = json!({"nonce":"first","profile":"stub","task":"test"});
+        let start = route("worker_start", args.clone());
+        assert_eq!(route("worker_start", args)["duplicate"], true);
+        chats
+            .submit(
+                &options,
+                &json!({"id":"chat-new","profile":"stub","text":"test","nonce":"second"}),
+                None,
+                None,
+            )
+            .unwrap();
+        let limit = std::time::Instant::now() + std::time::Duration::from_secs(8);
+        while route("worker_list", json!({}))["hostActive"] != 1 {
+            assert!(std::time::Instant::now() < limit, "stub did not exit");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(
+            route("worker_read", json!({"id":start["id"]}))["worker"]["status"],
+            "error"
+        );
+        let after = route("worker_list", json!({}));
+        assert_eq!(after["totalWorkers"], 256);
+        assert_eq!(after["availableSlots"], list["availableSlots"]);
+        assert_eq!(chats.0.lock().unwrap().len(), 258);
+    }
+
+    #[test]
+    fn older_workers_remain_readable_without_filling_the_control_pipe() {
+        let tasks: Vec<_> = (0..640)
+            .map(|i| {
+                let mut task = Task::default();
+                task.session.id = format!("chat-{i}");
+                task.session.updated = i;
+                task.session.title = "⭐".repeat(52);
+                task.running = i == 0;
+                task
+            })
+            .collect();
+        let mut offset = 0;
+        let mut seen = std::collections::BTreeSet::new();
+        loop {
+            let page = worker_page(
+                json!({"availableSlots":7}),
+                tasks.iter().collect(),
+                &json!({"offset":offset}),
+            )
+            .unwrap();
+            assert_eq!(page["totalWorkers"], tasks.len());
+            assert_eq!(page["availableSlots"], 7);
+            assert!(serde_json::to_vec(&page).unwrap().len() < 128 * 1024);
+            if offset == 0 {
+                assert_eq!(page["workers"][0]["id"], "chat-0");
+            }
+            for row in page["workers"].as_array().unwrap() {
+                assert!(seen.insert(row["id"].as_str().unwrap().to_string()));
+            }
+            let Some(next) = page["nextOffset"].as_u64() else {
+                break;
+            };
+            assert!(next > offset);
+            offset = next;
+        }
+        assert_eq!(seen.len(), tasks.len());
+        assert!(worker_page(json!({}), vec![], &json!({"offset":-1})).is_err());
+    }
+
+    #[test]
     fn slots_follow_live_children_and_shared_host_capacity() {
         let mut tasks = BTreeMap::new();
         let capacity = 12;
@@ -601,9 +753,16 @@ mod tests {
             tasks.get_mut(&i.to_string()).unwrap().running = false;
         }
         assert_eq!(worker_slots(&tasks, capacity), 10);
-        for i in capacity..super::super::MAX_SESSIONS {
-            tasks.insert(i.to_string(), Task::default());
+        for i in capacity..1024 {
+            let mut task = Task::default();
+            task.session.parent = Some("first".into());
+            task.session.status = if i % 2 == 0 { "done" } else { "error" };
+            tasks.insert(i.to_string(), task);
         }
-        assert_eq!(worker_slots(&tasks, capacity), 0);
+        assert_eq!(worker_slots(&tasks, capacity), 10);
+        for t in tasks.values_mut() {
+            t.running = false;
+        }
+        assert_eq!(worker_slots(&tasks, capacity), capacity);
     }
 }

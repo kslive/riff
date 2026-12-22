@@ -126,8 +126,46 @@ export async function verifyInstantSend({ page, click }) {
   await release()
   await wait(() => !current().submitting && current().queueItems?.length === 1 && !current().outgoing?.length)
   assert.equal(await page.locator('.queue-row').count(), 1)
-  await page.evaluate(() => sendImmediate(current()))
+  // Hold a poll with the old queue until the send has reached the Mac.
+  // Its stale body cannot acknowledge the subsequent queue action.
+  await page.evaluate(() => {
+    const original = rpc
+    const test = sendTest
+    test.gaps = []
+    test.observe = new MutationObserver(() => {
+      const displayed = [...document.querySelectorAll('.queue-preview, .real-thread .bubble')]
+        .filter((node) => node.textContent === 'next' && node.getClientRects().length)
+      if (displayed.length !== 1) test.gaps.push(displayed.length)
+    })
+    test.observe.observe($('#shell'), { childList: true, subtree: true, characterData: true })
+    let first = true
+    rpc = async (p, req) => {
+      const data = await original(p, req)
+      if (first && req.type === 'chat' && !req.page && req.id === current().remote) {
+        first = false
+        await new Promise((ok) => { test.releasePoll = ok })
+      }
+      if (req.type === 'queue') test.sent = true
+      return data
+    }
+    loadBody(current(), true)
+  })
+  await wait(() => !!sendTest.releasePoll)
+  await page.evaluate(() => { sendTest.immediate = sendImmediate(current()) })
+  await wait(() => sendTest.sent)
+  assert.ok(await page.evaluate(() => current().queuePending), 'queue action released by a stale poll')
+  await page.evaluate(() => {
+    sendTest.releasePoll()
+    return sendTest.immediate
+  })
   await idle()
+  // The host's "done" summary may arrive one poll before the last body.
+  // The queued row must stay visible until its replacement is rendered.
+  await wait(() => current().loaded >= current().turnRev && !current().queueItems?.length)
+  assert.deepEqual(await page.evaluate(() => {
+    sendTest.observe.disconnect()
+    return sendTest.gaps
+  }), [])
   assert.deepEqual(await bubbles.allTextContents(), ['block', 'next'])
 
   await page.evaluate(() => openAssistant())

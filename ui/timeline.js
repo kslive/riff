@@ -15,9 +15,9 @@ function savePosition(view = $('.transcript')) {
       ['assistant-note', 'provider-reply', 'worker-answer', 'queue-text'].includes(editing.id))
   const sel = window.getSelection()
   const selecting = sel && !sel.isCollapsed && view.contains(sel.anchorNode)
-  const bottom = endDistance(view) <= 3 && !typing && !selecting
-  const pos = { room: view.__room, top: view.scrollTop, bottom }
-  if (!bottom && view.scrollTop > 0) {
+  const bottom = !view.__moreRecent && endDistance(view) <= 3 && !typing && !selecting
+  const pos = { room: view.__room, top: Math.max(0, view.scrollTop), bottom }
+  if (!bottom) {
     // Anchor on the first visible message, also across history pagination and resizing.
     const wrap = view.getBoundingClientRect()
     const children = view.querySelector('.real-thread')?.children
@@ -29,10 +29,20 @@ function savePosition(view = $('.transcript')) {
         if (children[mid].getBoundingClientRect().bottom <= wrap.top) lo = mid + 1
         else hi = mid
       }
-      const node = children[lo]
-      if (node?.dataset.msg) {
-        pos.node = node
-        pos.offset = node.getBoundingClientRect().top - wrap.top
+      // At the upper edge the loading notice may be the first visible
+      // element. Groups can also change their key as pages join.
+      for (; lo < children.length; lo++) {
+        const node = children[lo]
+        if (!node.dataset.msg) continue
+        const offset = node.getBoundingClientRect().top - wrap.top
+        if (!pos.node) {
+          pos.node = node
+          pos.msg = node.dataset.msg
+          pos.offset = offset
+        } else {
+          pos.next = { msg: node.dataset.msg, offset }
+          break
+        }
       }
     }
   }
@@ -42,25 +52,34 @@ function restorePosition(view, pos, c) {
   if (!view) return
   const same = pos && pos.room === view.__room
   let top = same ? pos.top : 0
-  if (same && pos.bottom) top = view.scrollHeight
-  else if (same && pos.node?.isConnected && view.contains(pos.node))
-    top =
-      view.scrollTop +
-      pos.node.getBoundingClientRect().top -
-      view.getBoundingClientRect().top -
-      pos.offset
-  else if (!same && (c?.live || s.assistant)) top = view.scrollHeight
-  const bounded = Math.min(top, Math.max(0, view.scrollHeight - view.clientHeight))
+  if ((same && pos.bottom) || (!same && (c?.live || s.assistant))) {
+    if (view.__moreRecent && c) showNewest(view, c)
+    top = view.scrollHeight
+  } else if (same && pos.msg) {
+    let node = pos.node, offset = pos.offset
+    if (!node?.isConnected || !view.contains(node)) {
+      const rows = [...(view.querySelector('.real-thread')?.children || [])]
+      node = rows.find((row) => row.dataset.msg === pos.msg)
+      if (!node && pos.next) {
+        node = rows.find((row) => row.dataset.msg === pos.next.msg)
+        offset = pos.next.offset
+      }
+    }
+    if (node) top = view.scrollTop + node.getBoundingClientRect().top - view.getBoundingClientRect().top - offset
+  }
+  const bounded = Math.max(0, Math.min(top, view.scrollHeight - view.clientHeight))
   if (Math.abs(view.scrollTop - bounded) > 1) view.scrollTop = bounded
   updateJump(view)
 }
 function updateJump(view) {
   const button = $('[data-a="latest"]')
   if (!button || !view) return
-  button.hidden = endDistance(view) < 40
+  button.hidden = !view.__moreRecent && endDistance(view) < 40
 }
 function onThreadScroll(e) {
-  updateJump(e.currentTarget)
+  const view = e.currentTarget
+  updateJump(view)
+  scheduleHistory(view)
 }
 // Compare with the previous height. After a keyboard resize the old bottom
 // otherwise looks like a manual scroll into history.
@@ -75,7 +94,7 @@ function followKeyboard(view) {
     const before = height
     height = view.clientHeight
     if (!height || !view.isConnected) return
-    const wasAtBottom = view.scrollHeight - before - view.scrollTop <= 3
+    const wasAtBottom = !view.__moreRecent && view.scrollHeight - before - view.scrollTop <= 3
     if (before > height && wasAtBottom && window.getSelection()?.isCollapsed)
       view.scrollTop = view.scrollHeight
     updateJump(view)
@@ -105,12 +124,13 @@ window.coveImeLayout = (pixels) => {
     px(box.right),
     px(box.top - frame.top),
     px(frame.bottom - composer.getBoundingClientRect().top),
-    view.scrollHeight > view.clientHeight && endDistance(view) <= 3 && window.getSelection()?.isCollapsed,
+    !view.__moreRecent && view.scrollHeight > view.clientHeight && endDistance(view) <= 3 && window.getSelection()?.isCollapsed,
   ]
 }
 function jumpLatest() {
   const view = $('.transcript')
   if (!view) return
+  if (view.__moreRecent) showNewest(view, current())
   // On long jumps WebKit can outrun its painted tiles for several frames.
   const animate = endDistance(view) <= view.clientHeight && !matchMedia('(prefers-reduced-motion: reduce)').matches
   view.scrollTo({
@@ -308,19 +328,45 @@ function stoppedTurn(c, message, key) {
   const update = c.afterStop ? `<p><b>${esc(tr("Прогресс"))}</b> · ${esc(c.afterStop)}</p>` : ''
   return `<section class="paused-turn" role="status" data-msg="${key}"><strong>${icon('circle-alert', 15)}${esc(tr("Задача на паузе"))}</strong><p>${esc(hostNotice(message))}</p>${update}${results}</section>`
 }
-function messageHistory(c, groups) {
+function transcriptIndex(c) {
   const past = c.older || []
   const all = transcriptRows(past.length ? past.concat(c.messages) : c.messages)
-  const start = Math.max(0, (c.archived || 0) - past.length)
   // Old Orca transcripts stored image inspections as plain assistant rows.
   // Keep the wire offsets and don't swallow live answers or user text.
   const imported = c.remote?.startsWith('chat-in-orca-')
   const imageAction = (row) =>
     row?.role === 'assistant' && row.item == null && row.text === 'Viewed image'
-  let html = ''
+  // Window by rendered messages, not raw tool events. A command group or
+  // a series of image inspections always stays on one side of the cut.
+  const starts = []
+  const images = new Map()
   for (let i = 0; i < all.length; i++) {
+    if (!all[i]) continue
+    starts.push(i)
+    if (all[i].role === 'tool') {
+      while (i + 1 < all.length && (!all[i + 1] || all[i + 1].role === 'tool')) i++
+    } else if (imported && imageAction(all[i])) {
+      const first = i
+      while (imageAction(all[i + 1])) i++
+      images.set(first, i)
+    }
+  }
+  return { all, starts, images, past: c.older, recent: c.messages }
+}
+function messageHistory(c, groups, viewport) {
+  // Only a scroll inside the same immutable prefix and cursor can reuse
+  // the index. A new body or an archive read may merge adjacent groups.
+  const cached = viewport?.shift && viewport.previous?.index
+  const index = cached && cached.past === c.older && cached.recent === c.messages
+    ? cached : transcriptIndex(c)
+  const { all, starts, images } = index
+  const start = Math.max(0, (c.archived || 0) - (c.older?.length || 0))
+  const [from, to] = viewport ? historyRange(viewport, c, start, starts) : [0, starts.length]
+  if (viewport) viewport.range.index = index
+  let html = ''
+  for (let line = from; line < to; line++) {
+    const i = starts[line]
     const m = all[i]
-    if (!m) continue
     const key = esc(c.id) + '-' + (start + i)
     if (m.role === 'notice' && m.profile_offer) {
       html += showProfileOffer(hostOf(c), m, key)
@@ -329,16 +375,13 @@ function messageHistory(c, groups) {
     } else if (m.role === 'notice' && m.panel) {
       html += panelLink(c, m, key, start + i)
     } else if (m.role === 'tool') {
-      let end = i + 1
-      while (end < all.length && (!all[end] || all[end].role === 'tool')) end++
+      const end = starts[line + 1] ?? all.length
       html += stepLine(all.slice(i, end).filter(Boolean), key, groups)
-      i = end - 1
-    } else if (imported && imageAction(m)) {
-      const first = i
-      while (imageAction(all[i + 1])) i++
+    } else if (images.has(i)) {
+      const last = images.get(i)
       // Anchor at the last image so prepending a page doesn't move the key.
-      const anchor = esc(c.id) + '-' + (start + i)
-      html += `<div data-msg="${anchor}" class="action-note image-actions">${icon('images', 14)}<span>${esc(tr("Просмотр изображений"))}</span><span class="step-count">${i - first + 1}</span></div>`
+      const anchor = esc(c.id) + '-' + (start + last)
+      html += `<div data-msg="${anchor}" class="action-note image-actions">${icon('images', 14)}<span>${esc(tr("Просмотр изображений"))}</span><span class="step-count">${last - i + 1}</span></div>`
     } else if (m.role === 'assistant') {
       html += assistantMessage(m.text, c.id + '-' + (start + i))
     } else if (m.role === 'user') {
@@ -349,11 +392,15 @@ function messageHistory(c, groups) {
   }
   return html
 }
-function paintMessages(el, c) {
+function paintMessages(el, c, position, shift = 0) {
   // Prepare the next room before replacing any nodes. Even two chats
   // with identical text must not share open details or command handlers.
   const groups = new Map()
-  uiTree.patch(el, typedMessages(c, groups), el.__chat !== c.id)
+  const same = el.__chat === c.id
+  const viewport = { previous: same ? el.__range : null, position, shift }
+  uiTree.patch(el, typedMessages(c, groups, viewport), !same)
+  el.__range = viewport.range
+  el.parentElement.__moreRecent = !!viewport.range?.after
   el.__chat = c.id
   el.__steps = groups
   for (const group of el.querySelectorAll('.tool-group[open]')) paintSteps(group)
@@ -383,7 +430,7 @@ function liveMessages(c, appendOnly = false, delta, updateComposer) {
   // Capture the anchor before any of them appears above the input.
   updateComposer?.()
   if (!appendOnly || !paintAppend(body, c, delta)) {
-    paintMessages(body, c)
+    paintMessages(body, c, position)
     syncVisuals()
   }
   restorePosition(view, position, c)

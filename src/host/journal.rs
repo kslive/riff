@@ -268,7 +268,8 @@ fn change_with_clock(
             );
             previous = Some(runs.remove(i));
         }
-        ensure!(runs.len() < 256, "run limit reached");
+        // The serialized index is bounded by pages::prepare. Inactive chats
+        // retain their latest plan without reserving a place in a live queue.
         let total = arg["total"].as_u64().context("missing total")?;
         ensure!((1..=64).contains(&total), "plans need 1..64 named steps");
         runs.insert(
@@ -533,6 +534,10 @@ fn tools_for(key: &str) -> Vec<Value> {
     }
     for t in &mut list {
         match t["name"].as_str().unwrap_or("") {
+            "worker_list" => {
+                t["inputSchema"]["properties"]["offset"] = json!({"type":"integer","minimum":0,
+                    "description":"Pass nextOffset for older workers. Running workers come first. Capacity counts always cover the whole Mac."});
+            }
             "tasks_list" | "workspace_sessions" if std::env::var_os("COVE_CONTROL").is_some() => {
                 let fields = &mut t["inputSchema"]["properties"];
                 fields["query"] = json!({"type":"string","maxLength":160,"description":"Words in a Mac, project, chat or provider name. Searches all authorized matches before pagination."});

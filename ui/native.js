@@ -555,11 +555,12 @@ function rebuildRuns() {
 }
 // Large live indexes travel in bounded snapshot parts. Never mix revisions,
 // or replace the last complete screen if a chat changed during the transfer.
-async function completeRunIndex(p, fresh, epoch) {
-  let part = fresh.runsPart
+async function completeRunIndex(p, fresh, epoch, field = 'runs') {
+  const name = field + 'Part'
+  let part = fresh[name]
   const { size, revision } = part
   if (!Number.isSafeInteger(size) || size <= 0 || size > 40 * 1024 * 1024 ||
-      revision !== fresh.runsRevision) throw Error('Invalid progress index')
+      revision !== fresh[field + 'Revision']) throw Error('Invalid snapshot index')
   const data = new Uint8Array(size)
   let offset = 0
   for (;;) {
@@ -570,12 +571,23 @@ async function completeRunIndex(p, fresh, epoch) {
     data.set(bytes, offset)
     offset += bytes.length
     if (offset === size) break
-    part = await rpc(p, { type: 'snapshot', runsPart: { revision, offset } })
+    part = await rpc(p, { type: 'snapshot', [name]: { revision, offset } })
     if (part.changed || !ls.peers.includes(p) || p.chatEpoch !== epoch) return false
   }
-  fresh.runs = JSON.parse(new TextDecoder().decode(data))
-  if (!Array.isArray(fresh.runs)) throw Error('Invalid progress rows')
-  delete fresh.runsPart
+  fresh[field] = JSON.parse(new TextDecoder().decode(data))
+  if (!Array.isArray(fresh[field])) throw Error('Invalid snapshot rows')
+  delete fresh[name]
+  return true
+}
+async function completeChats(p, fresh, epoch) {
+  if (!fresh.pastRevision) return true
+  if (fresh.pastPart && !(await completeRunIndex(p, fresh, epoch, 'past'))) return false
+  if (fresh.pastSame) {
+    if (p.snapshot?.pastRevision !== fresh.pastRevision) throw Error('Missing chat revision')
+    fresh.past = p.snapshot.past
+  }
+  if (!Array.isArray(fresh.past) || !Array.isArray(fresh.chats)) throw Error('Missing chat index')
+  fresh.chats = fresh.chats.concat(fresh.past).sort((a, b) => b.updated - a.updated)
   return true
 }
 async function refreshOne(p, scan = false) {
@@ -589,6 +601,8 @@ async function refreshOne(p, scan = false) {
       let fresh = await rpc(p, {
         type: 'snapshot',
         progressPaging: true,
+        chatPaging: true,
+        pastRevision: scan || p.retrying || p.offline ? null : p.snapshot?.pastRevision,
         assistant: s.assistant && !!p.primary,
         surfaces,
         simulators: scan === true || (s.panel === 'myness' && peer() === p && !s.preview),
@@ -600,6 +614,7 @@ async function refreshOne(p, scan = false) {
       if (!ls.peers.includes(p) || p.chatEpoch !== chatEpoch) return
       if (fresh.same && p.snapshot) fresh = p.snapshot
       else {
+        if (!(await completeChats(p, fresh, chatEpoch)) || !ls.peers.includes(p) || p.chatEpoch !== chatEpoch) return
         if (fresh.runsPart && !(await completeRunIndex(p, fresh, chatEpoch))) return
         if (fresh.runsSame) {
           if (!p.snapshot?.runs || fresh.runsRevision !== p.snapshot.runsRevision)
@@ -949,7 +964,9 @@ function progressClockEnd(lastWorkAt, session) {
 function liveChats(p, previous) {
   const reports = new Map((p.snapshot?.runs || []).map((r) => [r.id, r]))
   const threads = p.snapshot?.chats || []
-  const rows = threads.concat([...reports.values()].filter((r) => !threads.some((q) => q.id === r.id)))
+  const known = new Set(threads.map((t) => t.id))
+  const rows = threads.concat([...reports.values()].filter((r) => !known.has(r.id)))
+  const folders = new Map(Object.entries(p.snapshot?.chatGit || {}))
   return rows.map((t) => {
     const r = reports.get(t.id),
       id = p.host + '.' + t.id,
@@ -958,6 +975,7 @@ function liveChats(p, previous) {
       hasProfile = !!t.profile
     const choice = hasProfile ? chatChoice(p, t) : {}
     if (hasProfile && old?.loaded > t.rev) t = { ...t, ...old.lastSession }
+    const git = t.cwd ? folders.get(t.cwd) ?? t.git : null
     const preferences = old?.profile === t.profile ? old : null
     const changed = old?.rev !== (r?.rev || 0)
     const askedAt = r?.asked || r?.updated || (changed ? time : old?.asked || time)
@@ -973,8 +991,8 @@ function liveChats(p, previous) {
       title: org(p).aliases?.[t.id] || t.title,
       project: t.project || '',
       cwd: t.cwd || '',
-      git: t.cwd ? t.git : null,
-      branch: t.cwd ? t.git?.current || t.branch || '' : p.snapshot?.git?.current || t.branch || '',
+      git,
+      branch: t.cwd ? git?.current || t.branch || '' : p.snapshot?.git?.current || t.branch || '',
       provider: t.agent || 'Riff',
       account: 0,
       group: t.group,
@@ -1054,14 +1072,16 @@ function liveChats(p, previous) {
     }
   })
 }
-function typedMessages(c, groups) {
+function typedMessages(c, groups, viewport) {
   const outgoing = outgoingBubbles(c)
   if (c.local)
     return c.fromChat
       ? branchNote(c) + '<div class="agent-text">' + esc(c.inherited) + '</div>' + outgoing
       : outgoing || `<div class="new-agent">${agentIcon(c.provider, 36)}<h2>${esc(c.provider)}</h2><p>${esc(c.hostLabel)}${c.project ? ' · ' + esc(c.project) : ''}</p></div>`
   const opening = !outgoing && c.loaded == null && !c.messages.length && !c.older?.length && !hasHistoryGap(c)
-  const content = opening ? openingHistory(c) : historyNotice(c) + messageHistory(c, groups)
+  const messages = opening ? openingHistory(c) : messageHistory(c, groups, viewport)
+  const content = (viewport?.range?.before ? '' : historyNotice(c)) + messages
+  if (viewport?.range?.after) return content
   if (!outgoing && !content && c.status === 3 && !c.fromChat && !c.permission && c.view !== 'myness')
     return `<div class="history-status" role="status">${tr("В чате пока нет сообщений")}</div>`
   return (
@@ -1096,9 +1116,19 @@ async function loadBody(c, watch = false) {
   if (c.bodyRetryAt > Date.now()) return
   const p = ls.peers.find((p) => p.host === c.hostId)
   if (!p || p.offline) return
-  const pending = (p.pendingBodies ??= new Set())
-  if (pending.has(c.id)) return
-  pending.add(c.id)
+  const pending = (p.pendingBodies ??= new Map())
+  if (pending.has(c.id)) return pending.get(c.id)
+  const read = readBody(p, c, watch)
+  pending.set(c.id, read)
+  try {
+    await read
+  } finally {
+    pending.delete(c.id)
+    if (current()?.id === c.id) loadHistory(current())
+  }
+}
+async function readBody(p, c, watch) {
+  const epoch = p.chatEpoch
   try {
     const before = c.messages,
       cursor = c.cursor
@@ -1117,10 +1147,11 @@ async function loadBody(c, watch = false) {
     if (r.same && c.loaded != null) return
     if (r.skip > 0 && (!before || r.skip !== before.length || r.skip !== cursor?.count))
       r = await rpc(p, { type: 'chat', id: c.remote })
-    const active = ls.runs.find((a) => a.id === c.id)
-    if (!active || !ls.peers.includes(p)) return
+    if (!ls.peers.includes(p) || epoch !== p.chatEpoch) return
     if (r.session?.id !== c.remote || !Array.isArray(r.messages)) throw Error('Invalid chat reply')
-    if (r.session.rev <= (active.loaded ?? -1)) return
+    if (!(await bridgeRotation(p, c, r, epoch))) return
+    const active = ls.runs.find((a) => a.id === c.id)
+    if (!active || epoch !== p.chatEpoch || !ls.peers.includes(p) || r.session.rev <= (active.loaded ?? -1)) return
     const messages = messageDelta(before, cursor, r)
     if (!messages) return
     advanceArchive(active, r.session, r.firstPage, r.history)
@@ -1179,9 +1210,6 @@ async function loadBody(c, watch = false) {
       active.bodyRetryAt = Date.now() + 5000
       liveMessages(active)
     } else if (!watch) toast(tr("Не удалось получить историю с Мака"))
-  } finally {
-    pending.delete(c.id)
-    if (current()?.id === c.id) loadHistory(current())
   }
 }
 async function sendTurn(c, immediate = {}) {

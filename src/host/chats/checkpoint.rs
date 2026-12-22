@@ -137,3 +137,51 @@ impl Chats {
         vault.write(&task.session.id, &data)
     }
 }
+
+#[test]
+fn restart_preserves_more_than_256_conversations_and_releases_slots() {
+    use crate::host::{Host, Options};
+    use serde_json::json;
+    let temp = tempfile::tempdir().unwrap();
+    let open = || {
+        let opt = Options {
+            root: temp.path().into(),
+            state: temp.path().into(),
+            panels: None,
+            name: "Test".into(),
+            devices: false,
+            desktop: None,
+            quotas: false,
+            profiles: vec![],
+            scanner: None,
+        };
+        let (mut host, mut codes) =
+            Host::create(opt, "127.0.0.1:6789".parse().unwrap(), 1).unwrap();
+        host.remember([8; 32], &mut codes, false, false).unwrap();
+        host
+    };
+    let host = open();
+    for i in 0..300 {
+        let mut t = Task::default();
+        t.session.id = format!("chat-{i}");
+        t.session.parent = (i != 0).then(|| "chat-0".into());
+        t.session.status = if i == 299 { "working" } else { "done" };
+        t.session.push("assistant", &format!("answer {i}"), false);
+        t.session.requests.push_back(format!("request-{i}"));
+        host.chats.write_checkpoint(&mut t).unwrap();
+    }
+    drop(host);
+    let host = open();
+    assert_eq!(host.chats.list().len(), 300);
+    for i in [0, 254, 255, 256, 298, 299] {
+        let reply = host.chats.read(&format!("chat-{i}"), &json!({})).unwrap();
+        assert_eq!(reply["messages"][0]["text"], format!("answer {i}"));
+    }
+    let all = host.chats.0.lock().unwrap();
+    assert_eq!(all["chat-299"].session.status, "error");
+    assert_eq!(
+        all["chat-256"].session.requests.front().unwrap(),
+        "request-256"
+    );
+    assert_eq!(super::worker_slots(&all, 12), 12);
+}

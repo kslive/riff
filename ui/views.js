@@ -306,7 +306,7 @@ function draw() {
   if (s.voice || assistantState.listening) animateVoice()
   const real = $('.real-thread')
   if (real && c) {
-    paintMessages(real, c)
+    paintMessages(real, c, before)
     updateJobs(c)
   }
   overlay()

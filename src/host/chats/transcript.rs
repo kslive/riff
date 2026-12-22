@@ -138,7 +138,12 @@ impl Chats {
                 .context("unknown message page")?;
             drop(all);
             if history {
-                return history_block(first, n, |page| self.archived_page(id, page));
+                // A scrolling client needs only a few screens. Leave the
+                // rotation delta and the default for older clients unchanged.
+                let count = req["maxPages"].as_u64().unwrap_or(128).clamp(1, 128);
+                return history_block(first.max(n.saturating_sub(count - 1)), n, |page| {
+                    self.archived_page(id, page)
+                });
             }
             return Ok(json!({"page":n,"messages":self.archived_page(id, n)?}));
         }

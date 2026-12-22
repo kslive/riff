@@ -3,6 +3,68 @@
 function hasHistoryGap(c) {
   return c?.page >= (c?.firstPage || 1)
 }
+// Keep real, overlapping rows on screen. A fling can reach the end of the
+// current window before the next animation frame. There must still be text
+// there, even if a remote page is slow.
+const historyRows = 300
+const historyStep = 120
+function historyRange(viewport, c, base, starts) {
+  const { previous, position, shift } = viewport
+  const last = Math.max(0, starts.length - historyRows)
+  let from = last
+  if (previous && position && !position.bottom && position.room === c.id) {
+    const indexOf = (absolute) => {
+      let a = 0, b = starts.length
+      while (a < b) {
+        const i = (a + b) >> 1
+        if (base + starts[i] < absolute) a = i + 1
+        else b = i
+      }
+      return a
+    }
+    const prior = indexOf(previous.first)
+    if (shift) from = prior + shift
+    else {
+      // The visible row may have moved by thousands of positions in an
+      // old server's single reply. Its absolute wire position never changes.
+      const key = position.msg || ''
+      const number = key.startsWith(c.id + '-') ? Number(key.slice(c.id.length + 1)) : NaN
+      const anchor = Number.isSafeInteger(number) ? indexOf(number) : prior
+      if (previous.after) from = prior
+      if (base < previous.base && !previous.before) from = Math.min(from, prior - historyStep)
+      if (anchor < from || anchor >= from + historyRows) from = anchor - historyStep
+    }
+    from = Math.min(last, Math.max(0, from))
+  }
+  const to = Math.min(starts.length, from + historyRows)
+  viewport.range = { first: base + (starts[from] || 0), base, before: from > 0, after: to < starts.length }
+  return [from, to]
+}
+function showNewest(view, c) {
+  const body = view.querySelector('.real-thread')
+  if (!c || body?.__chat !== c.id) return
+  paintMessages(body, c, null)
+  syncVisuals()
+}
+function nearHistoryStart(view) {
+  return view.scrollTop <= Math.max(480, view.clientHeight * 2)
+}
+function scheduleHistory(view) {
+  if (!s.live || s.assistant || view.__historyFrame || !view.querySelector('.real-thread')) return
+  view.__historyFrame = requestAnimationFrame(() => {
+    view.__historyFrame = 0
+    if (!view.isConnected || s.assistant || !s.live) return
+    const body = view.querySelector('.real-thread')
+    const c = current()
+    if (!c || body?.__chat !== c.id || view.__room !== c.id) return
+    const range = body.__range
+    if (nearHistoryStart(view)) {
+      if (range?.before) showHistory(c, -historyStep)
+      else if (hasHistoryGap(c)) loadHistory(c)
+    } else if (range?.after && endDistance(view) < view.clientHeight * 2)
+      showHistory(c, historyStep)
+  })
+}
 // The selected Mac's snapshot is already local. Never borrow the previous
 // chat's messages, even while the first read is still in flight.
 function openingHistory(c) {
@@ -47,6 +109,36 @@ function historyStart(block, page, first) {
     return 0
   return from
 }
+// A busy Mac can flush more than the entire recent window while a read is
+// in flight. Its delta then contains only the newest part of the rotation.
+// Bridge the gap before publishing the new cursor. Older hosts may return
+// a block that overlaps the previous archive, so trim by absolute position.
+async function bridgeRotation(p, c, reply, epoch) {
+  const first = (c.lastSession?.pages ?? -1) + 1
+  const moved = (reply.session.archived || 0) - (c.archived || 0)
+  const last = reply.session.pages || 0
+  if (!first || last < first || moved <= c.messages.length || c.page === undefined) return true
+  const floor = reply.firstPage || 1
+  if (floor > first || current()?.id !== c.id || s.assistant) return true
+  const blocks = []
+  let page = last
+  while (page >= first) {
+    let part = page === last ? reply.history : null
+    if (!part) part = await rpc(p, {
+      type: 'chat', id: c.remote, history: true, page, maxPages: page - first + 1,
+    })
+    if (p.chatEpoch !== epoch || !ls.peers.includes(p) || current()?.id !== c.id || s.assistant)
+      return false
+    const from = historyStart(part, page, floor)
+    if (!from) throw Error('Invalid history rotation')
+    blocks.push(part.messages)
+    page = from - 1
+  }
+  const messages = blocks.reverse().flat()
+  if (messages.length < moved) throw Error('Incomplete history rotation')
+  reply.history = { page: last, fromPage: first, messages: messages.slice(-moved) }
+  return true
+}
 function advanceArchive(c, session, first, block) {
   const archived = session.archived || 0,
     moved = archived - (c.archived || 0)
@@ -55,7 +147,7 @@ function advanceArchive(c, session, first, block) {
   if (from && from === c.lastSession?.pages + 1 && block.messages.length === moved && c.page !== undefined) {
     // The host has the final, possibly amended text of the rows it flushed.
     c.older = (c.older || []).concat(block.messages)
-  } else if (moved > 0 && moved < c.messages.length && c.page !== undefined) {
+  } else if (moved > 0 && moved <= c.messages.length && c.page !== undefined) {
     // When the server flushes complete rows that we already have, keep
     // them locally. Don't discard an in-flight read of the older prefix.
     c.older = (c.older || []).concat(c.messages.slice(0, moved))
@@ -70,23 +162,32 @@ function advanceArchive(c, session, first, block) {
   }
   c.archived = archived
 }
-function showHistory(c) {
+function showHistory(c, shift = 0) {
   const body = $('.real-thread')
   if (body?.__chat !== c.id || s.assistant) return
   const view = body.parentElement
   const position = savePosition(view)
   const height = view.scrollHeight
-  paintMessages(body, c)
+  paintMessages(body, c, position, shift)
   syncVisuals()
   // At scrollTop zero the first row can be the loading notice. A group
   // of tool calls can also grow across the boundary and change its key.
-  if (!position.bottom && !position.node?.isConnected) position.top += view.scrollHeight - height
+  if (!shift && !position.bottom && !position.node?.isConnected) position.top += view.scrollHeight - height
   restorePosition(view, position, c)
+}
+function needsHistory(c) {
+  const body = $('.real-thread')
+  if (body?.__chat !== c.id || body.__range?.before) return false
+  // Prefetch a short prefix once. More pages are demand-driven, even
+  // when loadBody is invoked repeatedly by an active provider.
+  return !c.older?.length || c.archived <= 240 || nearHistoryStart(body.parentElement)
 }
 async function loadHistory(c, retry = false) {
   if (!hasHistoryGap(c) || (c.historyError && !retry) || !s.live || s.assistant) return
+  if (!retry && !needsHistory(c)) return
   const host = ls.peers.find((p) => p.host === c.hostId)
   if (!host || host.offline || current()?.id !== c.id || $('.real-thread')?.__chat !== c.id) return
+  const epoch = host.chatEpoch
   const pending = (host.pendingHistory ??= new Set())
   if (pending.has(c.id)) return
   pending.add(c.id)
@@ -103,17 +204,19 @@ async function loadHistory(c, retry = false) {
       !s.assistant &&
       active?.id === c.id &&
       ls.peers.includes(host) &&
+      host.chatEpoch === epoch &&
       $('.real-thread')?.__chat === c.id
     )
       return active
   }
   try {
     let active = visible()
-    while (active && hasHistoryGap(active) && !host.offline) {
+    if (active && hasHistoryGap(active) && !host.offline) {
       const start = active.page
       let page = start
       const chunks = []
       const began = performance.now()
+      const maxPages = active.archived <= 240 ? 12 : 6
       // On older servers collect several pages before painting, rather
       // than moving the viewport once for every handful of tool events.
       let failed = false
@@ -122,6 +225,7 @@ async function loadHistory(c, retry = false) {
           type: 'chat',
           id: c.remote,
           page,
+          maxPages: maxPages - (start - page),
           history: true,
         }).catch(() => null)
         active = visible()
@@ -133,7 +237,7 @@ async function loadHistory(c, retry = false) {
         }
         page = from - 1
         chunks.push(part.messages)
-      } while (page >= active.firstPage && performance.now() - began < 150 && chunks.length < 128)
+      } while (page >= active.firstPage && performance.now() - began < 60 && start - page < maxPages)
       // Preserve pages already received if the next one is unavailable.
       if (chunks.length)
         active.older = chunks
@@ -150,6 +254,10 @@ async function loadHistory(c, retry = false) {
     pending.delete(c.id)
     // An unusually large burst may have rotated the entire recent window.
     const active = visible()
-    if (active && hasHistoryGap(active) && !active.historyError && !host.offline) loadHistory(active)
+    if (active && hasHistoryGap(active) && !active.historyError && !host.offline && needsHistory(active))
+      requestAnimationFrame(() => {
+        const latest = visible()
+        if (latest) loadHistory(latest)
+      })
   }
 }

@@ -334,6 +334,11 @@
   padding: 0 14px;
   height: 48px;
 }
+/* Keep a fast scroll inside the painted transcript while a peer sends
+   the next fragment, including at the rubber-band edge in WebKit. */
+.transcript:has(> .real-thread) {
+  overscroll-behavior-y: none;
+}
 .real-thread {
   gap: 10px;
   min-height: 100%;

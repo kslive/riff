@@ -305,7 +305,6 @@ impl Chats {
             return Ok(found(t));
         }
         ensure!(!all.contains_key(&chat), "Chat ID conflict");
-        ensure!(all.len() < super::MAX_SESSIONS, "Session limit reached");
         self.write_checkpoint(&mut task)?;
         let result = json!({"status":"imported","chat":chat,"title":task.session.title,"messages":count,
             "profile":profile.id,"folderRestored":opt.root.join(&task.session.cwd)==row.cwd,

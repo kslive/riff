@@ -103,7 +103,8 @@ impl Vault {
                 files.push(name.to_string())
             }
         }
-        ensure!(files.len() <= 256, "invalid chat directory");
+        // Every checkpoint has its own read bound. Completed conversations
+        // are durable and must remain loadable regardless of agent capacity.
         Ok(files)
     }
 }

@@ -3,6 +3,7 @@
   "license": "MIT",
   "private": true,
   "scripts": {
+    "test:scroll": "npm run build && node test/chat_history.mjs webkit && RIFF_ANDROID=1 node test/chat_history.mjs chromium && node test/long-scroll.mjs webkit && RIFF_ANDROID=1 node test/long-scroll.mjs chromium",
     "build": "node scripts/assemble.mjs",
     "release:art": "npm run build && node scripts/release-art.mjs",
     "release:page": "node scripts/releases.mjs",

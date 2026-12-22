@@ -208,6 +208,10 @@ async function changeQueue(c, action, nonce) {
   } catch (e) {
     toast(e.message || tr("Не удалось изменить очередь"))
   } finally {
+    // A poll sent before the action can still describe the previous
+    // queue. Read again after it completes before re-enabling the row.
+    const previous = p.pendingBodies?.get(c.id)
+    if (previous) await previous
     if (latest()) await loadBody(latest(), true)
     const updated = latest()
     if (updated) updated.queuePending = null

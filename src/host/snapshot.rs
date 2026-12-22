@@ -171,6 +171,93 @@ struct Names {
 // Leave space for the rest of the snapshot and the primary's routing envelope.
 // The transport itself still enforces the same maximum frame for every peer.
 const RUN_BATCH: usize = 1024 * 1024;
+// Keep the bytes of a page and the routing envelope inside the wire bound.
+// Finished sessions have their own revision so a streaming turn cannot
+// invalidate each older page before the client has a chance to read it.
+fn finished(row: &Value) -> bool {
+    matches!(row["status"].as_str(), Some("done" | "error"))
+}
+
+fn split_chats(result: &mut Value, sessions: Vec<Value>, paging: bool) -> Option<(String, Value)> {
+    if !paging {
+        result["chats"] = Value::Array(sessions);
+        return None;
+    }
+    let (past, live) = sessions.into_iter().partition(finished);
+    result["chats"] = Value::Array(live);
+    let past = Value::Array(past);
+    let revision = digest(&past);
+    result["pastRevision"] = json!(revision);
+    Some((revision, past))
+}
+
+fn include_past(result: &mut Value, req: &Value, revision: &str, past: Value) -> Result<()> {
+    if req["pastRevision"] == revision {
+        result["pastSame"] = json!(true);
+    } else {
+        let data = serde_json::to_vec(&past)?;
+        if data.len() > RUN_BATCH {
+            result["pastPart"] = run_batch(&data, 0, revision)?;
+        } else {
+            result["past"] = past;
+        }
+    }
+    Ok(())
+}
+
+fn past_page(sessions: Vec<Value>, part: &Value) -> Result<Value> {
+    let rows = Value::Array(sessions.into_iter().filter(finished).collect());
+    let revision = digest(&rows);
+    if part["revision"] != revision {
+        return Ok(json!({"changed":true}));
+    }
+    let offset = part["offset"].as_u64().context("missing chat offset")?;
+    run_batch(&serde_json::to_vec(&rows)?, offset.try_into()?, &revision)
+}
+
+#[test]
+fn paged_chat_index_survives_streaming_and_invalidates_after_deletion() {
+    let mut sessions = (0..4096)
+        .map(|i| {
+            json!({"id":format!("chat-{i}"),"status":if i%2==0 {"error"} else {"done"},
+            "lastPublic":"⭐".repeat(350),"updated":i})
+        })
+        .collect::<Vec<_>>();
+    let expected = sessions.clone();
+    sessions.push(json!({"id":"chat-active","status":"working","rev":1}));
+    let mut reply = json!({});
+    let (version, past) = split_chats(&mut reply, sessions.clone(), true).unwrap();
+    assert_eq!(reply["chats"].as_array().unwrap().len(), 1);
+    include_past(&mut reply, &json!({}), &version, past.clone()).unwrap();
+    let mut data = STANDARD
+        .decode(reply["pastPart"]["body"].as_str().unwrap())
+        .unwrap();
+    assert!(reply["pastPart"]["size"].as_u64().unwrap() > 4 * 1024 * 1024);
+    sessions.last_mut().unwrap()["rev"] = json!(2);
+    while data.len() < reply["pastPart"]["size"].as_u64().unwrap() as usize {
+        let part = past_page(
+            sessions.clone(),
+            &json!({"offset":data.len(),"revision":version}),
+        )
+        .unwrap();
+        assert_eq!(part["offset"], data.len());
+        data.extend(STANDARD.decode(part["body"].as_str().unwrap()).unwrap());
+    }
+    assert_eq!(
+        serde_json::from_slice::<Vec<Value>>(&data).unwrap(),
+        expected
+    );
+    let mut reuse = json!({});
+    include_past(&mut reuse, &json!({"pastRevision":version}), &version, past).unwrap();
+    assert_eq!(reuse, json!({"pastSame":true}));
+    assert!(past_page(sessions.clone(), &json!({"revision":version,"offset":1})).is_err());
+    sessions.remove(0);
+    assert_eq!(
+        past_page(sessions, &json!({"revision":version,"offset":0})).unwrap(),
+        json!({"changed":true})
+    );
+}
+
 fn run_batch(data: &[u8], offset: usize, revision: &str) -> Result<Value> {
     ensure!(
         offset < data.len() && offset.is_multiple_of(RUN_BATCH),
@@ -293,6 +380,9 @@ impl Cache {
 }
 impl Host {
     pub(super) fn snapshot(&self, req: &Value, indirect: bool) -> Result<Value> {
+        if let Some(part) = req.get("pastPart") {
+            return past_page(self.chats.list(), part);
+        }
         if let Some(page) = req.get("progressPage") {
             let key = page["id"].as_str().context("missing progress id")?;
             let history = self.snapshots.journal(&self.options.state)?;
@@ -336,7 +426,15 @@ impl Host {
                         .map(|p| self.checkout.snapshot(&p, busy))
                         .unwrap_or_default()
                 });
-                session["git"] = git.clone();
+                if req["chatPaging"] != true {
+                    // Legacy clients open the parent when selecting a child.
+                    // Avoid copying the full branch inventory into every child.
+                    session["git"] = if session["parent"].is_string() && git.is_object() {
+                        json!({"current":git["current"],"busy":git["busy"]})
+                    } else {
+                        git.clone()
+                    };
+                }
             }
         }
         let history = self.snapshots.journal(&self.options.state)?;
@@ -357,10 +455,16 @@ impl Host {
             "updates":self.updates.as_ref().map(|u|u.rows(false)),
             "usage":self.quotas.read(&self.options.state,self.options.quotas,false,&effective.profiles)
         });
-        result["chats"] = Value::Array(sessions);
+        if req["chatPaging"] == true {
+            result["chatGit"] = serde_json::to_value(folders)?;
+        }
+        let past = split_chats(&mut result, sessions, req["chatPaging"] == true);
         let revision = digest(&result);
         if req["since"] == revision {
             return Ok(json!({"same":true}));
+        }
+        if let Some((version, rows)) = past {
+            include_past(&mut result, req, &version, rows)?;
         }
         result["revision"] = Value::String(revision);
         if req["runsRevision"] == runs_revision {

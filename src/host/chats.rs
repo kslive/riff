@@ -32,7 +32,7 @@ use std::time::Duration;
 use turn::{Receipt, Turn};
 type StaticLabel = &'static str;
 
-const MAX_SESSIONS: usize = 256;
+const MAX_CONCURRENT_AGENTS: usize = 256;
 
 // All conversations, including coordinators, draw from the same host budget.
 // Preserve the previous eight host slots on smaller Macs and scale with the
@@ -40,7 +40,7 @@ const MAX_SESSIONS: usize = 256;
 fn agent_capacity() -> usize {
     std::thread::available_parallelism()
         .map_or(8, usize::from)
-        .clamp(8, MAX_SESSIONS)
+        .clamp(8, MAX_CONCURRENT_AGENTS)
 }
 
 /// Text without item IDs can only extend an adjacent chunk. Codex also
@@ -238,9 +238,7 @@ struct Task {
 // A worker holds a slot until its process has actually stopped. Use the same
 // live counts for discovery and admission, under the chat map lock.
 fn worker_slots(all: &BTreeMap<String, Task>, capacity: usize) -> usize {
-    capacity
-        .saturating_sub(all.values().filter(|task| task.running).count())
-        .min(MAX_SESSIONS.saturating_sub(all.len()))
+    capacity.saturating_sub(all.values().filter(|task| task.running).count())
 }
 struct Acp {
     client: StdioClient,
@@ -446,7 +444,6 @@ impl Chats {
         }
         ensure!(!journal::deleted(&base.state, id)?, "Chat was deleted");
         if !all.contains_key(id) {
-            ensure!(all.len() < MAX_SESSIONS, "session limit");
             // Older clients default to full access for every newly supported
             // profile. Require a deliberate choice on their first ACP turn.
             turn.confirm_initial_access = parent.is_none()
@@ -552,8 +549,7 @@ impl Chats {
             );
         }
         ensure!(
-            all.values().filter(|t| t.running).count() < agent_capacity()
-                || all.get(id).is_some_and(|t| t.running),
+            all.get(id).is_some_and(|t| t.running) || worker_slots(&all, agent_capacity()) > 0,
             "all agent slots busy"
         );
         let history = if !source.is_empty() {

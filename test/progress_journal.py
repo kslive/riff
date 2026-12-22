@@ -191,7 +191,7 @@ def check_large_index(root):
     seed = json.loads(path.read_bytes())[0]
     seed["events"].extend(dict(type="activity.add", id="A" + str(i), at=i, text="Б" * 300)
                           for i in range(14))
-    rows = [dict(seed, id=f"test{i}", status="done") for i in range(227)]
+    rows = [dict(seed, id=f"test{i}", status="done") for i in range(300)]
     path.write_bytes(encode(rows))
     assert path.stat().st_size > 2_000_000
     with ExitStack() as stack:
@@ -220,6 +220,8 @@ def check_large_index(root):
         rejected(mac, type="snapshot", runsPart=dict(revision=revision, offset=1))
         report(target, "other", "progress_start", title="Run", steps=["A"], total=1, minutes=[5])
         assert get(runsPart=dict(revision=revision, offset=0)) == {"changed": True}
+        current = json.loads(path.read_bytes())
+        assert current[0]["id"] == "other" and current[1:] == rows
     print("PASS multi-part index, UTF-8, revision race, legacy snapshot")
 
 
