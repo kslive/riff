@@ -6,6 +6,9 @@ use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
 const MAX_STEPS: usize = 64;
+// Match the Progress event reader. A revised total includes elapsed work,
+// which can already exceed a day when a long job is still running.
+const MAX_MINUTES: u64 = 100_000;
 const STATUSES: [&str; 5] = ["not_started", "working", "blocked", "done", "skipped"];
 
 #[derive(Serialize, Default, PartialEq)]
@@ -110,6 +113,7 @@ fn project(events: &[Value]) -> Vec<Ticket> {
 
 pub(super) fn view(run: &Run, now: u64) -> Value {
     let mut value = json!(run);
+    value["remainingAttachments"] = json!(run.remaining_attachments());
     let mut review = Vec::new();
     let mut plan = Vec::new();
     for t in tickets(run) {
@@ -135,15 +139,15 @@ pub(super) fn view(run: &Run, now: u64) -> Value {
 
 fn estimate(v: &Value) -> Result<u64> {
     v.as_u64()
-        .filter(|m| (1..=1440).contains(m))
-        .context("minutes must be whole numbers from 1 to 1440")
+        .filter(|m| (1..=MAX_MINUTES).contains(m))
+        .with_context(|| format!("minutes must be whole numbers from 1 to {MAX_MINUTES}"))
 }
 
 fn title(v: &Value) -> Result<&str> {
     v.as_str()
         .map(str::trim)
-        .filter(|t| !t.is_empty() && t.len() <= 320)
-        .context("each step needs a title of 1..320 bytes")
+        .filter(|t| !t.is_empty() && t.chars().count() <= 320)
+        .context("each step needs a title of 1..320 characters")
 }
 
 fn entries<'a>(v: &'a Value, name: &str) -> Result<&'a [Value]> {
@@ -374,7 +378,7 @@ pub(super) fn finish(r: &mut Run, now: u64) -> Result<()> {
 }
 
 pub(super) fn schema(t: &mut Value) {
-    let minutes = json!({"type":"integer","minimum":1,"maximum":1440});
+    let minutes = json!({"type":"integer","minimum":1,"maximum":MAX_MINUTES});
     let title = json!({"type":"string","minLength":1,"maxLength":320});
     let text = json!({"type":"string","minLength":1,"maxLength":640});
     let array = |items: Value, description: &str| json!({"type":"array","minItems":1,"maxItems":MAX_STEPS,"items":items,"description":description});
@@ -391,7 +395,7 @@ pub(super) fn schema(t: &mut Value) {
         t["inputSchema"]["required"] = json!(["note"]);
         let p = &mut t["inputSchema"]["properties"];
         p["step"]["description"] = json!("Optional sequential shortcut only. Number of completed steps from the start. Omit when using updates.");
-        p["minutes"] = array(json!({"type":["integer","null"],"minimum":1,"maximum":1440}),"Revise total minutes per existing step in order. Null keeps a value. Include time already spent.");
+        p["minutes"] = array(json!({"type":["integer","null"],"minimum":1,"maximum":MAX_MINUTES}),"Revise total minutes per existing step in order. Null keeps a value. Include time already spent.");
         p["updates"] = array(json!({"type":"object","additionalProperties":false,"required":["id"],"properties":{
             "id":{"type":"string","description":"Exact id from progress_read, e.g. T03"},
             "status":{"type":"string","enum":STATUSES},"title":title,"minutes":minutes,"stage":text,"note":text,
@@ -427,7 +431,7 @@ mod tests {
             json!([]),
             json!([1, 2]),
             json!([0, 5, 7]),
-            json!([2, 4, 1441]),
+            json!([2, 4, MAX_MINUTES + 1]),
         ] {
             let mut bad = new_plan();
             bad["minutes"] = v;

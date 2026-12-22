@@ -37,6 +37,14 @@ pub struct Run {
     pub answer: String,
     pub view: String,
 }
+
+impl Run {
+    fn remaining_attachments(&self) -> u64 {
+        64u64
+            .saturating_sub(self.results.saturating_sub(self.carried))
+            .min(512u64.saturating_sub(self.results))
+    }
+}
 pub fn id(v: &str) -> bool {
     !v.is_empty()
         && v.len() <= 64
@@ -67,10 +75,31 @@ pub fn load(dir: &Path) -> Result<Vec<Run>> {
 fn field(v: &Value, k: &str) -> Result<String> {
     let text = v[k].as_str().context("missing text")?.trim();
     ensure!(
-        !text.is_empty() && text.len() <= 640,
-        "text must be 1..640 bytes"
+        !text.is_empty() && text.chars().count() <= 640,
+        "{k} must be 1..640 characters"
     );
     Ok(text.to_owned())
+}
+
+// Store a letter on the wire, even for an agent that supplied a label.
+// Recommendations never select or answer an option for the user.
+fn recommendation(value: &Value, options: &[String]) -> Result<String> {
+    let text = value
+        .as_str()
+        .context("recommend must be an option letter or label")?
+        .trim();
+    if text.len() == 1 && (b'A'..b'A' + options.len() as u8).contains(&text.as_bytes()[0]) {
+        return Ok(text.to_owned());
+    }
+    let mut matched = options.iter().enumerate().filter(|(_, s)| s.trim() == text);
+    let (index, _) = matched.next().context(
+        "invalid recommendation. Use the option letter, starting at A, or the exact label",
+    )?;
+    ensure!(
+        matched.next().is_none(),
+        "ambiguous recommendation. Use the option letter"
+    );
+    Ok(((b'A' + index as u8) as char).to_string())
 }
 pub(super) fn lock(dir: &Path) -> Result<File> {
     let lock = OpenOptions::new()
@@ -233,8 +262,8 @@ pub fn change(dir: &Path, key: &str, op: &str, arg: &Value) -> Result<Value> {
                     .map(std::path::PathBuf::from)
                     .unwrap_or(std::env::current_dir()?);
                 ensure!(
-                    r.results.saturating_sub(r.carried) < 64 && r.results < 512,
-                    "attachment limit"
+                    r.remaining_attachments() > 0,
+                    "attachment limit reached (64 new files per plan, 512 per conversation). Existing results are preserved. Continue progress_report"
                 );
                 r.results += 1;
                 let id = format!("D{}", r.results);
@@ -261,21 +290,15 @@ pub fn change(dir: &Path, key: &str, op: &str, arg: &Value) -> Result<Value> {
                     (2..=5).contains(&r.options.len())
                         && r.options
                             .iter()
-                            .all(|s| !s.trim().is_empty() && s.len() <= 160),
-                    "invalid options"
+                            .all(|s| !s.trim().is_empty() && s.chars().count() <= 160),
+                    "invalid options. Supply 2..5 labels of 1..160 characters"
                 );
                 r.qid += 1;
                 r.asked = now;
                 let options:Vec<_>=r.options.iter().enumerate().map(|(i,name)|json!({"letter":((b'A'+i as u8) as char).to_string(),"label":name})).collect();
                 let mut event = json!({"type":"question.ask","at":now,"id":format!("Q{}",r.qid),"question":r.question,"title":r.title,"options":options,"mode":"work-around"});
-                if let Some(letter) = arg["recommend"].as_str() {
-                    ensure!(
-                        letter.len() == 1
-                            && letter.as_bytes()[0] >= b'A'
-                            && letter.as_bytes()[0] < b'A' + r.options.len() as u8,
-                        "invalid recommendation"
-                    );
-                    event["recommend"] = json!(letter);
+                if let Some(value) = arg.get("recommend") {
+                    event["recommend"] = json!(recommendation(value, &r.options)?);
                 }
                 r.events.push(event);
                 r.answer.clear();
@@ -482,8 +505,9 @@ fn tools_for(key: &str) -> Vec<Value> {
             }
             "progress_start" | "progress_report" => plan::schema(t),
             "progress_question" => {
-                t["inputSchema"]["properties"]["recommend"] =
-                    json!({"type":"string","pattern":"^[A-E]$"})
+                t["inputSchema"]["properties"]["options"]["items"] =
+                    json!({"type":"string","minLength":1,"maxLength":160});
+                t["inputSchema"]["properties"]["recommend"] = json!({"type":"string","minLength":1,"maxLength":160,"description":"Optional option letter (A is first, B is second) or an exact unique option label. The user decides."})
             }
             _ => (),
         }
@@ -532,6 +556,91 @@ pub fn serve(dir: &Path, key: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn unicode_limits_and_multiday_estimates_match_the_mcp_schema() {
+        let tmp = tempfile::tempdir().unwrap();
+        let call = |op, arg| agent_call(tmp.path(), "chat-unicode", op, &arg);
+        let title = "Я".repeat(640);
+        let step = "Ш".repeat(320);
+        let stage = "📦".repeat(640);
+        let start = json!({"title":title,"steps":[step],"total":1,"minutes":[1441]});
+        let mut too_long = start.clone();
+        too_long["steps"][0] = json!("Ш".repeat(321));
+        assert!(call("progress_start", too_long).is_err());
+        let r = call("progress_start", start).unwrap();
+        assert_eq!(r["title"], title);
+        assert_eq!(r["plan"][0]["title"], step);
+        assert_eq!(r["plan"][0]["minutes"], 1441);
+        let report = json!({"note":title,"minutes":[2880],"updates":[{"id":"T01","stage":stage}]});
+        let r = call("progress_report", report).unwrap();
+        assert_eq!(r["plan"][0]["stage"], stage);
+        assert_eq!(r["plan"][0]["minutes"], 2880);
+        let r = call(
+            "progress_report",
+            json!({"note":"Проверка","updates":[{"id":"T01","minutes":100000}]}),
+        )
+        .unwrap();
+        assert_eq!(r["plan"][0]["minutes"], 100000);
+        for bad in [
+            json!({"note":"📦".repeat(641)}),
+            json!({"note":"x","updates":[{"id":"T01","stage":"И".repeat(641)}]}),
+            json!({"note":"x","minutes":[100001]}),
+            json!({"note":"x","updates":[{"id":"T01","minutes":0}]}),
+        ] {
+            assert!(call("progress_report", bad).is_err());
+        }
+        assert_eq!(call("progress_read", Value::Null).unwrap()["rev"], r["rev"]);
+    }
+
+    #[test]
+    fn a_recommended_label_is_unambiguous_and_keeps_the_decision_open() {
+        let tmp = tempfile::tempdir().unwrap();
+        let call = |op, arg| agent_call(tmp.path(), "chat-question", op, &arg);
+        call(
+            "progress_start",
+            json!({"title":"Test","total":1,"steps":["A"],"minutes":[2]}),
+        )
+        .unwrap();
+        let ask = |options, rec| {
+            call(
+                "progress_question",
+                json!({"question":"Выбери","options":options,"recommend":rec}),
+            )
+        };
+        for (options, rec) in [
+            (json!(["Один", "Один"]), json!("Один")),
+            (json!(["Один", "Два"]), json!("Дв")),
+            (json!(["Один", "Два"]), json!("C")),
+            (json!(["Один", "Два"]), json!(2)),
+            (json!(["я".repeat(161), "Два"]), json!("B")),
+        ] {
+            assert!(ask(options, rec).is_err());
+        }
+        let label = "Д".repeat(160);
+        let q = ask(json!(["Первый", label]), json!(label)).unwrap();
+        assert_eq!(q["pendingQuestion"], "Q1");
+        assert_eq!(
+            q["events"].as_array().unwrap().last().unwrap()["recommend"],
+            "B"
+        );
+        assert_eq!(q["answer"], "");
+        assert!(call("answer", json!({"rev":q["rev"],"answer":label})).is_err());
+        let a = change(
+            tmp.path(),
+            "chat-question",
+            "answer",
+            &json!({"rev":q["rev"],"answer":label}),
+        )
+        .unwrap();
+        assert_eq!(a["answer"], label);
+        let q = ask(json!(["X", "Y"]), json!("A")).unwrap();
+        assert_eq!(q["pendingQuestion"], "Q2");
+        assert_eq!(
+            q["events"].as_array().unwrap().last().unwrap()["recommend"],
+            "A"
+        );
+    }
+
     #[test]
     fn no_cross_run_answers() {
         let tmp = tempfile::tempdir().unwrap();
