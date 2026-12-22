@@ -10,6 +10,7 @@
     "test:photos": "npm run build && cargo build --locked && RIFF_PHOTO_CHECK=1 node test/live.mjs webkit && RIFF_PHOTO_CHECK=1 RIFF_ANDROID=1 node test/live.mjs chromium",
     "test:uploads": "RIFF_LARGE_CHECK=1 npm run test:photos && python3 test/uploads.py target/debug/cove",
     "test": "npm run build && node --test test/*.test.mjs",
+    "test:cli": "npm run build && cargo build --locked && cargo test --locked --lib host::updates && RIFF_CLI_CHECK=1 node test/live.mjs webkit && RIFF_CLI_CHECK=1 RIFF_ANDROID=1 node test/live.mjs chromium",
     "test:mac": "npm test && cargo build --locked && swiftc mac/HostReplies.swift test/HostRepliesTest.swift -o out/test-host-replies && out/test-host-replies && npm run test:mac-alerts && npm run test:myness && node test/mac_suite.mjs",
     "test:folders": "npm run build && cargo build --locked && python3 test/folder_sync.py target/debug/cove && RIFF_FOLDER_SYNC=1 node test/live.mjs chromium && RIFF_FOLDER_SYNC=1 node test/live.mjs webkit",
     "test:progress": "npm run build && cargo build --locked && cargo test --locked --lib host::journal && python3 test/progress_journal.py target/debug/cove && python3 test/progress_parallel.py target/debug/cove && node test/progress-history.mjs webkit && node test/progress-history.mjs chromium && node test/progress_layout.mjs webkit && RIFF_ANDROID=1 node test/progress_layout.mjs chromium",
