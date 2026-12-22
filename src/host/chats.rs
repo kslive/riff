@@ -1290,9 +1290,11 @@ impl Launch {
             |e| {
                 self.observe_workers(adapter, e);
                 if adapter == "claude"
-                    && (e["parent_tool_use_id"].is_string() || e["agent_id"].is_string())
+                    && (e["parent_tool_use_id"].is_string()
+                        || e["agent_id"].is_string()
+                        || claude::background_result(e))
                 {
-                    return Ok(());
+                    return Ok(false);
                 }
                 if adapter == "codex" {
                     match e["type"].as_str() {
@@ -1342,11 +1344,11 @@ impl Launch {
                         let _ = super::usage::capture_claude(&self.state, &slot, e);
                     }
                     failure = claude::notice(e, failure);
-                    if claude::assistant_error(e)
-                        || e["type"] == "result" && e["is_error"] == true
-                        || e["message"]["model"] == "<synthetic>"
-                    {
-                        return Ok(());
+                    if claude::result_error(e) {
+                        return Ok(true);
+                    }
+                    if claude::assistant_error(e) || e["message"]["model"] == "<synthetic>" {
+                        return Ok(false);
                     }
                     self.claude_commands(e);
                     // A failed resume can emit a fresh, empty id. Keep the
@@ -1397,25 +1399,27 @@ impl Launch {
                             }
                         }
                     }
-                    if e["type"] == "result" && e["is_error"] != true {
+                    if e["type"] == "result" {
                         let window = e["modelUsage"]
                             .as_object()
                             .and_then(|m| m.values().next())
                             .and_then(|r| r["contextWindow"].as_u64());
                         self.usage(used, window);
                         if !output {
-                            push("assistant", e["result"].as_str().unwrap_or(""), Piece::New)
+                            let text = e["result"].as_str().unwrap_or("");
+                            push("assistant", text, Piece::New);
+                            output = !text.is_empty();
                         }
                         complete = true
                     }
                 }
-                Ok(())
+                Ok(complete)
             },
             confirm,
             stop,
         );
         if adapter == "claude" && (!complete || stream.is_err()) {
-            let note = if complete {
+            let note = if complete && output {
                 claude::EXIT
             } else {
                 failure.unwrap_or(claude::LOST)

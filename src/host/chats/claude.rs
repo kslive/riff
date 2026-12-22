@@ -1,4 +1,4 @@
-//! Only classify Claude diagnostics. Never forward provider errors, as these
+//! Classify Claude stream events. Never forward provider errors, as these
 //! can contain private excerpts of the request or account details.
 use serde_json::Value;
 
@@ -68,8 +68,31 @@ pub(super) fn assistant_error(event: &Value) -> bool {
         && (event["error"].is_string() || event["isApiErrorMessage"] == true)
 }
 
+// On --resume, Claude Code can finish a stopped background command before
+// processing stdin. Its empty result has no model turn or termination reason.
+// The same process will still need stdin for the real prompt and permissions.
+pub(super) fn background_result(e: &Value) -> bool {
+    e["type"] == "result"
+        && e["subtype"] == "success"
+        && e["is_error"] == false
+        && e["num_turns"] == 0
+        && e["duration_api_ms"].as_u64().unwrap_or(0) == 0
+        && e["stop_reason"].is_null()
+        && e["terminal_reason"].is_null()
+        && (e["result"].is_null() || e["result"] == "")
+        && e["errors"].as_array().is_none_or(Vec::is_empty)
+}
+
+pub(super) fn result_error(e: &Value) -> bool {
+    e["type"] == "result"
+        && (e["is_error"] == true
+            || e["subtype"]
+                .as_str()
+                .is_some_and(|s| s.starts_with("error_")))
+}
+
 pub(super) fn notice(event: &Value, prior: Option<&'static str>) -> Option<&'static str> {
-    if !(assistant_error(event) || event["type"] == "result" && event["is_error"] == true) {
+    if !(assistant_error(event) || result_error(event)) {
         return prior;
     }
     let details = [
@@ -90,6 +113,30 @@ pub(super) fn notice(event: &Value, prior: Option<&'static str>) -> Option<&'sta
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn only_a_zero_turn_background_ack_is_nonterminal() {
+        let ack = json!({"type":"result","subtype":"success","num_turns":0,
+            "is_error":false,"result":"","duration_api_ms":0,"stop_reason":null});
+        assert!(background_result(&ack));
+        for (key, value) in [
+            ("is_error", json!(true)),
+            ("num_turns", json!(1)),
+            ("duration_api_ms", json!(22)),
+            ("result", json!("answer")),
+            ("stop_reason", json!("end_turn")),
+            ("terminal_reason", json!("completed")),
+            ("subtype", json!("error_during_execution")),
+            ("errors", json!(["rate_limit"])),
+        ] {
+            let mut real = ack.clone();
+            real[key] = value;
+            assert!(!background_result(&real), "{key}");
+        }
+        assert!(!background_result(
+            &json!({"type":"result","is_error":false})
+        ));
+    }
+
     #[test]
     fn only_diagnostics_are_considered() {
         let text = json!({"type":"assistant","message":{"content":[{"text":"API Error: 429"}]}});

@@ -37,6 +37,19 @@ def test():
         run = next(r for r in request(client, type="snapshot")["runs"] if r["id"] == sid)
         assert run["total"] == 3
         print("PASS Claude interrupt, failed resume without leaking diagnostics, original session restored with a plan")
+        send("background")
+        messages = until(client, sid, "done")
+        assert messages[-1]["text"] == "ok-claude-check-background"
+        assert sum(m["text"] == "claude-check-background" for m in messages) == 1
+        assert send("background")["duplicate"]
+        send("background-limit")
+        assert "ограничении запросов" in until(client, sid, "error")[-1]["text"]
+        send("background-only")
+        messages = until(client, sid, "error")
+        assert "закрыл поток" in messages[-1]["text"]
+        assert "private-fixture" not in str(messages)
+        assert request(client, type="chat", id=sid, sessionId=True)["id"] == "local-1234567"
+        print("PASS background and child results keep stdin open, actual failure and missing final result stay visible")
 
 
 if __name__ == "__main__":

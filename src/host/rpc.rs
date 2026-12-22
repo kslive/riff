@@ -83,7 +83,7 @@ impl StdioClient {
         &mut self,
         interactive: Option<Value>,
         prompt: &str,
-        mut event: impl FnMut(&Value) -> Result<()>,
+        mut event: impl FnMut(&Value) -> Result<bool>,
         mut confirm: impl FnMut(&str, &Value) -> bool,
         cancel: &std::sync::atomic::AtomicBool,
     ) -> Result<()> {
@@ -120,8 +120,10 @@ impl StdioClient {
                     self.send(json!({"type":"control_response","response":reply}))?
                 }
                 Ok(item) => {
-                    event(&item)?;
-                    if structured && item["type"] == "result" {
+                    // Only the adapter can distinguish the main prompt's
+                    // terminal result from background or child results.
+                    let finished = event(&item)?;
+                    if structured && finished {
                         self.input.take();
                         break;
                     }

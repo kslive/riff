@@ -909,6 +909,29 @@ else:
                 sys.exit(0)
             assert args[args.index("--resume") + 1] == sid
             assert Path("graceful-interrupt").exists()
+            if text.startswith("claude-check-background"):
+                # Claude Code 2.1.355 replays a stopped background command before
+                # processing the SDK prompt. Neither result closes the main turn.
+                emit(type="system", subtype="task_notification", status="stopped",
+                     task_id="bfixture", session_id=sid)
+                emit(type="system", subtype="init", session_id=sid)
+                emit(type="result", subtype="success", is_error=False, result="",
+                     num_turns=0, stop_reason=None, session_id=sid, result_index=0)
+                if text == "claude-check-background-only":
+                    sys.exit(0)
+                if text == "claude-check-background-limit":
+                    emit(type="result", subtype="error_during_execution", is_error=True,
+                         num_turns=0, errors=["rate_limit private-fixture"])
+                    sys.exit(1)
+                emit(type="result", subtype="success", is_error=False, num_turns=1,
+                     agent_id="child", result="private-fixture")
+                emit(type="system", subtype="init", session_id=sid)
+                # stdin is needed for subsequent control requests. An early
+                # close loses even a fast answer that exits successfully.
+                emit(type="control_request", request_id="probe",
+                     request={"subtype": "unsupported-fixture"})
+                if not sys.stdin.readline():
+                    sys.exit(1)
             if text == "claude-check-error":
                 emit(type="assistant", session_id="unrelated", error="rate_limit",
                      message={"content":[{"type":"text","text":"private-fixture"}]})
