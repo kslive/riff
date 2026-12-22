@@ -28,7 +28,8 @@ export function dashboard(r, preferences = {}) {
     const unconfirmed = r.events[0].estimates !== 'explicit' &&
       !r.remote?.startsWith('chat-in-orca-') &&
       r.events.filter((e) => e.type === 'ticket.add' && !e.explicit).every((e) => e.estimateMin === 15)
-    const d = reduceProgress(
+    const now = new Date()
+    const { dashboard: d, validUntil } = reduceProgress(
       {
         events: r.events.map((event, i) => ({
           line: i + 1,
@@ -38,10 +39,9 @@ export function dashboard(r, preferences = {}) {
         })),
         issues: [],
       },
-      new Date(),
-    ).dashboard
-    // A terminal error is a known stop, even many hours later.
-    if (r.progressStatus === 2) d.stale = false
+      now,
+    )
+    d.validUntil = validUntil
     // An imported plan can be intentionally parked with unfinished steps.
     // A quiet archive isn't a stalled worker. Keep genuine stalls visible.
     if (
@@ -53,7 +53,7 @@ export function dashboard(r, preferences = {}) {
       !d.tickets.some((t) => t.status === 'working' || t.status === 'blocked')
     )
       d.stale = false
-    return projectTiming(d, r)
+    return projectTiming(d, r, now.getTime())
   }
   r = { ...r, status: r.progressStatus ?? r.status }
   const events = []
@@ -124,5 +124,8 @@ export function dashboard(r, preferences = {}) {
     push('run.finish', r.updated, {
       outcome: r.note || uiLabel('Готово', 'Done'),
     })
-  return projectTiming(reduceProgress({ events, issues: [] }, new Date()).dashboard, r)
+  const now = new Date()
+  const { dashboard: d, validUntil } = reduceProgress({ events, issues: [] }, now)
+  d.validUntil = validUntil
+  return projectTiming(d, r, now.getTime())
 }

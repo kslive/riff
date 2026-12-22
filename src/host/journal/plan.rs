@@ -214,6 +214,12 @@ fn edit(ticket: &mut Ticket, fields: &Value, now: u64, events: &mut Vec<Value>) 
             _ => anyhow::bail!("unknown step field"),
         }
     }
+    // A concurrent check-in can explicitly confirm an unchanged status.
+    // A shared activity line has no single ticket id in that case. Retain
+    // the timestamp without restarting the timer or copying a global note.
+    if fields["status"] == "working" && event.as_object().unwrap().len() == 3 {
+        event["checkIn"] = json!(true);
+    }
     if event.as_object().unwrap().len() > 3 {
         ticket.apply(&event);
         ensure!(
@@ -416,6 +422,41 @@ mod tests {
 
     fn new_plan() -> Value {
         json!({"title":"Build","steps":["Research","Build","Check"],"minutes":[3,24,7],"total":3})
+    }
+
+    #[test]
+    fn parallel_check_ins_preserve_elapsed_time_and_distinct_steps() {
+        let mut r = Run {
+            total: 3,
+            events: vec![json!({"type":"run.start","at":0,"estimates":"explicit"})],
+            ..Default::default()
+        };
+        start(&mut r, &new_plan(), 0).unwrap();
+        report(
+            &mut r,
+            &json!({"note":"Start two","updates":[
+            {"id":"T02","status":"working"},{"id":"T03","status":"working"}]}),
+            60_000,
+        )
+        .unwrap();
+        let prior = r.events.len();
+        report(
+            &mut r,
+            &json!({"note":"Two checks","updates":[
+            {"id":"T01","status":"working"},{"id":"T02","status":"working"}]}),
+            180_000,
+        )
+        .unwrap();
+        let ids = r.events[prior..]
+            .iter()
+            .filter(|e| e["checkIn"] == true)
+            .map(|e| e["id"].as_str().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(ids, ["T01", "T02"]);
+        let plan = view(&r, 240_000);
+        assert_eq!(plan["plan"][0]["elapsedMinutes"], 4);
+        assert_eq!(plan["plan"][1]["elapsedMinutes"], 3);
+        assert_eq!(plan["plan"][2]["elapsedMinutes"], 3);
     }
 
     #[test]

@@ -3,7 +3,10 @@ function runSignal(p = activeMac()) {
   const c = current()
   if (!c || p?.host !== c.hostId || c.local) return { state: 'empty', text: tr("Нет активного плана") }
   if (p?.offline) return { state: 'empty', text: tr("Нет связи") }
-  const hasPlan = c.hasProgress ?? Boolean(c.tickets?.length)
+  // A new turn can be running before its first plan arrives. The last
+  // completed report stays accessible in the panel, without a stale check.
+  const prior = c.live && c.status === 1 && c.progressStatus === 3
+  const hasPlan = !prior && (c.hasProgress ?? Boolean(c.tickets?.length))
   let summary
   if (hasPlan)
     try {
@@ -13,7 +16,7 @@ function runSignal(p = activeMac()) {
   const value = pct === null ? '' : pct + '%'
   const ask = c.status === 0 || !!c.permission
   const stuck = summary?.stuck?.length > 0
-  const done = pct === 100 || (!hasPlan && c.status === 3)
+  const done = !!summary?.run?.finished || pct === 100 || (!hasPlan && c.status === 3)
   const state = ask
     ? 'ask'
     : c.failed || stuck

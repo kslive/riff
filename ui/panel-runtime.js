@@ -127,6 +127,14 @@ function chat(r) {
   }
 }
 const dashboard = (r) => runDashboard(r, preferences)
+let lastDashboard
+function runSummary(r) {
+  const d = dashboard(r)
+  const summary = summarizeRun(chat(r), d)
+  if (summary && d.tickets.length && d.tickets.every((t) => t.status === 'skipped')) summary.allSkipped = true
+  if (summary && (r.progressStatus === 2 || r.progressStatus === 0)) summary.working = []
+  return summary
+}
 function childRows(r) {
   return data.runs
     .filter((child) => child.parent === r.id && child.hostId === r.hostId)
@@ -233,7 +241,7 @@ async function request(method, arg = {}) {
     }
     case 'dashboard.get': {
       if (!r) return { none: true, followed: followed() }
-      const version = JSON.stringify([
+      const key = JSON.stringify([
         r.id,
         r.rev,
         r.restoredPages,
@@ -243,16 +251,28 @@ async function request(method, arg = {}) {
         r.hasProgress,
         r.status,
         r.progressStatus,
+        r.status === 1 ? null : r.updated,
+        r.events?.length,
+        r.events?.at(-1)?.at,
         r.questionPending,
         r.answer,
         preferences,
       ])
-      if (version === arg.since) return { unchanged: true, version }
+      // Staleness and overdue warnings change even when no report arrives.
+      // Reuse a dashboard only until the reducer's next clock boundary.
+      const now = Date.now()
+      if (lastDashboard?.key === key && lastDashboard.version === arg.since &&
+          lastDashboard.at <= now && now < lastDashboard.until)
+        return { unchanged: true, version: arg.since }
+      const result = dashboard(r)
+      const until = result.validUntil ?? Infinity
+      const version = key + '|' + until
+      lastDashboard = { key, version, until, at: now }
       return {
         sessionId: r.id,
         hostId: remoteId(r),
         chat: chat(r),
-        dashboard: dashboard(r),
+        dashboard: result,
         configured: r.hasProgress !== false,
         panelOpened: true,
         file: 'progress.jsonl',
@@ -267,7 +287,7 @@ async function request(method, arg = {}) {
           ...m,
           runs: data.runs
             .filter((r) => r.hostId === m.id && r.hasProgress !== false)
-            .map((r) => summarizeRun(chat(r), dashboard(r)))
+            .map(runSummary)
             .filter(Boolean),
         })),
         at: Date.now(),

@@ -35,6 +35,17 @@ export function localPanel(path) {
     // Only the adapter carries Riff's timing policy. Keep the upstream
     // renderer pinned and fail the build if a replacement no longer fits.
     code = "import { forecast, elapsed } from '../../../../ui/progress-timing.js'\n" + code
+    // A settled plan can have only skipped tickets. No denominator remains.
+    code = replace(
+      code,
+      /tr\('\{0\} из \{1\}', run\.ticketsDone, run\.ticketsTotal\)/,
+      "run.allSkipped ? (language() === 'ru' ? 'Все шаги пропущены' : 'All steps skipped') : tr('{0} из {1}', run.ticketsDone, run.ticketsTotal)",
+    )
+    code = replace(
+      code,
+      /barHtml: ring\(run\.percent, 'mini'\),\s*val: formatPercentRu\(run\.percent\),/,
+      "barHtml: run.allSkipped ? undefined : ring(run.percent, 'mini'),\n      val: run.allSkipped ? undefined : formatPercentRu(run.percent),",
+    )
     code = replace(
       code,
       /    let stats = count\n[\s\S]*?\n    }\n    html \+= `<div class="hero-progress/,

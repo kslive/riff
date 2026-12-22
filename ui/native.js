@@ -933,6 +933,15 @@ function startAgent(p, profile, selection = {}) {
   draw()
   $('#draft')?.focus()
 }
+// A chat can end a turn without settling every step. Keep the plan available
+// for the next turn while stopping its clocks on every connected client.
+function progressLane(report, session, waiting) {
+  if (report?.status === 'done') return 3
+  if (waiting) return 0
+  if (report?.status === 'paused' ||
+      (report && session.profile && (session.status === 'done' || session.status === 'error'))) return 2
+  return 1
+}
 function liveChats(p, previous) {
   const reports = new Map((p.snapshot?.runs || []).map((r) => [r.id, r]))
   const threads = p.snapshot?.chats || []
@@ -1006,7 +1015,7 @@ function liveChats(p, previous) {
       progressTitle: r?.title,
       questionPending,
       questionRev: r?.questionRev,
-      progressStatus: r?.status === 'done' ? 3 : waiting ? 0 : r?.status === 'paused' ? 2 : 1,
+      progressStatus: progressLane(r, t, waiting),
       afterStop: r?.status === 'paused' && r.updated > t.updated
         ? r.events?.findLast((e) => e.type === 'activity.add' && e.at > t.updated)?.text
         : undefined,
@@ -1128,7 +1137,10 @@ async function loadBody(c, watch = false) {
     active.contextPct = r.session.contextPct
     active.failed = r.session.status === 'error'
     active.status = active.failed ? 2 : active.working ? 1 : active.questionPending ? 0 : 3
-    if (active.questionPending && !active.failed) active.progressStatus = active.working ? 1 : 0
+    if (active.hasProgress && active.progressStatus !== 3 && r.session.rev === active.turnRev) {
+      active.progressStatus = active.status === 0 ? 0 : active.working ? 1 : 2
+      if (!active.working) active.updated = Math.max(active.updated || 0, r.session.updated || 0)
+    }
     active.queued = r.session.queued || 0
     active.delivery = r.delivery
     active.queueItems = r.queue ?? (active.queued ? active.queueItems : [])

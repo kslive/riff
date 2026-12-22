@@ -39,7 +39,43 @@ export function forecast(tickets, now) {
   return { left: Math.ceil(left), parallel, blocked }
 }
 
-export function projectTiming(d, run) {
+// Only an explicit update for this ticket can reset its inactivity warning.
+// The upstream reducer omits estimate-only edits and repeated stages from
+// the ticket story. They still confirm work, without resetting elapsed time.
+function reconcileWarnings(d, run, now) {
+  const paused = run.progressStatus === 2 || run.progressStatus === 0
+  if (paused) d.stale = false
+  if (!d.stuck.length) return
+  const touched = new Map()
+  const interrupted = new Set()
+  for (const e of run.events || []) {
+    if (e.type !== 'ticket.update') continue
+    touched.set(e.id, e.at)
+    if (e.status) {
+      if (e.interruption) interrupted.add(e.id)
+      else interrupted.delete(e.id)
+    }
+  }
+  d.stuck = d.stuck.filter((v) => {
+    if (v.kind === 'blocked') return !interrupted.has(v.ticketId)
+    if (v.kind !== 'overdue') return true
+    if (paused || !(v.estimateMin > 0)) return false
+    const at = touched.get(v.ticketId)
+    if (!(at > Date.parse(v.since))) return true
+    const due = at + v.estimateMin * 60000 + 1
+    if (due > now) {
+      d.validUntil = Math.min(d.validUntil, due)
+      return false
+    }
+    v.since = new Date(at).toISOString()
+    return true
+  })
+  d.headline = d.headline.filter((part) => part.tone !== 'danger')
+  if (d.stuck.length) d.headline.push({ text: d.stuck.length + ' stuck', tone: 'danger' })
+}
+
+export function projectTiming(d, run, now = Date.now()) {
+  reconcileWarnings(d, run, now)
   if (run.live && run.status !== 1 && run.updated > 0) {
     for (const t of d.tickets) if (t.status === 'working') t.clockEnd = run.updated
   }
@@ -52,8 +88,7 @@ export function projectTiming(d, run) {
     p.percent = allDone ? 100 : Math.min(99, Math.round(credit / counted.length))
     p.totalMin = p.doneMin = 0
     for (const s of p.segments) s.estimateMin = 0
-    d.stuck = d.stuck.filter((v) => v.kind !== 'overdue' || v.estimateMin > 0)
   }
-  if (p.tookMin !== undefined) p.tookMin = activeTime(d.tickets, Date.now()) || undefined
+  if (p.tookMin !== undefined) p.tookMin = activeTime(d.tickets, now) || undefined
   return d
 }
