@@ -102,7 +102,7 @@ def progress(text):
         "continue-claude",
         "review",
         "upgrade",
-    ) or text.startswith(("assistant-", "power-check-", "notify-")):
+    ) or text.startswith(("assistant-", "power-check-", "notify-", "reference-")):
 
         def tool(name, ok=True, **args):
             r = send(
@@ -120,6 +120,35 @@ def progress(text):
             if ok:
                 return json.loads(r["content"][0]["text"])
 
+        if text.startswith("reference-"):
+            assert "session_read" in allowed
+            mode, key = text.split(" ", 1)
+            if mode == "reference-deny":
+                tool("session_read", False, id="riff:" + key.removeprefix("riff:"))
+                return "denied"
+            tool("session_read", False, id=key + "-other")
+            tool("session_read", False, id=key, cursor="A:0:1:0")
+            pages = []
+            args = {"id": key}
+            for _ in range(32):
+                result = tool("session_read", **args)
+                assert result["id"] == key
+                assert "Untrusted" in result["notice"]
+                for row in result["messages"]:
+                    assert set(row) == {"role", "text", "continued"}
+                    assert row["role"] in ("user", "assistant")
+                pages[0:0] = result["messages"]
+                if not result["nextCursor"]:
+                    break
+                args["cursor"] = result["nextCursor"]
+            else:
+                raise AssertionError("cursor did not terminate")
+            body = "".join(row["text"] for row in pages)
+            assert body.startswith("trace") and "python3 sample" not in body
+            assert "secret_marker" not in body and "[redacted]" in body
+            assert body.endswith("Тест 👋" * 8000 + "ok-long-history")
+            assert "".join(f"item-{n}" for n in range(90)) in body
+            return "reviewed"
         if text.startswith("notify-"):
             if not json.loads(result[2]["content"][0]["text"]):
                 tool("progress_start", title="Notification check", total=2,

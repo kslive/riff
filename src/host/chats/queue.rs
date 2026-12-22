@@ -14,6 +14,8 @@ pub(super) enum Priority {
 #[derive(Default)]
 pub(super) struct Dispatch {
     pub active: String,
+    pub references: Vec<String>,
+    pub provider_id: Option<String>,
     pub steer: bool,
     pub automatic: bool,
     pub power: crate::host::power::Intent,

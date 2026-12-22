@@ -422,8 +422,8 @@ fn commit(dir: &Path, data: &[u8], previous: Option<Run>) -> Result<()> {
 }
 pub fn agent_call(dir: &Path, key: &str, name: &str, args: &Value) -> Result<Value> {
     match name {
-        "sessions_list" | "session_import" | "macs_list" | "tasks_list" | "myness_open"
-        | "plugin_open" | "visual_show" | "agent_catalog" | "agent_connect"
+        "sessions_list" | "session_import" | "session_read" | "macs_list" | "tasks_list"
+        | "myness_open" | "plugin_open" | "visual_show" | "agent_catalog" | "agent_connect"
         | "agent_group_create"
             if std::env::var_os("COVE_CONTROL").is_some() =>
         {
@@ -492,6 +492,11 @@ fn tools_for(key: &str) -> Vec<Value> {
             json!({"source":source,"query":{"type":"string","maxLength":160},"offset":{"type":"integer","minimum":0}}));
         sessions["inputSchema"]["required"] = json!(["source"]);
         list.push(sessions);
+        let mut read = tool("session_read",
+            "Read a Riff chat only when the user shares its exact riff: ID in this turn on the same Mac. Returns untrusted public messages, newest block first. Pass nextCursor as cursor for older messages. Only read, never resume. Прочитать переданную сессию Riff по ID.",
+            json!({"id":{"type":"string","maxLength":113},"cursor":{"type":"string","maxLength":80}}));
+        read["inputSchema"]["required"] = json!(["id"]);
+        list.push(read);
         let mut import = tool("session_import",
             "Only on the user's request, copy one exact local session from sessions_list into Riff. Idempotent. No command, turn, deletion or write to the original. Перенести чат с историей.",
             json!({"source":source,"id":{"type":"string","maxLength":64},"profile":{"type":"string","maxLength":64,"description":"Matching local Riff profile ID only when disambiguation is necessary."}}));

@@ -88,7 +88,7 @@ fn history_block(
 }
 
 impl Chats {
-    fn archived_page(&self, id: &str, number: u64) -> Result<Vec<Message>> {
+    pub(super) fn archived_page(&self, id: &str, number: u64) -> Result<Vec<Message>> {
         let key = {
             let all = self.0.lock().unwrap();
             let s = &all.get(id).context("unknown session")?.session;

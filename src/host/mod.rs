@@ -609,12 +609,17 @@ impl Host {
                 let _guard = self.checkout.switching.lock().unwrap();
                 self.chats.submit_from(
                     device.split('.').next().unwrap_or_default(),
+                    &self.own_key(),
                     &self.options,
                     req,
                     None,
                     self.uploads.take(&device, req)?,
                 )
             }
+            Some("chat") if req["sessionId"] == true => self.chats.session_id(
+                &Preferences::load(&self.options)?.options(&self.options)?,
+                req["id"].as_str().context("missing session")?,
+            ),
             Some("chat") => self
                 .chats
                 .read(req["id"].as_str().context("missing session")?, req),

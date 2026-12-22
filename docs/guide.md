@@ -89,6 +89,14 @@ Open the model menu to see which speeds Codex offers for the selected account an
 
 When a turn fails, Riff shows the reason if the provider supplies a recognized error. Progress pauses the active step. Open saved results from the conversation and check the last actions before sending a new message. Riff never replays the interrupted request automatically.
 
+### Share a conversation with another agent
+
+Right-click a chat on Mac or long-press it on Android. Choose **Copy session ID**. Paste it into a message to another agent on the same Mac and ask the agent to read the conversation. Each chat has a distinct ID even when titles match.
+
+Update Riff on the Mac that owns the chats. The `session_read` tool can read user and assistant messages for this turn only. It excludes tool activity and file contents. Share the ID only with an agent you trust with that text. Paste it again to grant access on a later turn. Group chats stay within the same group.
+
+If a native ID is available, a separate action such as **Copy Codex ID** gives you the identifier for use in the provider's own client.
+
 ### Copy or delete a chat
 
 On Mac or Android, choose a chat on the Mac that stores your sessions. Ask the agent to “bring my open Project chats from Orca into Riff” or “copy the Notes chat from Paseo”. If multiple sessions have the same title, specify the open tab or the project. Finish the current turn in the source app first. You need a matching agent profile on that Mac.

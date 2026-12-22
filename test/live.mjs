@@ -80,6 +80,10 @@ try {
     await chat('chat-shared').click()
     await reply('ok-first')
     await wait(() => peer().via && current()?.remote === 'chat-shared' && current().loaded != null)
+    if (process.env.RIFF_SESSION_CHECK) {
+      const { verifySessionID } = await import('./session-id.mjs')
+      return verifySessionID({ page, click, mobile: false })
+    }
     if (process.env.RIFF_FOLDER_SYNC === '1') {
       const { verifyFolders } = await import('./folder-sync.mjs')
       return verifyFolders({ page, bridge, engine })

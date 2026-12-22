@@ -168,6 +168,7 @@ impl Launch {
                 task.dispatch.power = intent;
                 task.dispatch.power_source = message.power_source.clone();
             }
+            task.dispatch.references.extend(message.references());
             task.session.push_user(&message);
             task.set_receipt(nonce, "done", "");
         } else {
@@ -274,6 +275,7 @@ impl Launch {
             "provider returned original conversation"
         );
         *external = Some(id.to_owned());
+        self.observe_session_id(id);
         Ok(Acp {
             client,
             image_input: false,

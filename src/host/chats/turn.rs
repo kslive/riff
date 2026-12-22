@@ -15,6 +15,7 @@ pub(super) struct Receipt {
 }
 
 pub(super) struct Turn {
+    pub reference_host: String,
     pub power_source: String,
     pub target: Value,
     pub nonce: String,
@@ -89,6 +90,7 @@ impl Turn {
             }
         }
         Ok(Self {
+            reference_host: String::new(),
             power_source: String::new(),
             target: Value::Null,
             nonce: nonce.to_string(),

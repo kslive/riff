@@ -11,6 +11,7 @@
     "test:photos": "npm run build && cargo build --locked && RIFF_PHOTO_CHECK=1 node test/live.mjs webkit && RIFF_PHOTO_CHECK=1 RIFF_ANDROID=1 node test/live.mjs chromium",
     "test:uploads": "RIFF_LARGE_CHECK=1 npm run test:photos && python3 test/uploads.py target/debug/cove",
     "test": "npm run build && node --test test/*.test.mjs",
+    "test:session-id": "npm run build && cargo build --locked && python3 test/session_reference.py target/debug/cove && RIFF_SESSION_CHECK=1 node test/live.mjs webkit && RIFF_SESSION_CHECK=1 RIFF_ANDROID=1 node test/live.mjs chromium",
     "test:send": "npm run build && cargo build --locked && RIFF_SEND_CHECK=1 node test/live.mjs webkit && RIFF_SEND_CHECK=1 RIFF_ANDROID=1 node test/live.mjs chromium",
     "test:cli": "npm run build && cargo build --locked && cargo test --locked --lib host::updates && RIFF_CLI_CHECK=1 node test/live.mjs webkit && RIFF_CLI_CHECK=1 RIFF_ANDROID=1 node test/live.mjs chromium",
     "test:mac": "npm test && cargo build --locked && swiftc mac/HostReplies.swift test/HostRepliesTest.swift -o out/test-host-replies && out/test-host-replies && npm run test:mac-alerts && npm run test:myness && node test/mac_suite.mjs",

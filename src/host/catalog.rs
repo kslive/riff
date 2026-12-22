@@ -269,6 +269,7 @@ impl Catalog {
             "myness_open",
             "visual_show",
             "sessions_list",
+            "session_read",
             "agent_catalog",
             "agent_connect",
             "agent_group_create",

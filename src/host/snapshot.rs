@@ -449,7 +449,7 @@ impl Host {
         let inventory = self.snapshots.names(&effective);
         let mut result = json!({
             "power":1,"runsRevision":runs_revision,"progressPaging":true,"choiceSync":true,"chatDelete":true,
-            "folderSync":true,
+            "folderSync":true,"sessionIds":true,
             "attachmentLimit":workspace::MAX_INPUT,
             "remotes":self.primary.as_ref().filter(|_|!indirect).map(|p|p.list()),
             "assistant":if indirect{Value::Null}else{self.chats.dashboard(&self.options,req["assistant"]==true)},

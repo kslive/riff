@@ -362,21 +362,30 @@ function branchMenu(c) {
 }
 async function clipboardPut(text, done) {
   if (typeof text !== 'string') return
-  try {
-    if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text)
-    else {
-      const box = document.createElement('textarea')
+  let copied = false
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text)
+      copied = true
+    } catch { /* Some WebViews expose the API but reject local origins. */ }
+  }
+  if (!copied) {
+    const focus = document.activeElement
+    const box = document.createElement('textarea')
+    try {
+      box.style.cssText = 'position:fixed;opacity:0;pointer-events:none'
+      box.readOnly = true
       box.value = text
       document.body.appendChild(box)
       box.select()
-      const ok = document.execCommand('copy')
+      copied = document.execCommand('copy')
+    } catch { /* Report a failed copy below. */ }
+    finally {
       box.remove()
-      if (!ok) throw Error()
+      focus?.focus?.({preventScroll:true})
     }
-    toast(done || tr("Скопировано · ") + text)
-  } catch {
-    toast(tr("Не удалось скопировать"))
   }
+  toast(copied ? done || tr("Скопировано · ") + text : tr("Не удалось скопировать"))
 }
 function attachMenu(c) {
   return (

@@ -15,6 +15,7 @@ mod handoff;
 mod import;
 mod native_workers;
 mod queue;
+mod reference;
 mod transcript;
 mod turn;
 mod visual;
@@ -381,11 +382,12 @@ impl Chats {
         parent: Option<String>,
         uploaded: Option<super::workspace::Attachments>,
     ) -> Result<Value> {
-        self.submit_from("", opt, v, parent, uploaded)
+        self.submit_from("", "", opt, v, parent, uploaded)
     }
     pub(super) fn submit_from(
         &self,
         source: &str,
+        host: &str,
         opt: &Options,
         v: &Value,
         parent: Option<String>,
@@ -417,6 +419,11 @@ impl Chats {
             .context("profile unavailable")?;
         let mut turn = Turn::parse(opt, profile, v, parent.is_none(), uploaded)?;
         turn.power_source = source.to_owned();
+        // Only a paired client's original message can share another chat.
+        // Worker tasks, assistant jobs and reconstructed history cannot.
+        if parent.is_none() && !nonce.starts_with("job-") {
+            turn.reference_host = host.to_owned();
+        }
         let mut all = self.0.lock().unwrap();
         if let Some(ref parent) = parent {
             let root = all.get(parent).context("unknown coordinator")?;
@@ -707,6 +714,8 @@ impl Chats {
                 item.visuals.issued = 0;
                 item.dispatch = queue::Dispatch {
                     active: turn.nonce.clone(),
+                    references: turn.references(),
+                    provider_id: item.external.clone(),
                     power: turn.power_intent(),
                     power_source: turn.power_source.clone(),
                     steer: launch.profile.codex_server(),
@@ -929,6 +938,7 @@ impl Launch {
                 .to_owned();
             if loadable {
                 *external = Some(id.clone());
+                self.observe_session_id(&id);
             }
             (created, id)
         };
@@ -1278,7 +1288,12 @@ impl Launch {
                 }
                 if adapter == "codex" {
                     match e["type"].as_str() {
-                        Some("thread.started") => remember_id(external, &e["thread_id"]),
+                        Some("thread.started") => {
+                            remember_id(external, &e["thread_id"]);
+                            if let Some(id) = external.as_deref() {
+                                self.observe_session_id(id);
+                            }
+                        }
                         Some("item.completed") if e["item"]["type"] == "agent_message" => {
                             push(
                                 "assistant",
@@ -1319,7 +1334,14 @@ impl Launch {
                         let _ = super::usage::capture_claude(&self.state, &slot, e);
                     }
                     self.claude_commands(e);
-                    remember_id(external, &e["session_id"]);
+                    if external.as_deref() != e["session_id"].as_str()
+                        && e["session_id"].is_string()
+                    {
+                        remember_id(external, &e["session_id"]);
+                        if let Some(id) = external.as_deref() {
+                            self.observe_session_id(id);
+                        }
+                    }
                     if e["type"] == "assistant" {
                         let usage = &e["message"]["usage"];
                         used = usage["input_tokens"].as_u64().map(|n| {

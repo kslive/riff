@@ -203,6 +203,11 @@ impl Chats {
         if name == "progress_clock" {
             return Ok(json!(owner.session.progress_stopped_at));
         }
+        if name == "session_read" {
+            let turn = owner.dispatch.active.clone();
+            drop(all);
+            return self.read_reference(parent, &turn, arg);
+        }
         if matches!(name, "sessions_list" | "session_import") {
             ensure!(
                 owner.session.group.is_none(),
