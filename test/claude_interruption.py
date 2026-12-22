@@ -1,0 +1,43 @@
+"""Verify graceful cancellation, native session identity and private error notices."""
+from contextlib import ExitStack
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import time
+from network import link, machine
+from roundtrip import request, until
+
+
+def test():
+    with TemporaryDirectory() as tmp, ExitStack() as stack:
+        root = Path(tmp).resolve()
+        _, env, codes = machine(stack, root)
+        client, _ = link(stack, env, codes[0])
+        sid = "chat-interrupt-claude"
+
+        def send(key, **params):
+            return request(client, type="turn", id=sid, profile="claude", nonce=key,
+                           text="claude-check-" + key, **params)
+
+        send("hold")
+        end = time.monotonic() + 6
+        while request(client, type="chat", id=sid)["messages"][-1]["text"] != "working":
+            assert time.monotonic() < end
+            time.sleep(0.03)
+        send("error", interrupt=True, now="hold")
+        messages = until(client, sid, "error")
+        assert any("прерван новым сообщением" in m["text"] for m in messages)
+        assert "ограничении запросов" in messages[-1]["text"]
+        assert "private-fixture" not in str(messages)
+        assert request(client, type="chat", id=sid, sessionId=True)["id"] == "local-1234567"
+        assert send("error")["duplicate"]
+        send("lost")
+        assert "закрыл поток" in until(client, sid, "error")[-1]["text"]
+        send("resume")
+        assert until(client, sid, "done")[-1]["text"] == "ok-claude-check-resume"
+        run = next(r for r in request(client, type="snapshot")["runs"] if r["id"] == sid)
+        assert run["total"] == 3
+        print("PASS Claude interrupt, failed resume without leaking diagnostics, original session restored with a plan")
+
+
+if __name__ == "__main__":
+    test()

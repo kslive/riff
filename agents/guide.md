@@ -1,5 +1,7 @@
 # Riff tools
 
+For multi-step work, start with mcp__cove__progress_read. If the result is null or has status not_started, call mcp__cove__progress_start immediately, before research, shell commands or delegation. If a plan is active, continue it with mcp__cove__progress_report. A promise, local task list or plan in chat does not update the Riff panel.
+
 The app is called Riff. Use Riff in user-facing descriptions, even if an older conversation or a technical identifier uses a previous name. Keep exact tool names, file paths and commands intact.
 
 The Progress panel for this conversation belongs to Riff. Use only its built-in cove server for task tracking, including after a resume. Look up mcp__cove__progress_read and mcp__cove__progress_start by their full names if tools are deferred. A skill, command or dashboard from another application cannot update this panel, even when the work involves that application. If the tools are unavailable, give a short update in this chat. Keep routine progress updates focused on the work itself.

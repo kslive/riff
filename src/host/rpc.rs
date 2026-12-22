@@ -54,6 +54,31 @@ impl StdioClient {
             seq: 0,
         })
     }
+    // End the Claude turn through its control protocol before closing stdin.
+    // Drain in-flight output without accepting more tools or appending it to
+    // the next turn. Old clients can still be reaped by Drop after the bound.
+    fn interrupt_claude(&mut self) {
+        if self
+            .send(json!({"type":"control_request","request_id":"riff-stop",
+            "request":{"subtype":"interrupt"}}))
+            .is_err()
+        {
+            return;
+        }
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while let Some(left) = deadline.checked_duration_since(Instant::now()) {
+            let Ok(event) = self.replies.recv_timeout(left) else {
+                break;
+            };
+            if event["type"] == "result" {
+                break;
+            }
+            if event["type"] == "control_response" && event["response"]["request_id"] == "riff-stop"
+            {
+                self.input.take();
+            }
+        }
+    }
     pub fn stream(
         &mut self,
         interactive: Option<Value>,
@@ -70,10 +95,12 @@ impl StdioClient {
             input.write_all(prompt.as_bytes())?;
         }
         loop {
-            ensure!(
-                !cancel.load(std::sync::atomic::Ordering::Relaxed),
-                "cancelled"
-            );
+            if cancel.load(Ordering::Relaxed) {
+                if structured {
+                    self.interrupt_claude();
+                }
+                bail!("cancelled");
+            }
             match self.replies.recv_timeout(Duration::from_millis(250)) {
                 Ok(item) if structured && item["type"] == "control_request" => {
                     let id = &item["request_id"];

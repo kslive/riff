@@ -8,6 +8,14 @@ const EVENT_BYTES: usize = 12 * 1024;
 // Only the stdio agent receives this preview. The CLI, native clients and
 // explicitly requested archive pages continue to receive the original events.
 pub(super) fn for_agent(name: &str, args: &Value, mut value: Value) -> Result<Value> {
+    // A bare null looks like an empty or unavailable tool response in some
+    // clients. Keep the raw journal and UI unchanged until the agent starts.
+    if name == "progress_read" && value.is_null() {
+        return Ok(json!({
+            "status":"not_started","plan":[],
+            "guidance":"No Riff plan exists for this chat. For multi-step work or an explicit progress request, call progress_start now, before other work. Supply title, total, steps and minutes for each step. Then mark active steps working with progress_report by id. Quick replies need no plan."
+        }));
+    }
     if !name.starts_with("progress_") || value.is_null() {
         return Ok(value);
     }
@@ -102,6 +110,21 @@ fn window(mut value: Value, offset: &Value, cursor: Option<&Value>) -> Result<Va
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn empty_plan_guides_the_agent_without_creating_a_run() {
+        let empty = for_agent("progress_read", &json!({}), Value::Null).unwrap();
+        assert_eq!(empty["status"], "not_started");
+        assert_eq!(empty["plan"], json!([]));
+        assert!(empty["guidance"]
+            .as_str()
+            .unwrap()
+            .contains("progress_start"));
+        assert!(empty.get("id").is_none());
+        assert_eq!(
+            for_agent("other", &json!({}), Value::Null).unwrap(),
+            Value::Null
+        );
+    }
     #[test]
     fn large_replies_keep_the_live_plan_answer_and_last_result() {
         let start = json!({"type":"run.start","eventArchive":{"generation":4,"pages":5,"skip":7}});

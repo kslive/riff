@@ -7,6 +7,7 @@ mod approval;
 pub(super) mod assistant;
 mod checkpoint;
 mod choice;
+mod claude;
 mod codex;
 pub(crate) mod control;
 mod deletion;
@@ -1272,11 +1273,18 @@ impl Launch {
             }
             _ => bail!("unsupported provider"),
         }
-        let mut process = StdioClient::spawn(&mut cli)?;
+        let mut process = StdioClient::spawn(&mut cli).map_err(|error| {
+            if adapter == "claude" {
+                error.context(codex::UserFailure(claude::START))
+            } else {
+                error
+            }
+        })?;
         let mut complete = false;
         let mut output = false;
         let mut used = None;
-        process.stream(
+        let mut failure = None;
+        let stream = process.stream(
             interactive,
             &text,
             |e| {
@@ -1333,9 +1341,21 @@ impl Launch {
                         let slot = super::usage::claude::slot(&self.profile, self.slot);
                         let _ = super::usage::capture_claude(&self.state, &slot, e);
                     }
+                    failure = claude::notice(e, failure);
+                    if claude::assistant_error(e)
+                        || e["type"] == "result" && e["is_error"] == true
+                        || e["message"]["model"] == "<synthetic>"
+                    {
+                        return Ok(());
+                    }
                     self.claude_commands(e);
-                    if external.as_deref() != e["session_id"].as_str()
+                    // A failed resume can emit a fresh, empty id. Keep the
+                    // original session through retries and user interrupts.
+                    if external.is_none()
                         && e["session_id"].is_string()
+                        && (e["type"] == "assistant"
+                            || e["type"] == "result"
+                            || e["type"] == "system" && e["subtype"] == "init")
                     {
                         remember_id(external, &e["session_id"]);
                         if let Some(id) = external.as_deref() {
@@ -1393,7 +1413,19 @@ impl Launch {
             },
             confirm,
             stop,
-        )?;
+        );
+        if adapter == "claude" && (!complete || stream.is_err()) {
+            let note = if complete {
+                claude::EXIT
+            } else {
+                failure.unwrap_or(claude::LOST)
+            };
+            return Err(stream
+                .err()
+                .unwrap_or_else(|| anyhow::anyhow!("incomplete Claude turn"))
+                .context(codex::UserFailure(note)));
+        }
+        stream?;
         ensure!(complete, "incomplete agent turn");
         Ok(())
     }

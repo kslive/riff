@@ -150,7 +150,7 @@ def progress(text):
             assert "".join(f"item-{n}" for n in range(90)) in body
             return "reviewed"
         if text.startswith("notify-"):
-            if not json.loads(result[2]["content"][0]["text"]):
+            if json.loads(result[2]["content"][0]["text"]).get("status") == "not_started":
                 tool("progress_start", title="Notification check", total=2,
                      steps=["First", "Second"], minutes=[2, 3])
             if text == "notify-finish":
@@ -552,7 +552,7 @@ Riff.onState((choice,theme)=>{
         assert tool("worker_list")["availableSlots"] == capacity
         return "Получил три отчёта. У каждого агента свой диалог."
     state = json.loads(result[2]["content"][0]["text"])
-    if not state:
+    if state.get("status") == "not_started":
         send(
             [
                 {
@@ -894,6 +894,29 @@ else:
         emit(type="turn.completed")
     elif adapter == "claude":
         assert "--mcp-config" in args
+        if text.startswith("claude-check-"):
+            from pathlib import Path
+            guide = args[args.index("--append-system-prompt") + 1]
+            assert "mcp__cove__progress_start" in guide
+            if text == "claude-check-hold":
+                emit(type="system", subtype="init", session_id=sid)
+                emit(type="assistant", message={"content":[{"type":"text","text":"working"}]})
+                command = json.loads(sys.stdin.readline())
+                assert command["type"] == "control_request" and command["request"]["subtype"] == "interrupt"
+                Path("graceful-interrupt").touch()
+                emit(type="control_response", response={"request_id":command["request_id"],"subtype":"success"})
+                emit(type="result", is_error=True, result="private-fixture")
+                sys.exit(0)
+            assert args[args.index("--resume") + 1] == sid
+            assert Path("graceful-interrupt").exists()
+            if text == "claude-check-error":
+                emit(type="assistant", session_id="unrelated", error="rate_limit",
+                     message={"content":[{"type":"text","text":"private-fixture"}]})
+                emit(type="result", subtype="error_during_execution", session_id="unrelated",
+                     is_error=True, errors=["private-fixture"])
+                sys.exit(1)
+            if text == "claude-check-lost":
+                sys.exit(1)
         assert set(json.loads(args[args.index("--mcp-config") + 1])["mcpServers"]) == {
             "cove",
             "fixture",
