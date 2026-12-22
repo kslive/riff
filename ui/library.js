@@ -345,32 +345,6 @@ function riffSessionId(p, c) {
       c.remote.startsWith('chat-hub-')) return ''
   return 'riff:' + p.host + '.' + c.remote
 }
-let sessionMenu
-async function loadNativeId(p, c) {
-  const menu = sessionMenu = { id: riffSessionId(p, c) }
-  if (!menu.id || !p.snapshot?.sessionIds || p.offline || p.retrying) return
-  menu.loading = true
-  try {
-    const data = await rpc(p, { type: 'chat', id: c.remote, sessionId: true })
-    if (data?.profile !== c.profile || typeof data?.id !== 'string' || !/^[\w.-]{1,64}$/.test(data.id) ||
-        !['Codex', 'Claude', 'OMP', 'Kimi'].includes(data.provider)) return
-    menu.native = data
-  } catch {
-    // The stable Riff ID remains available if the provider ID cannot be read.
-  } finally {
-    menu.loading = false
-    if (sessionMenu === menu && s.popup === 'chatMenu' && s.organizingChat === c.id) overlay()
-  }
-}
-function nativeIdRow(id, profile) {
-  if (!id || sessionMenu?.id !== id || sessionMenu.loading === undefined) return ''
-  const native = sessionMenu.native
-  if (native && native.profile === profile)
-    return line('lib-copy-native', 'copy', tr("Скопировать ID {0}", native.provider))
-  // Keep the delete action at the same position throughout the lookup.
-  const label = sessionMenu.loading ? tr("Загружаю ID агента…") : tr("ID агента недоступен")
-  return `<button class="line" disabled>${icon('copy')}<span class="grow">${esc(label)}</span></button>`
-}
 function libraryMenu(which) {
   const p = macs().find((m) => m.host === s.organizing)
   if (!p) return noMac()
@@ -388,7 +362,6 @@ function libraryMenu(which) {
       line('lib-pin', pinnedChat(c) ? 'pin-off' : 'pin', pinnedChat(c) ? tr("Открепить") : tr("Закрепить")) +
       line('lib-move', 'folder-open', tr("Переместить"), icon('chevron-right', 14)) +
       (id ? '<hr>' + line('lib-copy-session', 'copy', tr("Скопировать ID сессии")) : '') +
-      nativeIdRow(id, c.profile) +
       '<hr>' +
       line('lib-delete', 'trash-2', tr("Удалить чат"), '', 'delete-chat')
     )
@@ -565,18 +538,10 @@ async function libraryAction(a, node) {
       s.organizingChat = v
       s.folderId = ''
       s.popup = 'chatMenu'
-      loadNativeId(hostOf(chat), chat)
-    } else if (k === 'lib-copy-session' || k === 'lib-copy-native') {
+    } else if (k === 'lib-copy-session') {
       const ref = riffSessionId(p, c)
-      if (!ref || s.popup !== 'chatMenu' || sessionMenu?.id !== ref) return
-      const native = k === 'lib-copy-native'
-      const data = sessionMenu.native
-      if (native && (!data || c.profile !== data.profile)) return
-      const value = native ? data.id : ref
-      const result = clipboardPut(value, native
-        ? tr("ID {0} скопирован", data.provider)
-        : tr("ID скопирован. Вставь в другой чат на {0}", p.name))
-      sessionMenu = null
+      if (!ref || s.popup !== 'chatMenu') return
+      const result = clipboardPut(ref, tr("ID скопирован. Вставь в другой чат на {0}", p.name))
       hidePopup()
       return result
     } else if (k === 'lib-delete-accept') {
