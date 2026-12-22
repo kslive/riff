@@ -21,6 +21,10 @@ struct Ticket {
     #[serde(skip_serializing_if = "Option::is_none")]
     stage: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    note: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    detail: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     progress: Option<u64>,
     #[serde(skip)]
     since: u64,
@@ -57,11 +61,18 @@ impl Ticket {
         if let Some(s) = e["stage"].as_str() {
             self.stage = (!s.is_empty()).then(|| s.to_owned());
         }
+        if let Some(s) = e["note"].as_str() {
+            self.note = (!s.is_empty()).then(|| s.to_owned());
+        }
+        if let Some(s) = e["detail"].as_str() {
+            self.detail = (!s.is_empty()).then(|| s.to_owned());
+        }
         if e.get("progress").is_some() {
             self.progress = e["progress"].as_u64();
         }
         if self.settled() {
             self.progress = None;
+            self.detail = None;
         }
     }
 }
@@ -75,6 +86,20 @@ fn tickets(run: &Run) -> Vec<Ticket> {
 
 pub(super) fn same_plan(before: &[Value], after: &[Value]) -> bool {
     project(before) == project(after)
+}
+
+// The count alone is ambiguous after parallel or out-of-order work. Use
+// the same rule for tool guidance and validation to avoid a failed write.
+fn sequential(list: &[Ticket], completed: u64) -> bool {
+    list.iter().enumerate().all(|(i, t)| {
+        if i < completed as usize {
+            t.settled()
+        } else if i == completed as usize {
+            matches!(t.status.as_str(), "working" | "not_started")
+        } else {
+            t.status == "not_started"
+        }
+    })
 }
 
 fn project(events: &[Value]) -> Vec<Ticket> {
@@ -116,7 +141,11 @@ pub(super) fn view(run: &Run, now: u64) -> Value {
     value["remainingAttachments"] = json!(run.remaining_attachments());
     let mut review = Vec::new();
     let mut plan = Vec::new();
-    for t in tickets(run) {
+    let rows = tickets(run);
+    if run.detailed && run.status != "done" && !sequential(&rows, run.step) {
+        value["updateGuidance"] = json!("Parallel or out-of-order plan. Omit step. Send updates with exact ids and statuses. Only finish when all steps are done or explicitly skipped.");
+    }
+    for t in rows {
         let mut item = json!(t);
         let spent = t.elapsed(now);
         item["elapsedMinutes"] = json!(spent / 60000);
@@ -317,16 +346,9 @@ pub(super) fn report(r: &mut Run, arg: &Value, now: u64) -> Result<()> {
             // The prefix shortcut must never close an unrelated active ticket.
             if step > r.step {
                 ensure!(
-                    list.iter().enumerate().all(|(i, t)| {
-                        if i < r.step as usize {
-                            t.settled()
-                        } else if i == r.step as usize {
-                            matches!(t.status.as_str(), "working" | "not_started")
-                        } else {
-                            t.status == "not_started"
-                        }
-                    }),
-                    "this plan is not sequential. Use updates with exact step ids"
+                    sequential(&list, r.step),
+                    "this plan is not sequential. Omit step. Use progress_report updates with exact step ids from progress_read. Working or blocked: {}",
+                    list.iter().filter(|t| matches!(t.status.as_str(),"working"|"blocked")).map(|t|t.id.as_str()).collect::<Vec<_>>().join(", ")
                 );
                 for t in &mut list[r.step as usize..step as usize] {
                     let update = json!({"id":t.id,"status":"done"});
@@ -389,8 +411,13 @@ pub(super) fn report(r: &mut Run, arg: &Value, now: u64) -> Result<()> {
 
 pub(super) fn finish(r: &mut Run, now: u64) -> Result<()> {
     ensure!(r.question_rev.is_none(), "a decision remains open. Continue independent work. Withdraw an obsolete question by exact id with progress_report");
-    ensure!(r.step == r.total && (!r.detailed || tickets(r).iter().all(Ticket::settled)),
-        "unfinished steps remain. Use progress_report to update actual statuses, append scope or revise minutes in this plan");
+    let remaining = tickets(r)
+        .into_iter()
+        .filter(|t| !t.settled())
+        .map(|t| t.id)
+        .collect::<Vec<_>>();
+    ensure!(r.step == r.total && (!r.detailed || remaining.is_empty()),
+        "unfinished steps remain ({}). Use progress_report to update actual statuses, append scope or revise minutes in this plan", remaining.join(", "));
     if !r.detailed {
         r.events
             .push(json!({"type":"ticket.update","at":now,"id":"T01","status":"done"}));
@@ -470,6 +497,7 @@ mod tests {
             .collect::<Vec<_>>();
         assert_eq!(ids, ["T01", "T02"]);
         let plan = view(&r, 240_000);
+        assert!(plan["updateGuidance"].is_string());
         assert_eq!(plan["plan"][0]["elapsedMinutes"], 4);
         assert_eq!(plan["plan"][1]["elapsedMinutes"], 3);
         assert_eq!(plan["plan"][2]["elapsedMinutes"], 3);

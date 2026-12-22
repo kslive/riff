@@ -1,6 +1,7 @@
 //! Atomic host journal shared by the preview daemon and stdio MCP.
 pub(super) mod pages;
 mod plan;
+mod replies;
 
 use anyhow::{bail, ensure, Context, Result};
 use fs2::FileExt;
@@ -476,7 +477,7 @@ fn tools_for(key: &str) -> Vec<Value> {
     let mut list=vec![
  tool("macs_list","Discover Riff Macs on this LAN. A visible Mac must be paired before control.",json!({})),
  tool("tasks_list","Read task states and pending questions. On the primary this includes connected Macs. No transcripts. Задачи и вопросы.",json!({})),
- tool("progress_read","Read current plan, estimates, overdue steps and the user's answer. When events[0].eventArchive exists, pass its generation and a zero-based page to read older events. Проверить ответ на вопрос.",json!({})),
+ tool("progress_read","Read the current plan, estimates, overdue steps, files and the user's answer. Large logs show a preview. Use eventOffset=0 for events. When events[0].eventArchive exists, pass its generation and a zero-based page to read older events. Проверить ответ на вопрос.",json!({})),
  tool("progress_start","Start once with named steps and realistic minutes per step. Reuse an active plan with progress_report. Начать прогресс.",json!({"title":text,"total":num})),
  tool("progress_report","Track real changes as they happen. Re-estimate minutes in the current plan. Use updates for individual or parallel steps. Works with an open question. Обновить шаги.",json!({"step":num,"note":text})),
  tool("progress_question","Ask a decision without stopping independent work. Continue progress_report and attachments. Read progress_read before dependent work. Задать вопрос.",json!({"question":text,"options":{"type":"array","items":text,"minItems":2,"maxItems":5}})),
@@ -578,7 +579,10 @@ fn tools_for(key: &str) -> Vec<Value> {
                 fields["color"] = json!({"type":"string","pattern":"^#[0-9a-fA-F]{6}$"});
             }
             "progress_read" => {
-                t["inputSchema"]["properties"] = json!({"page":num,"generation":num});
+                t["inputSchema"]["properties"] = json!({"page":num,"generation":num,
+                    "eventOffset":{"type":"integer","minimum":0,"description":"Return a bounded window of events only. Start at 0. Continue with nextOffset and eventCursor."},
+                    "eventCursor":{"type":"string","maxLength":160,"description":"Copy from the preceding event window to detect updates."},
+                    "includeEvents":{"type":"boolean","description":"Return the full live log with the plan. Use eventOffset for long histories."}});
             }
             "progress_start" | "progress_report" => plan::schema(t),
             "progress_question" => {
@@ -601,7 +605,9 @@ pub fn respond(dir: &Path, key: &str, req: Value) -> Option<Value> {
         "tools/list" => json!({"tools":tools_for(key)}),
         "tools/call" => {
             let p = &req["params"];
-            let res = agent_call(dir, key, p["name"].as_str().unwrap_or(""), &p["arguments"]);
+            let name = p["name"].as_str().unwrap_or("");
+            let res = agent_call(dir, key, name, &p["arguments"])
+                .and_then(|v| replies::for_agent(name, &p["arguments"], v));
             let is_err = res.is_err();
             let text = match res {
                 Ok(v) => v.to_string(),

@@ -244,7 +244,11 @@ impl Cache {
                 .filter(|r| !chats::assistant::reserved(&r.id))
                 .map(|r| {
                     let mut row = json!(r);
-                    row["lastWorkAt"] = json!(r.last_work_at());
+                    // Closed rows have no running clocks. Keep their wire
+                    // representation identical, including paged responses.
+                    if r.status == "working" {
+                        row["lastWorkAt"] = json!(r.last_work_at());
+                    }
                     // Legacy clients route answers and notifications by this wire status.
                     // New clients also see the independent lifetime of the question.
                     if r.question_rev.is_some() {

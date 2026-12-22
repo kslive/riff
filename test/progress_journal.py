@@ -223,8 +223,57 @@ def check_large_index(root):
     print("PASS multi-part index, UTF-8, revision race, legacy snapshot")
 
 
+def check_agent_windows(root):
+    target = root / "Agent"
+    target.mkdir()
+    key = "chat-long"
+
+    def call(op="progress_read", expected=True, **args):
+        req = dict(id=1, method="tools/call", params=dict(name=op, arguments=args))
+        raw = subprocess.check_output(
+            [exe, "mcp", "--state", target, "--run", key], input=encode(req) + b"\n",
+            cwd=target, env={"HOME": str(target), "COVE_PROJECT": str(target), "PATH": "/usr/bin:/bin"})
+        reply = json.loads(raw)["result"]
+        assert reply["isError"] != expected
+        if expected:
+            return json.loads(reply["content"][0]["text"])
+
+    call("progress_start", title="Тест", steps=["Чтение", "Сверка"], total=2, minutes=[4, 2880])
+    (target / "sample.txt").write_text("OK")
+    call("progress_attach", path="sample.txt", title="Файл")
+    call("progress_question", question="Выбери", options=["Первый", "Второй"], recommend="Второй")
+    index = target / "runs.json"
+    data = json.loads(index.read_bytes())
+    row = data[0]
+    row["events"].extend(dict(type="activity.add", id=f"A{i}", at=row["updated"], text="Ж" * 250)
+                         for i in range(10, 140))
+    index.write_bytes(encode(data))
+    raw = index.read_bytes()
+    full = call(includeEvents=True)
+    short = call()
+    assert len(encode(short)) < len(encode(full)) // 8
+    assert short["pendingQuestion"] == "Q1" and short["recommend"] == "B"
+    assert short["recentResults"][0]["id"] == "D1" and short["remainingAttachments"] == 63
+    assert short["plan"] == full["plan"] and short["eventsOmitted"] == len(row["events"]) - 1
+    part = call(eventOffset=0)
+    cursor = part["eventCursor"]
+    recovered = part["events"]
+    while "nextOffset" in part:
+        part = call(eventOffset=part["nextOffset"], eventCursor=cursor)
+        recovered.extend(part["events"])
+    assert recovered == row["events"] == full["events"]
+    assert index.read_bytes() == raw
+    reply = call("progress_report", note="Работаем", updates=[dict(id="T02", status="working")])
+    assert reply["pendingQuestion"] == "Q1" and reply["updateGuidance"]
+    call(expected=False, eventOffset=1, eventCursor=cursor)
+    call("progress_report", expected=False, note="Нельзя закрывать чужой шаг", step=1)
+    assert call()["rev"] == reply["rev"]
+    print("PASS bounded MCP, exact event recovery, retained answer options, file and parallel guards")
+
+
 if __name__ == "__main__":
     with TemporaryDirectory() as tmp:
         check_history(Path(tmp).resolve())
         check_busy_recovery(Path(tmp).resolve())
         check_large_index(Path(tmp).resolve())
+        check_agent_windows(Path(tmp).resolve())
