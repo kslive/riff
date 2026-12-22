@@ -142,6 +142,7 @@ async function loadHistory(c, retry = false) {
           .concat(active.older || [])
       active.page = page
       active.historyError = failed && !host.offline
+      reconcileOutgoing(active)
       showHistory(active)
       if (failed) return
     }

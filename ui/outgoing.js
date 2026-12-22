@@ -1,0 +1,110 @@
+// Local echoes live outside the host's transcript, cursor and editable queue.
+// A turn acknowledgement alone doesn't mean the corresponding body has arrived.
+function startOutgoing(room, nonce, text, files = [], queued = false) {
+  const names = files.map((f) => f.name).join(' · ')
+  const item = {
+    nonce,
+    label: [text, names].filter(Boolean).join('\n'),
+    queued,
+    after: (room.archived || 0) + (room.messages?.length || 0),
+    rev: room.loaded ?? room.turnRev ?? 0,
+  }
+  ;(room.outgoing ??= []).push(item)
+  return item
+}
+function reconcileOutgoing(room, history = room) {
+  const restored = room.retry?.restored
+  if (!room.outgoing?.length && !restored) return
+  const items = restored ? [restored, ...room.outgoing] : room.outgoing
+  const match = (nonce) => items.find((item) => item.nonce === nonce)
+  for (const row of room.queueItems || []) {
+    const item = match(row.nonce)
+    if (item) item.seen = true
+  }
+  const archived = history.archived || 0
+  const recent = history.messages || []
+  const older = history.older || []
+  const from = Math.min(...items.map((item) => item.after))
+  for (let i = Math.max(from, archived - older.length); i < archived + recent.length; i++) {
+    const m = i < archived ? older[older.length + i - archived] : recent[i - archived]
+    if (m.role !== 'user' && m.role !== 'notice') continue
+    let item = m.nonce && match(m.nonce)
+    // Older Macs do not echo a nonce. Only consume new, matching user rows,
+    // once each, even if the same text was sent more than once.
+    if (!m.nonce && m.role === 'user' && room.agentChat) {
+      item = items.find((v) =>
+        !v.seen && i >= v.after && room.loaded > v.rev && m.text === v.label,
+      )
+      if (item)
+        for (const v of items) if (v.label === m.text) v.after = Math.max(v.after, i + 1)
+    }
+    if (item) item.seen = true
+  }
+  room.outgoing = room.outgoing.filter((item) => !item.seen)
+  // The host may have committed the turn before the connection dropped.
+  // Only undo our own rollback, never an edit made after the failure.
+  if (restored?.seen) {
+    const { files } = room.retry
+    room.retry = null
+    if (room.agentChat) {
+      if (!restored.edited && room.draft === restored.draft) editDraft(room, '', false)
+      if (files.length) {
+        room.files = room.files.filter((file) => !files.includes(file))
+        if (current() === room && !s.assistant) draw()
+      }
+    } else if (!restored.edited && room.text === restored.draft) {
+      room.text = ''
+      if (room.target === restored.target) room.target = null
+      const el = $('#assistant-note')
+      if (el && room === assistantRoom()) {
+        el.value = ''
+        growDraft(el)
+      }
+    }
+  }
+}
+function outgoingBubbles(room) {
+  return (room.outgoing || [])
+    .filter((item) => !item.queued)
+    .map((item) => {
+      const status = item.failed ? tr("Отправка не подтверждена") : tr("Отправляю…")
+      const retry = item.failed
+        ? `<div class="outgoing-recover">${status}${act('recover-draft:' + item.nonce, tr("В черновик"))}</div>`
+        : ''
+      return `<div class="bubble outgoing" data-keep="sending-${esc(item.nonce)}" role="status" title="${esc(status)}">${esc(item.label)}${retry}</div>`
+    }).join('')
+}
+// Preserve an independent next draft. A failed message can be brought back
+// with its original files and request ID, without sending it a second time.
+function restoreOutgoing(room, item) {
+  const { draft, files, retry, target } = item.failed
+  if (room.agentChat) {
+    if (room.draft || room.files?.length || readingFiles(room)) return false
+    room.files = [...files]
+    editDraft(room, draft, false)
+  } else {
+    if (room.text || room.target) return false
+    room.text = draft
+    room.target = target
+  }
+  const { nonce, label, after, rev } = item
+  room.retry = { ...retry, restored: { nonce, label, after, rev, draft, target } }
+  room.outgoing = room.outgoing.filter((v) => v !== item)
+  return true
+}
+function failOutgoing(room, item, draft) {
+  if (item.seen) return
+  item.queued = false
+  item.failed = { ...draft, retry: room.retry }
+  room.retry = null
+  return restoreOutgoing(room, item)
+}
+function recoverDraft(nonce) {
+  const room = s.assistant ? assistantRoom() : current()
+  const item = room?.outgoing?.find((v) => v.nonce === nonce && v.failed)
+  if (!item || room.submitting || room.pending) return
+  if (!restoreOutgoing(room, item))
+    return toast(tr("Сначала отправь или очисти текущий черновик"))
+  draw()
+  $(s.assistant ? '#assistant-note' : '#draft')?.focus({ preventScroll: true })
+}

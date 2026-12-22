@@ -93,6 +93,7 @@ function action(a, anchor) {
   if (k.startsWith('figure-')) return visualAction(k, anchor)
   if (k.startsWith('job-')) return jobAction(a)
   if (k === 'latest') return jumpLatest()
+  if (k === 'recover-draft') return recoverDraft(v)
   if (k === 'paused-results' && c?.failed && resultList(c).length) return showResults()
   if (k === 'panel-link') return followPanel(c, v)
   if (k === 'copy-trace')
@@ -501,6 +502,7 @@ function start() {
     if (el.id === 'effort-range' && el.tagName === 'INPUT') return changeEffort(el)
     if (el.id === 'assistant-note') {
       const r = assistantRoom()
+      if (r?.retry?.restored) r.retry.restored.edited = true
       if (r) r.text = el.value
       growDraft(el)
       return
@@ -553,6 +555,7 @@ function start() {
     }
     if (el.id === 'draft' && current()) {
       delete el.__entryValue
+      if (current().retry?.restored) current().retry.restored.edited = true
       current().draft = el.value
       growDraft(el)
       commandMenu(el, true)

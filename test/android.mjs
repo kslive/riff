@@ -81,6 +81,10 @@ export async function verifyAndroid({ page, a, click, goto }) {
   await page.locator('[data-a^="chat:"][data-a$=".chat-shared"]:visible').click()
   await wait(() => peer().via && current()?.remote === 'chat-shared')
   if (process.env.RIFF_PHOTO_CHECK) return verifyPhotos({ page, click, mobile: true })
+  if (process.env.RIFF_SEND_CHECK) {
+    const { verifyInstantSend } = await import('./instant-send.mjs')
+    return verifyInstantSend({ page, click })
+  }
   if (process.env.RIFF_CLI_CHECK) {
     const { verifyCliUpdates } = await import('./cli-updates.mjs')
     return verifyCliUpdates({ page, click })

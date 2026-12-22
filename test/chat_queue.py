@@ -224,6 +224,9 @@ def check():
             assert after[field] == before[field]
         queued("send", "second", "updated", now="base")
         assert users() == ["block", "updated\nx.png", "kept"]
+        assert [m["nonce"] for m in chat()["messages"] if m["role"] == "user"] == [
+            "base", "second", "tail"
+        ]
         assert [m["text"] for m in chat()["messages"] if m["role"] == "assistant"] == [
             "working",
             "steered-updated",
@@ -256,7 +259,7 @@ def check():
         send("ambiguous", "uncertain", now="unknown")
         assert users()[-2:] == ["unknown", "keep tail"]
         assert any(
-            m["role"] == "notice" and "uncertain" in m["text"]
+            m["role"] == "notice" and m.get("nonce") == "ambiguous" and "uncertain" in m["text"]
             for m in chat()["messages"]
         )
         assert send("ambiguous", "uncertain")["duplicate"]

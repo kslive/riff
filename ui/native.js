@@ -992,6 +992,7 @@ function liveChats(p, previous) {
       delegate: !t.parent && old?.delegate,
       submitting: old?.submitting,
       retry: old?.retry,
+      outgoing: old?.outgoing,
       queued: t.queued || 0,
       delivery: old?.delivery,
       queueItems: old?.queueItems,
@@ -1039,17 +1040,19 @@ function liveChats(p, previous) {
   })
 }
 function typedMessages(c, groups) {
+  const outgoing = outgoingBubbles(c)
   if (c.local)
     return c.fromChat
-      ? branchNote(c) + '<div class="agent-text">' + esc(c.inherited) + '</div>'
-      : `<div class="new-agent">${agentIcon(c.provider, 36)}<h2>${esc(c.provider)}</h2><p>${esc(c.hostLabel)}${c.project ? ' · ' + esc(c.project) : ''}</p></div>`
-  const opening = c.loaded == null && !c.messages.length && !c.older?.length && !hasHistoryGap(c)
+      ? branchNote(c) + '<div class="agent-text">' + esc(c.inherited) + '</div>' + outgoing
+      : outgoing || `<div class="new-agent">${agentIcon(c.provider, 36)}<h2>${esc(c.provider)}</h2><p>${esc(c.hostLabel)}${c.project ? ' · ' + esc(c.project) : ''}</p></div>`
+  const opening = !outgoing && c.loaded == null && !c.messages.length && !c.older?.length && !hasHistoryGap(c)
   const content = opening ? openingHistory(c) : historyNotice(c) + messageHistory(c, groups)
-  if (!content && c.status === 3 && !c.fromChat && !c.permission && c.view !== 'myness')
+  if (!outgoing && !content && c.status === 3 && !c.fromChat && !c.permission && c.view !== 'myness')
     return `<div class="history-status" role="status">${tr("В чате пока нет сообщений")}</div>`
   return (
     content +
     branchNote(c) +
+    outgoing +
     (c.view === 'myness'
       ? panelLink(c, { panel: { key: 'myness' }, text: 'Myness' }, 'legacy', 'legacy')
       : '') +
@@ -1132,6 +1135,7 @@ async function loadBody(c, watch = false) {
     active.queued = r.session.queued || 0
     active.delivery = r.delivery
     active.queueItems = r.queue ?? (active.queued ? active.queueItems : [])
+    reconcileOutgoing(active)
     if (current() === active && $('#shell').dataset.current === active.id && $('.real-thread')) {
       const appendOnly =
         streaming &&
@@ -1165,7 +1169,8 @@ async function sendTurn(c, immediate = {}) {
   const p = ls.peers.find((p) => p.host === c.hostId)
   if (!p || p.offline) return toast(tr("Мак не в сети"))
   if (c.submitting || readingFiles(c) || !readyToSend(c)) return
-  const text = c.draft.trim()
+  const draft = c.draft
+  const text = draft.trim()
   const files = [...(c.files || [])]
   const retry = c.retry
   const same =
@@ -1175,11 +1180,11 @@ async function sendTurn(c, immediate = {}) {
   const nonce = same ? retry.nonce : randomId()
   const { working, overrides, modelChoice, nextProfile } = c
   c.submitting = true
-  if (s.id === c.id && $('#draft')) growDraft($('#draft'))
   c.retry = { text, files, nonce }
   rememberPanelIntent(c, nonce, text)
+  let item, accepted = false
   try {
-    await sendDraftFiles(p, c, files, {
+    const request = {
       type: 'turn',
       ...immediate,
       id: c.remote,
@@ -1202,19 +1207,22 @@ async function sendTurn(c, immediate = {}) {
             cutRev: c.cutRev,
           }
         : {}),
-    })
+    }
+    item = startOutgoing(c, nonce, text, files, working && !immediate.now)
+    c.files = []
+    editDraft(c, '', !s.popup && !s.assistant)
+    if (current() === c && !s.assistant) {
+      if (files.length) draw()
+      else liveMessages(c)
+      if (!item.queued) restorePosition($('.transcript'), null, c)
+    }
+    await sendDraftFiles(p, c, files, request)
+    accepted = true
     const active = ls.runs.find((a) => a.id === c.id)
     if (active) {
       active.delegate = false
       active.retry = null
       if (active.nextProfile === nextProfile) active.nextProfile = null
-      // Files and draft may change independently while waiting for the remote Mac.
-      if (files.length && active.files)
-        active.files = active.files.filter((file) => !files.includes(file))
-    }
-    if (active?.draft.trim() === text) {
-      active.draft = ''
-      if (s.id === c.id && $('#draft')) $('#draft').value = ''
     }
     if (p.loading) await p.loading
     await refreshOne(p)
@@ -1228,13 +1236,22 @@ async function sendTurn(c, immediate = {}) {
         updated.modelChoice = undefined
       }
     }
-    if (s.id === c.id) {
+    if (s.id === c.id && !s.assistant) {
       draw()
-      $('#draft')?.focus({ preventScroll: true })
       await loadBody(current())
     }
   } catch (e) {
-    if (e.name === 'AbortError') return toast(tr('Отправка отменена. Вложения остались в черновике'))
+    const active = ls.runs.find((a) => a.id === c.id)
+    if (accepted || item?.seen) {
+      if (active) active.retry = null
+      return refreshOne(p)
+    }
+    if (active && item) {
+      const restored = failOutgoing(active, item, { draft, files })
+      if (current() === active && !s.assistant) draw()
+      if (e.name === 'AbortError')
+        return toast(restored ? tr('Отправка отменена. Вложения остались в черновике') : tr('Отправка отменена'))
+    }
     toast(tr("Ход не подтверждён · ") + e.message)
     refreshOne(p)
   } finally {
