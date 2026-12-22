@@ -300,6 +300,7 @@ function assistantPermission() {
     : null
 }
 function assistantTimeline(p, r, h) {
+  reconcileOutgoing(r, h)
   const jobs = h.jobs || [],
     shown = new Set()
   let content = ''
@@ -325,6 +326,7 @@ function assistantTimeline(p, r, h) {
         }
       })
   }
+  content += outgoingBubbles(r)
   jobs.forEach((j, i) => {
     if (!shown.has(i)) content += assistantJob(j, i)
   })
@@ -479,7 +481,8 @@ async function sendAssistant() {
   if (!r || !r.text.trim() || r.pending) return
   const model = { ...r, pickerProfile: assistantProfile(p) }
   if (!readyToSend(model)) return
-  const text = r.text.trim(),
+  const draft = r.text,
+    text = draft.trim(),
     target = r.target
   r.pending = true
   r.ambiguous = null
@@ -487,9 +490,20 @@ async function sendAssistant() {
   const key = JSON.stringify([text, r.profile, r.model, settings, target?.host, target?.chat])
   const nonce = key === r.retry?.key ? r.retry.nonce : randomId()
   r.retry = { key, nonce }
+  const item = s.live && startOutgoing(r, nonce, text)
+  r.text = ''
+  r.target = null
   try {
     if (s.live) {
-      updateAssistant()
+      const input = $('#assistant-note')
+      if (input) {
+        input.value = ''
+        growDraft(input)
+        if (!small()) input.focus({ preventScroll: true })
+      }
+      if (target) draw()
+      else updateAssistant()
+      restorePosition($('.assistant-feed'), null)
       const response = await sendWithChoice(p, assistantHistory(p, r), model, {
         type: 'assistant_turn',
         text,
@@ -499,24 +513,28 @@ async function sendAssistant() {
         nonce,
         target: target ? { host: target.host, chat: target.chat } : undefined,
       })
-      if (response?.choose?.length) r.ambiguous = { text, matches: response.choose }
+      r.retry = null
+      if (response?.choose?.length) {
+        r.outgoing = r.outgoing.filter((v) => v !== item)
+        r.ambiguous = { text, matches: response.choose }
+      }
       if (p.loading) await p.loading
       await refreshOne(p)
-    } else sampleAssignments(r, text, target, nonce)
-    if (r.text.trim() === text) {
-      r.text = ''
-      r.target = null
+    } else {
+      sampleAssignments(r, text, target, nonce)
+      r.retry = null
     }
-    r.retry = null
   } catch (e) {
-    toast(e.message)
+    if (item?.seen) r.retry = null
+    else {
+      if (item && r.retry) failOutgoing(r, item, { draft, target })
+      toast(e.message)
+    }
   } finally {
     r.pending = false
     if (s.assistant && r === assistantRoom()) {
       draw()
-      const el = $('.assistant-feed')
-      if (el) el.scrollTop = el.scrollHeight
-      if (!small()) $('#assistant-note')?.focus({ preventScroll: true })
+      if (!s.live) restorePosition($('.assistant-feed'), null)
     }
   }
 }

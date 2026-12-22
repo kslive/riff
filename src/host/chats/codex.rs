@@ -168,7 +168,7 @@ impl Launch {
                 task.dispatch.power = intent;
                 task.dispatch.power_source = message.power_source.clone();
             }
-            task.session.push("user", &message.label(), false);
+            task.session.push_user(&message);
             task.set_receipt(nonce, "done", "");
         } else {
             // An unconfirmed write may have reached the agent. Never retry it automatically.
@@ -180,6 +180,9 @@ impl Launch {
                 ),
                 false,
             );
+            if let Some(notice) = task.session.history.back_mut() {
+                notice.nonce.clone_from(&message.nonce);
+            }
             task.set_receipt(nonce, "error", "Отправка не подтверждена");
         }
         task.queue_changed();

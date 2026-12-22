@@ -128,6 +128,18 @@ pub struct Session {
     requests: VecDeque<String>,
 }
 impl Session {
+    // Let clients replace the local bubble even when another device sends
+    // identical text or the server normalizes an attachment's filename.
+    fn push_user(&mut self, turn: &Turn) {
+        self.push("user", &turn.label(), false);
+        if let Some(msg) = self.history.back_mut() {
+            msg.nonce.clone_from(&turn.nonce);
+            if assistant::reserved(&self.id) {
+                msg.target = turn.target.clone();
+            }
+        }
+    }
+
     fn push(&mut self, role: &'static str, text: &str, delta: bool) {
         self.record(role, text, if delta { Piece::Chunk } else { Piece::New });
     }
@@ -714,13 +726,7 @@ impl Chats {
                     turn.permission_mode.clone()
                 };
                 item.session.model = turn.model.clone();
-                item.session.push("user", &turn.label(), false);
-                if assistant::reserved(&launch.id) {
-                    if let Some(msg) = item.session.history.back_mut() {
-                        msg.nonce.clone_from(&turn.nonce);
-                        msg.target = turn.target.clone();
-                    }
-                }
+                item.session.push_user(&turn);
                 item.set_receipt(&turn.nonce, "working", "");
                 self.checkpoint(item);
                 (

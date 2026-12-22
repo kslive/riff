@@ -341,6 +341,23 @@
 .real-thread .bubble {
   margin: 0 0 0 auto;
 }
+.bubble.outgoing {
+  color: var(--soft);
+}
+.outgoing-recover {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+  color: var(--amber);
+  font-size: 12px;
+}
+.outgoing-recover button {
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: underline;
+}
 .agent-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

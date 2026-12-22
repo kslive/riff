@@ -41,7 +41,10 @@ function queueEditor(edit, stale, busy) {
   </div>`
 }
 function queueList(c) {
-  const rows = c.queueItems || [],
+  const pending = (c.outgoing || []).filter((item) => item.queued)
+  const rows = (c.queueItems || []).concat(
+    pending.map(({ nonce, label }) => ({ nonce, text: label, pending: true })),
+  ),
     edit = c.queueEdit
   const busy = busySending(c)
   const orphan =
@@ -50,7 +53,7 @@ function queueList(c) {
     .map((item, i) => {
       const id = item.nonce
       if (!orphan && edit?.nonce === id) return queueEditor(edit, false, busy)
-      const sending = (!i && c.delivery?.busy) || c.queuePending === 'send:' + id
+      const sending = item.pending || (!i && c.delivery?.busy) || c.queuePending === 'send:' + id
       const key = !i ? queueShortcut() : ''
       const files = item.files || []
       const title = [item.text, files.join(' · ')].filter(Boolean).join('\n')
@@ -112,6 +115,7 @@ function syncQueue(c) {
     c.working,
     c.permission?.id,
     c.queuePending,
+    c.outgoing?.filter((item) => item.queued).map((item) => item.nonce),
     c.submitting,
     c.queueExpanded,
     c.queueEdit?.nonce,
