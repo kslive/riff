@@ -23,9 +23,27 @@ export async function verifySessionID({ page, click, mobile = false }) {
     } else await item.click({button:'right'})
     await menu.locator('[data-a="lib-copy-session"]').waitFor()
   }
+  // Hold the ID response while the pointer is over the last action. A row
+  // added under the pointer could replace a click with a different action.
+  await page.evaluate(() => {
+    const original = rpc
+    rpc = async (p, req) => {
+      if (!req.sessionId) return original(p, req)
+      rpc = original
+      const value = await original(p, req)
+      await new Promise((resolve) => { window.releaseNativeId = resolve })
+      return value
+    }
+  })
   await open(target)
+  await page.waitForFunction(() => !!window.releaseNativeId)
+  const actions = () => menu.evaluate((el) => ['lib-title', 'lib-copy-session', 'lib-delete'].map((a) =>
+    el.offsetTop + el.querySelector('[data-a="' + a + '"]').offsetTop))
+  const positions = await actions()
+  await page.evaluate(() => window.releaseNativeId())
   const native = menu.locator('[data-a="lib-copy-native"]')
   await native.waitFor()
+  assert.deepEqual(await actions(), positions, 'session response moved the menu actions')
   assert.match(await native.innerText(), /Claude/)
   assert.equal(await menu.evaluate((m) =>
     m.scrollWidth <= m.clientWidth + 1 &&

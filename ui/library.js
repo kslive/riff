@@ -345,14 +345,27 @@ let sessionMenu
 async function loadNativeId(p, c) {
   const menu = sessionMenu = { id: riffSessionId(p, c) }
   if (!menu.id || !p.snapshot?.sessionIds || p.offline || p.retrying) return
+  menu.loading = true
   try {
     const data = await rpc(p, { type: 'chat', id: c.remote, sessionId: true })
-    if (sessionMenu !== menu || s.popup !== 'chatMenu' || s.organizingChat !== c.id ||
-        data?.profile !== c.profile || typeof data?.id !== 'string' || !/^[\w.-]{1,64}$/.test(data.id) ||
+    if (data?.profile !== c.profile || typeof data?.id !== 'string' || !/^[\w.-]{1,64}$/.test(data.id) ||
         !['Codex', 'Claude', 'OMP', 'Kimi'].includes(data.provider)) return
     menu.native = data
-    overlay()
-  } catch { /* Older and offline hosts still have the stable Riff ID. */ }
+  } catch {
+    // The stable Riff ID remains available if the provider ID cannot be read.
+  } finally {
+    menu.loading = false
+    if (sessionMenu === menu && s.popup === 'chatMenu' && s.organizingChat === c.id) overlay()
+  }
+}
+function nativeIdRow(id, profile) {
+  if (!id || sessionMenu?.id !== id || sessionMenu.loading === undefined) return ''
+  const native = sessionMenu.native
+  if (native && native.profile === profile)
+    return line('lib-copy-native', 'copy', tr("Скопировать ID {0}", native.provider))
+  // Keep the delete action at the same position throughout the lookup.
+  const label = sessionMenu.loading ? tr("Загружаю ID агента…") : tr("ID агента недоступен")
+  return `<button class="line" disabled>${icon('copy')}<span class="grow">${esc(label)}</span></button>`
 }
 function libraryMenu(which) {
   const p = macs().find((m) => m.host === s.organizing)
@@ -365,14 +378,13 @@ function libraryMenu(which) {
   if (which === 'chatMenu') {
     if (!c) return ''
     const id = riffSessionId(p, c)
-    const native = id && sessionMenu?.id === id && sessionMenu.native?.profile === c.profile && sessionMenu.native
     return (
       header(c.title) +
       line('lib-title', 'pencil', tr("Переименовать")) +
       line('lib-pin', pinnedChat(c) ? 'pin-off' : 'pin', pinnedChat(c) ? tr("Открепить") : tr("Закрепить")) +
       line('lib-move', 'folder-open', tr("Переместить"), icon('chevron-right', 14)) +
       (id ? '<hr>' + line('lib-copy-session', 'copy', tr("Скопировать ID сессии")) : '') +
-      (native ? line('lib-copy-native', 'copy', tr("Скопировать ID {0}", native.provider)) : '') +
+      nativeIdRow(id, c.profile) +
       '<hr>' +
       line('lib-delete', 'trash-2', tr("Удалить чат"), '', 'delete-chat')
     )

@@ -403,6 +403,8 @@
   "Переименовать": "Rename",
   "Скопировать ID сессии": "Copy session ID",
   "Скопировать ID {0}": "Copy {0} ID",
+  "Загружаю ID агента…": "Loading agent ID…",
+  "ID агента недоступен": "Agent ID unavailable",
   "ID {0} скопирован": "{0} ID copied",
   "ID скопирован. Вставь в другой чат на {0}": "ID copied. Paste it into another chat on {0}",
   "Переместить": "Move",
