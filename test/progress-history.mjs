@@ -59,7 +59,7 @@ await pilot(engine, async ({ page, goto }) => {
     const b = { ...a, id: 'T02', title: 'Review', status: 'working' }
     const log = { type: 'activity.add', id: 'A1', at, text: 'Archived note' }
     const live = { type: 'activity.add', id: 'A2', at: at + 100, text: 'Live note' }
-    const cursor = { generation: 7, pages: 2, skip: 3 }
+    const cursor = { generation: 7, pages: 3, skip: 3 }
     const events = [{ ...start, eventArchive: cursor }, a, b, live]
     Object.assign(c, {
       hostId: host.host,
@@ -119,7 +119,9 @@ await pilot(engine, async ({ page, goto }) => {
       const { page } = progressPage
       calls.push(page)
       if (page === 1) await second
-      return { ...progressPage, events: page ? [b, log] : [start, a] }
+      if (page === 1) return { ...progressPage, events: [], hostOnly: true }
+      const receipt = { ...log, id: 'H1', host: true, text: 'Auto receipt' }
+      return { ...progressPage, events: page ? [b, receipt, log] : [start, a] }
     }
     draw()
     sendState(true)
@@ -154,9 +156,10 @@ await pilot(engine, async ({ page, goto }) => {
   await panel.getByText('Archived note', { exact: true }).first().waitFor({ state: 'attached' })
   assert.equal(await meter.getAttribute('aria-valuenow'), '50')
   const state = await page.evaluate(() => window.inspectArchive())
-  assert.deepEqual(state.calls, [0, 1])
-  assert.deepEqual(state.history.slice(1), ['T01', 'T02', 'A1', 'A2'])
-  assert.deepEqual([state.pages, state.length, state.generation], [2, 4, 7])
+  assert.equal(await panel.getByText('Auto receipt').count(), 0)
+  assert.deepEqual(state.calls, [0, 1, 2])
+  assert.deepEqual(state.history.slice(1), ['T01', 'T02', 'H1', 'A1', 'A2'])
+  assert.deepEqual([state.pages, state.length, state.generation], [3, 4, 7])
   console.log(
     engine,
     'PASS split UTF-8, stale responses, switch, live step totals and archived activity',

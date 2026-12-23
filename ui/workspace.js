@@ -181,7 +181,7 @@ function popupOrigin(a, node) {
   const all = $$(query)
   origin = { query, index: all.indexOf(target), rect: target.getBoundingClientRect() }
 }
-function positionPopup() {
+function positionPopup(restoreWorker = workerScroll()) {
   const el = $('#overlay .menu')
   if (!el || (s.popup === 'usage' && app.classList.contains('phone'))) return
   const a = app.getBoundingClientRect(),
@@ -245,7 +245,7 @@ function positionPopup() {
     hubProfiles: $('[data-a="menu:hubProfiles"]'),
     usage: $('.usage-entry'),
     hubTargets: $('[data-a="menu:hubTargets"]'),
-    workers: $('.worker-pill'),
+    workers: $('.worker-pill, .worker-recent'),
     tabSwitcher: $('.compact-tabs'),
     add: $('[data-a="file-choose"]'),
     branch: $('[data-a="menu:branch"]'),
@@ -308,6 +308,7 @@ function positionPopup() {
     maxHeight: Math.floor(Math.min(max, limit)) + 'px',
     transformOrigin: corner,
   })
+  if (s.popup === 'workers') restoreWorker?.(el)
 }
 function visitMac(p) {
   if (!p || p === activeMac()) return

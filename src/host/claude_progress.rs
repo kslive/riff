@@ -87,6 +87,46 @@ pub fn post_tool() -> Option<Value> {
     }}))
 }
 
+// A CLI hook is a fallback for transports which don't emit a full Agent
+// tool call. Use only its lifecycle metadata. Never open the transcript
+// or forward the hook's prompt, result, filesystem paths or session ID.
+#[derive(Deserialize)]
+struct SubagentEvent {
+    hook_event_name: String,
+    agent_id: String,
+    agent_type: String,
+}
+
+pub fn subagent() {
+    let input = BufReader::new(std::io::stdin().lock().take(1024 * 1024));
+    let Ok(event) = serde_json::from_reader::<_, SubagentEvent>(input) else {
+        return;
+    };
+    let (Ok(key), Ok(turn)) = (
+        std::env::var("COVE_RUN"),
+        std::env::var("COVE_PROGRESS_TURN"),
+    ) else {
+        return;
+    };
+    if !matches!(
+        event.hook_event_name.as_str(),
+        "SubagentStart" | "SubagentStop"
+    ) || event.agent_id.is_empty()
+        || event.agent_id.len() > 150
+        || event.agent_type.len() > 108
+    {
+        return;
+    }
+    let _ = control::call(
+        &key,
+        "claude_subagent",
+        &json!({
+            "turn":turn, "event":event.hook_event_name,
+            "id":event.agent_id, "kind":event.agent_type,
+        }),
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

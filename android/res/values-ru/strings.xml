@@ -1,4 +1,5 @@
 <resources>
+    <string name="opening_riff">Открываю Riff…</string>
     <string name="camera_error">Камера недоступна. Вставь код вручную.</string>
     <string name="choose_folder">Выбери папку для предыдущего файла</string>
     <string name="file_receive_error">Не удалось принять файл</string>

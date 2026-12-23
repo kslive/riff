@@ -49,6 +49,42 @@ const followed = () => ({
   hostId: remoteId(focused()),
   remote: !!remoteId(focused()),
 })
+// A themed but empty document is not a painted panel. Wait for the
+// sandbox to populate its root. If it never does, the shell offers Retry.
+let paintObserver
+function confirmPanelPaint(ticket, dark) {
+  paintObserver?.disconnect()
+  const root = document.getElementById('app')
+  const theme = dark ? 'dark' : 'light'
+  const confirm = () => {
+    if (!root?.firstElementChild) return
+    paintObserver?.disconnect()
+    requestAnimationFrame(() => {
+      if (data.paintTicket !== ticket) return
+      // An entering board can leave all cards transparent while WebView
+      // suspends its animation clock. Keep in-place status animations.
+      for (const animation of root.getAnimations?.({subtree:true}) || []) {
+        const effect = animation.effect
+        if (effect?.getTiming().fill !== 'backwards' || effect.getTiming().iterations !== 1) continue
+        if (Number(effect.getKeyframes()[0]?.opacity) === 0) animation.finish()
+      }
+      requestAnimationFrame(() => {
+        if (data.paintTicket !== ticket || document.documentElement.classList.contains('dark') !== dark) return
+        if (root.firstElementChild) post({op:'painted',theme,ticket})
+        else observe()
+      })
+    })
+  }
+  const observe = () => {
+    if (!root) return
+    if (root.firstElementChild) confirm()
+    else {
+      paintObserver = new MutationObserver(confirm)
+      paintObserver.observe(root, {childList:true})
+    }
+  }
+  observe()
+}
 window.addEventListener('message', (e) => {
   if (e.source !== parent || e.data?.coveShell !== 1) return
   const msg = e.data
@@ -69,15 +105,8 @@ window.addEventListener('message', (e) => {
   }
   document.documentElement.classList.toggle('dark', data.dark)
   document.documentElement.toggleAttribute('data-mac', !!data.mac)
-  if (!old || old.dark !== data.dark) {
-    const theme = data.dark ? 'dark' : 'light'
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        if (document.documentElement.classList.contains('dark') === (theme === 'dark'))
-          post({ op: 'painted', theme })
-      }),
-    )
-  }
+  if (data.paintTicket && old?.paintTicket !== data.paintTicket)
+    confirmPanelPaint(data.paintTicket, !!data.dark)
   if (!old) {
     Object.assign(preferences, data.settings)
     for (const key of ['board.opened', 'board.folded']) {

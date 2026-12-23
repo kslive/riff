@@ -171,3 +171,9 @@
   margin-top: 5px;
   height: 24px;
 }
+
+/* Both panels. Show the data on the first frame, even when their document
+   is unparked after several seconds with rendering suspended. */
+.screen.enter-fwd, .screen.enter-back, .screen .row, .app .row {
+  animation: none;
+}

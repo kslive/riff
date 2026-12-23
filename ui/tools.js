@@ -63,7 +63,7 @@ async function loadProgressHistory(history, pages) {
       const data = await rpc(p, { type: 'snapshot', progressPage: { id, generation, page } })
       if (history !== progressHistory || epoch !== p.chatEpoch || !ls.peers.includes(p)) return
       if (data.id !== id || data.generation !== generation || data.page !== page ||
-          !Array.isArray(data.events) || !data.events.length) throw Error('Invalid progress page')
+          !Array.isArray(data.events) || (!data.events.length && data.hostOnly !== true)) throw Error('Invalid progress page')
       for (const event of data.events) history.events.push(event)
       history.pages++
       history.source = null
@@ -110,17 +110,67 @@ function pluginData() {
     board: s.panel === 'tasks' ? fromStore('taskLanes', {}) : undefined,
   }
 }
+// The WebView can present the parent a few frames before its sandboxed
+// child. Keep the parent readable until that child confirms the first paint.
+function loadingView(title) {
+  const view = document.createElement('div')
+  view.className = 'loading-view'
+  view.setAttribute('role', 'status')
+  view.innerHTML = (title ? '<strong>' + esc(title) + '</strong>' : '') +
+    '<span>' + mark(1) + tr("Загружаю…") + '</span>'
+  return view
+}
+function panelCover(frame) {
+  if (!frame?.isConnected || !frame.hasAttribute('aria-busy')) return
+  const chat = frameKind === 'progress' && !s.assistant && current()
+  const label = (chat && (chat.progressTitle || chat.title)) || frame.title
+  const prev = frame.parentElement.querySelector('.panel-loading')
+  if (prev?.querySelector('strong')?.textContent === label) return
+  prev?.remove()
+  const view = loadingView(label)
+  view.classList.add('panel-loading')
+  if (chat?.hasProgress && chat.total > 0 && chat.step >= 0) {
+    const row = document.createElement('small')
+    row.textContent = chat.step + ' / ' + chat.total
+    view.querySelector('span').append(row)
+  }
+  const lines = document.createElement('div')
+  lines.setAttribute('aria-hidden', 'true')
+  lines.innerHTML = '<i></i><i></i><i></i>'
+  view.append(lines)
+  frame.after(view)
+  // Recreate only on an explicit retry. A slow extension might be doing work.
+  clearTimeout(frame.loadingTimer)
+  frame.loadingTimer = setTimeout(() => {
+    if (view.isConnected && frame.isConnected && frame.hasAttribute('aria-busy'))
+      view.insertAdjacentHTML('beforeend', act('retry-panel', icon('refresh-cw', 15) + tr("Загрузить ещё раз"), 'panel-retry'))
+  }, 8000)
+}
+function retryPanel() {
+  const frame = $('#plugslot iframe[aria-busy]')
+  if (!frame || frameKind !== s.panel) return
+  clearTimeout(frame.loadingTimer)
+  attachedExtension = null
+  frameKind = panelSignature = ''
+  frameLoaded = false
+  syncPanel()
+}
 // A new WebKit subframe may display its blank page before srcdoc loads.
 // Keep the themed slot visible until this exact frame paints the requested theme.
-function prepareFrame(frame) {
+function prepareFrame(frame, context) {
   const wanted = s.dark ? 'dark' : 'light'
-  if (frame.dataset.theme === wanted) return
+  if (frame.dataset.theme === wanted && frame.panelContext === context) return
+  frame.panelContext = context
+  frame.paintTicket = ++panelVersion
   frame.dataset.theme = wanted
   frame.inert = true
   frame.setAttribute('aria-busy', 'true')
+  panelCover(frame)
 }
 function revealFrame(frame, theme) {
   if (frame?.isConnected && frame.dataset.theme === theme) {
+    clearTimeout(frame.loadingTimer)
+    frame.parentElement.querySelector('.panel-loading')?.remove()
     frame.inert = false
     frame.removeAttribute('aria-busy')
   }
@@ -152,10 +202,10 @@ function sendState(force = false) {
     panelSignature = signature
     const frame = $('#plugslot iframe')
     if (frame) {
-      prepareFrame(frame)
       frame.title = panelName(frameKind)
+      prepareFrame(frame, frameKind === 'progress' ? state.active : undefined)
     }
-    postToPanel({ state: { ...state, version: ++panelVersion } })
+    postToPanel({ state: { ...state, version: ++panelVersion, paintTicket:frame?.paintTicket } })
     s.openResults = false
   }
 }
@@ -205,6 +255,7 @@ function syncPanel() {
     )
     node.append(frame)
   } else if (next) sendState()
+  if (next) panelCover(node.querySelector('iframe'))
 }
 window.addEventListener('message', async (event) => {
   if (
@@ -215,7 +266,11 @@ window.addEventListener('message', async (event) => {
   )
     return
   const { op, seq, id, rev, answer } = event.data
-  if (op === 'painted') return revealFrame($('#plugslot iframe'), event.data.theme)
+  if (op === 'painted') {
+    const frame = $('#plugslot iframe')
+    if (frame?.paintTicket === event.data.ticket) revealFrame(frame, event.data.theme)
+    return
+  }
   if (op === 'ready') {
     frameLoaded = true
     sendState(true)

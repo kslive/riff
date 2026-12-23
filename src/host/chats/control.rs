@@ -213,6 +213,17 @@ impl Chats {
         if name == "progress_clock" {
             return Ok(json!(owner.session.progress_stopped_at));
         }
+        if name == "claude_subagent" {
+            // Only a hook from this exact running Claude turn can supply metadata.
+            if arg["turn"] != owner.dispatch.active || owner.dispatch.claude_checkpoint.is_none() {
+                return Ok(json!(false));
+            }
+            let t = all.get_mut(parent).context("missing chat")?;
+            if t.session.claude_lifecycle(arg) {
+                self.checkpoint(t);
+            }
+            return Ok(json!(true));
+        }
         if name == "progress_checkpoint" {
             if arg["turn"] != owner.dispatch.active || owner.session.plan {
                 return Ok(json!(false));

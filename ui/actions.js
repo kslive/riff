@@ -113,6 +113,7 @@ function action(a, anchor) {
   if (k === 'paused-results' && c?.failed && resultList(c).length) return showResults()
   if (k === 'limit-continue') return saveLimitControl(anchor, c)
   if (k === 'limit-default') return saveLimitControl(anchor)
+  if (k === 'retry-panel') return retryPanel()
   if (k === 'panel-link') return followPanel(c, v)
   if (k === 'copy-trace')
     return clipboardPut(anchor.closest('.trace-part').querySelector('pre').textContent, tr("Скопировано"))

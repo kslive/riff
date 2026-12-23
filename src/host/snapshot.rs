@@ -304,6 +304,52 @@ fn include_runs(result: &mut Value, mut rows: Value, paging: bool, revision: &st
     result["runs"] = rows;
     Ok(())
 }
+// Only agent notes belong in Activity. Preserve the journal and the separate
+// hostProgress status, and adjust a projected prefix before any page is joined.
+fn visible_activity(row: &mut Value) {
+    let Some(events) = row["events"].as_array_mut() else {
+        return;
+    };
+    let skip = events
+        .first()
+        .and_then(|e| e["eventArchive"]["skip"].as_u64())
+        .unwrap_or(0);
+    let mut prefix = 0;
+    let mut index = 0;
+    let original = events.len();
+    events.retain(|e| {
+        let keep = e["type"] != "activity.add" || e["host"] != true;
+        if keep && index < skip {
+            prefix += 1;
+        }
+        index += 1;
+        keep
+    });
+    if skip > 0 && skip <= original as u64 && prefix > 0 {
+        events[0]["eventArchive"]["skip"] = json!(prefix);
+    }
+    if original > 0 && events.is_empty() {
+        row["hostOnly"] = json!(true);
+    }
+}
+
+#[test]
+fn activity_filter_preserves_agent_notes_and_paged_cursor() {
+    let host = json!({"type":"activity.add","host":true,"text":"same"});
+    let note = json!({"type":"activity.add","id":"A1","text":"same"});
+    let mut row = json!({"events":[
+        {"type":"run.start","eventArchive":{"skip":4,"generation":7,"pages":3}},
+        host, {"type":"ticket.update","host":true}, note, host, {"type":"deliverable.add"}
+    ]});
+    visible_activity(&mut row);
+    assert_eq!(row["events"][0]["eventArchive"]["skip"], 3);
+    assert_eq!(row["events"][2], note);
+    assert_eq!(row["events"][3]["type"], "deliverable.add");
+    let mut old = json!({"events":[host,host]});
+    visible_activity(&mut old);
+    assert_eq!(old, json!({"events":[],"hostOnly":true}));
+}
+
 #[derive(Default)]
 pub(super) struct Cache {
     runs: Mutex<Option<Arc<Journal>>>,
@@ -337,6 +383,7 @@ impl Cache {
                         blocked.insert(r.id.clone());
                     }
                     let mut row = json!(r);
+                    visible_activity(&mut row);
                     row.as_object_mut().unwrap().remove("writeReceipts");
                     // Closed rows have no running clocks. Keep their wire
                     // representation identical, including paged responses.
@@ -400,7 +447,9 @@ impl Host {
                 .and_then(|runs| runs.iter().find(|r| r["id"] == key))
                 .and_then(|r| r["events"].as_array())
                 .context("progress unavailable")?;
-            return journal::pages::read(&self.options.state, key, events, page);
+            let mut result = journal::pages::read(&self.options.state, key, events, page)?;
+            visible_activity(&mut result);
+            return Ok(result);
         }
         if let Some(part) = req.get("runsPart") {
             let history = self.snapshots.journal(&self.options.state)?;

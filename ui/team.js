@@ -33,7 +33,7 @@ function pastWorkers(c) {
   if (!c) return []
   const children = workersOf(c)
   const rows = children.filter((m) => !m.permission && (m.failed || m.status >= 2)).map((m) => ({
-    title: m.title, model: m.sessionModel, provider: m.provider, at: m.updated,
+    riff: m.id, title: m.title, model: m.sessionModel, provider: m.provider, at: m.updated,
     outcome: m.failed ? 'failed' : m.status === 3 ? 'completed' : 'unknown',
   }))
   return rows.concat([c, ...children].flatMap((m) => m.recentWorkers || []))
@@ -46,8 +46,10 @@ function workerHistory(rows) {
       : r.outcome === 'failed' ? tr("Ошибка")
       : r.outcome === 'interrupted' ? tr("Остановлено") : tr("Результат не подтверждён")
     const when = r.at ? new Date(r.at).toLocaleTimeString(appLocale(), {hour:'2-digit', minute:'2-digit'}) : ''
-    return '<div class="worker-row">' + agentIcon(r.provider, 15) + '<div><div class="worker-title"><b>' + esc(r.title) +
-      '</b></div><span>' + esc([r.model || r.provider, status, when].filter(Boolean).join(' · ')) + '</span></div></div>'
+    const source = r.riff ? 'Riff' : tr("Встроенные")
+    const key = r.riff || JSON.stringify([r.at, r.provider, r.title])
+    return '<div class="worker-row" data-worker="' + esc(key) + '">' + agentIcon(r.provider, 15) + '<div><div class="worker-title"><b>' + esc(r.title) +
+      '</b></div><span>' + esc([source, r.model || r.provider, status, when].filter(Boolean).join(' · ')) + '</span></div></div>'
   }).join('')
   return '<section class="worker-section past-workers"><div class="worker-heading">' + icon('history',15) +
     tr("Недавние субагенты") + '<b>' + rows.length + '</b></div>' + body + '</section>'
@@ -56,7 +58,7 @@ function teamControl(c) {
   const list = activeWorkers(c)
   if (!list.length) {
     const past = pastWorkers(c)
-    return past.length ? act('menu:workers', icon('history', 15) + tr("Субагенты") +
+    return past.length ? act('menu:workers', icon('history', 15) + tr("Недавние субагенты") +
       '<span>' + past.length + '</span>', 'worker-recent', tr("Недавние субагенты")) : ''
   }
   const waiting = list.some((m) => m.questionPending || m.status === 0 || m.permission)
@@ -106,7 +108,8 @@ function workerRow(c, m) {
   const stop = !m.native && m.status === 1
     ? btn('team-stop:' + m.id, 'circle-stop', tr("Остановить · ") + m.title, 'worker-stop', 17)
     : ''
-  return `<div class="worker-row">${m.native ? mark(m.status) : chatMark(m)}<div>
+  const key = m.native ? JSON.stringify([m.owner.id, m.id || m.title, m.model]) : m.id
+  return `<div class="worker-row" data-worker="${esc(key)}">${m.native ? mark(m.status) : chatMark(m)}<div>
     <div class="worker-title"><b>${esc(title)}</b></div>
     <span>${esc(detail)}</span>${result}${parent}</div>${stop}</div>`
 }
@@ -141,6 +144,23 @@ function workersMenu(c) {
   if (!list.length) return past
   return `<header><b class="grow">${tr("Субагенты")}</b><span>${tr("Всего")} <b>${list.length}</b></span></header>
     ${workerSection(c, list, false)}${workerSection(c, list, true)}${past}`
+}
+// Measuring a popup temporarily gives it the whole viewport. This can clamp
+// scrollTop even if a poll didn't change a single row. Capture before patching.
+function workerScroll() {
+  const box = s.popup === 'workers' && $('.menu-workers')
+  if (!box || box.scrollTop <= 0) return
+  const top = box.scrollTop
+  const end = box.scrollHeight - box.clientHeight - top <= 2
+  const rows = [...box.querySelectorAll('[data-worker]')]
+  const anchor = !end && rows.find((row) => row.offsetTop + row.offsetHeight > top)
+  const offset = anchor && anchor.offsetTop - top
+  const key = anchor && anchor.dataset.worker
+  return (menu) => {
+    const row = key && [...menu.querySelectorAll('[data-worker]')].find((r) => r.dataset.worker === key)
+    const target = end ? menu.scrollHeight - menu.clientHeight : row ? row.offsetTop - offset : top
+    if (Math.abs(menu.scrollTop - target) > 0.5) menu.scrollTop = target
+  }
 }
 function refreshWorkers(c) {
   const dock = $('#worker-area')

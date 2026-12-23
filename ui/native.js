@@ -1052,7 +1052,7 @@ function liveChats(p, previous) {
       lastWorkAt: r?.lastWorkAt,
       progressClockEnd: progressClockEnd(r?.lastWorkAt, t),
       afterStop: r?.status === 'paused' && r.updated > t.updated
-        ? r.events?.findLast((e) => e.type === 'activity.add' && e.at > t.updated)?.text
+        ? r.events?.findLast((e) => e.type === 'activity.add' && e.host !== true && e.at > t.updated)?.text
         : undefined,
       qid: 'Q' + (r?.qid || 1),
       failed: t.status === 'error',
@@ -1072,6 +1072,7 @@ function liveChats(p, previous) {
       hostProgress: r?.hostProgress,
       skills: t.skills,
       thinkingSince: t.thinkingSince,
+      thinkingPreview: t.status === 'working' ? old?.thinkingPreview : undefined,
       files: old?.files || [],
       replyDraft: old?.replyDraft || '',
       draft: hasProfile || !changed ? old?.draft || '' : '',
@@ -1114,6 +1115,9 @@ function typedMessages(c, groups, viewport) {
             'question-link',
           )
         : '') +
+    (c.status === 1 && c.thinkingPreview
+      ? thinkingNote(c.thinkingPreview, esc(c.id) + '-' + ((c.archived || 0) + c.messages.length))
+      : '') +
     (!c.permission && c.status === 1
           ? `<div class="working-note">${mark(1)} ${c.resumeWaiting ? tr("Чат Codex занят в другом окне. Жду освобождения…") : c.thinkingSince ? tr("Думает…") : tr("В работе")}<div class="spacer"></div>${btn('agent-stop', 'circle-stop', tr("Остановить"), '', 18)}</div>`
           : '')
@@ -1188,6 +1192,8 @@ async function readBody(p, c, watch) {
     if (r.session.rev === active.turnRev) active.activeCommands = r.session.activeCommands || []
     active.resumeWaiting = !!r.session.resumeWaiting
     const wasThinking = active.thinkingSince
+    const wasPreview = active.thinkingPreview
+    active.thinkingPreview = active.working ? r.thinkingPreview : undefined
     const hadNativeWorkers = active.nativeWorkers?.length
     if (r.session.rev === active.turnRev) {
       active.sessionModel = r.session.model || ''
@@ -1214,6 +1220,7 @@ async function readBody(p, c, watch) {
       const appendOnly =
         streaming &&
         wasThinking === active.thinkingSince &&
+        !wasPreview && !active.thinkingPreview &&
         active.working &&
         active.status === 1 &&
         !active.permission &&

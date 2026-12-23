@@ -515,8 +515,13 @@ def check_workspace(base, left, right):
         nonce="workflow",
         text="native-work",
     )
-    for _ in range(60):
+    saw_hook = False
+    for _ in range(140):
         s = request(right, type="chat", id="chat-native")["session"]
+        assert len(s["nativeWorkers"]) <= 1
+        assert "fixture-hidden" not in json.dumps(s)
+        if s["nativeWorkers"] and s["nativeWorkers"][0]["title"] == "Explore":
+            saw_hook = True
         if (
             len(s["nativeWorkers"]) == 1
             and s["nativeWorkers"][0]["note"] == "Проверяю узкую ширину"
@@ -525,6 +530,7 @@ def check_workspace(base, left, right):
         time.sleep(0.025)
     else:
         raise AssertionError("missing native subagent")
+    assert saw_hook
     assert s["nativeWorkers"][0]["title"] == "Проверка экрана"
     assert s["nativeWorkers"][0]["model"] == "claude-sonnet-4-6"
     messages = until(right, "chat-native", "done")
@@ -532,6 +538,9 @@ def check_workspace(base, left, right):
     native_session = request(left, type="chat", id="chat-native")["session"]
     assert not native_session["nativeWorkers"]
     assert native_session["recentWorkers"][0]["provider"] == "Claude"
+    assert [w["outcome"] for w in native_session["recentWorkers"]] == ["completed","unknown"]
+    assert messages[-1]["thinking"]["summary"] == "Visible review"
+    assert "private-fixture" not in json.dumps(messages)
     print(
         "PASS Claude native worker status, hidden child transcript and automatic removal"
     )

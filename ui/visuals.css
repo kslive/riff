@@ -44,6 +44,7 @@
   margin-right: -5px;
 }
 .visual-canvas {
+  position: relative;
   width: 100%;
   height: var(--view-height, 120px);
   overflow: hidden;

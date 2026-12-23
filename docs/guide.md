@@ -88,7 +88,11 @@ In **Progress**, *offered* means Riff included an instruction with the turn. *Re
 
 If an agent starts a multi-step task without a plan, the host can create a provisional plan from observed operations. The agent can refine it and add estimates. After a minute of silence, the panel shows the age of the last confirmation. A successful command or final reply alone cannot complete the task. Pending questions and shared files stay in the same journal.
 
-Open **Subagents** to see active and recent helpers. After an interruption, a result can be unknown. **Thinking…** appears when the provider signals that phase. Expand the public summary if one is available. Riff does not save private reasoning.
+Open **Subagents** to see active helpers. Once they finish, open **Recent subagents** for their source, model, time and status. An interrupted task may have no confirmed outcome.
+
+Select **Thinking** in chat to open a summary shared by the provider. Select it again to collapse the text. A running task may show only **Thinking…**. If an older entry saved only a duration, its text cannot be recovered. Riff does not save private reasoning.
+
+**Progress → Activity** shows the agent’s notes. Expand **Agent actions** in chat to inspect commands and output. If Progress or Tasks takes more than eight seconds to load, select **Reload** to try again.
 
 Sent documents and archives appear as cards. Older messages may contain only a filename without a size. Ask the agent to attach the final copy to **Results** for download.
 

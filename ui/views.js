@@ -182,6 +182,7 @@ function overlay() {
   )
     catalogUI = null
   if (!s.popup || s.popup === 'settings') origin = null
+  const restoreWorker = workerScroll()
   const pos = $('.preferences-body')?.scrollTop || 0
   const panelScroll = $('.menu-plugins .plugin-rows')?.scrollTop || 0
   const limits = $('.usage-cards')
@@ -194,7 +195,7 @@ function overlay() {
   )
   if ($('.preferences-body')) $('.preferences-body').scrollTop = pos
   if ($('.menu-plugins .plugin-rows')) $('.menu-plugins .plugin-rows').scrollTop = panelScroll
-  positionPopup()
+  positionPopup(restoreWorker)
   const entry = $('.catalog-models .selected, .menu-models .model-rows .selected')
   if (entry && entry.parentElement.__active !== entry) {
     const box = entry.parentElement

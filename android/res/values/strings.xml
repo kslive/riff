@@ -1,4 +1,5 @@
 <resources>
+    <string name="opening_riff">Opening Riff…</string>
     <string name="camera_error">Camera unavailable. Paste the code instead.</string>
     <string name="choose_folder">Choose a folder for the previous file</string>
     <string name="file_receive_error">Couldn’t receive the file</string>

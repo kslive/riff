@@ -30,10 +30,13 @@ export function dashboard(r, preferences = {}) {
     const unconfirmed = r.events[0].estimates !== 'explicit' &&
       !r.remote?.startsWith('chat-in-orca-') &&
       r.events.filter((e) => e.type === 'ticket.add' && !e.explicit).every((e) => e.estimateMin === 15)
+    // Older hosts send operation receipts in both live and archived events.
+    // Filter after page stitching, before activity counts and staleness checks.
+    const visible = r.events.filter((e) => e.type !== 'activity.add' || e.host !== true)
     const now = new Date()
     const { dashboard: d, validUntil } = reduceProgress(
       {
-        events: r.events.map((event, i) => ({
+        events: visible.map((event, i) => ({
           line: i + 1,
           event: progressEvent(unconfirmed && event.type === 'ticket.add' && !event.explicit
             ? { ...event, estimateMin: 0 }

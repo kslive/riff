@@ -11,7 +11,14 @@ function bridge(lang = 'ru') {
   const attributes = new Set()
   const frames = []
   const classes = new Set()
+  const root = { firstElementChild: {} }
+  let onReady
   const context = {
+    MutationObserver: class {
+      constructor(fn) { this.fn = fn }
+      observe() { onReady = this.fn }
+      disconnect() { onReady = undefined }
+    },
     requestAnimationFrame(fn) {
       return frames.push(fn)
     },
@@ -26,6 +33,7 @@ function bridge(lang = 'ru') {
       },
     },
     document: {
+      getElementById(id) { return id === 'app' ? root : null },
       documentElement: {
         lang,
         classList: {
@@ -56,6 +64,10 @@ function bridge(lang = 'ru') {
   runInNewContext(code, context)
   return {
     sent,
+    setContent(visible) {
+      root.firstElementChild = visible ? {} : null
+      onReady?.()
+    },
     frame() {
       for (const f of frames.splice(0)) f()
     },
@@ -107,14 +119,32 @@ function state(item) {
 }
 test('panel announces only the currently painted theme after the next frame', () => {
   const b = bridge()
-  b.send({ state: state(run) })
+  b.send({ state: { ...state(run), paintTicket: 1 } })
   b.frame()
-  b.send({ state: { ...state(run), dark: true, version: 2 } })
+  b.send({ state: { ...state(run), dark: true, version: 2, paintTicket: 2 } })
   b.frame()
   const themes = () => b.sent.filter((v) => v.op === 'painted').map((v) => v.theme)
   assert.deepEqual(themes(), [])
   b.frame()
   assert.deepEqual(themes(), ['dark'])
+  assert.equal(b.sent.at(-1).ticket, 2)
+})
+test('a late sandbox paint cannot expose an empty or outdated panel', () => {
+  const b = bridge()
+  b.setContent(false)
+  b.send({ state: { ...state(run), paintTicket: 3 } })
+  b.frame()
+  b.frame()
+  const tickets = () => b.sent.filter((v) => v.op === 'painted').map((v) => v.ticket)
+  assert.deepEqual(tickets(), [])
+  b.send({ state: { ...state(run), paintTicket: 4 } })
+  b.setContent(true)
+  b.frame()
+  b.send({ state: { ...state(run), paintTicket: 5 } })
+  b.frame()
+  assert.deepEqual(tickets(), [])
+  b.frame()
+  assert.deepEqual(tickets(), [5])
 })
 test('Mac panel density follows the embedding window', () => {
   const b = bridge()
@@ -333,4 +363,18 @@ test('actual time counts overlapping intervals once and excludes pauses', async 
   const { dashboard } = await b.request('dashboard.get')
   assert.equal(dashboard.progress.tookMin, 6)
   assert.equal(dashboard.progress.totalMin, 60)
+})
+
+test('old hosts and restored pages show agent conclusions only, including identical wording', async () => {
+  const b = bridge()
+  const receipts = Array.from({ length: 244 }, (_, i) => ({
+    at, type: 'activity.add', id: 'H' + i, host: true, text: 'Команда · запуск',
+  }))
+  const note = { at, type: 'activity.add', id: 'A1', text: 'Команда · запуск' }
+  b.send({ state: state({ ...run, events: [...run.events, ...receipts, note] }) })
+  const { dashboard } = await b.request('dashboard.get')
+  assert.equal(dashboard.activity.length, 1)
+  assert.equal(dashboard.activity[0].id, 'A1')
+  assert.equal(dashboard.tickets[1].status, 'working')
+  assert.equal(dashboard.deliverables.length, 1)
 })

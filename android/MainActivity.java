@@ -53,6 +53,12 @@ public final class MainActivity extends Activity {
             root=new FrameLayout(this);
             root.addView(web);
         }
+        // The local WebView can take several frames to parse the bundled page.
+        // Match the theme and keep an Android indicator until the first UI draw.
+        ProgressBar opening=new ProgressBar(this);
+        opening.setContentDescription(localized(R.string.opening_riff));
+        int size=Math.round(32*getResources().getDisplayMetrics().density);
+        root.addView(opening,new FrameLayout.LayoutParams(size,size,Gravity.CENTER));
         setContentView(root);
         root.requestApplyInsets();
         applyColors(initialDark);
@@ -66,6 +72,14 @@ public final class MainActivity extends Activity {
         settings.setBlockNetworkLoads(true);
         settings.setGeolocationEnabled(false);
         web.setWebViewClient(new WebViewClient(){
+            @Override public void onPageFinished(WebView w,String url) {
+                if(opening.getParent()==null||isDestroyed()||w!=web)return;
+                w.postVisualStateCallback(0,new WebView.VisualStateCallback(){
+                    @Override public void onComplete(long id) {
+                        if(w==web&&opening.getParent()==root)root.removeView(opening);
+                    }
+                });
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest r){ return true; }
         });
         // Only the app's bundled scripts run. HTML results use an isolated, scriptless frame.

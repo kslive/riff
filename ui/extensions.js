@@ -58,6 +58,7 @@ function syncExtension(node, v) {
   prepareFrame(frame)
   frame.srcdoc = extensionDocument()
   node.replaceChildren(frame)
+  panelCover(frame)
   loadExtension(x)
 }
 window.addEventListener('message', async (event) => {

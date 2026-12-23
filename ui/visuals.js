@@ -79,7 +79,8 @@ async function mountVisual(x) {
   frame.referrerPolicy = 'no-referrer'
   x.frame = frame
   slot.setAttribute('aria-busy', 'true')
-  slot.replaceChildren()
+  const cover = loadingView()
+  slot.replaceChildren(cover)
   try {
     const p = macs().find((m) => m.host === host)
     if (!p || !s.live) throw Error()
@@ -88,7 +89,7 @@ async function mountVisual(x) {
     if (typeof view?.html !== 'string') throw Error()
     x.view = view
     frame.srcdoc = extensionDocument()
-    slot.replaceChildren(frame)
+    slot.replaceChildren(frame, cover)
   } catch {
     if (x.frame !== frame || !x.card.isConnected) return
     slot.removeAttribute('aria-busy')
@@ -148,6 +149,7 @@ window.addEventListener('message', (e) => {
       postVisual(x, true)
     }
     if (op === 'resize' && typeof height === 'number') {
+      x.frame.parentElement.querySelector('.loading-view')?.remove()
       x.frame.parentElement.removeAttribute('aria-busy')
       visualSize(x, height)
     }

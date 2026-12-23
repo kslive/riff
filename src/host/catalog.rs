@@ -301,12 +301,18 @@ impl Catalog {
                     quote(&exe),
                     quote(state)
                 );
-                let mut settings = json!({"statusLine":{"type":"command","command":status}});
+                // Ask the CLI for the provider's display summaries only in this Riff process.
+                let mut settings = json!({"showThinkingSummaries":true,"statusLine":{"type":"command","command":status}});
                 let instructions: String = if self.claude_progress {
                     settings["hooks"] = json!({"PostToolUse":[{
                         "matcher":"^(Bash|Read|Write|Edit|MultiEdit|Glob|Grep|Agent|Task|TaskOutput|TaskUpdate|mcp__cove__worker_read)$",
                         "hooks":[{"type":"command","command":format!("{} claude-progress",quote(&exe)),"timeout":3}]
                     }]});
+                    for event in ["SubagentStart", "SubagentStop"] {
+                        settings["hooks"][event] = json!([{"hooks":[{
+                            "type":"command","command":format!("{} claude-subagent",quote(&exe)),"timeout":3
+                        }]}]);
+                    }
                     concat!(include_str!("../../agents/guide.md"), "\n\nIn Claude Code, TodoWrite, TaskUpdate, agent messages and chat text do not update Riff Progress. Use mcp__cove__progress_read and mcp__cove__progress_report directly. Confirm the returned revision and step IDs before saying Progress was updated.").to_owned()
                 } else {
                     include_str!("../../agents/guide.md").into()

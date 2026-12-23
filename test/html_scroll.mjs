@@ -21,8 +21,22 @@ await pilot(engine, async ({ page, goto }) => {
       rows.join('') +
       '</table><footer>End of report</footer>'
     loadPublished = async () => new Blob([html], { type: 'text/html' })
+    const hold = e => {
+      if (!e.target.matches?.('#docslot iframe[aria-busy]')) return
+      e.stopImmediatePropagation()
+      const report = e.target
+      window.continueReport = () => {
+        document.removeEventListener('load', hold, true)
+        report.dispatchEvent(new Event('load'))
+      }
+    }
+    document.addEventListener('load', hold, true)
     presentDoc(current(), 'D1')
   }, phone)
+  await page.waitForFunction(()=>!!window.continueReport)
+  await page.locator('#docslot .loading-view').waitFor({state:'visible'})
+  await page.evaluate(()=>window.continueReport())
+  await page.locator('#docslot .loading-view').waitFor({state:'detached'})
   const viewer = page.locator('#docslot iframe:not([aria-busy])')
   const doc = page.frameLocator('#docslot iframe').locator('body')
   const top = () => doc.evaluate((body) => body.ownerDocument.scrollingElement.scrollTop)

@@ -134,7 +134,10 @@ def serve():
                 },
             )
             event("item/started", item={"id":"thought","type":"reasoning"})
+            assert p["summary"] == "auto"
             event("item/reasoning/textDelta", itemId="thought", delta="never-show-raw")
+            event("item/reasoning/summaryTextDelta", itemId="thought", delta="Reviewing ")
+            event("item/reasoning/summaryTextDelta", itemId="thought", delta="files")
             event("item/completed", item={"id":"thought","type":"reasoning","summary":["Reviewing files"],"content":["never-show-raw"]})
             for i in ("shell-1", "shell-2"):
                 event(

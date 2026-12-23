@@ -88,6 +88,11 @@ struct Message {
     #[serde(skip)]
     target: Value,
 }
+impl Message {
+    fn body_bytes(&self) -> usize {
+        self.text.len() + self.thinking.as_ref().map_or(0, thinking::Phase::len)
+    }
+}
 #[derive(Clone, Default, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Session {
@@ -172,7 +177,13 @@ impl Session {
     fn record(&mut self, role: &'static str, text: &str, part: Piece<'_>) -> Option<u64> {
         let (item, mut extend) = match part {
             Piece::New => (None, false),
-            Piece::Chunk => (None, true),
+            Piece::Chunk => (
+                None,
+                !self
+                    .pending_thinking
+                    .as_ref()
+                    .is_some_and(thinking::Phase::visible),
+            ),
             Piece::Item(origin) => {
                 let continuation = origin.is_some();
                 let index = *origin.get_or_insert(self.archived + self.history.len() as u64);
@@ -206,7 +217,9 @@ impl Session {
                 item,
                 command: None,
                 thinking: if matches!(role, "assistant" | "tool") {
-                    self.pending_thinking.take()
+                    self.pending_thinking
+                        .take()
+                        .and_then(thinking::Phase::finish)
                 } else {
                     None
                 },
@@ -221,7 +234,7 @@ impl Session {
             rest = &rest[end..];
         }
         while self.history.len() > 60
-            || self.history.iter().map(|m| m.text.len()).sum::<usize>() > 192 * 1024
+            || self.history.iter().map(Message::body_bytes).sum::<usize>() > 192 * 1024
         {
             let mut size = 0;
             let count = self
@@ -229,7 +242,7 @@ impl Session {
                 .iter()
                 .take(20)
                 .take_while(|m| {
-                    size += m.text.len();
+                    size += m.body_bytes();
                     size <= 96 * 1024
                 })
                 .count()
@@ -1353,6 +1366,7 @@ impl Launch {
         let mut interactive = None;
         match adapter {
             "codex" => {
+                cli.args(["-c", r#"model_reasoning_summary="auto""#]);
                 if !turn.effort.is_empty() {
                     cli.args([
                         "-c",
@@ -1467,7 +1481,7 @@ impl Launch {
                 }
                 self.observe_workers(adapter, e);
                 self.observe_thinking(match adapter {
-                    "codex" => thinking::codex(e["type"].as_str().unwrap_or_default(), &e["item"]),
+                    "codex" => thinking::codex(e["type"].as_str().unwrap_or_default(), e),
                     "claude" => thinking::claude(e),
                     _ => None,
                 });

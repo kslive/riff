@@ -14,6 +14,10 @@ pub(super) struct Active {
     tool: String,
     #[serde(skip)]
     background: bool,
+    #[serde(skip)]
+    hook: String,
+    #[serde(skip)]
+    hook_only: bool,
     title: String,
     note: String,
     provider: &'static str,
@@ -33,6 +37,49 @@ pub(super) struct Recent {
     at: u64,
 }
 impl Session {
+    // Hook IDs are for local correlation only. A matching stream row takes
+    // precedence because its terminal event also includes the actual result.
+    pub(super) fn claude_lifecycle(&mut self, arg: &Value) -> bool {
+        let id = key(&arg["id"]);
+        let kind = label(&arg["kind"]);
+        if id.is_empty() || kind.is_empty() {
+            return false;
+        }
+        let workers = &mut self.native_workers;
+        match arg["event"].as_str() {
+            Some("SubagentStart") => {
+                if workers.iter().any(|w| w.id == id || w.hook == id) {
+                    return false;
+                }
+                if let Some(w) = workers.iter_mut().find(|w| {
+                    !w.tool.is_empty()
+                        && w.id == w.tool
+                        && w.hook.is_empty()
+                        && (w.note.is_empty() || w.note == kind)
+                }) {
+                    w.hook = id;
+                    return false;
+                }
+                let Some(i) = register(workers, id.clone(), "Claude", kind) else {
+                    return false;
+                };
+                workers[i].hook = id;
+                workers[i].hook_only = true;
+            }
+            Some("SubagentStop") => {
+                let Some(i) = workers.iter().position(|w| w.hook_only && w.hook == id) else {
+                    return false;
+                };
+                let worker = workers.remove(i);
+                // Stop alone says nothing about the success of the assignment.
+                self.remember_worker(&worker, "unknown");
+            }
+            _ => return false,
+        }
+        self.rev += 1;
+        self.updated = now();
+        true
+    }
     fn remember_worker(&mut self, w: &Active, outcome: &str) {
         self.recent_workers.insert(
             0,
@@ -149,6 +196,8 @@ fn register(
         run: String::new(),
         tool: String::new(),
         background: false,
+        hook: String::new(),
+        hook_only: false,
         title,
         note: String::new(),
         provider,
@@ -166,7 +215,10 @@ fn claude(items: &mut Vec<Active>, event: &Value) {
             // A background shell command is never evidence of a subagent.
             if let Some(tasks) = event["tasks"].as_array() {
                 for task in tasks.iter().take(64) {
-                    if !task.is_object() || task["status"].as_str().is_some_and(terminal) {
+                    if !task.is_object()
+                        || task["ambient"] == true
+                        || task["status"].as_str().is_some_and(terminal)
+                    {
                         continue;
                     }
                     let mut row = task.clone();
@@ -180,9 +232,9 @@ fn claude(items: &mut Vec<Active>, event: &Value) {
                 }
                 items.retain(|w| {
                     !w.background
-                        || w.run.is_empty()
+                        || w.id == w.tool // awaiting the task ID for an Agent call
                         || tasks.iter().any(|t| {
-                            t["task_id"] == w.id && !t["status"].as_str().is_some_and(terminal)
+                            t["task_id"] == w.id && t["ambient"] != true && !t["status"].as_str().is_some_and(terminal)
                         })
                 });
             }
@@ -196,7 +248,12 @@ fn claude(items: &mut Vec<Active>, event: &Value) {
         }
         let existing = items
             .iter()
-            .position(|i| i.id == id || (!tool.is_empty() && i.id == tool));
+            .position(|i| i.id == id || i.hook == id)
+            .or_else(|| {
+                items
+                    .iter()
+                    .position(|i| !tool.is_empty() && (i.id == tool || i.tool == tool))
+            });
         let phase = event["subtype"].as_str().unwrap_or("");
         if phase == "task_started" || phase == "task_progress" && existing.is_none() {
             if existing.is_none()
@@ -214,6 +271,19 @@ fn claude(items: &mut Vec<Active>, event: &Value) {
                 return;
             };
             let w = &mut items[i];
+            // Run identifiers sort in start order. A delayed snapshot or
+            // duplicate start must not restore a superseded run.
+            if !run.is_empty() && !w.run.is_empty() && run < w.run {
+                return;
+            }
+            if !run.is_empty() && !w.run.is_empty() && run != w.run {
+                w.background = false;
+                w.model.clear();
+                w.note.clear();
+                w.tool.clear();
+                w.hook.clear();
+            }
+            w.hook_only = false;
             w.id = id;
             if !tool.is_empty() {
                 w.tool = tool;
@@ -226,11 +296,20 @@ fn claude(items: &mut Vec<Active>, event: &Value) {
             if !title.is_empty() {
                 w.title = title
             }
-            w.note = label(&event["subagent_type"]);
+            let kind = label(&event["subagent_type"]);
+            if !kind.is_empty() {
+                w.note = kind;
+            }
         } else if let Some(i) = existing {
             let w = &mut items[i];
             if !run.is_empty() && !w.run.is_empty() && run != w.run {
                 return;
+            }
+            if phase == "task_progress" && !run.is_empty() && w.run.is_empty() {
+                w.run = run;
+            }
+            if phase == "task_updated" && event["patch"]["is_backgrounded"] == true {
+                w.background = true;
             }
             if phase == "task_notification"
                 || phase == "task_updated"
@@ -269,12 +348,35 @@ fn claude(items: &mut Vec<Active>, event: &Value) {
             }
             let input = &block["input"];
             if let Some(worker) = items.iter_mut().find(|w| w.tool == id) {
+                if worker.title.starts_with("Субагент ") {
+                    let description = label(&input["description"]);
+                    if !description.is_empty() {
+                        worker.title = description;
+                    }
+                }
+                if worker.note.is_empty() {
+                    worker.note = label(&input["subagent_type"]);
+                }
+                worker.background |= input["run_in_background"] == true;
                 if worker.model.is_empty() {
                     worker.observe_model(&input["model"]);
                 }
                 continue;
             }
-            if let Some(i) = register(items, id.clone(), "Claude", label(&input["description"])) {
+            let kind = label(&input["subagent_type"]);
+            let hook = items
+                .iter()
+                .position(|w| w.hook_only && (w.title == kind || kind.is_empty()));
+            if let Some(i) =
+                hook.or_else(|| register(items, id.clone(), "Claude", label(&input["description"])))
+            {
+                if items[i].hook_only {
+                    let title = label(&input["description"]);
+                    if !title.is_empty() {
+                        items[i].title = title;
+                    }
+                    items[i].hook_only = false;
+                }
                 items[i].tool = id;
                 items[i].observe_model(&input["model"]);
                 items[i].background = input["run_in_background"] == true;
@@ -283,7 +385,7 @@ fn claude(items: &mut Vec<Active>, event: &Value) {
         } else if block["type"] == "tool_result" {
             let id = key(&block["tool_use_id"]);
             if !id.is_empty() {
-                items.retain(|w| w.tool != id || w.background)
+                items.retain(|w| w.tool != id || (w.background && block["is_error"] != true))
             }
         }
     }
@@ -427,6 +529,63 @@ mod tests {
     use super::*;
     use serde_json::json;
     #[test]
+    fn claude_hook_reconciles_tool_then_task_then_completion() {
+        let start = json!({"event":"SubagentStart","id":"id-1","kind":"review"});
+        let end = json!({"event":"SubagentStop","id":"id-1","kind":"review"});
+        let tool = json!({"type":"assistant","message":{"content":[
+            {"type":"tool_use","id":"tool-1","name":"Agent","input":{"description":"Review UI","subagent_type":"review"}}
+        ]}});
+        let task = json!({"type":"system","subtype":"task_started","task_type":"local_agent","tool_use_id":"tool-1","task_id":"id-1","description":"Review UI"});
+        for order in [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [2, 0, 1],
+            [2, 1, 0],
+            [1, 2, 0],
+        ] {
+            let mut s = Session::default();
+            for action in order {
+                match action {
+                    0 => {
+                        s.claude_lifecycle(&start);
+                    }
+                    1 => claude(&mut s.native_workers, &tool),
+                    _ => claude(&mut s.native_workers, &task),
+                }
+                assert_eq!(s.native_workers.len(), 1);
+            }
+            assert_eq!(s.native_workers[0].title, "Review UI");
+            assert!(!s.claude_lifecycle(&end));
+            claude(
+                &mut s.native_workers,
+                &json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"tool-1"}]}}),
+            );
+            assert!(s.native_workers.is_empty());
+            assert!(!s.claude_lifecycle(&end));
+        }
+    }
+
+    #[test]
+    fn claude_background_without_run_id_has_authoritative_membership() {
+        let mut workers = vec![];
+        let snapshot = json!({"type":"system","subtype":"background_tasks_changed","tasks":[
+            {"task_type":"local_agent","task_id":"a","subagent_type":"Explore","description":"Task A"},
+            {"task_type":"local_agent","task_id":"b","ambient":true},
+            {"task_type":"local_bash","task_id":"shell"},
+            {"task_type":"mcp_task","task_id":"tool"}
+        ]});
+        claude(&mut workers, &snapshot);
+        claude(&mut workers, &snapshot);
+        assert_eq!(workers.len(), 1);
+        assert_eq!(workers[0].title, "Task A");
+        claude(
+            &mut workers,
+            &json!({"type":"system","subtype":"background_tasks_changed","tasks":[]}),
+        );
+        assert!(workers.is_empty());
+    }
+    #[test]
     fn model_belongs_to_the_worker_and_never_uses_parent_or_private_content() {
         let mut w = vec![];
         claude(
@@ -501,7 +660,7 @@ mod tests {
             &mut w,
             &json!({"type":"system","subtype":"task_started","task_type":"local_bash","task_id":"b","description":"Shell"}),
         );
-        for run in ["old", "new"] {
+        for run in ["run01", "run02", "run01"] {
             claude(
                 &mut w,
                 &json!({"type":"system","subtype":"task_started","task_type":"local_agent","run_id":run,"task_id":"child","tool_use_id":"a","description":"Review"}),
@@ -509,13 +668,13 @@ mod tests {
         }
         claude(
             &mut w,
-            &json!({"type":"system","subtype":"task_notification","task_id":"child","run_id":"old"}),
+            &json!({"type":"system","subtype":"task_notification","task_id":"child","run_id":"run01"}),
         );
         assert_eq!(w.len(), 1);
         assert!(!json!(w).to_string().contains("secret"));
         claude(
             &mut w,
-            &json!({"type":"system","subtype":"task_updated","task_id":"child","run_id":"new","patch":{"status":"completed"}}),
+            &json!({"type":"system","subtype":"task_updated","task_id":"child","run_id":"run02","patch":{"status":"completed"}}),
         );
         assert!(w.is_empty());
         for status in ["running", "pending_init", "completed"] {

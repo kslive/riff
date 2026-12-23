@@ -1037,6 +1037,28 @@ else:
         }
         assert "--settings" in args
         if text == "native-work":
+            config = json.loads(args[args.index("--settings") + 1])
+            assert config["showThinkingSummaries"] is True
+            def hook(event, agent, kind, stale=False):
+                import shlex
+                command = shlex.split(config["hooks"][event][0]["hooks"][0]["command"])
+                assert command == [os.environ["COVE_CLI"], "claude-subagent"]
+                env = os.environ.copy()
+                if stale:
+                    env["COVE_PROGRESS_TURN"] = "previous"
+                payload = dict(hook_event_name=event, agent_id=agent, agent_type=kind,
+                               agent_transcript_path="unread-fixture", last_assistant_message="fixture-hidden")
+                out = subprocess.run(command, input=json.dumps(payload), env=env, check=True, text=True,
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=3)
+                assert not out.stdout and not out.stderr
+            # Metadata from an earlier turn cannot create a row.
+            hook("SubagentStart", "stale-id", "Stale", True)
+            # The stream may lack a task_started event after a reconnect.
+            hook("SubagentStart", "hook-only", "Explore")
+            hook("SubagentStart", "hook-only", "Explore")
+            time.sleep(.42)
+            hook("SubagentStop", "hook-only", "Explore")
+            hook("SubagentStart", "a", "review")
             emit(
                 type="system",
                 subtype="task_started",
@@ -1059,6 +1081,7 @@ else:
                 description="Проверяю узкую ширину",
             )
             time.sleep(0.65)
+            hook("SubagentStop","a","review")
             emit(
                 type="system",
                 subtype="task_notification",
@@ -1092,7 +1115,8 @@ else:
             message={
                 "usage": {"input_tokens": 23000, "cache_read_input_tokens": 11000},
                 "content": [
-                    {"type": "thinking", "thinking": "private-fixture"},
+                    {"type": "redacted_thinking", "data": "private-fixture"},
+                    {"type": "thinking", "thinking": "Visible review", "signature": "private-fixture"},
                     {"type": "text", "text": progress(text)},
                 ],
             },

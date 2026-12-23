@@ -245,7 +245,7 @@ function render(kind) {
 
   const csp = `default-src 'none'; script-src ${[...scripts.map(hash), ...hashes, ...(boot ? [hash(boot)] : [])].join(' ')}; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'; worker-src blob:; frame-src 'self' about:; object-src 'none'`
   return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta http-equiv="Content-Security-Policy" content="${csp}">${boot ? '<style>html{background:#fff}html.dark{background:#000}</style><script>' + boot + '</script>' : ''}<title>Riff</title><link rel="icon" href="${uri(read('ui/mark.svg'))}"><style>${style}</style></head>
-<body><svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>${body}</defs></svg><div id="lab"></div><div id="surface"><main id="app"><div id="shell"></div><div id="plugslot" hidden></div><div id="docslot" hidden></div><div id="tty" hidden></div><div id="overlay"></div><div id="toast" role="status"></div></main></div>
+<body><svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>${body}</defs></svg><div id="lab"></div><div id="surface"><main id="app"><div id="shell">${boot ? '<div class="loading-view" role="status"><span><span class="mark run" aria-hidden="true"></span>Riff</span></div>' : ''}</div><div id="plugslot" hidden></div><div id="docslot" hidden></div><div id="tty" hidden></div><div id="overlay"></div><div id="toast" role="status"></div></main></div>
 <template id="licenses">${license.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</template>
 ${scripts.map((code) => '<script>' + code + '</script>').join('')}</body></html>`
 }

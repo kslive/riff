@@ -365,7 +365,7 @@ function transcriptRows(messages) {
     }
     const a = rows[previous]
     const joined =
-      a &&
+      a && !m.thinking?.summary &&
       (a.item != null || m.item != null
         ? a.item === m.item
         : messages[i - 1].role === 'tool' &&
@@ -416,7 +416,9 @@ function transcriptIndex(c) {
     if (!all[i]) continue
     starts.push(i)
     if (all[i].role === 'tool') {
-      while (i + 1 < all.length && (!all[i + 1] || all[i + 1].role === 'tool')) i++
+      // A new summary belongs exactly where it appeared, between groups.
+      while (i + 1 < all.length && (!all[i + 1] ||
+        (all[i + 1].role === 'tool' && !all[i + 1].thinking?.summary?.trim()))) i++
     } else if (imported && imageAction(all[i])) {
       const first = i
       while (imageAction(all[i + 1])) i++
@@ -425,16 +427,13 @@ function transcriptIndex(c) {
   }
   return { all, starts, images, past: c.older, recent: c.messages }
 }
-function thinkingNote(rows, key) {
-  const phases = rows.flatMap((m) => m?.thinking ? [m.thinking] : [])
-  if (!phases.length) return ''
-  const ms = phases.reduce((n, p) => n + (p.durationMs || 0), 0)
-  const summary = phases.map((p) => p.summary).filter(Boolean).join('\n')
+function thinkingNote(phase, key) {
+  const summary = phase?.summary?.trim()
+  if (!summary) return ''
+  const ms = phase.durationMs
   const label = icon('brain', 14) + '<span>' + tr("Размышление") + (ms ? ' · ' + esc(durationText(ms)) : '') + '</span>'
-  const attr = ' data-msg="' + key + '-thought" class="thinking-note action-note"'
-  return summary
-    ? '<details' + attr + '><summary>' + label + icon('chevron-right', 13) + '</summary><div>' + esc(summary) + '</div></details>'
-    : '<div' + attr + '>' + label + '</div>'
+  return '<details data-msg="' + key + '-thought" class="thinking-note action-note"><summary>' +
+    label + icon('chevron-right', 13) + '</summary><div>' + esc(summary) + '</div></details>'
 }
 function messageHistory(c, groups, viewport) {
   // Only a scroll inside the same immutable prefix and cursor can reuse
@@ -451,7 +450,7 @@ function messageHistory(c, groups, viewport) {
     const i = starts[line]
     const m = all[i]
     const key = esc(c.id) + '-' + (start + i)
-    if (m.thinking || m.role === 'tool') html += thinkingNote(all.slice(i, starts[line + 1] ?? all.length), key)
+    if (m.thinking) html += thinkingNote(m.thinking, key)
     if (m.role === 'notice' && m.profile_offer) {
       html += showProfileOffer(hostOf(c), m, key)
     } else if (m.role === 'notice' && m.visual) {

@@ -89,7 +89,7 @@ fn projection(events: &[Value]) -> Vec<Value> {
     for e in events.iter().rev() {
         let row = match e["type"].as_str() {
             Some("activity.add") => {
-                if activity >= 8 {
+                if e["host"] == true || activity >= 8 {
                     continue;
                 }
                 activity += 1;

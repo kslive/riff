@@ -160,6 +160,10 @@ impl Chats {
         let mut reply = page(id, &s.history, &req["cursor"]);
         reply["firstPage"] = json!(first);
         reply["session"] = task.public_session();
+        // Keep streamed text out of the global chat index, alerts and progress.
+        if let Some(phase) = s.pending_thinking.as_ref().filter(|p| p.visible()) {
+            reply["thinkingPreview"] = json!(phase);
+        }
         task.describe_queue(&mut reply, req);
         let last = s.pages;
         drop(all);

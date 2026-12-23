@@ -209,7 +209,7 @@ async function loadPublished(c, e, info) {
 async function startHtml(n, d) {
   let html = d.text
   if (html == null) {
-    n.innerHTML = '<div class="file-message"><progress></progress></div>'
+    n.replaceChildren(loadingView(d.name))
     try {
       html = await d.blob.text()
     } catch {
@@ -224,6 +224,7 @@ async function startHtml(n, d) {
   frame.referrerPolicy = 'no-referrer'
   // WebKit can leave the document scroller disabled if srcdoc loads
   // inert or with pointer-events: none. Cover it until the first paint.
+  const cover = loadingView(d.name)
   frame.tabIndex = -1
   frame.setAttribute('aria-busy', 'true')
   frame.setAttribute('aria-hidden', 'true')
@@ -231,6 +232,7 @@ async function startHtml(n, d) {
     'load',
     () => {
       requestAnimationFrame(() => {
+        cover.remove()
         frame.removeAttribute('tabindex')
         frame.removeAttribute('aria-hidden')
         frame.removeAttribute('aria-busy')
@@ -241,13 +243,16 @@ async function startHtml(n, d) {
   frame.srcdoc =
     `<!doctype html><meta name="color-scheme" content="${s.dark ? 'dark light' : 'light dark'}"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; base-uri 'none'; form-action 'none'"><style>*{scrollbar-width:none!important}*::-webkit-scrollbar{display:none!important}</style>` +
     html
-  n.replaceChildren(frame)
+  n.replaceChildren(frame, cover)
 }
 function docNode(d) {
   const n = document.createElement('div')
   n.className = 'doc-view'
   const media = (tag) => {
     const node = document.createElement(tag)
+    const cover = loadingView(d.name)
+    n.append(cover)
+    node.addEventListener(tag === 'img' ? 'load' : 'loadedmetadata', () => cover.remove(), { once: true })
     node.src = d.url
     node.setAttribute('aria-label', d.name)
     n.append(node)

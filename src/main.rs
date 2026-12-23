@@ -228,6 +228,10 @@ fn main() -> Result<()> {
         }
         return Ok(());
     }
+    if op == "claude-subagent" {
+        cove_core::host::claude_progress::subagent();
+        return Ok(());
+    }
     if op == "claude-progress" {
         if let Some(reply) = cove_core::host::claude_progress::post_tool() {
             println!("{reply}");

@@ -39,6 +39,10 @@ def fixture(driver):
                 }}), flush=True)
                 answer = json.loads(sys.stdin.readline())["result"]["outcome"]
                 assert answer == ({"outcome":"selected","optionId":"once"} if text=="read" else {"outcome":"cancelled"})
+            for audience, summary in [(["assistant"], "fixture-internal"), (["user"], "Reviewed "), (["user"], "the screen")]:
+                print(json.dumps({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"fixture","update":{
+                    "sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":summary,"annotations":{"audience":audience}}
+                }}}),flush=True)
             print(json.dumps({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"fixture","update":{
                 "sessionUpdate":"agent_message_chunk","content":{"type":"text","text":current+"-"+str(len(payload))}
             }}}), flush=True)
@@ -87,7 +91,10 @@ def run():
                 until(b,sid,"error")
                 assert request(b,type="chat",id=sid)["session"]["permissionMode"]=="ask"
             else:
-                assert until(b,sid,"done")[-1]["text"]==expect+"-2"
+                rows = until(b,sid,"done")
+                assert rows[-1]["text"]==expect+"-2"
+                assert rows[-1]["thinking"]["summary"] == "Reviewed the screen"
+                assert "fixture-internal" not in json.dumps(rows)
 
         for text, mode, expected in [("first","ask","default"),("second","full-access","auto"),("third","auto","yolo"),("fourth","ask","default")]:
             send("chat-k","kimi",text,mode,expected)

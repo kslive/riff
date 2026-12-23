@@ -112,6 +112,52 @@ await pilot(engine, async ({ page, goto }) => {
   assert.match(await page.locator('.working-note').innerText(),/Думает/)
   await page.locator('details.thinking-note > summary').click()
   assert.match(await page.locator('.thinking-note').innerText(),/Сверка экрана с макетом/)
+  await picture('summary-clean')
+  if (!old) {
+    const notes = page.locator('details.thinking-note')
+    const liveNote = notes.nth(1)
+    await page.evaluate(() => {
+      const c = current()
+      c.messages = c.messages.concat(
+        {role:'tool', text:'legacy', thinking:{durationMs:10100}},
+        {role:'tool', text:'legacy', thinking:{summary:' '}},
+      )
+      c.thinkingPreview = {summary:'Проверяю файл'}
+      draw()
+    })
+    assert.equal(await page.locator('.thinking-note').count(),2)
+    assert.equal(await page.locator('.tool-group').count(),1)
+    await liveNote.locator('summary').click()
+    await page.evaluate(() => {
+      const c=current()
+      c.thinkingPreview={summary:'Проверяю файл\nВторой абзац <img src=oops>.'}
+      draw()
+    })
+    assert.match(await liveNote.innerText(),/Второй абзац/)
+    assert.equal(await liveNote.locator('img').count(),0)
+    await page.evaluate(() => {
+      const c=current()
+      c.messages=c.messages.concat(
+        {role:'tool',text:'git status',thinking:{...c.thinkingPreview,durationMs:3270}},
+        {role:'tool',text:'git diff'},
+        {role:'assistant',text:'Проверил изменения.'}
+      )
+      c.thinkingPreview=null
+      c.thinkingSince=null
+      draw()
+    })
+    assert.equal(await page.locator('.thinking-note').count(),2)
+    assert.equal(await page.locator('.tool-group').count(),2)
+    assert.equal(await page.locator('.thinking-note[open]').count(),2)
+    assert.match(await liveNote.innerText(),/Второй абзац/)
+    await picture('summary-open')
+    await liveNote.locator('summary').click()
+    assert.equal(await liveNote.locator('div').isVisible(),false)
+    await page.evaluate(()=>{
+      current().messages=current().messages.slice(0,2)
+      draw()
+    })
+  }
   // Optional signed-host integration. Preserve all host-issued IDs, states
   // and revisions. Only the timestamps move to the test's current clock.
   if (process.env.RIFF_SKILLS_SNAPSHOTS) {

@@ -616,18 +616,6 @@ button.history-status:hover {
   padding: 0;
   justify-content: center;
 }
-.restoring .welcome-art {
-  animation: wait-for-reconnect 0.45s ease both;
-}
-@keyframes wait-for-reconnect {
-  0%,
-  55% {
-    opacity: 0;
-  }
-  100% {
-    opacity: 1;
-  }
-}
 @media (max-height: 550px) {
   .welcome-art {
     width: 47px;
@@ -644,8 +632,7 @@ button.history-status:hover {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .waves,
-  .restoring .welcome-art {
+  .waves {
     animation: none;
   }
 }
@@ -1173,10 +1160,16 @@ button.history-status:hover {
 }
 
 .real-thread details.thinking-note { display: block; min-width: 0 }
-.thinking-note summary { display: flex; align-items: center; gap: 7px; cursor: pointer; list-style: none }
+.thinking-note summary { display: flex; min-height: 30px; align-items: center; gap: 7px; cursor: pointer; list-style: none }
 .thinking-note summary::-webkit-details-marker { display: none }
 .thinking-note[open] summary > svg:last-child { transform: rotate(90deg) }
+.phone .thinking-note summary { min-height: 40px }
 .thinking-note div {
+  color: var(--ink);
+  text-align: left;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
   margin: 8px 0 2px 6px;
   padding-left: 14px;
   border-left: 1px solid var(--hair);

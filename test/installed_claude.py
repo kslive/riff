@@ -94,9 +94,16 @@ class Local(BaseHTTPRequestHandler):
                  usage=dict(output_tokens=50))
             push("message_stop")
             return
-        push("content_block_start", index=0, content_block=dict(type="text", text=""))
-        push("content_block_delta", index=0, delta=dict(type="text_delta", text=text))
+        if body.get("thinking", {}).get("display") == "summarized":
+            self.server.summaries.add(model)
+        push("content_block_start", index=0, content_block=dict(type="thinking", thinking=""))
+        for part in ["Checked ", "two screens."]:
+            push("content_block_delta", index=0, delta=dict(type="thinking_delta", thinking=part))
+        push("content_block_delta", index=0, delta=dict(type="signature_delta", signature="fixture-hidden"))
         push("content_block_stop", index=0)
+        push("content_block_start", index=1, content_block=dict(type="text", text=""))
+        push("content_block_delta", index=1, delta=dict(type="text_delta", text=text))
+        push("content_block_stop", index=1)
         push(
             "message_delta",
             delta=dict(stop_reason="end_turn", stop_sequence=None),
@@ -126,6 +133,7 @@ def main():
         (root / "isolated").touch()
         config = root / "cli"
         config.mkdir()
+        model.summaries = set()
         model.receipts = []
         model.phase = 0
         model.started_plan = model.resume_seen = model.reminder_seen = False
@@ -257,6 +265,11 @@ def main():
             assert any(
                 name in m and e == effort and tools for m, e, tools in model.receipts
             ), model.receipts
+            assert any(name in m for m in model.summaries), "CLI did not request display summaries"
+            assert replies[-1].get("thinking", {}).get("summary") == "Checked two screens."
+            assert "fixture-hidden" not in json.dumps(data)
+            assert not data.get("thinkingPreview")
+            assert "Checked two screens." not in json.dumps(data["session"])
             print(
                 "PASS Claude Code → loopback",
                 name,

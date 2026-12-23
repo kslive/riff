@@ -454,6 +454,7 @@ impl Launch {
         if let Some(model) = &turn.model {
             params["model"] = json!(model)
         }
+        params["summary"] = json!("auto");
         let seq = client.start_request("turn/start", params)?;
         let mut turn_id = None::<String>;
         let deadline = Instant::now() + Duration::from_secs(75);
@@ -574,7 +575,7 @@ impl Launch {
             }
             let item = &p["item"];
             let id = item["id"].as_str().unwrap_or_default();
-            self.observe_thinking(super::thinking::codex(method, item));
+            self.observe_thinking(super::thinking::codex(method, p));
             match method {
                 // Some app-server versions send the typed reason separately
                 // and leave turn.error null. Only the matching terminal turn
