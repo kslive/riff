@@ -8,6 +8,7 @@ import json, shutil, subprocess, sys, os, secrets
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import hashlib
+import plistlib
 
 package = Path(sys.argv[1]).resolve()
 domain = "gui/" + str(os.getuid())
@@ -88,6 +89,9 @@ with TemporaryDirectory(dir="/tmp", prefix="riff-test-") as base:
             assert json.loads(run("--status"))["paired"] == 1
             installer = stage(package, "next", initial["address"])
             second = json.loads(run("--install"))
+            # Also check upgrades from an older, background-clamped service.
+            with spec.open("rb") as source:
+                assert plistlib.load(source)["ProcessType"] == "Standard"
             if previous != package:
                 assert second["build"] > initial["build"]
             else:

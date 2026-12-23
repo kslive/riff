@@ -91,7 +91,9 @@ plutil -insert EnvironmentVariables -xml '<dict/>' "$job"
 plutil -insert EnvironmentVariables.PATH -string '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin' "$job"
 plutil -insert EnvironmentVariables.SHELL -string /bin/zsh "$job"
 plutil -insert EnvironmentVariables.LANG -string en_US.UTF-8 "$job"
-plutil -insert ProcessType -string Background "$job"
+# User-requested shells and compilers inherit launchd's policy. Background
+# clamps their CPU and I/O even when the Mac is idle.
+plutil -insert ProcessType -string Standard "$job"
 plutil -insert KeepAlive -bool YES "$job"
 plutil -insert RunAtLoad -bool YES "$job"
 plutil -insert ThrottleInterval -integer 15 "$job"
