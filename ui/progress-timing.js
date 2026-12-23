@@ -22,21 +22,45 @@ export function activeTime(tickets, now) {
   return ms / 60000
 }
 
-// Estimates include time already spent. An exhausted forecast needs a
-// revision, not a zero-minute ETA. Never present parallel effort as a deadline.
+// Only steps running together are known to overlap. Count their longest
+// remainder once for the clock and all their minutes for the workload.
+// Keep future steps sequential until the agent starts them together.
 export function forecast(tickets, now) {
-  const pending = tickets.filter((t) => t.status !== 'done' && t.status !== 'skipped')
-  const parallel = pending.filter((t) => t.status === 'working').length > 1
-  const blocked = pending.some((t) => t.status === 'blocked')
-  let left = 0
-  for (const t of pending) {
-    if (!(t.estimateMin > 0)) return { missing: true }
+  let work = 0
+  let queued = 0
+  let longest = 0
+  let active = 0
+  let blocked = false
+  let missing = false
+  let expired = false
+  for (const t of tickets) {
+    if (t.status === 'done' || t.status === 'skipped') continue
+    if (t.status === 'blocked' || t.clockEnd) blocked = true
+    if (!(t.estimateMin > 0)) {
+      missing = true
+      continue
+    }
     const spent = elapsed(t, now)
-    if (spent >= t.estimateMin) return { expired: true }
-    const reported = (t.progress?.percent ?? 0) / 100
-    left += Math.min(t.estimateMin - spent, t.estimateMin * (1 - reported))
+    if (spent >= t.estimateMin) {
+      expired = true
+      continue
+    }
+    const remainingPercent = 100 - (t.progress?.percent ?? 0)
+    const left = Math.min(t.estimateMin - spent, (t.estimateMin * remainingPercent) / 100)
+    work += left
+    if (t.status === 'working') {
+      active++
+      longest = Math.max(longest, left)
+    } else queued += left
   }
-  return { left: Math.ceil(left), parallel, blocked }
+  return {
+    left: Math.ceil(queued + longest),
+    work: Math.ceil(work),
+    parallel: active > 1,
+    blocked,
+    missing,
+    expired,
+  }
 }
 
 // Only an explicit update for this ticket can reset its inactivity warning.

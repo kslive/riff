@@ -79,7 +79,7 @@ Provider accounts and prices belong to each provider. Riff has no shared sign-in
 
 ### Estimates and parallel work
 
-Ask the agent to revise the remaining estimates or add a step in **Progress**. The agent can update the current plan and keep the same results and history. Each estimate includes time already spent on that step. If an estimate runs out, the panel calls for a new one. Overlapping intervals count once toward elapsed time. When steps run together, the sum of the remaining work can exceed the time to finish.
+Ask the agent to revise the remaining estimates or add a step in **Progress**. The agent can update the current plan and keep the same results and history. Each estimate includes time already spent on that step. If an estimate runs out, the panel calls for a new one. Overlapping intervals count once toward elapsed time. When several steps run together, **Progress** shows both the estimated time left and the total remaining work. Two agents with 20 and 28 minutes left have about 28 minutes to go and 48 minutes of work. Steps that haven’t started yet count in sequence until they start together. The estimate excludes waits. If a step has no current estimate, the panel labels the remaining figures as partial.
 
 In a long conversation, **Progress** shows the current steps while earlier activity loads from the Mac running the chat. If an earlier version rejected an update with `journal is full`, update Riff on that Mac and ask the agent to verify the results and record the missing changes in the same plan. Saved reports and file numbers stay in place.
 

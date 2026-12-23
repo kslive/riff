@@ -179,6 +179,9 @@ await pilot(engine, async ({ page, goto }) => {
     const width = await fit()
     assert.ok(Math.abs(width - w) <= 2, JSON.stringify({ width, w }))
     assert.equal(await meter.locator('i').count(), 1)
+    const stats = frame.locator('.hero-stats')
+    assert.match(await stats.innerText(), /осталось ~88 ч 59 мин|~88 hr 59 min left/i)
+    assert.ok(await stats.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight))
     assert.equal(await meter.getAttribute('aria-valuenow'), '95')
     await meter.evaluate(async () => {
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
@@ -282,8 +285,57 @@ await pilot(engine, async ({ page, goto }) => {
     sendState(true)
   })
   await frame.locator('.hero-stats').filter({ hasText: /~48 (мин работы|min of work)/ }).waitFor()
+  const summary = frame.locator('.hero-stats')
+  assert.match(await summary.innerText(), /осталось ~28 мин|~28 min left/i)
   assert.equal(await frame.locator('.meter i.work b[data-w="20"]').count(), 1)
+  if (phone) await page.setViewportSize({ width: 320, height: 820 })
+  else await page.evaluate(() => {
+    s.rightSize = 280
+    draw()
+    sendState(true)
+  })
+  await summary.locator('.hero-detail').waitFor()
+  assert.ok(await summary.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight))
   await fit()
+  // Future work follows the longest active branch. A third simultaneous
+  // branch changes the clock without changing the amount of work.
+  const revise = async (event) => {
+    await page.evaluate((event) => {
+      const c = current()
+      c.events.push({ type: 'ticket.update', at: Date.now(), ...event })
+      c.rev++
+      sendState(true)
+    }, event)
+  }
+  await revise({ type: 'ticket.add', id: 'T05', title: 'Verify', estimateMin: 10, status: 'not_started' })
+  await summary.filter({ hasText: /осталось ~38 мин|~38 min left/i }).waitFor()
+  assert.match(await summary.innerText(), /~58 (мин работы|min of work)/)
+  await revise({ id: 'T05', status: 'working' })
+  await summary.filter({ hasText: /осталось ~28 мин|~28 min left/i }).waitFor()
+  assert.match(await summary.innerText(), /~58 (мин работы|min of work)/)
+  await fit()
+  // One exhausted estimate must not erase the other two. Avoid reporting
+  // a partial forecast as the time to finish the whole plan.
+  await revise({ id: 'T03', estimateMin: 1 })
+  await summary.filter({ hasText: /обновить оценку|estimate overdue/ }).waitFor()
+  assert.match(await summary.innerText(), /по части шагов ~28 мин|estimated steps ~28 min/)
+  assert.match(await summary.innerText(), /~38 (мин работы|min of work)/)
+  assert.doesNotMatch(await summary.innerText(), /осталось| min left/i)
+  await revise({ id: 'T03', estimateMin: 22 })
+  await summary.filter({ hasText: /осталось ~28 мин|~28 min left/i }).waitFor()
+  await revise({ id: 'T05', status: 'blocked' })
+  await summary.filter({ hasText: /без ожидания ~38 мин|excluding waits ~38 min/ }).waitFor()
+  await revise({ id: 'T05', status: 'skipped' })
+  await revise({ id: 'T04', status: 'done' })
+  await summary.filter({ hasText: /осталось ~20 мин|~20 min left/i }).waitFor()
+  assert.doesNotMatch(await summary.innerText(), /мин работы|min of work/)
+  await fit()
+  if (phone) await page.setViewportSize({ width: 412, height: 820 })
+  else await page.evaluate(() => {
+    s.rightSize = 540
+    draw()
+    sendState(true)
+  })
   // A page boundary through a batch of image actions must preserve the
   // scroll anchor and original message indices. User text is always literal.
   const checks = await page.evaluate(() => {
@@ -363,6 +415,6 @@ await pilot(engine, async ({ page, goto }) => {
     'PASS',
     engine,
     phone ? 'Android' : 'Mac',
-    'long plan, resize, history, short plan, paged image actions and paused result access',
+    'long plan, parallel estimates, paused and overdue steps, resize, history, paged image actions and paused results',
   )
 })

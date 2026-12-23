@@ -7,6 +7,13 @@
 .app:has([data-key='foot']) {
   padding-bottom: 0;
 }
+.hero-stats {
+  text-wrap: balance;
+}
+.hero-detail {
+  display: block;
+  margin-top: 2px;
+}
 /* The window also scrolls the header and the history. Keep even a
    temporarily narrow meter inside its own box during a resize. */
 .meter[role='progressbar'] {

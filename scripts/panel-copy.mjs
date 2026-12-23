@@ -49,15 +49,17 @@ export function localPanel(path) {
     code = replace(
       code,
       /    let stats = count\n[\s\S]*?\n    }\n    html \+= `<div class="hero-progress/,
-      `    const forecastNow = forecast(counted, now)
-    const remaining = forecastNow.missing
-      ? (language() === 'ru' ? 'нужна оценка' : 'estimate needed')
-      : forecastNow.expired
-        ? (language() === 'ru' ? 'обновить оценку' : 'estimate overdue')
-        : forecastNow.left && (forecastNow.parallel || forecastNow.blocked
-            ? (language() === 'ru' ? '~' + formatMinutesRu(forecastNow.left) + ' работы' : '~' + formatMinutesRu(forecastNow.left) + ' of work')
-            : tr('осталось ~{0}', formatMinutesRu(forecastNow.left)))
-    const stats = joinDots([count, p.tookMin !== undefined ? tr('ушло {0}', formatMinutesRu(p.tookMin)) : remaining || ''])
+      `    const { left, work, parallel, blocked, missing, expired } = forecast(counted, now)
+    const ru = language() === 'ru'
+    const review = missing ? (ru ? 'нужна оценка' : 'estimate needed')
+      : expired ? (ru ? 'обновить оценку' : 'estimate overdue') : ''
+    const effort = parallel && work ? '~' + formatMinutesRu(work) + (ru ? ' работы' : ' of work') : ''
+    const duration = p.tookMin !== undefined ? tr('ушло {0}', formatMinutesRu(p.tookMin))
+      : !left ? '' : review ? (ru ? 'по части шагов ~' : 'estimated steps ~') + formatMinutesRu(left)
+      : blocked ? (ru ? 'без ожидания ~' : 'excluding waits ~') + formatMinutesRu(left)
+      : tr('осталось ~{0}', formatMinutesRu(left))
+    const detail = joinDots([effort, review])
+    const stats = joinDots([count, duration, detail])
     const tip = joinDots([stats, p.totalMin > 0 && tr('оценка {0}', formatMinutesRu(p.totalMin))])
     html += \`<div class="hero-progress`,
     )
@@ -97,9 +99,8 @@ function ticketClock(ticket: Ticket, spent: number) {
     code = replace(code, /  const time = tr\('\{0\} из \{1\}', story.workedMin[^\n]+/, '  const time = ticketClock(ticket, story.workedMin)')
     code = replace(code, /tr\('\{0\} — отработано \{1\} при оценке \{2\}'[^\n]*?formatMinutesRu\(ticket.estimateMin\)\)/, 'joinDots([ticket.title, time])')
     code = replace(code, /  else if \(story.workedMin >= 1 \|\| ticket.status === 'done'\) \{[\s\S]*?\n  \}/, '')
-    // Each segment needs 3px plus a 2px gap. Switch to the reducer's weighted
-    // total before the gaps can crowd a narrow pane. Leave tickets, estimates
-    // (also in the title) and the progressbar's accessible value intact.
+    // Collapse only the meter for long plans. Time must remain visible
+    // without hovering, even when the panel is narrow or touch-only.
     const maxSegments = 32
     code = replace(
       code,
@@ -111,8 +112,8 @@ function ticketClock(ticket: Ticket, spent: number) {
     )
     code = replace(
       code,
-      /<span class="hero-stats">\$\{esc\(stats\)\}/,
-      `<span class="hero-stats">\${esc(p.segments.length > ${maxSegments} ? count : stats)}`,
+      /<span class="hero-stats">\$\{esc\(stats\)\}<\/span>/,
+      `<span class="hero-stats">\${esc(joinDots([count, duration]))}\${detail ? \`<span class="hero-detail">\${esc(detail)}</span>\` : ''}</span>`,
     )
     code = replace(code, /  if \(isImage\(attachment\) \|\| textFormat\(path\)\) return [^\n]+\n/, '')
     // A snapshot is not the path on the user's Mac. Saving the original is
