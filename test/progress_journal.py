@@ -272,6 +272,38 @@ def check_agent_windows(root):
     assert call()["rev"] == reply["rev"]
     print("PASS bounded MCP, exact event recovery, retained answer options, file and parallel guards")
 
+    # Continue a long-running plan without renumbering settled or skipped rows.
+    def additions(start, end):
+        return [dict(title=f"Review {i} " + "д" * 100, minutes=i + 2) for i in range(start, end)]
+
+    before = call("progress_report", note="First batch", add=additions(3, 65),
+                  updates=[dict(id=f"T{i:02}", status="done" if i <= 58 else "skipped" if i == 59 else "working")
+                           for i in range(1, 65)])
+    assert before["total"] == 64 and before["remainingSteps"] == 192
+    after = call("progress_report", note="Follow-up", add=additions(65, 66),
+                 updates=[dict(id="T61", status="done"), dict(id="T65", status="working")])
+    assert after["total"] == 65 and after["plan"][60]["status"] == "done"
+    assert after["plan"][64]["status"] == "working" and after["question"] == before["question"]
+    limit = call("progress_report", note="Additional checks", add=additions(66, 257))
+    assert limit["remainingSteps"] == 0 and limit["planGuidance"] and limit["pendingQuestion"] == "Q1"
+    assert len(limit["plan"]) == 256 and len(encode(limit)) < 32 * 1024
+    call("progress_report", expected=False, note="Overflow", add=additions(257, 258),
+         updates=[dict(id="T65", status="done")])
+    assert call()["rev"] == limit["rev"]
+    call("progress_report", note="Use existing step", updates=[dict(id="T256", status="working")])
+    call(expected=False, planOffset=0, planRev=limit["rev"])
+    call(expected=False, planOffset=256)
+    window = call(planOffset=0)
+    rows = window["plan"]
+    while "nextPlanOffset" in window:
+        window = call(planOffset=window["nextPlanOffset"], planRev=window["planRev"])
+        assert len(encode(window)) < 13 * 1024
+        rows.extend(window["plan"])
+    assert rows == call(includeEvents=True)["plan"]
+    assert rows[-1]["status"] == "working" and rows[64]["status"] == "working"
+    assert [r["id"] for r in rows] == [f"T{i:02}" for i in range(1, 257)]
+    print("PASS append after step 64, retained question, atomic limit, exact plan windows and ID recovery")
+
 
 if __name__ == "__main__":
     with TemporaryDirectory() as tmp:

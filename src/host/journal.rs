@@ -271,7 +271,11 @@ fn change_with_clock(
         // The serialized index is bounded by pages::prepare. Inactive chats
         // retain their latest plan without reserving a place in a live queue.
         let total = arg["total"].as_u64().context("missing total")?;
-        ensure!((1..=64).contains(&total), "plans need 1..64 named steps");
+        ensure!(
+            (1..=plan::MAX_STEPS as u64).contains(&total),
+            "plans need 1..{} named steps",
+            plan::MAX_STEPS
+        );
         runs.insert(
             0,
             Run {
@@ -590,6 +594,8 @@ fn tools_for(key: &str) -> Vec<Value> {
             }
             "progress_read" => {
                 t["inputSchema"]["properties"] = json!({"page":num,"generation":num,
+                    "planOffset":{"type":"integer","minimum":0,"description":"Full step details only, starting at this zero-based position. Continue with nextPlanOffset and planRev."},
+                    "planRev":{"type":"integer","minimum":0,"description":"Copy from the preceding plan window to detect updates."},
                     "eventOffset":{"type":"integer","minimum":0,"description":"Return a bounded window of events only. Start at 0. Continue with nextOffset and eventCursor."},
                     "eventCursor":{"type":"string","maxLength":160,"description":"Copy from the preceding event window to detect updates."},
                     "includeEvents":{"type":"boolean","description":"Return the full live log with the plan. Use eventOffset for long histories."}});

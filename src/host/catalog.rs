@@ -44,6 +44,7 @@ pub struct Catalog {
     pub(crate) control: Option<PathBuf>,
     pub(crate) worker_actions: bool,
     pub(crate) power_actions: bool,
+    pub(crate) claude_progress: bool,
 }
 fn home() -> PathBuf {
     std::env::var_os("HOME")
@@ -299,7 +300,16 @@ impl Catalog {
                     quote(&exe),
                     quote(state)
                 );
-                let settings = json!({"statusLine":{"type":"command","command":status}});
+                let mut settings = json!({"statusLine":{"type":"command","command":status}});
+                let instructions: String = if self.claude_progress {
+                    settings["hooks"] = json!({"PostToolUse":[{
+                        "matcher":"^(Bash|Read|Write|Edit|MultiEdit|Glob|Grep|Agent|Task|TaskOutput|TaskUpdate|mcp__cove__worker_read)$",
+                        "hooks":[{"type":"command","command":format!("{} claude-progress",quote(&exe)),"timeout":3}]
+                    }]});
+                    concat!(include_str!("../../agents/guide.md"), "\n\nIn Claude Code, TodoWrite, TaskUpdate, agent messages and chat text do not update Riff Progress. Use mcp__cove__progress_read and mcp__cove__progress_report directly. Confirm the returned revision and step IDs before saying Progress was updated.").to_owned()
+                } else {
+                    include_str!("../../agents/guide.md").into()
+                };
                 args.extend([
                     "--allowedTools".into(),
                     tools
@@ -310,7 +320,7 @@ impl Catalog {
                     "--settings".into(),
                     settings.to_string(),
                     "--append-system-prompt".into(),
-                    include_str!("../../agents/guide.md").into(),
+                    instructions,
                     "--mcp-config".into(),
                     json!({"mcpServers":servers}).to_string(),
                 ]);

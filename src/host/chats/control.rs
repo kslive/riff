@@ -203,6 +203,20 @@ impl Chats {
         if name == "progress_clock" {
             return Ok(json!(owner.session.progress_stopped_at));
         }
+        if name == "progress_checkpoint" {
+            if arg["turn"] != owner.dispatch.active || owner.session.plan {
+                return Ok(json!(false));
+            }
+            let now = super::now();
+            let due = all
+                .get_mut(parent)
+                .and_then(|t| t.dispatch.claude_checkpoint.as_mut())
+                .and_then(|c| c.due(now));
+            drop(all);
+            return Ok(json!(due.is_some_and(|since| {
+                crate::host::claude_progress::needs_report(&options.state, parent, since, now)
+            })));
+        }
         if name == "session_read" {
             let turn = owner.dispatch.active.clone();
             drop(all);

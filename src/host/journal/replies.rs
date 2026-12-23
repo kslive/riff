@@ -4,6 +4,7 @@ use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
 
 const EVENT_BYTES: usize = 12 * 1024;
+const PLAN_BYTES: usize = 18 * 1024;
 
 // Only the stdio agent receives this preview. The CLI, native clients and
 // explicitly requested archive pages continue to receive the original events.
@@ -20,6 +21,13 @@ pub(super) fn for_agent(name: &str, args: &Value, mut value: Value) -> Result<Va
         return Ok(value);
     }
     if name == "progress_read" {
+        if let Some(offset) = args.get("planOffset") {
+            ensure!(
+                args.get("eventOffset").is_none() && args.get("page").is_none(),
+                "read plan and history separately"
+            );
+            return plan_window(value, offset, args.get("planRev"));
+        }
         if let Some(offset) = args.get("eventOffset") {
             return window(value, offset, args.get("eventCursor"));
         }
@@ -27,10 +35,11 @@ pub(super) fn for_agent(name: &str, args: &Value, mut value: Value) -> Result<Va
             return Ok(value);
         }
     }
+    let compact = compact_plan(&mut value)?;
     let Some(events) = value.get_mut("events").and_then(Value::as_array_mut) else {
         return Ok(value);
     };
-    if events.len() < 2 || serde_json::to_vec(events)?.len() <= EVENT_BYTES {
+    if events.len() < 2 || (serde_json::to_vec(events)?.len() <= EVENT_BYTES && !compact) {
         return Ok(value);
     }
     let total = events.len();
@@ -62,6 +71,67 @@ pub(super) fn for_agent(name: &str, args: &Value, mut value: Value) -> Result<Va
     Ok(value)
 }
 
+// Never lose a step ID, status, measured progress or clock. Prefer to keep
+// the active steps verbatim. Full rows are available without replaying logs.
+fn compact_plan(value: &mut Value) -> Result<bool> {
+    let Some(plan) = value.get_mut("plan").and_then(Value::as_array_mut) else {
+        return Ok(false);
+    };
+    if serde_json::to_vec(plan)?.len() <= PLAN_BYTES {
+        return Ok(false);
+    }
+    'trim: for settled_only in [true, false] {
+        for keep_title in [true, false] {
+            for step in plan.iter_mut() {
+                if settled_only && !matches!(step["status"].as_str(), Some("done" | "skipped")) {
+                    continue;
+                }
+                if let Some(obj) = step.as_object_mut() {
+                    obj.retain(|k, _| {
+                        !matches!(k.as_str(), "stage" | "detail" | "note")
+                            && (keep_title || k != "title")
+                    });
+                }
+            }
+            if serde_json::to_vec(plan)?.len() <= PLAN_BYTES {
+                break 'trim;
+            }
+        }
+    }
+    value["planGuidance"] = json!("Long plan. Some descriptive text is omitted. For full rows use progress_read with planOffset (zero-based), then nextPlanOffset and planRev. Keep this plan and use updates by id.");
+    Ok(true)
+}
+
+fn plan_window(value: Value, offset: &Value, rev: Option<&Value>) -> Result<Value> {
+    let plan = value["plan"].as_array().context("missing plan")?;
+    let start = offset
+        .as_u64()
+        .and_then(|v| usize::try_from(v).ok())
+        .filter(|&v| v < plan.len())
+        .context("invalid plan offset")?;
+    ensure!(
+        rev.is_none_or(|v| v == &value["rev"]),
+        "plan changed. Read progress_read again"
+    );
+    let end = bounded_end(plan, start)?;
+    let mut reply = json!({"planRev":value["rev"],"planOffset":start,"total":plan.len(),"plan":&plan[start..end]});
+    if end < plan.len() {
+        reply["nextPlanOffset"] = json!(end);
+    }
+    Ok(reply)
+}
+
+fn bounded_end(rows: &[Value], start: usize) -> Result<usize> {
+    let mut size = 0;
+    for (i, row) in rows.iter().enumerate().skip(start) {
+        size += serde_json::to_vec(row)?.len() + 1;
+        if size > EVENT_BYTES && i > start {
+            return Ok(i);
+        }
+    }
+    Ok(rows.len())
+}
+
 // A rotation can replace the live projection without increasing this run's
 // revision. Bind offsets to the archive boundary too. One event is indivisible.
 fn window(mut value: Value, offset: &Value, cursor: Option<&Value>) -> Result<Value> {
@@ -85,15 +155,7 @@ fn window(mut value: Value, offset: &Value, cursor: Option<&Value>) -> Result<Va
         cursor.is_none_or(|v| v == &token),
         "progress changed. Restart at eventOffset=0"
     );
-    let mut end = start;
-    let mut size = 0;
-    for event in events.iter().skip(start) {
-        size += serde_json::to_vec(event)?.len() + 1;
-        if size > EVENT_BYTES && end > start {
-            break;
-        }
-        end += 1;
-    }
+    let end = bounded_end(events, start)?;
     let slice = events[start..end].to_vec();
     let v = value.as_object_mut().context("missing progress")?;
     v.retain(|k, _| matches!(k.as_str(), "id" | "generation" | "page" | "rev"));

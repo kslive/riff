@@ -228,6 +228,12 @@ fn main() -> Result<()> {
         }
         return Ok(());
     }
+    if op == "claude-progress" {
+        if let Some(reply) = cove_core::host::claude_progress::post_tool() {
+            println!("{reply}");
+        }
+        return Ok(());
+    }
     if op == "claude-status" {
         let dir = base.context("missing state")?;
         let slot = parse(&mut args, "--slot")?.context("missing slot")?;

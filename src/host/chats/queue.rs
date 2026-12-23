@@ -14,6 +14,7 @@ pub(super) enum Priority {
 #[derive(Default)]
 pub(super) struct Dispatch {
     pub active: String,
+    pub claude_checkpoint: Option<crate::host::claude_progress::Checkpoint>,
     pub references: Vec<String>,
     pub provider_id: Option<String>,
     pub steer: bool,

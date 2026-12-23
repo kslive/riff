@@ -2,6 +2,7 @@ mod alerts;
 mod artifacts;
 pub mod catalog;
 mod chats;
+pub mod claude_progress;
 mod desktop;
 mod devices;
 pub mod journal;

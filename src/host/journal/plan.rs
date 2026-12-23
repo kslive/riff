@@ -5,7 +5,9 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
-const MAX_STEPS: usize = 64;
+// This bounds the live plan, independent of file and worker limits. Settled
+// steps keep their original IDs for history, questions and references.
+pub(super) const MAX_STEPS: usize = 256;
 // Match the Progress event reader. A revised total includes elapsed work,
 // which can already exceed a day when a long job is still running.
 const MAX_MINUTES: u64 = 100_000;
@@ -159,6 +161,9 @@ pub(super) fn view(run: &Run, now: u64) -> Value {
     let mut review = Vec::new();
     let mut plan = Vec::new();
     let rows = tickets(run);
+    if run.detailed {
+        value["remainingSteps"] = json!(MAX_STEPS.saturating_sub(rows.len()));
+    }
     if run.detailed && run.status != "done" && !sequential(&rows, run.step) {
         value["updateGuidance"] = json!("Parallel or out-of-order plan. Omit step. Send updates with exact ids and statuses. Only finish when all steps are done or explicitly skipped.");
     }
@@ -202,7 +207,7 @@ fn entries<'a>(v: &'a Value, name: &str) -> Result<&'a [Value]> {
         .with_context(|| format!("provide {name} as an array"))?;
     ensure!(
         (1..=MAX_STEPS).contains(&a.len()),
-        "expected 1..64 entries in {name}"
+        "expected 1..{MAX_STEPS} entries in {name}"
     );
     Ok(a)
 }
@@ -330,9 +335,11 @@ pub(super) fn report(r: &mut Run, arg: &Value, now: u64) -> Result<()> {
     }
     if arg.get("add").is_some() {
         let add = entries(arg, "add")?;
+        ensure!(r.detailed, "only named plans support adding steps");
+        let available = MAX_STEPS.saturating_sub(list.len());
         ensure!(
-            r.detailed && list.len() + add.len() <= MAX_STEPS,
-            "a named plan supports up to 64 steps"
+            add.len() <= available,
+            "Plan limit is {MAX_STEPS} steps. Room for {available} more. No changes were saved. Read progress_read, then report existing IDs without add. Group further work into their stages."
         );
         for item in add {
             ensure!(

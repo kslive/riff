@@ -58,6 +58,41 @@ class Local(BaseHTTPRequestHandler):
             self.wfile.write(f"event: {kind}\ndata: {data}\n\n".encode())
 
         push("message_start", message=message)
+        calls = []
+        if any(t.get("name") == "mcp__cove__progress_read" for t in body.get("tools", [])):
+            # Use Claude Code's real tool dispatcher and resume path. The model
+            # itself is a deterministic loopback fixture, with no login.
+            if "sonnet" in model and not self.server.started_plan:
+                self.server.started_plan = True
+                calls = [("mcp__cove__progress_start", dict(
+                    title="Long plan", total=64, steps=[f"Check {i}" for i in range(64)],
+                    minutes=list(range(3, 67)),
+                ))]
+            if "opus" in model:
+                self.server.resume_seen |= "unfinished Riff plan (64 steps" in json.dumps(body["messages"])
+                self.server.reminder_seen |= "Riff Progress checkpoint" in json.dumps(body["messages"])
+                phase = self.server.phase
+                self.server.phase += 1
+                if phase == 0:
+                    calls = [("Read", {"file_path": str(self.server.project / f"example-{i}.txt")}) for i in range(12)]
+                elif phase == 1:
+                    calls = [("mcp__cove__progress_read", {})]
+                elif phase == 2:
+                    calls = [("mcp__cove__progress_report", dict(
+                        note="Checked", add=[dict(title="Review", minutes=7)],
+                        updates=[dict(id="T01", status="done"), dict(id="T65", status="working")],
+                    ))]
+        if calls:
+            for index, (name, data) in enumerate(calls):
+                push("content_block_start", index=index, content_block=dict(
+                    type="tool_use", id=f"toolu_{name}_{index}", name=name, input={}))
+                push("content_block_delta", index=index, delta=dict(
+                    type="input_json_delta", partial_json=json.dumps(data)))
+                push("content_block_stop", index=index)
+            push("message_delta", delta=dict(stop_reason="tool_use", stop_sequence=None),
+                 usage=dict(output_tokens=50))
+            push("message_stop")
+            return
         push("content_block_start", index=0, content_block=dict(type="text", text=""))
         push("content_block_delta", index=0, delta=dict(type="text_delta", text=text))
         push("content_block_stop", index=0)
@@ -84,10 +119,15 @@ def main():
         state = root / "state"
         project = root / "project"
         project.mkdir()
+        model.project = project
+        for i in range(12):
+            (project / f"example-{i}.txt").write_text("Sample")
         (root / "isolated").touch()
         config = root / "cli"
         config.mkdir()
         model.receipts = []
+        model.phase = 0
+        model.started_plan = model.resume_seen = model.reminder_seen = False
         threading.Thread(target=model.serve_forever, daemon=True).start()
         stack.callback(model.shutdown)
         env = dict(
@@ -105,7 +145,13 @@ def main():
             ANTHROPIC_AUTH_TOKEN="fixture",
         )
         profile = root / "profiles.json"
-        policy = f'(version 1)(allow default)(deny network-outbound)(allow network-outbound (remote ip "localhost:{model.server_port}"))'
+        # Allow only the local Messages fixture and this disposable chat's
+        # private Unix socket for the Riff clock and progress checkpoint.
+        policy = (
+            '(version 1)(allow default)(deny network-outbound)'
+            f'(allow network-outbound (remote ip "localhost:{model.server_port}"))'
+            '(allow network-outbound (remote unix-socket (literal (param "RIFF_SOCKET"))))'
+        )
         profile.write_text(
             json.dumps(
                 [
@@ -114,7 +160,10 @@ def main():
                         tools="claude",
                         label="Claude",
                         argv=[
-                            "/usr/bin/sandbox-exec",
+                            "/bin/sh", "-c",
+                            'dir=$(cd "$(dirname "$COVE_CONTROL")" && pwd -P) || exit 1\n'
+                            'exec /usr/bin/sandbox-exec -D "RIFF_SOCKET=$dir/control" "$@"',
+                            "fixture",
                             "-p",
                             policy,
                             provider,
@@ -214,6 +263,12 @@ def main():
                 "Riff tools present, reply displayed",
                 flush=True,
             )
+        runs = send(dict(type="snapshot"))["runs"]
+        run = next(r for r in runs if r["id"] == "chat-local-test")
+        assert run["total"] == 65 and run["note"] == "Checked" and run["rev"] == 2
+        assert model.resume_seen, "missing plan context on resume"
+        assert model.reminder_seen, "no checkpoint delivered for a long tool sequence"
+        print("PASS Claude Code resumed a 64-step plan, received a checkpoint and updated step 65")
 
 
 if __name__ == "__main__":

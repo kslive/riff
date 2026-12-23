@@ -1224,8 +1224,19 @@ impl Launch {
         if self.profile.codex_server() {
             return self.codex_turn(&catalog, turn, stop, acp, external, push);
         }
+        catalog.claude_progress = adapter == "claude"
+            && !turn.plan
+            && self.control.is_some()
+            && !assistant::reserved(&self.id)
+            && !turn.nonce.starts_with("job-");
         let argv = catalog.launch(&self.profile, &self.state, &self.id, self.slot)?;
         let mut cli = self.command(&argv)?;
+        if catalog.claude_progress {
+            cli.env("COVE_PROGRESS_TURN", &turn.nonce);
+            if let Some(t) = self.chats.0.lock().unwrap().get_mut(&self.id) {
+                t.dispatch.claude_checkpoint = Some(super::claude_progress::Checkpoint::new(now()));
+            }
+        }
         let mut interactive = None;
         match adapter {
             "codex" => {
@@ -1285,6 +1296,11 @@ impl Launch {
                     cli.args(["--resume", &source.id, "--fork-session"]);
                 }
                 let mut parts = vec![];
+                if catalog.claude_progress {
+                    if let Some(context) = super::claude_progress::context(&self.state, &self.id) {
+                        parts.push(json!({"type":"text","text":context}));
+                    }
+                }
                 let mut size = 0;
                 for path in turn.files.images() {
                     use base64::{engine::general_purpose::STANDARD, Engine};
