@@ -94,6 +94,14 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      67: [
+        'Keep your place when resizing a Mac chat',
+        [
+          'Riff resizes the conversation and restores its scroll position together. This addresses an empty chat area after widening a window, including when the sidebar shows only icons.',
+          'If you are following a live reply, its latest text stays in view. If you scroll back, Riff keeps the passage or table row you were reading in view while new text arrives.',
+          'Dragging a side panel reflows the visible messages without rebuilding the conversation history on every frame. Update the Mac where you read the chat.',
+        ],
+      ],
       66: [
         'Read full answers and keep the Assistant ring moving',
         [
@@ -457,6 +465,14 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      67: [
+        'Чат на Маке сохраняет место чтения при изменении размера окна',
+        [
+          'После растягивания окна переписка могла исчезнуть с экрана, в том числе при свёрнутой боковой панели. Теперь Riff переносит строки и восстанавливает прокрутку в одном кадре.',
+          'Если ты следишь за ответом агента, его конец остаётся на экране. При чтении выше по переписке Riff сохраняет место в абзаце или строку таблицы, пока поступает новый текст.',
+          'При перетягивании границы боковой панели Riff сохраняет сообщения на экране и пропускает повторный разбор истории. Обнови Мак, на котором читаешь чат.',
+        ],
+      ],
       66: [
         'Полные ответы в «Прогрессе» и анимация «Ассистента»',
         [
