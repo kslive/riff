@@ -28,6 +28,10 @@ pub(super) fn constant<'de, D: serde::Deserializer<'de>>(d: D) -> Result<&'stati
 }
 #[derive(Serialize, Deserialize)]
 struct Record {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    limit: Option<super::limit::Pause>,
+    #[serde(default)]
+    limit_aware: bool,
     session: Session,
     history: VecDeque<Message>,
     receipts: VecDeque<Receipt>,
@@ -71,6 +75,7 @@ impl Chats {
                 h.restore_jobs(&session.id, item.jobs)
             }
             let mut t = Task {
+                limit: item.limit,
                 session,
                 receipts: item.receipts,
                 terminal_handoff: item.terminal_handoff,
@@ -81,6 +86,9 @@ impl Chats {
                 external: item.external,
                 ..Default::default()
             };
+            if !item.limit_aware {
+                t.limit = super::limit::Pause::legacy(&t);
+            }
             t.drain();
             loaded.push((name, t));
         }
@@ -124,6 +132,8 @@ impl Chats {
         };
         let mut session = task.session.clone();
         let data = Record {
+            limit: task.limit.clone(),
+            limit_aware: true,
             history: std::mem::take(&mut session.history),
             requests: std::mem::take(&mut session.requests),
             jobs: if super::assistant::reserved(&session.id) {

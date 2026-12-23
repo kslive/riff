@@ -591,6 +591,11 @@ impl Host {
                     req,
                 )
             }
+            Some("limit_continue") => self.chats.set_limit(req),
+            Some("limit_default") => {
+                let _guard = self.checkout.switching.lock().unwrap();
+                Preferences::update(&self.options, req)
+            }
             Some("upload_begin") => {
                 let id = req["id"].as_str().context("missing session")?;
                 ensure!(!chats::assistant::reserved(id), "reserved chat");
@@ -904,6 +909,7 @@ impl Host {
             };
             host.uploads.expire();
             host.chats.clean_idle(usage::now());
+            host.poll_limits();
         });
         let ended = Arc::new(std::sync::atomic::AtomicBool::new(false));
         if control {

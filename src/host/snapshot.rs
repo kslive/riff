@@ -116,6 +116,7 @@ fn pause_working_steps(runs: &mut Value, stops: &Interruptions) {
             "cyberPolicy" => "Пауза · проверка безопасности Codex",
             "workspaceRouting" => "Пауза · нет связи с рабочим пространством Codex",
             "stopped" => "Пауза · запрос остановлен",
+            "usageLimit" => "Пауза · исчерпан лимит запросов",
             _ => "Пауза · агент не завершил ход",
         };
         for id in active {
@@ -450,6 +451,7 @@ impl Host {
         let mut result = json!({
             "power":1,"runsRevision":runs_revision,"progressPaging":true,"choiceSync":true,"chatDelete":true,
             "folderSync":true,"sessionIds":true,
+            "limitContinueSince":prefs.limit_continue_since,
             "attachmentLimit":workspace::MAX_INPUT,
             "remotes":self.primary.as_ref().filter(|_|!indirect).map(|p|p.list()),
             "assistant":if indirect{Value::Null}else{self.chats.dashboard(&self.options,req["assistant"]==true)},

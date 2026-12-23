@@ -1,4 +1,8 @@
 {
+  "Лимит запросов исчерпан.": "Usage limit reached.",
+  "Срок продолжения истёк": "The waiting period expired",
+  "Пауза уже изменилась. Обнови чат": "The pause has changed. Refresh the chat",
+  "Настройка лимитов уже изменилась": "The usage limit preference has changed",
   "Claude Code закрыл поток без результата. Проверь последние действия перед продолжением.": "Claude Code closed the stream without a result. Check the last actions before continuing.",
   "Не удалось запустить Claude Code на Маке. Сообщение не отправлено.": "Claude Code could not start on the Mac. Your message was not sent.",
   "Ответ Claude получен, но Claude Code завершился с ошибкой. Проверь результат перед продолжением.": "Claude replied, but Claude Code did not exit cleanly. Check the result before continuing.",

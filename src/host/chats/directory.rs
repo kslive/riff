@@ -45,6 +45,8 @@ impl Chats {
             "Рабочая папка уже изменена на другом устройстве"
         );
         if s.cwd != base {
+            self.clear_limit(task)?;
+            let s = &mut task.session;
             s.cwd = base.into();
             s.project = name.into();
             s.rev += 1;

@@ -80,6 +80,10 @@ export async function verifyAndroid({ page, a, click, goto }) {
   await click('left')
   await page.locator('[data-a^="chat:"][data-a$=".chat-shared"]:visible').click()
   await wait(() => peer().via && current()?.remote === 'chat-shared')
+  if (process.env.RIFF_LIMIT_CHECK) {
+    const { verifyLimit } = await import('./limit-ui.mjs')
+    return verifyLimit({ page, click, mobile: true })
+  }
   if (process.env.RIFF_UNREAD_CHECK) {
     const { verifyUnread } = await import('./unread.mjs')
     return verifyUnread({ page, click, mobile: true })

@@ -330,6 +330,11 @@ function stoppedTurn(c, message, key) {
     ? act('paused-results', esc(tr("Открыть результаты в Прогрессе")) + icon('chevron-right', 14))
     : ''
   const update = c.afterStop ? `<p><b>${esc(tr("Прогресс"))}</b> · ${esc(c.afterStop)}</p>` : ''
+  if (c.limitPause && c.live && !c.parent) {
+    const control = limitControl(hostOf(c), c)
+    if (control)
+      return `<section class="paused-turn limit-pause" data-msg="${key}"><strong>${icon('circle-alert', 15)}${esc(tr("Лимит запросов исчерпан"))}</strong>${control}${update}${results}</section>`
+  }
   return `<section class="paused-turn" role="status" data-msg="${key}"><strong>${icon('circle-alert', 15)}${esc(tr("Задача на паузе"))}</strong><p>${esc(hostNotice(message))}</p>${update}${results}</section>`
 }
 function transcriptIndex(c) {
@@ -392,7 +397,7 @@ function messageHistory(c, groups, viewport) {
       // Reuse the outgoing node when the host assigns the transcript offset.
       const keep = m.nonce ? ` data-keep="sending-${esc(m.nonce)}"` : ''
       html += `<div data-msg="${key}"${keep} class="bubble">${esc(m.text)}</div>`
-    } else if (m.role === 'notice' && i === all.length - 1 && c.failed && c.progressStatus === 2) {
+    } else if (m.role === 'notice' && i === all.length - 1 && c.failed && (c.limitPause || c.progressStatus === 2)) {
       html += stoppedTurn(c, m.text, key)
     } else html += `<div data-msg="${key}" class="action-note">${icon('info', 14)}${esc(m.role === 'notice' ? hostNotice(m.text) : m.text)}</div>`
   }

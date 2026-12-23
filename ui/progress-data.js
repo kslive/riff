@@ -14,7 +14,9 @@ function progressEvent(event) {
           ? 'Paused · Codex workspace unreachable'
           : event.interruption === 'stopped'
             ? 'Paused · request stopped'
-            : 'Paused · incomplete turn'
+            : event.interruption === 'usageLimit'
+              ? 'Paused · usage limit reached'
+              : 'Paused · incomplete turn'
     if (event.type === 'ticket.update') out.note = text
     if (event.type === 'ticker.set') out.text = text
   }

@@ -14,6 +14,7 @@ mod deletion;
 mod directory;
 mod handoff;
 mod import;
+pub(super) mod limit;
 mod native_workers;
 mod queue;
 mod reference;
@@ -223,6 +224,7 @@ impl Session {
 }
 #[derive(Default)]
 struct Task {
+    limit: Option<limit::Pause>,
     // Encrypted with the checkpoint and never exposed to paired clients.
     import_branch: Option<import::Branch>,
     import_key: Option<String>,
@@ -287,7 +289,7 @@ impl Chats {
         entries
             .into_iter()
             .map(|t| {
-                let mut row = json!(t.session);
+                let mut row = t.public_session();
                 if t.session.status == "done"
                     && t.session.parent.is_none()
                     && !t.terminal_handoff
@@ -305,6 +307,7 @@ impl Chats {
                         .filter(|m| m.role == "notice")
                         .map(|m| m.text.as_str());
                     row["interruption"] = json!(match notice {
+                        _ if t.limit.is_some() => "usageLimit",
                         Some(codex::POLICY_NOTICE) => "cyberPolicy",
                         Some(codex::ROUTING_NOTICE) => "workspaceRouting",
                         Some("Остановлено") => "stopped",
@@ -372,6 +375,7 @@ impl Chats {
             .values_mut()
             .filter(|t| t.session.id == id || t.session.parent.as_deref() == Some(id))
         {
+            self.clear_limit(t)?;
             t.drain();
             t.stop.store(true, Ordering::Relaxed);
             if t.running {
@@ -440,6 +444,7 @@ impl Chats {
             turn.reference_host = host.to_owned();
         }
         let mut all = self.0.lock().unwrap();
+        self.check_limit(&all, v, profile, &turn, prefs.limit_continue_since)?;
         if let Some(ref parent) = parent {
             let root = all.get(parent).context("unknown coordinator")?;
             ensure!(
@@ -621,6 +626,7 @@ impl Chats {
             ..Default::default()
         });
         if !task.running && matches!(task.session.status, "done" | "error") {
+            self.clear_limit(task)?;
             task.session
                 .progress_stopped_at
                 .get_or_insert(task.session.updated);
@@ -840,6 +846,25 @@ impl Chats {
             if result.is_err() || stop.load(Ordering::Relaxed) {
                 let note = if stop.load(Ordering::Relaxed) {
                     "Остановлено"
+                } else if let Some(limit) = result
+                    .as_ref()
+                    .err()
+                    .and_then(|e| e.downcast_ref::<limit::Exhausted>())
+                {
+                    if !t.terminal_handoff {
+                        t.limit = limit::Pause::from_failure(
+                            &t.session,
+                            &launch.profile,
+                            &turn,
+                            limit,
+                            ended,
+                        );
+                    }
+                    if launch.profile.adapter() == Some("claude") {
+                        claude::LIMIT
+                    } else {
+                        limit::NOTICE
+                    }
                 } else if let Some(reason) = result
                     .as_ref()
                     .err()
@@ -1298,6 +1323,9 @@ impl Launch {
         let mut output = false;
         let mut used = None;
         let mut failure = None;
+        let mut reset_at = None;
+        let mut cli_limit = None;
+        let mut rejected_limit = false;
         let mut background = claude::Background::default();
         let mut follow_up = false;
         let stream = process.stream(
@@ -1354,6 +1382,14 @@ impl Launch {
                                 super::preferences::model_window(&self.profile),
                             )
                         }
+                        Some("error") if e["willRetry"] != true => cli_limit = limit::failure(e),
+                        Some("turn.failed")
+                            if !e["error"].is_null()
+                                || !e["message"].is_null()
+                                || cli_limit.is_none() =>
+                        {
+                            cli_limit = limit::failure(e);
+                        }
                         _ => {}
                     }
                     return Ok(StreamAction::Read);
@@ -1379,12 +1415,19 @@ impl Launch {
                         output = false;
                         used = None;
                         failure = None;
+                        reset_at = None;
+                        rejected_limit = false;
                     }
                     if e["type"] == "rate_limit_event" {
+                        rejected_limit = e["rate_limit_info"]["status"] == "rejected";
+                        reset_at = reset_at.max(limit::claude_event(e));
                         let slot = super::usage::claude::slot(&self.profile, self.slot);
                         let _ = super::usage::capture_claude(&self.state, &slot, e);
                     }
                     failure = claude::notice(e, failure);
+                    if claude::assistant_error(e) || claude::result_error(e) {
+                        reset_at = reset_at.max(limit::time(e));
+                    }
                     if claude::result_error(e) {
                         return Ok(StreamAction::Finish);
                     }
@@ -1459,7 +1502,18 @@ impl Launch {
             confirm,
             stop,
         );
+        if adapter == "codex" && !complete {
+            if let Some(limit) = cli_limit {
+                return Err(limit.into());
+            }
+        }
         if adapter == "claude" && (!complete || stream.is_err() || background.pending()) {
+            if !complete
+                && (failure == Some(claude::LIMIT)
+                    || (rejected_limit && failure == Some(claude::ERROR)))
+            {
+                return Err(limit::Exhausted { reset_at }.into());
+            }
             let note = if background.pending() && failure.is_none() {
                 claude::BACKGROUND_LOST
             } else if complete && output {

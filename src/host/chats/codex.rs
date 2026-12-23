@@ -1,6 +1,6 @@
 //! Codex app-server v2. Each process, thread and pending choice belongs to
 //! exactly one Riff conversation. Never fall back to exec after sending a turn.
-use super::{journal, queue::Priority, Acp, Catalog, Launch, Piece, StdioClient, Turn};
+use super::{journal, limit, queue::Priority, Acp, Catalog, Launch, Piece, StdioClient, Turn};
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
@@ -85,10 +85,24 @@ fn terminal_notice(error: &Value, prior: Option<&'static str>) -> Option<&'stati
     }
 }
 
-fn terminal_error(error: &Value, prior: Option<&'static str>) -> anyhow::Error {
+fn terminal_error(
+    error: &Value,
+    prior: Option<&'static str>,
+    previous: Option<limit::Exhausted>,
+    window: Option<u64>,
+) -> anyhow::Error {
     let cause = anyhow::anyhow!("turn did not complete");
     if let Some(notice) = terminal_notice(error, prior) {
         return cause.context(UserFailure(notice));
+    }
+    if let Some(mut limit) =
+        limit::failure(error).or_else(|| error.is_null().then_some(previous).flatten())
+    {
+        limit.reset_at = limit
+            .reset_at
+            .max(window)
+            .max(previous.and_then(|v| v.reset_at));
+        return limit.into();
     }
     cause
 }
@@ -100,7 +114,7 @@ fn terminal_notice_is_specific_and_private() {
         json!({"codex_error_info":"cyber_policy","message":"private"}),
         json!({"message":"This content was flagged for possible cybersecurity risk. private"}),
     ] {
-        let err = terminal_error(&data, Some(ROUTING_NOTICE));
+        let err = terminal_error(&data, Some(ROUTING_NOTICE), None, None);
         let msg = err.downcast_ref::<UserFailure>().unwrap().0;
         assert!(msg.contains("кибербезопасности") && !msg.contains("private"));
     }
@@ -116,7 +130,7 @@ fn terminal_notice_is_specific_and_private() {
         json!({"message":"private: workspace routing discovery failed"}),
         json!({"codexErrorInfo":"other"}),
     ] {
-        assert!(terminal_error(&other, None)
+        assert!(terminal_error(&other, None, None, None)
             .downcast_ref::<UserFailure>()
             .is_none());
     }
@@ -447,6 +461,8 @@ impl Launch {
         let mut next_check = Instant::now();
         let mut completed = false;
         let mut failure_notice = None;
+        let mut exhausted = None;
+        let mut window = None;
         // A provider can still read temporary attachments after acknowledging a steer.
         let mut attachments = Vec::new();
         loop {
@@ -508,7 +524,7 @@ impl Launch {
             let Some(method) = frame["method"].as_str() else {
                 if frame["id"] == seq {
                     if let Some(error) = frame.get("error") {
-                        return Err(terminal_error(error, None));
+                        return Err(terminal_error(error, None, None, window));
                     }
                     let id = frame["result"]["turn"]["id"]
                         .as_str()
@@ -522,6 +538,9 @@ impl Launch {
                 continue;
             };
             let p = &frame["params"];
+            if method == "account/rateLimits/updated" && frame.get("id").is_none() {
+                window = limit::codex_event(&p["rateLimits"]);
+            }
             let incoming = p["turnId"].as_str().or_else(|| p["turn"]["id"].as_str());
             if method == "turn/started" && p["threadId"] == *thread && turn_id.is_none() {
                 turn_id = incoming.map(str::to_string)
@@ -554,6 +573,7 @@ impl Launch {
                 // decides the outcome, never a retry or a background thread.
                 "error" if incoming.is_some() && p["willRetry"] == false => {
                     failure_notice = terminal_notice(&p["error"], failure_notice);
+                    exhausted = limit::failure(&p["error"]);
                 }
                 "thread/tokenUsage/updated" => {
                     let u = &p["tokenUsage"];
@@ -636,7 +656,12 @@ impl Launch {
                 }
                 "turn/completed" if incoming.is_some() => {
                     if p["turn"]["status"] != "completed" {
-                        return Err(terminal_error(&p["turn"]["error"], failure_notice));
+                        return Err(terminal_error(
+                            &p["turn"]["error"],
+                            failure_notice,
+                            exhausted,
+                            window,
+                        ));
                     }
                     completed = true;
                 }

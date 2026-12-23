@@ -267,6 +267,59 @@
 .paused-turn button:hover {
   text-decoration: underline;
 }
+.limit-pause .limit-control,
+.usage-cards .limit-control {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+  padding: 9px 5px;
+  gap: 14px;
+  color: var(--ink);
+  text-align: left;
+  line-height: 1.35;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 8px;
+  white-space: normal;
+}
+.limit-pause .limit-control {
+  padding: 8px 0 0;
+}
+.limit-control small {
+  display: block;
+  color: var(--soft);
+  margin-top: 3px;
+  font-size: 12px;
+  font-weight: 400;
+}
+.limit-control i {
+  flex: none;
+  display: grid;
+  place-items: center;
+  height: 18px;
+  width: 18px;
+  border-radius: 5px;
+  border: 1px solid var(--soft);
+}
+.limit-control[aria-checked=true] i {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: var(--background);
+}
+.limit-control[aria-busy=true] i {
+  opacity: 0.55;
+}
+.limit-pause button.limit-control:hover {
+  text-decoration: none;
+}
+.limit-control:focus-visible,
+.limit-control:hover i {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
 @media (pointer: coarse) {
   .paused-turn button {
     min-height: 44px;

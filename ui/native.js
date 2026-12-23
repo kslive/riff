@@ -1052,6 +1052,7 @@ function liveChats(p, previous) {
         : undefined,
       qid: 'Q' + (r?.qid || 1),
       failed: t.status === 'error',
+      limitPause: t.limitPause,
       status: waiting ? 0 : t.status === 'done' ? 3 : t.status === 'error' ? 2 : 1,
       note: r?.note || '',
       began: t.started || r?.started || old?.began || time,
@@ -1183,6 +1184,7 @@ async function readBody(p, c, watch) {
     active.context = r.session.context
     active.contextPct = r.session.contextPct
     active.failed = r.session.status === 'error'
+    if (r.session.rev === active.turnRev) active.limitPause = r.session.limitPause
     active.status = active.failed ? 2 : active.working ? 1 : active.questionPending ? 0 : 3
     if (active.hasProgress && active.progressStatus !== 3 && r.session.rev === active.turnRev) {
       active.progressStatus = active.status === 0 ? 0 : active.working ? 1 : 2

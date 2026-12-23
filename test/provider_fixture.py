@@ -758,6 +758,15 @@ if adapter in ("kimi", "omp"):
                 assert not prior_prompts
             prior_prompts += 1
             text = item["params"]["prompt"][0]["text"].splitlines()[-1]
+            if text == "quota-cut":
+                emit(jsonrpc="2.0", id=item["id"], error={
+                    "code": -32603, "message": "Provider request failed: private-fixture",
+                    "data": {"httpStatus": 429, "retryAfterMs": 4500} if adapter == "omp"
+                    else {"code": "rate_limit_exceeded", "retry_after": 4},
+                })
+                continue
+            if text.startswith("Лимит обновился."):
+                assert loaded if adapter == "kimi" else "quota-cut" in item["params"]["prompt"][0]["text"]
             if text == "try-restore":
                 assert (
                     loaded
@@ -889,6 +898,12 @@ else:
     if adapter == "codex":
         assert "exec" in args and any("mcp_servers.fixture." in a for a in args)
         emit(type="thread.started", thread_id=sid)
+        if text in ("quota-cut", "quota-card"):
+            emit(type="turn.failed", error={"message": "You've hit your usage limit. private-fixture",
+                                            "resets_at": int(time.time()) + (5 if text == "quota-cut" else 3600)})
+            sys.exit(1)
+        if text.startswith("Лимит обновился."):
+            assert sid in args and "resume" in args
         if text == "trace":
             cmd = {
                 "type": "command_execution",
@@ -946,6 +961,23 @@ else:
         emit(type="turn.completed")
     elif adapter == "claude":
         assert "--mcp-config" in args
+        if text.startswith("Лимит обновился."):
+            assert args[args.index("--resume") + 1] == sid
+        if text in ("quota-cut", "quota-unknown", "quota-auth", "quota-warning") or (
+            text.startswith("Лимит обновился.") and os.environ["COVE_RUN"] == "chat-twice"
+        ):
+            emit(type="system", subtype="init", session_id=sid)
+            if text != "quota-unknown":
+                emit(type="rate_limit_event", rate_limit_info={
+                    "status": "allowed_warning" if text == "quota-warning" else "rejected",
+                    "rateLimitType": "five_hour", "resetsAt": int(time.time()) + 5,
+                    "utilization": 0.9 if text == "quota-warning" else 1.0,
+                })
+            if text != "quota-warning":
+                emit(type="assistant", error="authentication_error" if text == "quota-auth" else "rate_limit",
+                     message={"content": [{"type":"text","text":"private-fixture"}]})
+                emit(type="result", is_error=True, errors=["private-fixture"])
+                sys.exit(1)
         if text.startswith("claude-check-"):
             from pathlib import Path
             guide = args[args.index("--append-system-prompt") + 1]

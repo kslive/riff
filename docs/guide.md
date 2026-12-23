@@ -89,6 +89,14 @@ Open the model menu to see which speeds Codex offers for the selected account an
 
 When a turn fails, Riff shows the reason if the provider supplies a recognized error. Progress pauses the active step. Open saved results from the conversation and check the last actions before sending a new message. Riff never replays the interrupted request automatically.
 
+### When a usage limit is reached
+
+Select **Continue automatically** on the pause card. To apply this to all agents, open **Usage**, choose the Mac and select **Continue when the limit resets**. This setting starts off and affects new pauses only. You can override it for each pause.
+
+The Mac that owns the chat waits until the reset time or until the provider confirms that quota is available again. You can close the phone app. A sleeping Mac checks after it wakes. If more than a day has passed since the reset, continue manually. If the provider supplies neither a reset time nor confirmation, the task stays paused.
+
+Riff asks the same agent once to check the results and continue. A second refusal requires another choice. Clear the checkbox or send a new message to cancel the wait. Progress questions and approval requests still need your answer.
+
 ### Share a conversation with another agent
 
 Right-click a chat on Mac or long-press it on Android. Choose **Copy session ID**. Paste it into a message to another agent on the same Mac and ask the agent to read the conversation. Each chat has a distinct ID even when titles match.
@@ -119,6 +127,7 @@ cargo test --locked
 cargo build --locked
 python3 test/roundtrip.py
 python3 test/chat_queue.py
+python3 test/limit_continue.py
 python3 test/session_import.py
 python3 test/chat_delete.py
 python3 test/network.py

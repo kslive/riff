@@ -37,6 +37,16 @@ def serve():
             tid = "turn-" + text
             reply(req, turn={"id": tid})
             event("turn/started", turn={"id": tid})
+            if text == "quota-cut":
+                event("account/rateLimits/updated", rateLimits={
+                    "primary": {"usedPercent": 100, "resetsAt": int(time.time()) + 5},
+                    "secondary": {"usedPercent": 25, "resetsAt": int(time.time()) + 3600},
+                })
+                event("error", willRetry=False, error={
+                    "codexErrorInfo": "usageLimitExceeded", "message": "private-fixture",
+                })
+                event("turn/completed", turn={"id":tid, "status":"failed", "error":None})
+                continue
             if text == "screen-hold":
                 for n in range(32):
                     event("item/agentMessage/delta", itemId=f"row{n}", delta=f"Проверяю строку {n}")

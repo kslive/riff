@@ -101,9 +101,17 @@ impl Chats {
             return Ok(json!({"choice":s.choice,"conflict":true}));
         }
         next.rev += 1;
+        let wait = task.limit.take();
+        if wait.is_some() {
+            s.rev += 1;
+        }
         let old = s.choice.replace(next);
         if let Err(e) = self.write_checkpoint(task) {
             task.session.choice = old;
+            if wait.is_some() {
+                task.session.rev -= 1;
+                task.limit = wait;
+            }
             return Err(e);
         }
         Ok(json!({"choice":task.session.choice}))

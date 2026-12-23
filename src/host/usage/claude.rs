@@ -174,27 +174,15 @@ pub(super) fn query(p: &Profile, publish: impl FnOnce(Models)) -> Result<Vec<Win
 }
 
 // get_usage gives an RFC3339 instant. Terminal and SDK events give Unix time.
-fn reset(v: &Value) -> Option<u64> {
+pub(in crate::host) fn reset(v: &Value) -> Option<u64> {
     if let Some(ms) = epoch_ms(v) {
         return Some(ms);
     }
-    use toml::value::{Datetime, Offset};
-    let date = v.as_str()?.parse::<Datetime>().ok()?;
-    let (d, t) = (date.date?, date.time?);
-    let offset = match date.offset? {
-        Offset::Z => 0,
-        Offset::Custom { minutes } => i64::from(minutes),
-    };
-    // Days from 1970-01-01. Start the year in March, after leap day.
-    let year = i64::from(d.year) - i64::from(d.month <= 2);
-    let month = (i64::from(d.month) + 9) % 12;
-    let days =
-        year * 365 + year / 4 - year / 100 + year / 400 + (153 * month + 2) / 5 + i64::from(d.day)
-            - 719469;
-    let minutes = (days * 24 + i64::from(t.hour)) * 60 + i64::from(t.minute) - offset;
-    let ms = (minutes * 60 + i64::from(t.second?)) * 1000
-        + i64::from(t.nanosecond.unwrap_or(0) / 1_000_000);
-    u64::try_from(ms).ok()
+    let s = v.as_str()?;
+    if let Ok(n) = s.parse::<u64>() {
+        return epoch_ms(&json!(n));
+    }
+    u64::try_from(s.parse::<jiff::Timestamp>().ok()?.as_millisecond()).ok()
 }
 
 pub(super) fn windows(raw: &Value) -> Vec<Window> {

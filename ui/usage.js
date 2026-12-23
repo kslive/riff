@@ -470,7 +470,7 @@ function usageModal() {
   const toggle = `<button data-a="usage-units" class="use-units" aria-pressed="${s.used}" aria-label="${s.used ? tr("Показать остаток") : tr("Показать расход")}"><span class="${s.used ? '' : 'selected'}">${tr("Осталось")}</span><span class="${s.used ? 'selected' : ''}">${tr("Использовано")}</span></button>`
   return `<header class="usage-header"><b>${tr("Лимиты")}</b>${toggle}<div class="spacer"></div>${s.live ? btn('usage-reload', 'refresh-cw', tr("Обновить"), p.refreshing || state?.busy ? 'refreshing' : '', 15) : ''}${btn('dismiss', 'x', tr("Закрыть"), '', 17)}</header>
   ${macPicker}
-  <div class="usage-cards" data-limits="${esc(p.host)}">${cards + metrics || `<p>${state?.busy ? tr("Проверяю лимиты…") : tr("На этом Маке пока нет данных о лимитах.")}</p>`}
+  <div class="usage-cards" data-limits="${esc(p.host)}">${limitControl(p)}${cards + metrics || `<p>${state?.busy ? tr("Проверяю лимиты…") : tr("На этом Маке пока нет данных о лимитах.")}</p>`}
   </div>
   <footer class="quota-footer">${usageUnavailable(p)}<span class="quota-clock" role="status">${esc(usageRefreshText(p))}</span></footer>`
 }
@@ -514,6 +514,60 @@ function usageUnavailable(p) {
   }
   if (!missing.length) return ''
   return `<details class="quota-missing"><summary>${tr("Без данных")} · ${missing.length}${icon('chevron-down', 13)}</summary><div>${missing.map(esc).join(', ')}<br>${tr("Профили доступны. Их источники пока не передали лимиты.")}</div></details>`
+}
+// The setting and individual overrides live on the Mac that owns the chat.
+// Only hosts that advertise the capability get a control.
+const limitWrites = new Set()
+function limitControl(p, c) {
+  const since = p?.snapshot?.limitContinueSince
+  if (!s.live || !Number.isSafeInteger(since) || (c && (c.hostId !== p.host || !c.limitPause))) return ''
+  const pause = c?.limitPause
+  const checked = pause ? (pause.selected ?? (since > 0 && pause.at >= since)) : since > 0
+  const title = c ? tr("Продолжить автоматически") : tr("Продолжать после сброса лимита")
+  const end = pause?.resetAt
+  const now = Date.now()
+  let detail = tr("Для новых пауз у всех агентов на этом Маке")
+  if (pause) {
+    if (end && end < now - 86400000) return `<p>${tr("Срок ожидания истёк. Продолжи вручную.")}</p>`
+    if (end && end > now) {
+      detail = tr("Сброс лимита · ") + new Date(end).toLocaleString(appLocale(), {
+        day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+      })
+    } else if (end) detail = checked ? tr("Ожидаем продолжения на Маке") : tr("Время сброса уже наступило")
+    else detail = tr("Время сброса неизвестно. Riff дождётся подтверждения от сервиса.")
+    if (checked && c.questionPending) detail = tr("Сначала ответь на вопрос в Прогрессе")
+  }
+  const busy = limitWrites.has(c?.id || p.host)
+  return `<button type="button" class="limit-control" role="checkbox" aria-checked="${checked}" aria-busy="${busy}"
+    data-a="${c ? 'limit-continue' : 'limit-default'}" data-host="${esc(p.host)}" data-chat="${esc(c?.remote || '')}"
+    data-rev="${c ? c.turnRev : since}" ${busy || p.offline ? 'disabled' : ''}>
+    <span>${esc(title)}<small>${esc(detail)}</small></span><i aria-hidden="true">${checked ? icon('check', 13) : ''}</i>
+  </button>`
+}
+async function saveLimitControl(button, c) {
+  if (!button || button.disabled || !s.live) return
+  const p = c ? hostOf(c) : usageHost()
+  const key = c?.id || p?.host
+  const rev = Number(button.dataset.rev)
+  if (!p || p.offline || limitWrites.has(key) || button.dataset.host !== p.host ||
+      button.dataset.chat !== (c?.remote || '') || rev !== (c ? c.turnRev : p.snapshot?.limitContinueSince)) return
+  const enabled = button.getAttribute('aria-checked') !== 'true'
+  limitWrites.add(key)
+  button.disabled = true
+  button.setAttribute('aria-busy', 'true')
+  try {
+    await rpc(p, c ? { type: 'limit_continue', id: c.remote, rev, enabled } : { type: 'limit_default', since: rev, enabled })
+  } catch {
+    toast(tr("Не удалось подтвердить выбор. Проверь состояние лимита."))
+  } finally {
+    // A snapshot started before the write may still arrive. Reconcile from
+    // the owner instead of retrying a possibly acknowledged write.
+    if (p.loading) await p.loading
+    limitWrites.delete(key)
+    if (ls.peers.includes(p)) await refreshOne(p)
+    if (s.popup === 'usage') overlay()
+    if (current()?.limitPause) liveMessages(current())
+  }
 }
 function doUsage(k, v) {
   const p = usageHost()

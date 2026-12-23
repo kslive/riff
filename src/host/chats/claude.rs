@@ -11,7 +11,8 @@ pub(super) const EXIT: &str = "Ответ Claude получен, но Claude Cod
 pub(super) const BACKGROUND_LOST: &str =
     "Claude Code закрыл поток во время фоновой работы. Проверь её состояние перед продолжением.";
 const AUTH: &str = "Claude Code не подтвердил вход. Проверь аккаунт Claude на этом Маке.";
-const LIMIT: &str = "Claude сообщил об ограничении запросов. Проверь лимиты перед продолжением.";
+pub(super) const LIMIT: &str =
+    "Claude сообщил об ограничении запросов. Проверь лимиты перед продолжением.";
 const CONTEXT: &str =
     "Claude сообщил, что контекст переполнен. Сократи контекст или начни новую ветку.";
 const BUSY: &str = "Claude временно недоступен. Проверь последние действия перед продолжением.";
@@ -19,7 +20,8 @@ const RESUME: &str =
     "Claude Code не смог открыть сохранённую сессию. Проверь профиль и папку чата.";
 const REJECTED: &str =
     "Claude отклонил запрос. Проверь модель и последние действия перед продолжением.";
-const ERROR: &str = "Claude Code вернул ошибку. Проверь последние действия перед продолжением.";
+pub(super) const ERROR: &str =
+    "Claude Code вернул ошибку. Проверь последние действия перед продолжением.";
 
 fn classify(s: &str) -> Option<&'static str> {
     let lower = s[..s.floor_char_boundary(4096)].to_ascii_lowercase();
@@ -32,8 +34,6 @@ fn classify(s: &str) -> Option<&'static str> {
         "invalid api key",
     ]) {
         Some(AUTH)
-    } else if has(&["rate_limit", "rate limit", "usage limit", "api error: 429"]) {
-        Some(LIMIT)
     } else if has(&[
         "context_length",
         "context window",
@@ -49,6 +49,22 @@ fn classify(s: &str) -> Option<&'static str> {
         "timed out",
     ]) {
         Some(BUSY)
+    } else if has(&[
+        "insufficient_quota",
+        "credit balance",
+        "billing",
+        "payment required",
+    ]) {
+        Some(REJECTED)
+    } else if has(&[
+        "rate_limit",
+        "rate limit",
+        "usage limit",
+        "api error: 429",
+        "hit your limit",
+        "too many requests",
+    ]) {
+        Some(LIMIT)
     } else if has(&[
         "no conversation found",
         "session not found",
@@ -69,7 +85,9 @@ fn classify(s: &str) -> Option<&'static str> {
 
 pub(super) fn assistant_error(event: &Value) -> bool {
     event["type"] == "assistant"
-        && (event["error"].is_string() || event["isApiErrorMessage"] == true)
+        && (event["error"].is_string()
+            || event["error"].is_object()
+            || event["isApiErrorMessage"] == true)
 }
 
 // A Claude SDK result ends one model exchange. A background shell command or
@@ -188,16 +206,25 @@ pub(super) fn notice(event: &Value, prior: Option<&'static str>) -> Option<&'sta
     }
     let details = [
         &event["error"],
+        &event["error"]["type"],
+        &event["error"]["message"],
         &event["result"],
         &event["message"]["content"][0]["text"],
     ];
-    details
+    let mut reason = prior.unwrap_or(ERROR);
+    for next in details
         .into_iter()
-        .chain(event["errors"].as_array().into_iter().flatten())
+        .chain(event["errors"].as_array().into_iter().flatten().take(16))
         .filter_map(Value::as_str)
-        .find_map(classify)
-        .or(prior)
-        .or(Some(ERROR))
+        .filter_map(classify)
+    {
+        // Never allow an incidental 'rate limit' in a payment or login
+        // diagnostic to turn an interactive failure into a scheduled turn.
+        if next != LIMIT || reason == ERROR {
+            reason = next;
+        }
+    }
+    Some(reason)
 }
 
 #[cfg(test)]

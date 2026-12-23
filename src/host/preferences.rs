@@ -16,10 +16,15 @@ use std::path::{Path, PathBuf};
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Preferences {
+    #[serde(skip_serializing_if = "is_zero")]
+    pub(super) limit_continue_since: u64,
     pub organization: Organization,
     agents: Vec<Agent>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub groups: Vec<Group>,
+}
+fn is_zero(v: &u64) -> bool {
+    *v == 0
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -835,7 +840,17 @@ impl Preferences {
                 "Chat was deleted"
             );
         }
-        let value = if req["type"] == "folder_fold" {
+        let value = if req["type"] == "limit_default" {
+            let enabled = req["enabled"].as_bool().context("missing preference")?;
+            ensure!(
+                req["since"] == prefs.limit_continue_since,
+                "Настройка лимитов уже изменилась"
+            );
+            if enabled != (prefs.limit_continue_since != 0) {
+                prefs.limit_continue_since = if enabled { super::usage::now() } else { 0 };
+            }
+            json!({"limitContinueSince":prefs.limit_continue_since})
+        } else if req["type"] == "folder_fold" {
             let key = slot(req, "id")?;
             let collapsed = req["collapsed"].as_bool().context("missing folder state")?;
             let rev = req["rev"].as_u64().context("missing folder revision")?;

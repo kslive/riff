@@ -218,6 +218,9 @@ impl StdioClient {
                     }
                 }
             } else if item["id"] == seq {
+                if let Some(limit) = super::chats::limit::failure(&item["error"]) {
+                    return Err(limit.into());
+                }
                 ensure!(
                     item["result"]["stopReason"].is_string(),
                     "ACP prompt failed"
