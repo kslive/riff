@@ -94,6 +94,18 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      61: [
+        'Keep chats running when the Mac changes IP address',
+        [
+          'When your router assigns a new address to the selected Wi-Fi or Ethernet interface, local tasks keep running. Paired devices can reconnect without pairing again. Create a fresh QR code if an invitation was open during the change.',
+          'On Mac and Android, you can let Riff resume a paused chat once the provider confirms a quota reset. Choose this for one pause or for future pauses across all agents on that Mac.',
+          'Claude Code displays the available model versions and account limits. Sending a follow-up during a reply preserves the session, and Riff keeps listening for background results.',
+          'Copy a Riff session ID from the chat menu to let another agent on the same Mac read the conversation. A dot beside a finished chat marks a result you haven’t viewed yet.',
+          'Progress shows time to finish and total work separately when steps overlap. Estimates stay visible in long plans. Claude Code gets a reminder to check the plan during long stretches of tool use. A plan now holds up to 256 steps.',
+          'Shift+Enter sends multiline messages without moving the draft. Notifications focus on the main chat. You can turn on short summaries.',
+          'Update Riff Server on additional Macs for the agent, networking and build scheduling fixes. Custom Python launchers for OMP now use the local omp-imports.json file.',
+        ],
+      ],
       51: [
         'The message box follows the Android keyboard',
         [
@@ -412,6 +424,18 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      61: [
+        'Чаты продолжают работать при смене IP на Маке',
+        [
+          'Если роутер выдаст новый адрес выбранному подключению Wi-Fi или Ethernet, локальные задачи продолжат работу. Устройства сохранят привязку. Если в момент смены адреса был открыт QR-код, создай новый.',
+          'На Маке и Android можно разрешить Riff продолжить чат после подтверждённого сброса лимита. Выбери эту опцию для одной паузы или для всех следующих пауз у агентов на этом Маке.',
+          'Riff показывает доступные версии моделей и лимиты аккаунта Claude Code. Если отправить уточнение во время ответа, сессия сохраняется. Riff продолжает принимать результаты фоновых задач.',
+          'Скопируй ID сессии из меню чата, чтобы другой агент на том же Маке мог прочитать разговор. Точка справа у завершённого чата означает, что ты ещё не открывал результат.',
+          'При параллельной работе «Прогресс» показывает и время до конца, и общий объём работы. Прогноз виден даже в длинных планах. Claude Code получает напоминание свериться с планом, если долго работает без отчёта. В плане теперь до 256 шагов.',
+          'При отправке через Shift+Enter многострочный текст больше не прыгает. Уведомления приходят по основному чату, для них можно включить короткие итоги.',
+          'Обнови Riff Server на дополнительных Маках, чтобы получить исправления сети, работы агентов и приоритета сборок. Для пользовательских скриптов Python в OMP теперь нужен локальный файл omp-imports.json.',
+        ],
+      ],
       51: [
         'Поле ввода движется вместе с клавиатурой на Android',
         [
