@@ -1,7 +1,9 @@
 const markupCache = new Map()
 let markupSize = 0
-function agentText(text) {
+function agentText(text, c) {
   if (!text) return ''
+  if (text.includes(':codex-file-citation{'))
+    return '<div class="agent-text formatted">' + answers.render(text, resultList(c)) + '</div>'
   let markup = markupCache.get(text)
   if (!markup) {
     markup = '<div class="agent-text formatted">' + answers.render(text) + '</div>'

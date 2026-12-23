@@ -16,6 +16,7 @@ mod handoff;
 mod import;
 pub(super) mod limit;
 mod native_workers;
+mod photos;
 mod queue;
 mod reference;
 mod transcript;
@@ -75,6 +76,8 @@ struct Message {
     panel: Option<control::PanelLink>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     visual: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    attachments: Vec<photos::Attached>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     profile_offer: Option<super::preferences::ProfileOffer>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -144,6 +147,7 @@ impl Session {
         self.push("user", &turn.label(), false);
         if let Some(msg) = self.history.back_mut() {
             msg.nonce.clone_from(&turn.nonce);
+            msg.attachments = turn.attachments();
             if assistant::reserved(&self.id) {
                 msg.target = turn.target.clone();
             }
@@ -192,6 +196,7 @@ impl Session {
                 command: None,
                 panel: None,
                 visual: None,
+                attachments: Vec::new(),
                 profile_offer: None,
                 nonce: String::new(),
                 target: Value::Null,
@@ -234,6 +239,7 @@ struct Task {
     session: Session,
     traces: VecDeque<(u64, activity::Details)>,
     visuals: visual::Gallery,
+    photos: VecDeque<(String, Arc<photos::Preview>)>,
     queue: VecDeque<Turn>,
     dispatch: queue::Dispatch,
     rebase: bool,
@@ -752,7 +758,7 @@ impl Chats {
                     turn.permission_mode.clone()
                 };
                 item.session.model = turn.model.clone();
-                item.session.push_user(&turn);
+                self.push_user(item, &turn);
                 item.set_receipt(&turn.nonce, "working", "");
                 self.checkpoint(item);
                 (

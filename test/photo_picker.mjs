@@ -39,6 +39,12 @@ export async function verifyPhotos({ page, click, mobile = false }) {
     buffer: Buffer.concat([sample, Buffer.alloc(2500000)]),
   }
   const draft = page.locator('#draft')
+  const capture = async (label, area) => {
+    if (process.env.RIFF_CAPTURE_PHOTOS)
+      await area.screenshot({
+        path: process.env.RIFF_CAPTURE_PHOTOS + '/' + label + (mobile ? '-phone' : '-mac') + '.png',
+      })
+  }
   await draft.fill('with-photos')
   await pick([])
   await finished()
@@ -85,6 +91,12 @@ export async function verifyPhotos({ page, click, mobile = false }) {
   await pick([{ ...small, name: 'Camera', mimeType: 'application/octet-stream' }], false)
   await finished()
   assert.equal(await page.locator('.draft-file img').count(), 3)
+  await capture('draft', page.locator('.compose-wrap'))
+  await page.locator('.draft-file .chat-photo').first().click()
+  await page.waitForFunction(() => $('.photo-viewer img')?.naturalWidth === 700)
+  await page.keyboard.press('Escape')
+  await page.locator('.photo-viewer').waitFor({ state: 'detached' })
+  assert.equal(await page.locator('.draft-file img').count(), 3)
   const info = await page.evaluate(() => {
     const files = current().files
     return [
@@ -98,8 +110,75 @@ export async function verifyPhotos({ page, click, mobile = false }) {
   assert.equal(info[1], large.buffer.length)
   assert.equal(info[2], 'Camera.jpg')
   assert.deepEqual(info[3], [true, true, true])
+  // Hold the send at the bridge so the local echo is independently visible.
+  await page.evaluate(() => {
+    const send = sendDraftFiles
+    sendDraftFiles = async (...args) => {
+      sendDraftFiles = send
+      await new Promise((resolve) => { window.releasePhotos = resolve })
+      return send(...args)
+    }
+  })
   await click('send')
+  const bubbles = page.locator('.real-thread .bubble:has(.message-photos)')
+  const group = bubbles.first()
+  await page.locator('.outgoing .photos-3').waitFor()
+  assert.equal(await group.locator('img').count(), 3)
+  assert.equal(await group.innerText(), 'with-photos')
+  await group.locator('.chat-photo').first().click()
+  await page.waitForFunction(() => $('.photo-viewer img')?.naturalWidth === 700)
+  await page.keyboard.press('Escape')
+  await page.locator('.photo-viewer').waitFor({ state: 'detached' })
+  await page.evaluate(() => window.releasePhotos())
   await page.locator('.real-thread').getByText('ok-with-photos', { exact: true }).waitFor()
+  await page.waitForFunction(() =>
+    $$('.real-thread .photos-3 [data-photo] img').filter((el) => el.naturalWidth === 400).length === 3,
+  )
+  assert.equal(await bubbles.count(), 1)
+  assert.equal(await group.innerText(), 'with-photos')
+  await capture('sent', group)
+  const keys = await group.locator('[data-photo]').evaluateAll((els) => els.map((el) => el.dataset.photo))
+  assert.equal(new Set(keys).size, 3)
+  await group.locator('.chat-photo').nth(1).click()
+  const viewer = page.locator('.photo-viewer')
+  await page.waitForFunction(() => $('.photo-viewer img')?.naturalWidth === 700)
+  assert.equal(await viewer.locator('footer span').innerText(), '2 / 3')
+  await viewer.locator('[data-photo-op="next"]').click()
+  assert.equal(await viewer.locator('footer span').innerText(), '3 / 3')
+  await page.keyboard.press('ArrowRight')
+  assert.equal(await viewer.locator('footer span').innerText(), '1 / 3')
+  await page.waitForFunction(() => $('.photo-viewer img')?.naturalWidth === 700)
+  await viewer.locator('img').click()
+  await viewer.locator('.zoomed').waitFor()
+  await viewer.locator('[data-photo-op="close"]').click()
+  await viewer.waitFor({ state: 'detached' })
+  assert(await page.evaluate(() => {
+    const row = current().messages.find((m) => m.attachments?.length)
+    return row && !JSON.stringify(row).includes('/9j/') &&
+      userContent(current(), {role: 'user'}, 'photo.jpg') === 'photo.jpg' &&
+      !JSON.stringify(localStorage).includes('/9j/')
+  }))
+  await page.waitForFunction(() => !current().working && !current().submitting)
+  await pick([small])
+  await finished()
+  await click('send')
+  await page.waitForFunction(() => !!$('.real-thread .photos-1 [data-photo] img')?.naturalWidth)
+  assert.equal(await bubbles.last().innerText(), '')
+  const size = await bubbles.last().locator('img').boundingBox()
+  assert(size.width >= 240 && size.height >= 140, JSON.stringify(size))
+  assert(Math.abs(size.width / size.height - 700 / 420) < 0.02)
+  await capture('single', bubbles.last())
+  await page.waitForFunction(() => !current().working && !current().submitting)
+  await draft.fill('Caption\nФото 1.JPG')
+  await pick([small, { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('ok') }], false)
+  await finished()
+  await click('send')
+  await page.waitForFunction(() => !current().working && !current().submitting &&
+    $$('.real-thread .photos-1 [data-photo] img').length === 2)
+  assert.equal(await bubbles.last().locator('.photo-caption').innerText(), 'Caption\nФото 1.JPG')
+  assert.equal(await bubbles.last().locator('.photo-file').innerText(), 'notes.txt')
+  await capture('mixed', bubbles.last())
+  console.log('PASS sent gallery, separate caption, no caption, mixed files, viewer and zoom')
   assert.equal(await page.locator('.draft-file').count(), 0)
   assert.equal(await draft.inputValue(), '')
   await pick([{ ...small, buffer: Buffer.from('not an image') }, small])

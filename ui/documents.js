@@ -2,12 +2,12 @@
 function docExt(d) {
   return d.name.split('.').pop().toLowerCase()
 }
-const textLimit = 1024 * 1024
+const textLimit = 192 * 1024
 const docSource = (d) =>
   d?.blob &&
   (docExt(d) === 'svg' ||
-    (d.mime === 'text/html' && d.blob.size <= textLimit) ||
-    (d.blob.size <= 192 * 1024 && ['md', 'markdown', 'csv', 'tsv', 'json'].includes(docExt(d))))
+    d.mime === 'text/html' ||
+    (d.blob.size <= textLimit && ['md', 'markdown', 'csv', 'tsv', 'json'].includes(docExt(d))))
 const docSourceLabel = (d) =>
   d.source ? (d.mime === 'text/html' ? tr("Просмотр страницы") : tr("Просмотр")) : tr("Исходный код")
 function docNote(n, text) {
@@ -229,8 +229,8 @@ const textStepBytes = 32 * 1024
 function pagedText(d) {
   if (docExt(d) === 'svg' && !d.source) return false
   if (!/^(text\/|application\/json)/.test(d.mime) && docExt(d) !== 'svg') return false
-  if (!d.source && d.mime === 'text/html' && d.blob.size <= textLimit) return false
-  return d.blob.size > 192 * 1024
+  if (!d.source && d.mime === 'text/html') return false
+  return d.blob.size > textLimit
 }
 async function textBoundary(blob, pos) {
   if (pos <= 0 || pos >= blob.size) return Math.min(pos, blob.size)

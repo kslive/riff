@@ -283,8 +283,8 @@ function stepLine(list, key, groups) {
   <div class="step-list" data-keep="steps-${key}" data-independent></div>
   </details>`
 }
-function assistantMessage(text, key) {
-  return agentText(text).replace('<div class=', () => `<div data-msg="${esc(key)}" class=`)
+function assistantMessage(text, key, c = current()) {
+  return agentText(text, c).replace('<div class=', () => `<div data-msg="${esc(key)}" class=`)
 }
 // Leave the wire messages and their positions intact for the next cursor,
 // older pages, panel links and open command details. Before build 16, an
@@ -392,11 +392,11 @@ function messageHistory(c, groups, viewport) {
       const anchor = esc(c.id) + '-' + (start + last)
       html += `<div data-msg="${anchor}" class="action-note image-actions">${icon('images', 14)}<span>${esc(tr("Просмотр изображений"))}</span><span class="step-count">${last - i + 1}</span></div>`
     } else if (m.role === 'assistant') {
-      html += assistantMessage(m.text, c.id + '-' + (start + i))
+      html += assistantMessage(m.text, c.id + '-' + (start + i), c)
     } else if (m.role === 'user') {
       // Reuse the outgoing node when the host assigns the transcript offset.
       const keep = m.nonce ? ` data-keep="sending-${esc(m.nonce)}"` : ''
-      html += `<div data-msg="${key}"${keep} class="bubble">${esc(m.text)}</div>`
+      html += `<div data-msg="${key}"${keep} class="bubble">${userContent(c, m, m.text)}</div>`
     } else if (m.role === 'notice' && i === all.length - 1 && c.failed && (c.limitPause || c.progressStatus === 2)) {
       html += stoppedTurn(c, m.text, key)
     } else html += `<div data-msg="${key}" class="action-note">${icon('info', 14)}${esc(m.role === 'notice' ? hostNotice(m.text) : m.text)}</div>`
@@ -410,6 +410,7 @@ function paintMessages(el, c, position, shift = 0) {
   const same = el.__chat === c.id
   const viewport = { previous: same ? el.__range : null, position, shift }
   uiTree.patch(el, typedMessages(c, groups, viewport), !same)
+  syncPhotos()
   el.__range = viewport.range
   el.parentElement.__moreRecent = !!viewport.range?.after
   el.__chat = c.id

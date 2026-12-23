@@ -1,6 +1,6 @@
 // Consume Markdown *tokens*, never the HTML that an agent sends. Escape
 // every text leaf, and route only explicit clicks on web URLs to the OS.
-import { lexer } from 'marked'
+import { lexer, Marked } from 'marked'
 const uiLabel = (ru, en) => globalThis.document?.documentElement?.lang === 'en' ? en : ru
 const html = (value) =>
   String(value ?? '').replace(
@@ -53,14 +53,69 @@ function codeBlock(t) {
     '</code></pre></div>'
   )
 }
-function tokens(items, depth = 0, linked = false) {
+// Read the provider's directive as a Markdown token. Input is untrusted:
+// never put a path in the DOM, open it, or let punctuation become Markdown.
+const citationStart = /:{1,2}codex-file-citation\{/
+function fileCitation(src) {
+  if (!/^:{1,2}codex-file-citation\{/.test(src)) return
+  const raw = /^:{1,2}codex-file-citation\{(?:[^}"\\\r\n]|\\.|"(?:[^"\\\r\n]|\\.)*")*\}/.exec(src)?.[0]
+  // Both streaming deltas and short conversation excerpts can end mid-path.
+  if (!raw) return { type: 'fileCitation', raw: src.split('\n', 1)[0], text: '' }
+  const value = /(?:\{|\s)path\s*=\s*"((?:[^"\\]|\\.)*)"/.exec(raw)?.[1]
+  const name = value?.replace(/\\(["\\/])/g, '$1').split(/[\\/]/).pop()
+  const file = name?.replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g, '').trim() || ''
+  const text = file.replace(/---[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?=\.[^.]+$)/i, '')
+  return { type: 'fileCitation', raw, text, file }
+}
+const citations = new Marked({
+  gfm: true,
+  breaks: true,
+  extensions: [{
+    name: 'fileCitation',
+    level: 'inline',
+    start(src) { return src.search(citationStart) },
+    tokenizer: fileCitation,
+  }],
+})
+function lex(text) {
+  return text.includes(':codex-file-citation{') ? citations.lexer(text) : lexer(text, { gfm: true, breaks: true })
+}
+// Markdown has size and recursion limits. Preserve the same filename-only
+// fallback in plain text without tokenizing a potentially enormous reply.
+function plainSources(text) {
+  if (!text.includes(':codex-file-citation{')) return text
+  const parts = []
+  for (;;) {
+    const at = text.search(citationStart)
+    if (at < 0) break
+    const token = fileCitation(text.slice(at))
+    parts.push(text.slice(0, at), token.text)
+    text = text.slice(at + token.raw.length)
+  }
+  return parts.join('') + text
+}
+function sourceChip({ file, text: label }, results) {
+  if (!label) return ''
+  const body = `<svg class="icon" width="14" height="14" aria-hidden="true"><use href="#i-file-text"/></svg><span>${html(label)}</span>`
+  // Only a unique published result of this chat can be opened. Two
+  // snapshots often have the same basename and different contents.
+  const matches = results.filter((r) => r.path === file && /^D\d+$/.test(r.id))
+  if (matches.length === 1) {
+    const hint = uiLabel('Открыть в результатах', 'Open in results')
+    return `<button type="button" class="file-citation" data-a="doc-focus:${matches[0].id}" title="${hint} · ${html(label)}">${body}</button>`
+  }
+  return `<span class="file-citation" title="${html(label)}">${body}</span>`
+}
+function tokens(items, depth = 0, linked = false, results = []) {
   if (!items?.length) return ''
-  if (depth > 20) return html(items.map((t) => t.raw).join(''))
-  const render = (list, link = linked) => tokens(list, depth + 1, link)
+  if (depth > 20) return html(plainSources(items.map((t) => t.raw).join('')))
+  const render = (list, link = linked) => tokens(list, depth + 1, link, results)
   return items
     .map((t) => {
       const content = () => (t.tokens ? render(t.tokens) : html(t.text))
       switch (t.type) {
+        case 'fileCitation':
+          return sourceChip(t, linked ? [] : results)
         case 'space':
           return ''
         case 'paragraph':
@@ -179,17 +234,17 @@ export function preview(text) {
       return t.tokens ? plain(t.tokens) : t.text || ''
     }).join(gap)
   try {
-    return plain(lexer(source, { gfm: true, breaks: true }), '\n').replace(/\n{2,}/g, '\n').trim()
+    return plain(lex(source), '\n').replace(/\n{2,}/g, '\n').trim()
   } catch {
-    return source.trim()
+    return plainSources(source).trim()
   }
 }
-export function render(text) {
+export function render(text, results = []) {
   if (typeof text !== 'string' || !text) return ''
-  if (text.length > 100000) return '<p>' + html(text) + '</p>'
+  if (text.length > 100000) return '<p>' + html(plainSources(text)) + '</p>'
   try {
-    return tokens(lexer(text, { gfm: true, breaks: true }))
+    return tokens(lex(text), 0, false, results)
   } catch {
-    return '<p>' + html(text) + '</p>'
+    return '<p>' + html(plainSources(text)) + '</p>'
   }
 }

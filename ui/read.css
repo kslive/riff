@@ -70,6 +70,33 @@
   padding: 0.12em 0.34em;
   border-radius: 5px;
 }
+.formatted .file-citation {
+  display: inline-flex;
+  vertical-align: middle;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+  background: var(--tint);
+  color: var(--soft);
+  border: 1px solid var(--hair);
+  gap: 5px;
+  border-radius: 7px;
+  margin-block: 2px;
+  font-size: 0.9em;
+  line-height: 1.45;
+  padding: 3px 8px;
+}
+.formatted .file-citation > span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.formatted button.file-citation {
+  color: var(--blue);
+}
+.formatted button.file-citation:hover {
+  background: var(--muted);
+}
 .snippet,
 .answer-table {
   border: 1px solid var(--hair);

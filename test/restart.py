@@ -1,11 +1,24 @@
 """Restart the Rust server, keeping the very same encrypted client process."""
 
-import json, os, subprocess
+import base64, json, os, struct, subprocess, zlib
 from contextlib import ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from network import line, link, app
 from roundtrip import config, request, rejected, until, exe
+
+
+def picture():
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">2I5B", 800, 600, 8, 2, 0, 0, 0))
+        + chunk(b"tEXt", b"Comment\0private-image-probe")
+        + chunk(b"IDAT", zlib.compress((b"\0" + b"\x23\x45\xab" * 800) * 600))
+        + chunk(b"IEND", b"")
+    )
 
 
 def run():
@@ -70,6 +83,34 @@ def run():
         sid = "chat-restore"
         request(client, type="turn", profile="codex", text="one", id=sid, nonce="n1")
         until(client, sid, "done")
+        photo_id = "chat-photo"
+        png = base64.b64encode(picture()).decode()
+        (root / "workspace.png").write_bytes(picture())
+        request(
+            client, type="turn", profile="codex", text="gallery", id=photo_id, nonce="photos",
+            files=[
+                {"name": "sample.png", "body": png},
+                {"name": "workspace.png", "path": "workspace.png"},
+                {"name": "bad.jpg", "body": "YQ=="},
+            ],
+        )
+        sent = until(owner, photo_id, "done")[0]
+        assert sent["text"] == "gallery\nsample.png · workspace.png · bad.jpg"
+        uploaded, project, bad = sent["attachments"]
+        assert project == {"name": "workspace.png"} and bad == {"name": "bad.jpg"}
+        link_ref = uploaded["photo"]
+        assert (link_ref["width"], link_ref["height"]) == (800, 600)
+        token = link_ref["key"]
+        assert len(token) == 32 and png not in str(sent) and "/9j/" not in str(sent)
+        thumb = request(owner, type="chat", id=photo_id, photo=token)["jpeg"]
+        full = request(client, type="chat", id=photo_id, photo=token, full=True)["jpeg"]
+        assert len(thumb) < len(full)
+        for data in (thumb, full):
+            decoded = base64.b64decode(data, validate=True)
+            assert decoded.startswith(b"\xff\xd8\xff") and b"private-image-probe" not in decoded
+        rejected(owner, type="chat", id=sid, photo=token)
+        rejected(owner, type="chat", id=photo_id, photo="../grants")
+        assert token not in str(request(owner, type="snapshot"))
         request(
             client,
             type="turn",
@@ -154,6 +195,7 @@ def run():
         for file in (state / ".cove-vault").iterdir():
             assert file.stat().st_mode & 0o077 == 0
             raw = file.read_bytes()
+            assert thumb.encode() not in raw and full.encode() not in raw and png.encode() not in raw
             assert b"private-visual-probe" not in raw
             assert b"a private message" not in raw and codes[0].encode() not in raw
         start(os.urandom(32), True)
@@ -176,6 +218,17 @@ def run():
         assert actual["effort"] == row["effort"] and actual["choice"] == selected
         print("PASS next effort survives an encrypted host restart without a new turn")
         assert "error" in recover(owner)
+        restored_photo = request(client, type="chat", id=photo_id)
+        assert restored_photo["messages"][0] == sent
+        rejected(owner, type="chat", id=photo_id, photo=token)
+        assert request(client, type="chat", id=photo_id, photo=token, full=True)["jpeg"] == full
+        records = list((state / ".cove-vault").glob("photo-*-" + token))
+        assert len(records) == 1
+        run_rev = next((r["rev"] for r in snap["runs"] if r["id"] == photo_id), 0)
+        request(client, type="delete_chat", id=photo_id, rev=restored_photo["session"]["rev"], progress=run_rev)
+        assert not records[0].exists()
+        rejected(client, type="chat", id=photo_id, photo=token)
+        print("PASS private photo previews on two clients, restart, scope, revocation and deletion")
         assert (
             "private-visual-probe"
             in request(client, type="chat", id=view_sid, visual=visual)["html"]

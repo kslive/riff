@@ -196,7 +196,7 @@ function positionPopup() {
     hubTargets: 329,
     hubProfiles: 416,
     hubModels: 295,
-    workers: 346,
+    workers: 368,
     access: 338,
     contextUsage: 264,
     branch: 322,

@@ -81,6 +81,11 @@ impl Vault {
                         || name
                             .strip_prefix(&format!("page-{}-{key}-", key.len()))
                             .is_some_and(|suffix| suffix.parse::<u64>().is_ok())
+                        || name
+                            .strip_prefix(&format!("photo-{}-{key}-", key.len()))
+                            .is_some_and(|s| {
+                                s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit())
+                            })
                 })
             {
                 std::fs::remove_file(entry.path())?;

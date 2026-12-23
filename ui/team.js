@@ -11,13 +11,21 @@ const teamCandidates = (p, c) =>
     : orderedProfiles(p).filter((v) => v.id !== 'shell' && driverFor(v))
 function workerStatus(m) {
   if (m.failed) return tr("Ошибка")
-  if (m.permission || m.status === 0) return tr("Ждёт ответа")
+  if (m.permission) return tr("Ждёт разрешения")
+  if (m.status === 0) return tr("Ждёт ответа")
   return ['', tr("В работе"), tr("К проверке"), tr("Готово")][m.status] || tr("Открыть")
 }
 function activeWorkers(c) {
-  return [...workersOf(c), ...(c?.nativeWorkers || [])].filter(
-    (v) => !v.failed && (v.status === 0 || v.status === 1 || v.permission),
+  if (!c) return []
+  const active = (m) => !m.failed && (m.status === 0 || m.status === 1 || m.permission)
+  const children = workersOf(c).filter(active)
+  // Provider-owned helpers can also belong to a Riff child. Their local
+  // titles or indices aren't unique across sessions, so count each once
+  // inside the owning session and never deduplicate by display name.
+  const builtIn = [c, ...children].flatMap((owner) =>
+    (owner.nativeWorkers || []).filter(active).map((w) => ({ ...w, native: true, owner })),
   )
+  return children.concat(builtIn)
 }
 function teamControl(c) {
   const list = activeWorkers(c)
@@ -55,22 +63,53 @@ function workerDock(c) {
   }
   return card || ask ? `<div class="worker-dock">${card || ask}</div>` : ''
 }
+function workerRow(c, m) {
+  const summary = answers.preview(m.lastPublic)
+  const detail = m.permission || m.status === 0
+    ? workerStatus(m)
+    : (m.native ? hostLabel(m.note) : m.note) || summary || workerStatus(m)
+  const index = m.native && /^Субагент (\d+)$/.exec(m.title)
+  const title = index ? tr("Субагент {0}", index[1]) : m.title
+  const result = summary && summary !== detail ? `<p>${esc(summary)}</p>` : ''
+  const parent = m.owner && m.owner !== c
+    ? `<small>${icon('git-branch', 12)}<span class="grow">${esc(tr("Запустил · {0}", m.owner.title))}</span></small>`
+    : ''
+  const stop = !m.native && m.status === 1
+    ? btn('team-stop:' + m.id, 'circle-stop', tr("Остановить · ") + m.title, 'worker-stop', 17)
+    : ''
+  return `<div class="worker-row">${m.native ? mark(m.status) : chatMark(m)}<div>
+    <div class="worker-title"><b>${esc(title)}</b></div>
+    <span>${esc(detail)}</span>${result}${parent}</div>${stop}</div>`
+}
+function workerSection(c, list, builtIn) {
+  const byModel = new Map()
+  let count = 0
+  for (const m of list) {
+    if (!!m.native !== builtIn) continue
+    const owner = m.owner || m
+    const provider = m.provider || owner.provider
+    // The composer may already show the user's choice for the next turn.
+    const session = owner.sessionModel ?? owner.lastSession?.model ?? owner.model
+    const model = builtIn && m.model || session
+    const label = model ? displayModel(model, profileOf(owner)) : provider
+    const name = builtIn && !m.model ? tr("Сессия · {0}", label) : label
+    const key = JSON.stringify([provider, name])
+    if (!byModel.has(key)) byModel.set(key, { name, provider, rows: [] })
+    byModel.get(key).rows.push(workerRow(c, m))
+    count++
+  }
+  const models = [...byModel.values()].map(({ name, provider, rows }) =>
+    `<div class="worker-model"><div class="worker-model-heading" title="${esc(provider)}">${agentIcon(provider, 15)}<span class="grow">${esc(name)}</span><b>${rows.length}</b></div>${rows.join('')}</div>`,
+  ).join('')
+  const label = builtIn ? tr("Встроенные") : 'Riff'
+  return `<section class="worker-section ${builtIn ? 'built-in' : 'riff'}" aria-label="${label}">
+    <div class="worker-heading">${icon(builtIn ? 'cpu' : 'layers', 15)}${label}<b>${count}</b></div>
+    ${models}</section>`
+}
 function workersMenu(c) {
   const list = activeWorkers(c)
-  const row = (m) => {
-    const busy = m.status === 1 && !m.failed && !m.native
-    const detail = m.permission
-      ? tr("Ждёт разрешения")
-      : m.status === 0
-        ? tr("Ждёт ответа")
-        : (m.native ? hostLabel(m.note) : m.note) || m.lastPublic || workerStatus(m)
-    const index = m.native && /^Субагент (\d+)$/.exec(m.title)
-    const title = index ? tr("Субагент {0}",index[1]) : m.title
-    const result = m.lastPublic && m.lastPublic !== detail ? `<p>${esc(m.lastPublic)}</p>` : ''
-    return `<div class="worker-row">${agentIcon(m.provider, 17)}<div><div class="worker-title"><b>${esc(title)}</b>${chatMark(m)}</div>
-   <span>${esc(m.provider)} · ${esc(detail)}</span>${result}</div>${busy ? btn('team-stop:' + m.id, 'circle-stop', tr("Остановить · ") + m.title, 'worker-stop', 17) : ''}</div>`
-  }
-  return `<header><b class="grow">${tr("Субагенты")}</b></header>${list.map(row).join('')}`
+  return `<header><b class="grow">${tr("Субагенты")}</b><span>${tr("Всего")} <b>${list.length}</b></span></header>
+    ${workerSection(c, list, false)}${workerSection(c, list, true)}`
 }
 function refreshWorkers(c) {
   const dock = $('#worker-area')

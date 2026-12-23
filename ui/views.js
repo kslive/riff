@@ -348,6 +348,7 @@ function draw() {
   geometry()
   syncPanel()
   syncVisuals()
+  syncPhotos()
   syncTerminal()
   syncDoc()
   animateArt()

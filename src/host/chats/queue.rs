@@ -105,11 +105,15 @@ impl Task {
                 self.queue
                     .iter()
                     .map(|t| {
-                        json!({
+                        let mut row = json!({
                             "nonce":t.nonce,"text":t.text,"files":t.files.labels(),
                             "steer":self.can_steer(t),"managed":t.nonce.starts_with("job-"),
                             "permissionMode":t.permission_mode
-                        })
+                        });
+                        if !t.photos.is_empty() {
+                            row["attachments"] = json!(t.attachments());
+                        }
+                        row
                     })
                     .collect(),
             );

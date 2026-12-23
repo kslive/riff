@@ -9,6 +9,7 @@ function startOutgoing(room, nonce, text, files = [], queued = false) {
     after: (room.archived || 0) + (room.messages?.length || 0),
     rev: room.loaded ?? room.turnRev ?? 0,
   }
+  rememberPhotos(item, files)
   ;(room.outgoing ??= []).push(item)
   return item
 }
@@ -27,7 +28,10 @@ function reconcileOutgoing(room, history = room) {
   const match = (nonce) => items.find((item) => item.nonce === nonce)
   for (const row of room.queueItems || []) {
     const item = match(row.nonce)
-    if (item) item.seen = true
+    if (item) {
+      item.seen = true
+      inheritPhotos(row, item)
+    }
   }
   const archived = history.archived || 0
   const recent = history.messages || []
@@ -46,7 +50,10 @@ function reconcileOutgoing(room, history = room) {
       if (item)
         for (const v of items) if (v.label === m.text) v.after = Math.max(v.after, i + 1)
     }
-    if (item) item.seen = true
+    if (item) {
+      item.seen = true
+      if (m.role === 'user') inheritPhotos(m, item)
+    }
   }
   const held = immediateEcho(room)
   room.outgoing = room.outgoing.filter((item) => !item.seen || item === held)
@@ -80,7 +87,7 @@ function outgoingBubbles(room) {
       const retry = item.failed
         ? `<div class="outgoing-recover">${status}${act('recover-draft:' + item.nonce, tr("В черновик"))}</div>`
         : ''
-      return `<div class="bubble outgoing" data-keep="sending-${esc(item.nonce)}" role="status" title="${esc(status)}">${esc(item.label)}${retry}</div>`
+      return `<div class="bubble outgoing" data-keep="sending-${esc(item.nonce)}" role="status" title="${esc(status)}">${userContent(room, item, item.label)}${retry}</div>`
     }).join('')
 }
 // Preserve an independent next draft. A failed message can be brought back

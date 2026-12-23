@@ -17,8 +17,25 @@ pub(super) struct Active {
     title: String,
     note: String,
     provider: &'static str,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    model: String,
     status: u8,
     native: bool,
+}
+impl Active {
+    // Providers can omit the worker model or send only an inheritance hint.
+    // Never use the coordinator's selected next model as a worker model.
+    fn observe_model(&mut self, value: &Value) {
+        let Some(model) = value.as_str() else { return };
+        if (1..=96).contains(&model.len())
+            && !matches!(model, "inherit" | "default")
+            && model
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-_.:".contains(&b))
+        {
+            self.model = model.to_owned();
+        }
+    }
 }
 fn label(v: &Value) -> String {
     v.as_str()
@@ -61,6 +78,7 @@ fn register(
         title,
         note: String::new(),
         provider,
+        model: String::new(),
         status: 1,
         native: true,
     });
@@ -92,6 +110,7 @@ fn claude(items: &mut Vec<Active>, event: &Value) {
             w.id = id;
             w.tool = tool;
             w.run = run;
+            w.observe_model(&event["model"]);
             w.background = event["is_backgrounded"] == true;
             if !title.is_empty() {
                 w.title = title
@@ -111,6 +130,7 @@ fn claude(items: &mut Vec<Active>, event: &Value) {
             {
                 items.remove(i);
             } else if phase == "task_progress" {
+                w.observe_model(&event["model"]);
                 let desc = label(&event["description"]);
                 let tool = label(&event["last_tool_name"]);
                 if !desc.is_empty() && desc != w.title {
@@ -125,15 +145,30 @@ fn claude(items: &mut Vec<Active>, event: &Value) {
     if !matches!(kind, "assistant" | "user") {
         return;
     }
+    if kind == "assistant" {
+        let parent = key(&event["parent_tool_use_id"]);
+        if !parent.is_empty() {
+            if let Some(worker) = items.iter_mut().find(|w| w.tool == parent) {
+                worker.observe_model(&event["message"]["model"]);
+            }
+        }
+    }
     for block in event["message"]["content"].as_array().into_iter().flatten() {
         if block["type"] == "tool_use" && matches!(block["name"].as_str(), Some("Agent" | "Task")) {
             let id = key(&block["id"]);
-            if id.is_empty() || items.iter().any(|w| w.tool == id) {
+            if id.is_empty() {
                 continue;
             }
             let input = &block["input"];
+            if let Some(worker) = items.iter_mut().find(|w| w.tool == id) {
+                if worker.model.is_empty() {
+                    worker.observe_model(&input["model"]);
+                }
+                continue;
+            }
             if let Some(i) = register(items, id.clone(), "Claude", label(&input["description"])) {
                 items[i].tool = id;
+                items[i].observe_model(&input["model"]);
                 items[i].background = input["run_in_background"] == true;
                 items[i].note = label(&input["subagent_type"]);
             }
@@ -154,7 +189,9 @@ fn codex(items: &mut Vec<Active>, event: &Value) {
         }
         match action["kind"].as_str() {
             Some("started" | "interacted") => {
-                register(items, id, "Codex", label(&action["agentPath"]));
+                if let Some(i) = register(items, id, "Codex", label(&action["agentPath"])) {
+                    items[i].observe_model(&action["model"]);
+                }
             }
             Some("interrupted" | "completed") => items.retain(|w| w.id != id),
             _ => {}
@@ -180,6 +217,10 @@ fn codex(items: &mut Vec<Active>, event: &Value) {
         match agent["status"].as_str() {
             Some("running" | "pending_init" | "pendingInit") => {
                 if let Some(i) = register(items, id.clone(), "Codex", String::new()) {
+                    if matches!(action["tool"].as_str(), Some("spawnAgent" | "spawn_agent")) {
+                        items[i].observe_model(&action["model"]);
+                    }
+                    items[i].observe_model(&agent["model"]);
                     items[i].note = if agent["status"] != "running" {
                         "Запускается"
                     } else {
@@ -234,6 +275,46 @@ impl Launch {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn model_belongs_to_the_worker_and_never_uses_parent_or_private_content() {
+        let mut w = vec![];
+        claude(
+            &mut w,
+            &json!({"type":"assistant","message":{"model":"coordinator","content":[
+                {"type":"tool_use","id":"a","name":"Agent","input":{"model":"sonnet","prompt":"private"}},
+                {"type":"tool_use","id":"b","name":"Agent","input":{"model":"inherit"}}
+            ]}}),
+        );
+        assert_eq!(json!(w)[0]["model"], "sonnet");
+        assert!(json!(w)[1].get("model").is_none());
+        claude(
+            &mut w,
+            &json!({"type":"system","subtype":"task_started","task_type":"local_agent","task_id":"job","tool_use_id":"a"}),
+        );
+        claude(
+            &mut w,
+            &json!({"type":"assistant","parent_tool_use_id":"a","message":{"model":"claude-sonnet-4-6","content":[{"type":"text","text":"private"}]}}),
+        );
+        assert_eq!(w.len(), 2);
+        assert_eq!(w[0].model, "claude-sonnet-4-6");
+        codex(
+            &mut w,
+            &json!({"item":{"type":"collabAgentToolCall","tool":"spawnAgent","model":"gpt-5.4","agentsStates":{"codex-id":{"status":"running","message":"private"}}}}),
+        );
+        assert_eq!(w[2].model, "gpt-5.4");
+        codex(
+            &mut w,
+            &json!({"item":{"type":"subAgentActivity","agentThreadId":"codex-id","kind":"started","model":"gpt-5.4-mini"}}),
+        );
+        codex(
+            &mut w,
+            &json!({"item":{"type":"collab_tool_call","agents_states":{"codex-id":{"status":"running","model":"private/invalid"}}}}),
+        );
+        assert_eq!(w.len(), 3);
+        assert_eq!(w[2].model, "gpt-5.4-mini");
+        assert!(!json!(w).to_string().contains("private"));
+        assert!(!json!(w).to_string().contains("coordinator"));
+    }
     #[test]
     fn native_lifecycle() {
         let mut w = vec![];

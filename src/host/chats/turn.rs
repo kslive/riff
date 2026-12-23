@@ -23,6 +23,7 @@ pub(super) struct Turn {
     pub nonce: String,
     pub text: String,
     pub files: Attachments,
+    pub photos: Vec<super::photos::Pending>,
     pub model: Option<String>,
     pub permission_mode: String,
     pub confirm_initial_access: bool,
@@ -97,6 +98,7 @@ impl Turn {
             target: Value::Null,
             nonce: nonce.to_string(),
             text: text.to_string(),
+            photos: super::photos::prepare(&files),
             files,
             model: choice.model,
             permission_mode: permission_mode.to_string(),
@@ -132,6 +134,9 @@ impl Turn {
         }
         ensure!(!transcript.is_empty(), "Дождись ответа в исходном чате");
         transcript.retain(|m| matches!(m.role, "user" | "assistant"));
+        for row in &mut transcript {
+            row.attachments.clear();
+        }
         while transcript.iter().map(|m| m.text.len()).sum::<usize>() > 48_000
             && transcript.len() > 1
         {

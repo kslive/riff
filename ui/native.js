@@ -1005,6 +1005,7 @@ function liveChats(p, previous) {
       ...choice,
       modelSettings: preferences?.modelSettings,
       model: preferences?.nextProfile ? preferences.model : choice.model,
+      sessionModel: t.model || '',
       modelChoice: preferences?.nextProfile ? preferences.modelChoice : choice.modelChoice,
       overrides: preferences?.overrides,
       permissionMode: preferences?.overrides?.permissionMode ?? t.permissionMode,
@@ -1182,7 +1183,11 @@ async function readBody(p, c, watch) {
     // The Mac list may already have newer command state than this body delta.
     if (r.session.rev === active.turnRev) active.activeCommands = r.session.activeCommands || []
     active.resumeWaiting = !!r.session.resumeWaiting
-    active.nativeWorkers = r.session.nativeWorkers || []
+    const hadNativeWorkers = active.nativeWorkers?.length
+    if (r.session.rev === active.turnRev) {
+      active.sessionModel = r.session.model || ''
+      active.nativeWorkers = r.session.nativeWorkers || []
+    }
     active.context = r.session.context
     active.contextPct = r.session.contextPct
     active.failed = r.session.status === 'error'
@@ -1207,7 +1212,7 @@ async function readBody(p, c, watch) {
         !!r.append &&
         !r.messages.length
       liveMessages(active, appendOnly, r.append, () => {
-        if (wasWaiting !== active.permission?.id || active.nativeWorkers.length) refreshWorkers(active)
+        if (wasWaiting !== active.permission?.id || hadNativeWorkers || active.nativeWorkers.length) refreshWorkers(active)
         updateJobs(active)
         if (!appendOnly || r.queue) syncQueue(active)
       })

@@ -386,20 +386,32 @@ impl Attachments {
             original
         )
     }
+    // A reference to a file in the workspace is not an upload. Never
+    // turn such a reference into a permanent copy in conversation history.
+    pub(super) fn uploaded_images(&self) -> impl Iterator<Item = (usize, &Path)> {
+        self.paths.iter().enumerate().filter_map(|(index, path)| {
+            if !path.starts_with(self.temporary.as_ref()?.path()) {
+                return None;
+            }
+            let file = self.views.get(path).unwrap_or(path);
+            Self::inline_image(file).then_some((index, file.as_path()))
+        })
+    }
+    fn inline_image(file: &Path) -> bool {
+        file.extension().is_some_and(|ext| {
+            matches!(
+                ext.to_ascii_lowercase().to_str(),
+                Some("jpg" | "jpeg" | "png" | "webp")
+            )
+        }) && file
+            .metadata()
+            .is_ok_and(|v| v.len() <= INLINE_IMAGES as u64)
+    }
     pub fn images(&self) -> impl Iterator<Item = &PathBuf> {
         self.paths
             .iter()
             .map(|p| self.views.get(p).unwrap_or(p))
-            .filter(|file| {
-                file.extension().is_some_and(|ext| {
-                    matches!(
-                        ext.to_ascii_lowercase().to_str(),
-                        Some("jpg" | "jpeg" | "png" | "webp")
-                    )
-                }) && file
-                    .metadata()
-                    .is_ok_and(|v| v.len() <= INLINE_IMAGES as u64)
-            })
+            .filter(|file| Self::inline_image(file))
     }
 }
 pub fn directory(opt: &Options, base: &str) -> Result<Options> {

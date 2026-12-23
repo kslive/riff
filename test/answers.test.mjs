@@ -35,6 +35,35 @@ test('Plain chat previews preserve code but have no link targets, controls or fo
   assert.equal(preview('A | B\n--|--\n1 | 2'), 'A · B\n1 · 2')
   assert.equal(preview(undefined), '')
 })
+test('Codex citations show filenames and only link unambiguous results in this conversation', () => {
+  const file = ':codex-file-citation{path="/private/example/Report №1.pdf" purpose="source"}'
+  const other = '::codex-file-citation{path="/private/files/part_2---12345678-1234-1234-1234-123456789abc.pdf" purpose="source"}'
+  const reply = ['**Ready**', file, other, '', 'More text.'].join('\n')
+  const entry = { id: 'D82', path: 'Report №1.pdf' }
+  const markup = render(reply, [entry])
+  assert.equal((markup.match(/class="file-citation"/g) || []).length, 2)
+  assert.match(markup, /data-a="doc-focus:D82"/)
+  assert.match(markup, /Report №1.pdf/)
+  assert.match(markup, /part_2.pdf/)
+  assert.match(markup, /More text\./)
+  assert.doesNotMatch(markup, /private|purpose=|codex-file|---1234|data-url/)
+  assert.doesNotMatch(render(file), /data-a=/)
+  assert.doesNotMatch(render(file, [entry, { ...entry, id: 'D2' }]), /data-a=/)
+  assert.doesNotMatch(render(file, [{ ...entry, id: 'send' }]), /data-a=/)
+  assert.equal(preview(file), 'Report №1.pdf')
+  const fragment = file.slice(0, -4)
+  assert.equal(preview('Hello ' + fragment), 'Hello')
+  assert.doesNotMatch(render(fragment), /private|file-citation|codex/)
+  const long = render('a'.repeat(100001) + '\n' + reply + '\n' + fragment)
+  assert.match(long, /Report №1\.pdf\npart_2\.pdf/)
+  assert.doesNotMatch(long, /private|purpose=|codex-file|---1234/)
+  assert.match(render('`' + file + '`'), /<code>:codex-file-citation/)
+  assert.match(render('```text\n' + file + '\n```'), /<code>:codex-file-citation/)
+  assert.doesNotMatch(
+    render(':codex-file-citation{path="/folder/<img src=x onerror=alert(0)>.pdf"}'),
+    /<img|data-a=|folder/,
+  )
+})
 test('Safe agent formatting and links in the shell', () => {
   const markdown =
     '**Ready**  \n[docs](https://example.test/a?b=1&c=2)\n\n- Probe\n- `done`\n\n|A|B|\n|---|---|\n|2|3|'

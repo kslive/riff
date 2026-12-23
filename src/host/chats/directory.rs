@@ -67,6 +67,9 @@ impl Session {
     pub(super) fn changed_context(&self) -> String {
         let mut history = self.history.clone();
         history.retain(|v| matches!(v.role, "user" | "assistant"));
+        for row in &mut history {
+            row.attachments.clear();
+        }
         while history.len() > 1 && history.iter().map(|m| m.text.len()).sum::<usize>() > 48_000 {
             history.pop_front();
         }

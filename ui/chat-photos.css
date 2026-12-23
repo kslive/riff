@@ -1,0 +1,228 @@
+.draft-files:has(.draft-photo) {
+  flex-wrap: nowrap;
+  align-items: center;
+  overflow-x: auto;
+  padding: 3px 1px;
+  gap: 8px;
+}
+.draft-file.draft-photo {
+  flex: none;
+  position: relative;
+  display: flex;
+  width: 76px;
+  height: 76px;
+  padding: 0;
+  background: none;
+}
+.draft-photo .photo-remove {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  height: 23px;
+  width: 23px;
+  border-radius: 50%;
+  background: #000a;
+  color: white;
+  box-shadow: 0 0 0 1px #fff3;
+}
+.draft-photo .photo-remove:hover {
+  background: #000e;
+}
+.android-mode .draft-photo .photo-remove {
+  width: 30px;
+  height: 30px;
+}
+.chat-photo {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--tint);
+  color: var(--soft);
+  cursor: zoom-in;
+  border-radius: 10px;
+}
+.chat-photo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--hair);
+  border-radius: inherit;
+  pointer-events: none;
+}
+.chat-photo:hover::after {
+  border-color: var(--soft);
+}
+.chat-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+.chat-photo span {
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 70%;
+}
+.bubble:has(.message-photos) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  padding: 0;
+  background: none;
+  white-space: normal;
+}
+.photo-caption,
+.photo-file {
+  background: var(--tint);
+  max-width: 100%;
+  padding: 8px 12px;
+  border-radius: 13px 5px 13px 13px;
+  white-space: pre-wrap;
+}
+.photo-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--soft);
+}
+.bubble .message-photos {
+  display: grid;
+  width: var(--picture-width, 320px);
+  max-width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 3px;
+  aspect-ratio: 1.3;
+  border-radius: 14px;
+  overflow: hidden;
+}
+.bubble .chat-photo {
+  border-radius: 3px;
+}
+.bubble .photos-1 {
+  grid-template-columns: minmax(0, 1fr);
+  aspect-ratio: var(--ratio);
+}
+.bubble .photos-1 .chat-photo {
+  border-radius: inherit;
+}
+.bubble .photos-1 img {
+  object-fit: contain;
+}
+.bubble .photos-2 {
+  aspect-ratio: 2;
+}
+.bubble .photos-3:not(.wide-first) > :first-child {
+  grid-row: span 2;
+}
+.bubble .photos-3.wide-first {
+  grid-template-rows: minmax(0, 2fr) minmax(0, 1fr);
+  aspect-ratio: 1.12;
+}
+.bubble .photos-3.wide-first > :first-child {
+  grid-column: span 2;
+}
+.bubble :is(.photos-5, .photos-6) {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  aspect-ratio: 1.5;
+}
+.bubble :is(.photos-5, .photos-6) > button {
+  grid-column: span 2;
+}
+.bubble .photos-5 > button:nth-child(-n + 2) {
+  grid-column: span 3;
+}
+.queue-row .message-photos {
+  display: flex;
+  gap: 3px;
+  max-width: 36%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.queue-row .chat-photo {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 6px;
+}
+.photo-viewer {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  background: transparent;
+  color: white;
+}
+.photo-viewer[open] {
+  display: flex;
+  flex-direction: column;
+}
+.photo-viewer::backdrop {
+  background: #090a0bf2;
+}
+.photo-viewer header,
+.photo-viewer footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 8px 16px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.photo-viewer button {
+  width: 42px;
+  height: 42px;
+  background: #ffffff19;
+  border-radius: 50%;
+}
+.photo-viewer button:hover {
+  color: white;
+  background: #ffffff35;
+}
+.photo-stage {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.photo-stage img {
+  display: block;
+  margin: auto;
+  max-width: 100%;
+  max-height: 100%;
+  cursor: zoom-in;
+  flex: none;
+}
+.photo-stage img:not([src]) {
+  display: none;
+}
+.photo-stage.zoomed img {
+  max-width: none;
+  max-height: none;
+  width: var(--zoom-width);
+  cursor: zoom-out;
+}
+.photo-stage [role='status']:not(:empty) {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  background: #151617dd;
+  padding: 10px 16px;
+  border-radius: 16px;
+  pointer-events: none;
+}

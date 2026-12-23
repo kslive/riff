@@ -126,6 +126,8 @@ def serve():
                 item={
                     "id": "worker",
                     "type": "collabAgentToolCall",
+                    "tool": "spawnAgent",
+                    "model": "gpt-5.4-mini",
                     "agentsStates": {
                         "sub1": {"status": "running", "message": "hidden-child"}
                     },
@@ -420,6 +422,7 @@ def check():
         send(a, "ask")
         p = pending(lambda p: "git status" in p["detail"])
         assert len(chat()["session"]["nativeWorkers"]) == 1
+        assert chat()["session"]["nativeWorkers"][0]["model"] == "gpt-5.4-mini"
         jobs = chat()["session"]["activeCommands"]
         assert len(jobs) == 2 and len({j["id"] for j in jobs}) == 2
         assert all(j["title"] == "cargo test" and j["started"] > 0 for j in jobs)

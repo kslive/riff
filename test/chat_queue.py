@@ -101,6 +101,7 @@ def serve():
 def check():
     from network import machine, link, line, route, request, rejected
     from roundtrip import until, fixture
+    from restart import picture
 
     with TemporaryDirectory() as tmp, ExitStack() as stack:
         root = Path(tmp).resolve()
@@ -187,7 +188,7 @@ def check():
             "old",
             files=[{"name": "x.png", "body": base64.b64encode(b"picture").decode()}],
         )
-        send("third", "remove me")
+        send("third", "remove me", files=[{"name": "photo.png", "body": base64.b64encode(picture()).decode()}])
         assert send("tail", "kept")["duplicate"]
         r = chat()
         assert [x["text"] for x in r["queue"]] == ["kept", "old", "remove me"]
@@ -196,7 +197,11 @@ def check():
         )
         assert "queue" not in chat(queueRev=r["delivery"]["revision"])
         assert "remove me" not in json.dumps(request(local, type="snapshot"))
+        token = r["queue"][2]["attachments"][0]["photo"]["key"]
+        assert "attachments" not in r["queue"][1]
+        assert chat(photo=token)["jpeg"].startswith("/9j/")
         queued("remove", "third", "remove me")
+        rejected(local, type="chat", id=sid, photo=token)
         queued("edit", "second", "old", text="updated")
         rejected(
             local,

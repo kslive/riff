@@ -118,6 +118,34 @@ await pilot(engine, async ({ page, goto, click }) => {
     })
     assert(gaps[1] && gaps[2] && [gaps[0], gaps[3]].every((px) => Math.abs(px - 12) <= 1),
       JSON.stringify(gaps))
+    const sources = await page.evaluate(() => {
+      const c = current()
+      c.events = [{ type: 'deliverable.add', id: 'D42', path: 'Review.pdf' }]
+      const row = { role: 'assistant', text: 'Ready\n:codex-file-citation{path="/private/reports/' }
+      c.messages.push(row)
+      liveMessages(c)
+      const feed = $('.real-thread')
+      const pending = feed.innerText
+      const rest = 'Review.pdf" purpose="source"}\n:codex-file-citation{path="/private/notes/Notes.pdf" purpose="source"}'
+      row.text += rest
+      liveMessages(c, true, rest)
+      const chips = () => $$('.real-thread .file-citation').map((e) => [e.textContent, e.dataset.a || ''])
+      const streamed = chips()
+      liveMessages(c)
+      return { pending, streamed, final: chips(), text: feed.innerText, intact: row.text.includes('/private/reports/') }
+    })
+    assert(sources.intact)
+    assert.doesNotMatch(sources.pending + sources.text, /codex-file-citation|\/private\/|purpose=/)
+    assert.deepEqual(sources.streamed, [['Review.pdf', 'doc-focus:D42'], ['Notes.pdf', '']])
+    assert.deepEqual(sources.streamed, sources.final)
+    await page.evaluate(() => {
+      loadPublished = async (c, e) => {
+        window.openedCitation = [c.id === current().id, e.id, e.path]
+        return new Blob(['Test'], { type: 'text/plain' })
+      }
+    })
+    await page.locator('button.file-citation').click()
+    assert.deepEqual(await page.evaluate(() => window.openedCitation), [true, 'D42', 'Review.pdf'])
     console.log(
       engine,
       hash || 'light',

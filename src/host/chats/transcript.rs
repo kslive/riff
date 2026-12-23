@@ -27,6 +27,7 @@ fn prefix(id: &str, messages: &VecDeque<Message>, count: usize, bytes: usize) ->
         m.command.hash(&mut hash);
         m.panel.hash(&mut hash);
         m.visual.hash(&mut hash);
+        m.attachments.hash(&mut hash);
         m.profile_offer.hash(&mut hash);
         if i + 1 == count {
             tail.hash(&mut hash)
@@ -105,6 +106,9 @@ impl Chats {
     }
 
     pub fn read(&self, id: &str, req: &Value) -> Result<Value> {
+        if let Some(token) = req.get("photo") {
+            return self.photo(id, token, req["full"] == true);
+        }
         if let Some(token) = req.get("visual") {
             return self.visual(id, token);
         }
@@ -185,6 +189,7 @@ mod tests {
             command: None,
             panel: None,
             visual: None,
+            attachments: Vec::new(),
             profile_offer: None,
             text: text.into(),
             nonce: String::new(),

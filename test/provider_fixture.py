@@ -1039,6 +1039,7 @@ else:
                 subtype="task_started",
                 task_type="local_agent",
                 task_id="a",
+                tool_use_id="c",
                 description="Проверка экрана",
                 subagent_type="review",
             )
@@ -1046,7 +1047,7 @@ else:
                 type="assistant",
                 parent_tool_use_id="c",
                 session_id="hidden-child",
-                message={"content": [{"type": "text", "text": "hidden-child"}]},
+                message={"model": "claude-sonnet-4-6", "content": [{"type": "text", "text": "hidden-child"}]},
             )
             emit(
                 type="system",

@@ -204,6 +204,45 @@ async function loadPublished(c, e, info) {
   } while (offset < size)
   return new Blob(parts, { type: mime })
 }
+// Large reports often consist mostly of embedded images. Decode only
+// the visible preview and let its text go when the frame is detached.
+async function startHtml(n, d) {
+  let html = d.text
+  if (html == null) {
+    n.innerHTML = '<div class="file-message"><progress></progress></div>'
+    try {
+      html = await d.blob.text()
+    } catch {
+      if (d.node === n) n.innerHTML = docFallback(d, tr("Не удалось показать файл"))
+      return
+    }
+    if (d.disposed || d.node !== n) return
+  }
+  const frame = document.createElement('iframe')
+  frame.setAttribute('sandbox', '')
+  frame.setAttribute('title', d.name)
+  frame.referrerPolicy = 'no-referrer'
+  // WebKit can leave the document scroller disabled if srcdoc loads
+  // inert or with pointer-events: none. Cover it until the first paint.
+  frame.tabIndex = -1
+  frame.setAttribute('aria-busy', 'true')
+  frame.setAttribute('aria-hidden', 'true')
+  frame.addEventListener(
+    'load',
+    () => {
+      requestAnimationFrame(() => {
+        frame.removeAttribute('tabindex')
+        frame.removeAttribute('aria-hidden')
+        frame.removeAttribute('aria-busy')
+      })
+    },
+    { once: true },
+  )
+  frame.srcdoc =
+    `<!doctype html><meta name="color-scheme" content="${s.dark ? 'dark light' : 'light dark'}"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; base-uri 'none'; form-action 'none'"><style>*{scrollbar-width:none!important}*::-webkit-scrollbar{display:none!important}</style>` +
+    html
+  n.replaceChildren(frame)
+}
 function docNode(d) {
   const n = document.createElement('div')
   n.className = 'doc-view'
@@ -215,32 +254,8 @@ function docNode(d) {
     return node
   }
   if (pagedText(d)) startTextPages(n, d)
-  else if (d.mime === 'text/html' && !d.source) {
-    const frame = document.createElement('iframe')
-    frame.setAttribute('sandbox', '')
-    frame.setAttribute('title', d.name)
-    frame.referrerPolicy = 'no-referrer'
-    // WebKit can leave the document scroller disabled if srcdoc loads
-    // inert or with pointer-events: none. Cover it until the first paint.
-    frame.tabIndex = -1
-    frame.setAttribute('aria-busy', 'true')
-    frame.setAttribute('aria-hidden', 'true')
-    frame.addEventListener(
-      'load',
-      () => {
-        requestAnimationFrame(() => {
-          frame.removeAttribute('tabindex')
-          frame.removeAttribute('aria-hidden')
-          frame.removeAttribute('aria-busy')
-        })
-      },
-      { once: true },
-    )
-    frame.srcdoc =
-      `<!doctype html><meta name="color-scheme" content="${s.dark ? 'dark light' : 'light dark'}"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; base-uri 'none'; form-action 'none'"><style>*{scrollbar-width:none!important}*::-webkit-scrollbar{display:none!important}</style>` +
-      d.text
-    n.append(frame)
-  } else if (
+  else if (d.mime === 'text/html' && !d.source) startHtml(n, d)
+  else if (
     d.mime.startsWith('text/') ||
     d.mime === 'application/json' ||
     (docExt(d) === 'svg' && d.source)

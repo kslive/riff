@@ -28,7 +28,7 @@
     "test:android": "npm run build && cargo build --locked && RIFF_ANDROID=1 node test/live.mjs chromium && RIFF_ANDROID=1 node test/folder_activity.mjs chromium && RIFF_ANDROID=1 node test/update_banner.mjs chromium && RIFF_ANDROID=1 node test/progress_layout.mjs chromium && RIFF_ANDROID=1 node test/myness_access.mjs chromium && RIFF_ANDROID=1 node test/power.mjs chromium",
     "test:live": "npm run build && cargo build --locked && node test/live.mjs chromium && node test/live.mjs webkit && RIFF_CHOICE_SYNC=1 node test/live.mjs chromium && RIFF_CHOICE_SYNC=1 node test/live.mjs webkit",
     "test:locale": "npm run build && node test/language.mjs chromium && node test/language.mjs webkit",
-    "test:ui": "npm test && node test/language.mjs chromium && node test/language.mjs webkit && node test/flows.mjs chromium && node test/flows.mjs webkit && node test/extensions.mjs chromium && node test/extensions.mjs webkit && node test/welcome.mjs chromium && node test/welcome.mjs webkit"
+    "test:ui": "npm test && node test/language.mjs chromium && node test/language.mjs webkit && node test/flows.mjs chromium && node test/flows.mjs webkit && node test/worker_menu.mjs webkit && node test/worker_menu.mjs chromium && node test/extensions.mjs chromium && node test/extensions.mjs webkit && node test/welcome.mjs chromium && node test/welcome.mjs webkit"
   },
   "devDependencies": {
     "@fontsource-variable/geist": "5.3.1",

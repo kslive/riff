@@ -526,6 +526,7 @@ def check_workspace(base, left, right):
     else:
         raise AssertionError("missing native subagent")
     assert s["nativeWorkers"][0]["title"] == "Проверка экрана"
+    assert s["nativeWorkers"][0]["model"] == "claude-sonnet-4-6"
     messages = until(right, "chat-native", "done")
     assert "hidden-child" not in json.dumps(messages)
     assert not request(left, type="chat", id="chat-native")["session"]["nativeWorkers"]

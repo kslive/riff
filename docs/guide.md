@@ -16,7 +16,9 @@ If your router assigns a new address to the selected Wi-Fi or Ethernet interface
 
 Click **+** beside the message field and select up to six files totalling **100 MB** (104,857,600 bytes). On Android you can also choose photos from the gallery. Wait for the previews before sending. For large files, update the app, the primary Mac and the linked Mac that runs the chat. The progress bar shows how much the destination has received. Cancelling leaves the files in the draft.
 
-The agent gets the original JPEG, PNG or WebP file and a smaller copy for image recognition when needed. Riff converts HEIC to JPEG. The model’s own input limits still apply. The message history lists the file names.
+The agent gets the original JPEG, PNG or WebP file and a smaller copy for image recognition when needed. Riff converts HEIC to JPEG. The model’s own input limits still apply.
+
+Select a photo in a draft or message to enlarge it. Use the arrows to browse the other images in the message. Captions and other files appear separately. For new uploads, the Mac running the chat keeps reduced JPEG previews without the original metadata in the chat’s encrypted storage. Update that Mac as well as the viewing device. Older messages and files without a preview still show the file name.
 
 ## Another Mac
 
@@ -82,9 +84,13 @@ Provider accounts and prices belong to each provider. Riff has no shared sign-in
 
 Ask the agent to revise the remaining estimates or add a step in **Progress**. The agent can update the current plan and keep the same results and history. Each estimate includes time already spent on that step. If an estimate runs out, the panel calls for a new one. Overlapping intervals count once toward elapsed time. When several steps run together, **Progress** shows both the estimated time left and the total remaining work. Two agents with 20 and 28 minutes left have about 28 minutes to go and 48 minutes of work. Steps that haven’t started yet count in sequence until they start together. The estimate excludes waits. If a step has no current estimate, the panel labels the remaining figures as partial.
 
+In **Progress → Results**, even large HTML reports with embedded pictures open as scrollable pages. Scripts stay disabled. Switch to source to read the markup in chunks. Codex file citations show the file name. If exactly one result in this chat has that name, select the citation to open the saved copy.
+
 In a long conversation, **Progress** shows the current steps while earlier activity loads from the Mac running the chat. If an earlier version rejected an update with `journal is full`, update Riff on that Mac and ask the agent to verify the results and record the missing changes in the same plan. Saved reports and file numbers stay in place.
 
 You can answer a question later while independent work continues. Steps that need your decision or an explicit permission can still wait. When you request parallel work, subagents in the same project and profile inherit the active model, reasoning effort, speed and supported access mode. Another profile uses its own settings.
+
+Open **Subagents** to see how many helpers are working or waiting for you. **Riff** lists separate child sessions. **Built-in** lists helpers reported by Codex and Claude Code, including those started inside a child session. Each section shows counts by model. A **Session** label identifies the parent model when the provider omits the helper’s model. Only Riff child sessions have an individual stop button here.
 
 Open the model menu to see which speeds Codex offers for the selected account and model. Faster modes can use more of your allowance. Changing speed leaves reasoning effort unchanged.
 

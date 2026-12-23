@@ -44,7 +44,7 @@ function queueList(c) {
   const echo = immediateEcho(c)
   const pending = (c.outgoing || []).filter((item) => item.queued)
   const rows = (echo ? c.queueItems.slice(1) : c.queueItems || []).concat(
-    pending.map(({ nonce, label }) => ({ nonce, text: label, pending: true })),
+    pending.map((item) => ({ nonce: item.nonce, text: item.label, pending: true, source: item })),
   ),
     edit = c.queueEdit
   const busy = busySending(c)
@@ -58,9 +58,13 @@ function queueList(c) {
       const key = !i ? queueShortcut() : ''
       const files = item.files || []
       const title = [item.text, files.join(' · ')].filter(Boolean).join('\n')
+      const gallery = photoGroup(c, item.source || item, title)
+      const caption = gallery ? gallery.caption : item.text
+      const labels = gallery ? gallery.files : files
       return `<div class="queue-row" data-keep="queued-${esc(c.id)}-${esc(id)}">
       <span class="queue-state">${icon('list-end', 14)}<span>${sending ? tr("Отправляю…") : tr("В очереди")}</span>${rows.length > 1 ? `<b>${i + 1}</b>` : ''}</span>
-      <button class="queue-preview" title="${esc(title)}" aria-expanded="${c.queueExpanded === id}" data-a="queue-expand:${esc(id)}">${esc(item.text)}${files.length ? `<span>${icon('paperclip', 11)} ${esc(files.join(' · '))}</span>` : ''}</button>
+      ${gallery?.html || ''}
+      ${caption || labels.length ? `<button class="queue-preview" title="${esc(title)}" aria-expanded="${c.queueExpanded === id}" data-a="queue-expand:${esc(id)}">${esc(caption)}${labels.length ? `<span>${icon('paperclip', 11)} ${esc(labels.join(' · '))}</span>` : ''}</button>` : '<span class="grow"></span>'}
       ${
         sending || item.managed
           ? ''
@@ -125,6 +129,7 @@ function syncQueue(c) {
   if (key !== box.__queueKey) {
     box.__queueKey = key
     uiTree.patch(box, queueList(c))
+    syncPhotos()
   }
   const shortcut = $('#queue-shortcut')
   if (!shortcut) return

@@ -320,7 +320,7 @@ fn excerpt(source: &str) -> Option<String> {
     let mut parts = Vec::new();
     for line in source.lines() {
         let line = line.trim();
-        if line.starts_with("::browser-complete{") {
+        if line.starts_with("::browser-complete{") || line.contains(":codex-file-citation{") {
             continue;
         }
         if line.starts_with("```") || line.starts_with("~~~") || line.starts_with("$ ") {
@@ -380,6 +380,10 @@ mod tests {
             Some("Готово Отчёт сохранён.".into())
         );
         assert_eq!(excerpt("::browser-complete{title=\"Checked page\"}"), None);
+        assert_eq!(
+            excerpt(":codex-file-citation{path=\"note.pdf\"}\nDone").as_deref(),
+            Some("Done")
+        );
         assert_eq!(
             excerpt("::browser-complete{title=\"Checked page\"}\nDone"),
             Some("Done".into())

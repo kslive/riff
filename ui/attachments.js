@@ -17,10 +17,12 @@ function attachments(c) {
   }
   const pending = attachmentJobs.get(c.id)
   if (!c.files?.length && !pending) return ''
-  const ready = (c.files || []).map((file, i) =>
-    act(
+  const ready = (c.files || []).map((file, i) => {
+    if (file.preview)
+      return `<span class="draft-file draft-photo">${photoButton(c, file, i)}${btn('file-remove:' + i, 'x', tr('Убрать ') + file.name, 'photo-remove', 14)}</span>`
+    return act(
       'file-remove:' + i,
-      (file.preview ? '<img src="' + esc(file.preview) + '" alt="">' : icon('file-text', 17)) +
+      icon('file-text', 17) +
         '<span class="grow">' +
         esc(file.name) +
         '</span>' +
@@ -28,8 +30,8 @@ function attachments(c) {
         icon('x', 14),
       'draft-file',
       tr('Убрать ') + file.name,
-    ),
-  )
+    )
+  })
   if (pending)
     ready.push(
       '<span class="draft-file draft-reading" role="status">' +
@@ -137,6 +139,8 @@ async function preparePhoto(file, kind, budget) {
       inlineSize: data.size,
       body: (await readUpload(data)).split(',')[1],
       preview,
+      width: image.width,
+      height: image.height,
       kind: convert ? kind : originalKind,
     }
   } finally {

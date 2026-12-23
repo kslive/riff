@@ -29,6 +29,10 @@ function toast(t) {
   )
 }
 function back() {
+  if ($('.photo-viewer[open]')) {
+    $('.photo-viewer[open]').close()
+    return true
+  }
   if (recording && localSpeech()) {
     endDictation(true)
     return true
@@ -101,6 +105,7 @@ function action(a, anchor) {
   if (k.startsWith('queue-')) return changeQueue(c, k.slice(6), v)
   if (k === 'wake-mode') return setWakeMode(v)
   if (k === 'agent-offer') return editProposedProfile(anchor)
+  if (k === 'photo-open') return openPhoto(anchor)
   if (k.startsWith('figure-')) return visualAction(k, anchor)
   if (k.startsWith('job-')) return jobAction(a)
   if (k === 'latest') return jumpLatest()

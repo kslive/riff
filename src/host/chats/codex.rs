@@ -183,7 +183,7 @@ impl Launch {
                 task.dispatch.power_source = message.power_source.clone();
             }
             task.dispatch.references.extend(message.references());
-            task.session.push_user(&message);
+            self.chats.push_user(task, &message);
             task.set_receipt(nonce, "done", "");
         } else {
             // An unconfirmed write may have reached the agent. Never retry it automatically.
