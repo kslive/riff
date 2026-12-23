@@ -80,6 +80,20 @@ When first enabled, only pending requests appear. After a connection loss Riff c
 
 Provider accounts and prices belong to each provider. Riff has no shared sign-in. Stopping a host ends its terminal sessions.
 
+### Skills and agent activity
+
+Build 68 includes [24 built-in skills](../agents/riff-skills). Update the Mac running the agent, even if you read the chat on a phone. New profiles and existing conversations get access automatically. There is no need to type a skill name.
+
+In **Progress**, *offered* means Riff included an instruction with the turn. *Requested* means the agent read it through the built-in tool. Neither label verifies the result. Skills leave execution, publishing and cross-Mac permissions unchanged.
+
+If an agent starts a multi-step task without a plan, the host can create a provisional plan from observed operations. The agent can refine it and add estimates. After a minute of silence, the panel shows the age of the last confirmation. A successful command or final reply alone cannot complete the task. Pending questions and shared files stay in the same journal.
+
+Open **Subagents** to see active and recent helpers. After an interruption, a result can be unknown. **Thinking…** appears when the provider signals that phase. Expand the public summary if one is available. Riff does not save private reasoning.
+
+Sent documents and archives appear as cards. Older messages may contain only a filename without a size. Ask the agent to attach the final copy to **Results** for download.
+
+**Check expanded commands before sharing a screenshot.** All profiles show new commands and their output without masking. Keys and passwords can appear there. Any device with access to this chat can open those details. Previously masked text cannot be recovered.
+
 ### Estimates and parallel work
 
 Ask the agent to revise the remaining estimates or add a step in **Progress**. The agent can update the current plan and keep the same results and history. Each estimate includes time already spent on that step. If an estimate runs out, the panel calls for a new one. Overlapping intervals count once toward elapsed time. When several steps run together, **Progress** shows both the estimated time left and the total remaining work. Two agents with 20 and 28 minutes left have about 28 minutes to go and 48 minutes of work. Steps that haven’t started yet count in sequence until they start together. The estimate excludes waits. If a step has no current estimate, the panel labels the remaining figures as partial.

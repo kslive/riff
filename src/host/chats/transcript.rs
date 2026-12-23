@@ -25,6 +25,7 @@ fn prefix(id: &str, messages: &VecDeque<Message>, count: usize, bytes: usize) ->
         m.nonce.hash(&mut hash);
         m.item.hash(&mut hash);
         m.command.hash(&mut hash);
+        m.thinking.hash(&mut hash);
         m.panel.hash(&mut hash);
         m.visual.hash(&mut hash);
         m.attachments.hash(&mut hash);
@@ -187,6 +188,7 @@ mod tests {
             role: "assistant",
             item: None,
             command: None,
+            thinking: None,
             panel: None,
             visual: None,
             attachments: Vec::new(),

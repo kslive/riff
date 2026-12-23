@@ -36,6 +36,7 @@ mod workspace;
 use preferences::Preferences;
 mod routes;
 mod rpc;
+mod skills;
 mod snapshot;
 pub mod usage;
 

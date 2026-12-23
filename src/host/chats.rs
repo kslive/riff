@@ -19,6 +19,7 @@ mod native_workers;
 mod photos;
 mod queue;
 mod reference;
+mod thinking;
 mod transcript;
 mod turn;
 mod unread;
@@ -73,6 +74,8 @@ struct Message {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     command: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    thinking: Option<thinking::Phase>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     panel: Option<control::PanelLink>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     visual: Option<String>,
@@ -99,6 +102,14 @@ pub struct Session {
     terminal: Option<handoff::Offer>,
     #[serde(skip_deserializing)]
     native_workers: Vec<native_workers::Active>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    skills: Option<super::skills::Delivery>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    recent_workers: Vec<native_workers::Recent>,
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    thinking_since: Option<u64>,
+    #[serde(skip)]
+    pending_thinking: Option<thinking::Phase>,
     #[serde(skip_deserializing, skip_serializing_if = "Vec::is_empty")]
     active_commands: Vec<activity::Active>,
     plan: bool,
@@ -194,6 +205,11 @@ impl Session {
                 role,
                 item,
                 command: None,
+                thinking: if matches!(role, "assistant" | "tool") {
+                    self.pending_thinking.take()
+                } else {
+                    None
+                },
                 panel: None,
                 visual: None,
                 attachments: Vec::new(),
@@ -275,6 +291,8 @@ pub struct Chats(
     super::power::mesh::Network,
 );
 struct Launch {
+    observer: journal::observe::Observer,
+    coordinator: Option<(String, String, String)>,
     profile: Profile,
     slot: usize,
     id: String,
@@ -697,6 +715,12 @@ impl Chats {
             task.stop = Arc::default();
             task.session.status = "working";
             let launch = Launch {
+                observer: Default::default(),
+                coordinator: task
+                    .session
+                    .parent
+                    .clone()
+                    .map(|p| (p, get("coordinatorTurn").into(), get("stepId").into())),
                 profile: profile.clone(),
                 id: id.into(),
                 root: opt.root.clone(),
@@ -773,6 +797,19 @@ impl Chats {
             let mut latest = None;
             launch.profile.model = turn.model.clone();
             let started = now();
+            launch.observer =
+                journal::observe::Observer::new(&turn.nonce, &turn.text, previous_stop, started);
+            if let Some((parent, nonce, step)) = launch.coordinator.as_ref() {
+                journal::observe::worker(
+                    &launch.state,
+                    parent,
+                    nonce,
+                    &launch.id,
+                    step,
+                    "running",
+                    started,
+                );
+            }
             let result = launch.turn(
                 &mut turn,
                 &stop,
@@ -811,6 +848,37 @@ impl Chats {
                 drop(acp.take());
             }
             let ended = now();
+            let stopped = stop.load(Ordering::Relaxed);
+            launch.observer.record(
+                &launch.state,
+                &launch.id,
+                "boundary",
+                "turn",
+                if stopped {
+                    "cancelled"
+                } else if result.is_err() {
+                    "interrupted"
+                } else {
+                    "ended"
+                },
+            );
+            if let Some((parent, nonce, step)) = launch.coordinator.as_ref() {
+                journal::observe::worker(
+                    &launch.state,
+                    parent,
+                    nonce,
+                    &launch.id,
+                    step,
+                    if stopped {
+                        "cancelled"
+                    } else if result.is_err() {
+                        "failed"
+                    } else {
+                        "returned"
+                    },
+                    started,
+                );
+            }
             // Read the journal without holding the chat map lock.
             stopped_at = Some(journal::stop_clock(
                 &launch.state,
@@ -823,8 +891,10 @@ impl Chats {
             t.last_interval = Some((started, ended));
             t.delegating = false;
             t.workers.clear();
-            t.session.native_workers.clear();
+            t.session.retire_workers(stop.load(Ordering::Relaxed));
             t.session.active_commands.clear();
+            t.session.thinking_since = None;
+            t.session.pending_thinking = None;
             t.external = external;
             if t.external.is_some() || result.is_ok() {
                 t.import_branch = None;
@@ -1075,6 +1145,7 @@ impl Launch {
         external: &mut Option<String>,
         mut push: impl FnMut(&'static str, &str, Piece<'_>),
     ) -> Result<()> {
+        ensure!(!stop.load(Ordering::Relaxed), "cancelled");
         let mut catalog = Catalog::for_project(&self.root);
         catalog.control = self.control.clone();
         catalog.power_actions = self.control.is_some()
@@ -1093,6 +1164,25 @@ impl Launch {
                 turn.context.push_str(&fallback);
             }
         }
+        ensure!(!stop.load(Ordering::Relaxed), "cancelled");
+        let (delivery, hint) = super::skills::prepare(
+            &self.state,
+            &self.id,
+            &turn.text,
+            turn.plan,
+            super::skills::Channel::new(
+                true,
+                matches!(adapter, "claude" | "codex" | "omp" | "kimi"),
+            ),
+        );
+        {
+            let mut all = self.chats.0.lock().unwrap();
+            let t = all.get_mut(&self.id).context("missing chat")?;
+            ensure!(!stop.load(Ordering::Relaxed), "cancelled");
+            t.session.skills = Some(delivery);
+            t.session.rev += 1;
+        }
+        turn.context.push_str(&hint);
         let text = turn.prompt();
         let confirm = |name: &str, input: &Value| self.chats.confirm(&self.id, name, input);
         if matches!(adapter, "omp" | "kimi") {
@@ -1171,6 +1261,25 @@ impl Launch {
                 &s.id,
                 blocks,
                 |chunk| {
+                    self.observe_thinking(thinking::acp(chunk));
+                    if let Some(id) = chunk["toolCallId"].as_str() {
+                        if chunk["sessionUpdate"] == "tool_call"
+                            && chunk["kind"] != "execute"
+                            && !chunk["title"].as_str().is_some_and(|s| {
+                                s.contains("progress_") || s.contains("skill_read")
+                            })
+                        {
+                            self.observe_operation(id, "tool", "running");
+                        }
+                        if chunk["sessionUpdate"] == "tool_call_update"
+                            && matches!(
+                                chunk["status"].as_str(),
+                                Some("completed" | "failed" | "cancelled")
+                            )
+                        {
+                            self.observe_tool_end(id, chunk["status"] == "completed");
+                        }
+                    }
                     match chunk["sessionUpdate"].as_str() {
                         Some("agent_message_chunk") if chunk["content"]["type"] == "text" => push(
                             "assistant",
@@ -1286,6 +1395,7 @@ impl Launch {
                     "--output-format",
                     "stream-json",
                     "--verbose",
+                    "--include-partial-messages",
                     "--permission-mode",
                     mode,
                     "--permission-prompt-tool",
@@ -1352,7 +1462,15 @@ impl Launch {
             interactive,
             &text,
             |e| {
+                if stop.load(Ordering::Relaxed) {
+                    return Ok(StreamAction::Finish);
+                }
                 self.observe_workers(adapter, e);
+                self.observe_thinking(match adapter {
+                    "codex" => thinking::codex(e["type"].as_str().unwrap_or_default(), &e["item"]),
+                    "claude" => thinking::claude(e),
+                    _ => None,
+                });
                 if adapter == "claude"
                     && (e["parent_tool_use_id"].is_string()
                         || e["agent_id"].is_string()

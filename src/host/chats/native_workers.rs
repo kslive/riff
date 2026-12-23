@@ -1,7 +1,7 @@
 //! Public progress metadata for provider-internal agents. No child chat, prompt or
 //! private assistant output is forwarded. Only a stream owned by this turn can update it.
-use super::{now, Launch};
-use serde::Serialize;
+use super::{now, Launch, Session};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 #[derive(Clone, Serialize, Debug, PartialEq, Eq)]
@@ -22,6 +22,80 @@ pub(super) struct Active {
     status: u8,
     native: bool,
 }
+// Store a bounded public history separately from the live slot count. No
+// provider run IDs, tool inputs, responses or prompts leave this adapter.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(super) struct Recent {
+    title: String,
+    provider: String,
+    model: String,
+    outcome: String,
+    at: u64,
+}
+impl Session {
+    fn remember_worker(&mut self, w: &Active, outcome: &str) {
+        self.recent_workers.insert(
+            0,
+            Recent {
+                title: w.title.clone(),
+                provider: w.provider.into(),
+                model: w.model.clone(),
+                outcome: outcome.to_owned(),
+                at: now(),
+            },
+        );
+        self.recent_workers.truncate(16);
+    }
+    pub(super) fn retire_workers(&mut self, cancelled: bool) {
+        for worker in std::mem::take(&mut self.native_workers) {
+            self.remember_worker(&worker, if cancelled { "interrupted" } else { "unknown" });
+        }
+    }
+}
+
+fn terminal(s: &str) -> bool {
+    matches!(
+        s,
+        "completed"
+            | "failed"
+            | "killed"
+            | "cancelled"
+            | "stopped"
+            | "interrupted"
+            | "errored"
+            | "shutdown"
+    )
+}
+fn outcome(w: &Active, e: &Value) -> &'static str {
+    let item = &e["item"];
+    let result = e["message"]["content"].as_array().and_then(|a| {
+        a.iter()
+            .find(|r| r["type"] == "tool_result" && r["tool_use_id"] == w.tool)
+    });
+    if let Some(result) = result {
+        return if result["is_error"] == true {
+            "failed"
+        } else {
+            "completed"
+        };
+    }
+    let status = [
+        &e["status"],
+        &e["patch"]["status"],
+        &item["kind"],
+        &item["agentsStates"][&w.id]["status"],
+        &item["agents_states"][&w.id]["status"],
+    ]
+    .into_iter()
+    .find_map(Value::as_str);
+    match status {
+        Some("completed") => "completed",
+        Some("failed" | "errored") => "failed",
+        Some("cancelled" | "interrupted" | "killed" | "shutdown" | "stopped") => "interrupted",
+        _ => "unknown",
+    }
+}
+
 impl Active {
     // Providers can omit the worker model or send only an inheritance hint.
     // Never use the coordinator's selected next model as a worker model.
@@ -87,6 +161,33 @@ fn register(
 fn claude(items: &mut Vec<Active>, event: &Value) {
     let kind = event["type"].as_str().unwrap_or_default();
     if kind == "system" && event["ambient"] != true {
+        if event["subtype"] == "background_tasks_changed" {
+            // A resumed stream may receive a snapshot without task_started.
+            // A background shell command is never evidence of a subagent.
+            if let Some(tasks) = event["tasks"].as_array() {
+                for task in tasks.iter().take(64) {
+                    if !task.is_object() || task["status"].as_str().is_some_and(terminal) {
+                        continue;
+                    }
+                    let mut row = task.clone();
+                    if row["task_type"].is_null() {
+                        row["task_type"] = row["type"].clone();
+                    }
+                    row["type"] = "system".into();
+                    row["subtype"] = "task_started".into();
+                    row["is_backgrounded"] = true.into();
+                    claude(items, &row);
+                }
+                items.retain(|w| {
+                    !w.background
+                        || w.run.is_empty()
+                        || tasks.iter().any(|t| {
+                            t["task_id"] == w.id && !t["status"].as_str().is_some_and(terminal)
+                        })
+                });
+            }
+            return;
+        }
         let id = key(&event["task_id"]);
         let run = key(&event["run_id"]);
         let tool = key(&event["tool_use_id"]);
@@ -97,8 +198,14 @@ fn claude(items: &mut Vec<Active>, event: &Value) {
             .iter()
             .position(|i| i.id == id || (!tool.is_empty() && i.id == tool));
         let phase = event["subtype"].as_str().unwrap_or("");
-        if phase == "task_started" {
-            if event["task_type"] != "local_agent" && event["subagent_type"].as_str().is_none() {
+        if phase == "task_started" || phase == "task_progress" && existing.is_none() {
+            if existing.is_none()
+                && !matches!(
+                    event["task_type"].as_str(),
+                    Some("local_agent" | "agent" | "remote_agent" | "teammate")
+                )
+                && event["subagent_type"].as_str().is_none()
+            {
                 return;
             }
             let title = label(&event["description"]);
@@ -108,10 +215,14 @@ fn claude(items: &mut Vec<Active>, event: &Value) {
             };
             let w = &mut items[i];
             w.id = id;
-            w.tool = tool;
-            w.run = run;
+            if !tool.is_empty() {
+                w.tool = tool;
+            }
+            if !run.is_empty() {
+                w.run = run;
+            }
             w.observe_model(&event["model"]);
-            w.background = event["is_backgrounded"] == true;
+            w.background |= event["is_backgrounded"] == true;
             if !title.is_empty() {
                 w.title = title
             }
@@ -123,10 +234,7 @@ fn claude(items: &mut Vec<Active>, event: &Value) {
             }
             if phase == "task_notification"
                 || phase == "task_updated"
-                    && matches!(
-                        event["patch"]["status"].as_str(),
-                        Some("completed" | "failed" | "killed")
-                    )
+                    && event["patch"]["status"].as_str().is_some_and(terminal)
             {
                 items.remove(i);
             } else if phase == "task_progress" {
@@ -266,8 +374,51 @@ impl Launch {
             _ => return,
         }
         if old != *active {
+            let removed = old
+                .iter()
+                .filter(|w| {
+                    !active
+                        .iter()
+                        .any(|live| w.id == live.id || !w.tool.is_empty() && w.tool == live.tool)
+                })
+                .collect::<Vec<_>>();
+            let changed = !removed.is_empty() || active.len() != old.len();
+            let receipt = |w: &Active| {
+                if w.tool.is_empty() {
+                    w.id.clone()
+                } else {
+                    w.tool.clone()
+                }
+            };
+            let mut events = active
+                .iter()
+                .filter(|w| {
+                    !old.iter()
+                        .any(|v| v.id == w.id || !v.tool.is_empty() && v.tool == w.tool)
+                })
+                .map(|w| (receipt(w), "running"))
+                .collect::<Vec<_>>();
+            for w in removed {
+                let result = outcome(w, event);
+                events.push((
+                    receipt(w),
+                    if result == "completed" {
+                        "returned"
+                    } else {
+                        result
+                    },
+                ));
+                t.session.remember_worker(w, result);
+            }
             t.session.rev += 1;
-            t.session.updated = now()
+            t.session.updated = now();
+            if changed {
+                self.chats.checkpoint(t);
+            }
+            drop(all);
+            for (id, status) in events {
+                self.observe_operation(&id, "worker", status);
+            }
         }
     }
 }
@@ -314,6 +465,30 @@ mod tests {
         assert_eq!(w[2].model, "gpt-5.4-mini");
         assert!(!json!(w).to_string().contains("private"));
         assert!(!json!(w).to_string().contains("coordinator"));
+    }
+    #[test]
+    fn resumed_background_agents_are_not_shells_or_active_after_restore() {
+        let mut s = Session::default();
+        let snapshot = json!({"type":"system","subtype":"background_tasks_changed","tasks":[
+            {"type":"local_bash","task_id":"ignore","run_id":"s","status":"running"},
+            {"type":"local_agent","task_id":"agent1","run_id":"r","description":"Verify UI","status":"running"},
+            {"type":"local_agent","task_id":"agent2","run_id":"r","status":"completed"}
+        ]});
+        claude(&mut s.native_workers, &snapshot);
+        claude(&mut s.native_workers, &snapshot);
+        assert_eq!(s.native_workers.len(), 1);
+        assert_eq!(s.native_workers[0].title, "Verify UI");
+        let mut copy = s.clone();
+        copy.retire_workers(false);
+        assert!(copy.native_workers.is_empty());
+        assert_eq!(copy.recent_workers[0].outcome, "unknown");
+        assert!(!json!(copy.recent_workers).to_string().contains("agent1"));
+        assert_eq!(s.native_workers.len(), 1);
+        claude(
+            &mut s.native_workers,
+            &json!({"type":"system","subtype":"background_tasks_changed","tasks":[]}),
+        );
+        assert!(s.native_workers.is_empty());
     }
     #[test]
     fn native_lifecycle() {

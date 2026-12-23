@@ -41,8 +41,8 @@ await pilot(engine, async ({ page, goto, click }) => {
       const total = String(riff + native)
       assert.equal(await menu.locator('header span b').textContent(), total)
       assert.equal(await page.locator('.worker-pill span').last().textContent(), total)
-      assert.deepEqual(await menu.locator('.worker-heading b').allTextContents(), [String(riff), String(native)])
-      assert.equal(await menu.locator('.worker-row').count(), riff + native)
+      assert.deepEqual(await menu.locator('.worker-section:not(.past-workers) .worker-heading b').allTextContents(), [String(riff), String(native)])
+      assert.equal(await menu.locator('.worker-section:not(.past-workers) .worker-row').count(), riff + native)
     }
     await counts(2, 4)
     assert.deepEqual(await menu.locator('.worker-model-heading b').allTextContents(), ['2', '2', '1', '1'])
@@ -71,6 +71,15 @@ await pilot(engine, async ({ page, goto, click }) => {
       Object.assign(workersOf(current()).find((m) => m.id === 'second'), { status: 3, permission: null })
       refreshWorkers(current())
     })
-    assert.equal(await page.locator('.worker-pill, .menu-workers').count(), 0)
+    assert.equal(await page.locator('.worker-pill').count(), 0)
+    await page.locator('.worker-recent').waitFor()
+    if (!(await menu.isVisible())) await click('menu:workers')
+    assert((await menu.locator('.past-workers .worker-row').count()) >= 2)
+    assert.equal(await menu.locator('.worker-stop').count(), 0)
+    await page.evaluate(() => {
+      current().recentWorkers = [{ title: 'Проверка экрана', provider: 'Claude', model: 'sonnet', at: Date.now(), outcome: 'unknown' }]
+      refreshWorkers(current())
+    })
+    assert.match(await menu.innerText(), /Результат не подтверждён/)
   }
 })

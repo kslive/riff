@@ -14,6 +14,8 @@ use std::sync::Arc;
 #[derive(Clone, Hash, Serialize, Deserialize)]
 pub(super) struct Attached {
     name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    size: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     photo: Option<Link>,
 }
@@ -130,15 +132,13 @@ pub(super) fn prepare(files: &Attachments) -> Vec<Pending> {
 
 impl Turn {
     pub(super) fn attachments(&self) -> Vec<Attached> {
-        if self.photos.is_empty() {
-            return vec![];
-        }
         self.files
             .labels()
             .into_iter()
             .enumerate()
             .map(|(i, name)| Attached {
                 name,
+                size: self.file_sizes.get(i).copied().flatten(),
                 photo: self
                     .photos
                     .iter()

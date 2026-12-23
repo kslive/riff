@@ -68,7 +68,7 @@
   white-space: nowrap;
   max-width: 70%;
 }
-.bubble:has(.message-photos) {
+.bubble:has(.message-photos, .sent-file) {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -77,21 +77,39 @@
   background: none;
   white-space: normal;
 }
-.photo-caption,
-.photo-file {
+.photo-caption {
   background: var(--tint);
   max-width: 100%;
   padding: 8px 12px;
   border-radius: 13px 5px 13px 13px;
   white-space: pre-wrap;
 }
-.photo-file {
+.sent-file {
+  width: 290px;
+  max-width: 100%;
+  min-width: 0;
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  color: var(--soft);
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--tint);
+  border: 1px solid var(--hair);
+  border-radius: 14px;
 }
+.sent-glyph {
+  display: grid;
+  place-items: center;
+  flex: 0 0 36px;
+  height: 38px;
+  border-radius: 9px;
+  color: var(--blue);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.packed .sent-glyph { color: var(--amber) }
+.sent-label { display: grid; min-width: 0; gap: 3px }
+.photo-file { font-size: 13px; font-weight: 550; line-height: 1.32; overflow-wrap: anywhere }
+.sent-label small { color: var(--soft); font-size: 12px; font-variant-numeric: tabular-nums }
+
 .bubble .message-photos {
   display: grid;
   width: var(--picture-width, 320px);

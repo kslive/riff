@@ -132,7 +132,7 @@ impl Host {
                         .as_ref()
                         .is_some_and(super::updates::Cache::busy);
                 let keys = self.registry.lock().unwrap();
-                json!({"server":"Riff","build":crate::ota::current(),"address":self.addr,"name":self.options.name,"busy":busy,
+                json!({"server":"Riff","skills":super::skills::manifest(),"build":crate::ota::current(),"address":self.addr,"name":self.options.name,"busy":busy,
                     "paired":keys.grants.len(),"pending":keys.invites.iter().any(|(t,_)|t.elapsed()<Duration::from_secs(180)),
                     "profiles":self.options.discovered().profiles.iter().filter(|p|p.adapter().is_some()).count()})
             }

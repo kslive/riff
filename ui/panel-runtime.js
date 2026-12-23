@@ -172,7 +172,7 @@ function asCard(r) {
     providerMark: null,
     model: r.model === r.provider ? null : r.model,
     modelLabel: r.model === r.provider ? null : r.model,
-    thinkingLabel: null,
+    thinkingLabel: r.thinking ? uiLabel('Думает…','Thinking…') : null,
     modeLabel: null,
     location: {
       projectId: r.project,
@@ -251,7 +251,7 @@ async function request(method, arg = {}) {
         r.hasProgress,
         r.status,
         r.progressStatus,
-        r.progressClockEnd,
+        r.progressClockEnd, r.offline, r.skills, r.permission, r.hostProgress?.at,
         r.status === 1 ? null : r.updated,
         r.events?.length,
         r.events?.at(-1)?.at,

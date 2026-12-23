@@ -1027,6 +1027,7 @@ function liveChats(p, previous) {
       resultSeen: t.resultSeen,
       resumeWaiting: !!t.resumeWaiting,
       nativeWorkers: t.nativeWorkers || [],
+      recentWorkers: t.recentWorkers || [],
       activeCommands: t.activeCommands || [],
       delegate: !t.parent && old?.delegate,
       submitting: old?.submitting,
@@ -1068,6 +1069,9 @@ function liveChats(p, previous) {
       total: r?.total,
       step: r?.step,
       events: r?.events,
+      hostProgress: r?.hostProgress,
+      skills: t.skills,
+      thinkingSince: t.thinkingSince,
       files: old?.files || [],
       replyDraft: old?.replyDraft || '',
       draft: hasProfile || !changed ? old?.draft || '' : '',
@@ -1111,7 +1115,7 @@ function typedMessages(c, groups, viewport) {
           )
         : '') +
     (!c.permission && c.status === 1
-          ? `<div class="working-note">${mark(1)} ${c.resumeWaiting ? tr("Чат Codex занят в другом окне. Жду освобождения…") : tr("В работе")}<div class="spacer"></div>${btn('agent-stop', 'circle-stop', tr("Остановить"), '', 18)}</div>`
+          ? `<div class="working-note">${mark(1)} ${c.resumeWaiting ? tr("Чат Codex занят в другом окне. Жду освобождения…") : c.thinkingSince ? tr("Думает…") : tr("В работе")}<div class="spacer"></div>${btn('agent-stop', 'circle-stop', tr("Остановить"), '', 18)}</div>`
           : '')
   )
 }
@@ -1183,10 +1187,14 @@ async function readBody(p, c, watch) {
     // The Mac list may already have newer command state than this body delta.
     if (r.session.rev === active.turnRev) active.activeCommands = r.session.activeCommands || []
     active.resumeWaiting = !!r.session.resumeWaiting
+    const wasThinking = active.thinkingSince
     const hadNativeWorkers = active.nativeWorkers?.length
     if (r.session.rev === active.turnRev) {
       active.sessionModel = r.session.model || ''
       active.nativeWorkers = r.session.nativeWorkers || []
+      active.recentWorkers = r.session.recentWorkers || []
+      active.thinkingSince = r.session.thinkingSince
+      active.skills = r.session.skills
     }
     active.context = r.session.context
     active.contextPct = r.session.contextPct
@@ -1205,6 +1213,7 @@ async function readBody(p, c, watch) {
     if (current() === active && $('#shell').dataset.current === active.id && $('.real-thread')) {
       const appendOnly =
         streaming &&
+        wasThinking === active.thinkingSince &&
         active.working &&
         active.status === 1 &&
         !active.permission &&
@@ -1212,7 +1221,7 @@ async function readBody(p, c, watch) {
         !!r.append &&
         !r.messages.length
       liveMessages(active, appendOnly, r.append, () => {
-        if (wasWaiting !== active.permission?.id || hadNativeWorkers || active.nativeWorkers.length) refreshWorkers(active)
+        if (wasWaiting !== active.permission?.id || hadNativeWorkers || active.nativeWorkers.length || active.recentWorkers?.length) refreshWorkers(active)
         updateJobs(active)
         if (!appendOnly || r.queue) syncQueue(active)
       })

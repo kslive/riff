@@ -330,7 +330,7 @@ await pilot(engine, async ({ page, goto, a, click }) => {
   await check('activeWorkers(current()).length===2&&!$(".menu-workers button[title^=Назначить]")')
   await dom('#draft').press('Escape')
   await click('menu:workers')
-  await check('$$(".worker-row").length===2&&!$(".menu-team")')
+  await check('$$(".worker-section:not(.past-workers) .worker-row").length===2&&!!$(".past-workers .worker-row")&&!$(".menu-team")')
   await goto('approval')
   await click('decision:no:one')
   await check('!current().permission&&!$(".permission-request")')

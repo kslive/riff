@@ -16,7 +16,7 @@ def run_part(name):
     Path(name).touch()
     # Sequential dispatch cannot pass this barrier.
     wait_for(lambda: Path("overlap-left").exists() and Path("overlap-right").exists())
-    wait_for(lambda: Path("release-workers").exists())
+    wait_for(lambda: Path("release-" + name).exists())
     return "complete-" + name
 
 
@@ -35,11 +35,15 @@ def coordinate(tool, result):
     wait_for(lambda: Path("first-snapshot").exists())
     profiles = tool("worker_list")
     assert profiles["canStart"] and profiles["availableSlots"] >= 2
-    jobs = {part: tool("worker_start", nonce=part, profile=p, task="overlap-" + part)["id"]
+    tool("worker_start", False, nonce="bad-step", profile="codex", task="unknown", stepId="T99")
+    jobs = {part: tool("worker_start", nonce=part, profile=p, task="overlap-" + part,
+                       stepId="T02" if part=="left" else "T03")["id"]
             for part, p in (("left", "claude"), ("right", "codex"))}
     for part, key in jobs.items():
         wait_for(lambda: Path("overlap-" + part).exists())
-        assert tool("worker_read", id=key)["worker"]["running"]
+        worker = tool("worker_read", id=key)["worker"]
+        assert worker["running"] and worker["skills"]["count"] == 24
+        assert worker["skills"]["channel"] == "mcp"
     tool("progress_report", note="Two jobs running", updates=[
         dict(id="T01", status="blocked"), dict(id="T02", status="working", minutes=26),
         dict(id="T03", status="working")])
@@ -94,7 +98,13 @@ if __name__ == "__main__":
         assert both["results"] == 1 and both["step"] == 0
         assert sum(c.get("parent") == sid and c["status"] == "working"
                    for c in request(a, type="snapshot")["chats"]) == 2
-        (root / "release-workers").touch()
+        def receipts():
+            run = next(r for r in request(b, type="snapshot")["runs"] if r["id"] == sid)
+            return {op["ticket"]:op["status"] for op in run["hostProgress"]["recent"] if op.get("child")}
+        assert receipts() == {"T02":"running","T03":"running"}
+        (root / "release-overlap-right").touch()
+        wait_for(lambda: receipts() == {"T02":"running","T03":"returned"})
+        (root / "release-overlap-left").touch()
         done = checkpoint("both-checked")
         assert done["step"] == 2 and done["total"] == 4
         reply = dict(type="answer", id=sid, answer="Two", rev=first["rev"])

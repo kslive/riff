@@ -102,6 +102,33 @@ pub fn publish(dir: &Path, run: &str, id: &str, project: &Path, file: &Path) -> 
     tmp.persist(blob(dir, run, id)?)?;
     Ok(name.into())
 }
+// Reopen this plan's immutable copies once before completion. A repaired
+// copy under the same name can supersede an unavailable older snapshot.
+pub(super) fn verify_current(dir: &Path, run: &super::journal::Run) -> Result<()> {
+    let mut seen = std::collections::BTreeSet::new();
+    for e in run
+        .events
+        .iter()
+        .rev()
+        .filter(|e| e["type"] == "deliverable.add")
+    {
+        let id = e["id"].as_str().context("invalid result id")?;
+        if id.trim_start_matches('D').parse::<u64>()? <= run.carried {
+            continue;
+        }
+        if !seen.insert(e["path"].as_str().context("invalid file name")?) {
+            continue;
+        }
+        let p = blob(dir, &run.id, id)?;
+        ensure!(
+            p.symlink_metadata().is_ok_and(|m| m.file_type().is_file())
+                && std::fs::File::open(&p).is_ok(),
+            "Result {id} unavailable. Attach a verified replacement before finishing"
+        );
+    }
+    Ok(())
+}
+
 fn snapshot(dir: &Path, run: &str, id: &str) -> Result<(String, &'static str, std::fs::File)> {
     let state = super::journal::load(dir)?
         .into_iter()

@@ -337,6 +337,7 @@ impl Cache {
                         blocked.insert(r.id.clone());
                     }
                     let mut row = json!(r);
+                    row.as_object_mut().unwrap().remove("writeReceipts");
                     // Closed rows have no running clocks. Keep their wire
                     // representation identical, including paged responses.
                     if r.status == "working" {
@@ -455,6 +456,7 @@ impl Host {
             "attachmentLimit":workspace::MAX_INPUT,
             "remotes":self.primary.as_ref().filter(|_|!indirect).map(|p|p.list()),
             "assistant":if indirect{Value::Null}else{self.chats.dashboard(&self.options,req["assistant"]==true)},
+            "riffSkills":super::skills::manifest(),
             "organization":prefs.organization,"groups":prefs.groups,"profiles":prefs.public(&effective),"agentScan":self.options.scanner.is_some(),
             "git":self.checkout.snapshot(&effective,busy),"mcp":inventory.names,"mcpProjects":inventory.projects,"mcpRestricted":inventory.restricted,
             "desktop":self.options.desktop.as_ref().map(|d|d.snapshot(req)),

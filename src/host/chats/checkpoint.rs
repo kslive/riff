@@ -131,6 +131,8 @@ impl Chats {
             return Ok(());
         };
         let mut session = task.session.clone();
+        // A provider process cannot be assumed alive after restoring the vault.
+        session.retire_workers(false);
         let data = Record {
             limit: task.limit.clone(),
             limit_aware: true,

@@ -425,6 +425,17 @@ function transcriptIndex(c) {
   }
   return { all, starts, images, past: c.older, recent: c.messages }
 }
+function thinkingNote(rows, key) {
+  const phases = rows.flatMap((m) => m?.thinking ? [m.thinking] : [])
+  if (!phases.length) return ''
+  const ms = phases.reduce((n, p) => n + (p.durationMs || 0), 0)
+  const summary = phases.map((p) => p.summary).filter(Boolean).join('\n')
+  const label = icon('brain', 14) + '<span>' + tr("Размышление") + (ms ? ' · ' + esc(durationText(ms)) : '') + '</span>'
+  const attr = ' data-msg="' + key + '-thought" class="thinking-note action-note"'
+  return summary
+    ? '<details' + attr + '><summary>' + label + icon('chevron-right', 13) + '</summary><div>' + esc(summary) + '</div></details>'
+    : '<div' + attr + '>' + label + '</div>'
+}
 function messageHistory(c, groups, viewport) {
   // Only a scroll inside the same immutable prefix and cursor can reuse
   // the index. A new body or an archive read may merge adjacent groups.
@@ -440,6 +451,7 @@ function messageHistory(c, groups, viewport) {
     const i = starts[line]
     const m = all[i]
     const key = esc(c.id) + '-' + (start + i)
+    if (m.thinking || m.role === 'tool') html += thinkingNote(all.slice(i, starts[line + 1] ?? all.length), key)
     if (m.role === 'notice' && m.profile_offer) {
       html += showProfileOffer(hostOf(c), m, key)
     } else if (m.role === 'notice' && m.visual) {

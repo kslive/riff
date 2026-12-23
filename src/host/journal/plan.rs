@@ -212,6 +212,44 @@ fn entries<'a>(v: &'a Value, name: &str) -> Result<&'a [Value]> {
     Ok(a)
 }
 
+pub(super) fn assignable(r: &Run, id: &str) -> bool {
+    r.status == "working" && tickets(r).iter().any(|t| t.id == id && !t.settled())
+}
+
+pub(super) fn single_active(r: &Run) -> Option<String> {
+    let mut active = tickets(r).into_iter().filter(|t| t.status == "working");
+    let first = active.next()?;
+    active.next().is_none().then_some(first.id)
+}
+
+pub(super) fn refine(r: &mut Run, arg: &Value, now: u64) -> Result<()> {
+    ensure!(r.host_fallback, "only a provisional plan can be refined");
+    let mut revised = Run {
+        total: arg["total"].as_u64().context("missing total")?,
+        ..Default::default()
+    };
+    start(&mut revised, arg, now)?;
+    r.title = field(arg, "title")?;
+    r.events[0]["title"] = json!(r.title);
+    r.events[0]["provisional"] = json!(false);
+    for mut step in revised.events {
+        if r.events
+            .iter()
+            .any(|e| e["type"] == "ticket.add" && e["id"] == step["id"])
+        {
+            step["type"] = json!("ticket.update");
+        }
+        r.events.push(step);
+    }
+    for i in revised.total + 1..=r.total {
+        r.events
+            .push(json!({"type":"ticket.remove","at":now,"id":format!("T{i:02}")}));
+    }
+    r.host_fallback = false;
+    r.total = revised.total;
+    Ok(())
+}
+
 pub(super) fn start(r: &mut Run, arg: &Value, now: u64) -> Result<()> {
     let steps = entries(arg, "steps")?;
     let minutes = entries(arg, "minutes").context(

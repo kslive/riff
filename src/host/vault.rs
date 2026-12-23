@@ -186,6 +186,11 @@ impl Host {
         }
         self.chats.recover_deletion(&self.options, &vault)?;
         self.chats.restore(vault)?;
+        // This is the exclusive vault owner. Restoring chat checkpoints never
+        // restarts a worker, a tool or a pending provider operation.
+        if super::journal::observe::recover(&self.options.state).is_err() {
+            eprintln!("Could not reconcile interrupted Progress operations");
+        }
         Ok(())
     }
     pub(super) fn save_grants(&self, reg: &Registry) -> Result<()> {

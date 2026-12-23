@@ -15,6 +15,12 @@ const panelSettingKeys = new Set(
 function panelRow(c) {
   const row = { permission: !!c.permission }
   for (const field of panelFields) if (c[field] !== undefined) row[field] = c[field]
+  if (s.panel === 'progress' && c.id === current()?.id) {
+    row.hostProgress = c.hostProgress
+    row.skills = c.skills
+    row.offline = !!hostOf(c)?.offline
+  }
+  row.thinking = !!c.thinkingSince
   if (s.panel === 'tasks') row.status = taskLane(c)
   if (c.local) row.hasProgress = false
   return row

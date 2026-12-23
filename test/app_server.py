@@ -133,6 +133,9 @@ def serve():
                     },
                 },
             )
+            event("item/started", item={"id":"thought","type":"reasoning"})
+            event("item/reasoning/textDelta", itemId="thought", delta="never-show-raw")
+            event("item/completed", item={"id":"thought","type":"reasoning","summary":["Reviewing files"],"content":["never-show-raw"]})
             for i in ("shell-1", "shell-2"):
                 event(
                     "item/started",
@@ -440,6 +443,8 @@ def check():
         rejected(a, type="decision", id=sid, request=p["id"], approve=True)
         q = pending(lambda p: p.get("question"))
         assert not chat()["session"]["nativeWorkers"]
+        assert chat()["session"]["recentWorkers"][0]["model"] == "gpt-5.4-mini"
+        assert not chat()["session"].get("thinkingSince")
         assert not chat()["session"].get("activeCommands")
         assert q["question"]["choices"][0]["label"] == "Fold"
         rejected(a, type="decision", id=sid, request=q["id"], approve=True)
@@ -454,10 +459,15 @@ def check():
             ("assistant", "hello world!"),
         ]
         trace_ids = [m["command"] for m in transcript if m.get("command")]
+        assert "never-show-raw" not in json.dumps(transcript)
+        assert any(m.get("thinking", {}).get("summary") == "Reviewing files" for m in transcript)
         assert len(trace_ids) == 2 and len(set(trace_ids)) == 2
         for trace_id in trace_ids:
             detail = request(a, type="chat", id=sid, command=trace_id)
-            assert "private" not in json.dumps(detail) and detail["redacted"]
+            assert detail["command"] == "export SECRET=private; cargo test private"
+            assert not detail["redacted"]
+            if "finished" in detail["output"]:
+                assert "API_KEY=private" in detail["output"]
             assert detail["exitCode"] == 0 and detail["durationMs"] == 768
             assert "finished" in detail["output"] or "running tests" in detail["output"]
         assert chat()["session"]["contextPct"] == 25

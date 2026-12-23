@@ -18,9 +18,9 @@ def line(process, value):
     return json.loads(process.stdout.readline())
 
 
-def app(stack, args, env):
+def app(stack, args, env, program=None):
     p = subprocess.Popen(
-        [exe, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env
+        [program or exe, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env
     )
 
     def stop():
@@ -36,7 +36,7 @@ def app(stack, args, env):
     return p
 
 
-def machine(stack, base, primary=False, extra=None, profiles=None, *, remember=False):
+def machine(stack, base, primary=False, extra=None, profiles=None, *, remember=False, vault_key=None, program=None):
     config(base)
     if profiles is not None:
         (base / "profiles.json").write_text(json.dumps(profiles))
@@ -71,9 +71,9 @@ def machine(stack, base, primary=False, extra=None, profiles=None, *, remember=F
         args.append("--primary")
     if remember:
         args.append("--remember")
-    p = app(stack, args + (extra or []), env)
+    p = app(stack, args + (extra or []), env, program)
     if remember:
-        p.stdin.buffer.write(secrets.token_bytes(32))
+        p.stdin.buffer.write(vault_key or secrets.token_bytes(32))
         p.stdin.buffer.flush()
     return p, env, [json.loads(p.stdout.readline())["code"] for _ in range(2)]
 

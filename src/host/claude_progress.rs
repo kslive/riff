@@ -57,7 +57,7 @@ pub(super) fn needs_report(dir: &Path, key: &str, since: u64, now: u64) -> bool 
                 && r.detailed
                 && r.step < r.total
                 && !r.blocked()
-                && (r.last_work_at() < since || now.saturating_sub(r.last_work_at()) >= GAP)
+                && (r.last_report_at() < since || now.saturating_sub(r.last_report_at()) >= GAP)
         })
     })
 }

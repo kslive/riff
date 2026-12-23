@@ -142,7 +142,7 @@ pub(crate) fn call(key: &str, name: &str, args: &Value) -> Result<Value> {
 fn summary(t: &Task) -> Value {
     let s = &t.session;
     json!({"id":s.id,"profile":s.profile,"title":s.title,"status":s.status,"running":t.running,"updated":s.updated,"parent":s.parent,
-        "model":s.model,"effort":s.effort,"serviceTier":s.service_tier,"permissionMode":s.permission_mode})
+        "model":s.model,"skills":s.skills,"effort":s.effort,"serviceTier":s.service_tier,"permissionMode":s.permission_mode})
 }
 // The control connection reads a bounded line. A large history must not
 // prevent a coordinator from checking its live capacity or finding a worker.
@@ -199,6 +199,16 @@ impl Chats {
                 && !owner.stop.load(std::sync::atomic::Ordering::Relaxed),
             "coordinator is inactive"
         );
+        if name == "skill_observed" {
+            let t = all.get_mut(parent).context("missing chat")?;
+            t.session
+                .skills
+                .as_mut()
+                .context("missing skills context")?
+                .observed(arg["name"].as_str())?;
+            t.session.rev += 1;
+            return Ok(json!(true));
+        }
         // Private timing metadata for this turn's own journal process.
         if name == "progress_clock" {
             return Ok(json!(owner.session.progress_stopped_at));
@@ -482,7 +492,7 @@ impl Chats {
             );
             let mut request = json!({
                 "id": child_id, "profile": arg["profile"], "text": arg["task"], "nonce": nonce,
-                "coordinatorTurn": owner.dispatch.active
+                "coordinatorTurn": owner.dispatch.active, "stepId": arg["stepId"]
             });
             // Use this running turn, never a queued or next-message selection.
             // A different account may offer a different model catalogue.
@@ -492,6 +502,13 @@ impl Chats {
                 request["serviceTier"] = json!(owner.session.service_tier);
             }
             drop(all);
+            if let Some(step) = arg.get("stepId") {
+                crate::host::journal::worker_step(
+                    &options.state,
+                    parent,
+                    step.as_str().context("missing stepId")?,
+                )?;
+            }
             return self.submit(options, &request, Some(parent.into()), None);
         }
         let key = arg["id"].as_str().context("worker id required")?;

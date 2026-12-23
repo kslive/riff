@@ -120,6 +120,9 @@ def progress(text):
     if text in ("overlap-left","overlap-right"):
         from progress_parallel import run_part
         assert "worker_start" not in allowed
+        detail = send([{"id": 13, "method":"tools/call",
+                       "params":{"name":"skill_read","arguments":{"name":"verify-change"}}}])[0]
+        assert not detail["isError"] and json.loads(detail["content"][0]["text"])["instruction"]
         return run_part(text)
     if text == "check-profile-home":
         assert "worker_start" not in allowed

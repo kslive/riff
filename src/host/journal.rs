@@ -1,4 +1,5 @@
 //! Atomic host journal shared by the preview daemon and stdio MCP.
+pub(super) mod observe;
 pub(super) mod pages;
 mod plan;
 mod replies;
@@ -25,6 +26,12 @@ pub struct Run {
     pub results: u64,
     pub carried: u64,
     pub detailed: bool,
+    #[serde(rename = "hostFallback", skip_serializing_if = "std::ops::Not::not")]
+    pub(super) host_fallback: bool,
+    #[serde(rename = "hostProgress", skip_serializing_if = "Option::is_none")]
+    pub(super) host_progress: Option<observe::Execution>,
+    #[serde(rename = "writeReceipts", skip_serializing_if = "Vec::is_empty")]
+    pub(super) write_receipts: Vec<(String, String)>,
     pub events: Vec<Value>,
     pub id: String,
     pub title: String,
@@ -40,6 +47,26 @@ pub struct Run {
 }
 
 impl Run {
+    // Restoration advances the live clock, but is not a semantic update.
+    pub(super) fn last_report_at(&self) -> u64 {
+        if self.host_fallback {
+            return 0;
+        }
+        self.events
+            .iter()
+            .rev()
+            .find(|e| {
+                e["betweenTurns"] != true
+                    && e["host"] != true
+                    && matches!(
+                        e["type"].as_str(),
+                        Some("ticker.set" | "ticket.add" | "ticket.update")
+                    )
+            })
+            .and_then(|e| e["at"].as_u64())
+            .unwrap_or(self.started)
+    }
+
     // An answer or file upload during a pause cannot restart a step clock.
     pub(super) fn last_work_at(&self) -> u64 {
         self.events
@@ -95,11 +122,37 @@ fn clock_from_host(key: &str) -> Option<u64> {
 fn current_view(r: &Run, now: u64, stopped: Option<u64>) -> Value {
     let end = r.clock_end(stopped).filter(|at| *at <= now);
     let mut value = plan::view(r, end.unwrap_or(now));
+    value.as_object_mut().unwrap().remove("writeReceipts");
+    if r.host_fallback {
+        value["updateGuidance"]=json!("Host receipts created a provisional plan. Refine it once in place with progress_start and realistic estimates, preserving the task, files and decisions. Reconcile results by ID before finishing.");
+    }
     if let Some(at) = end {
         value["pausedAt"] = json!(at);
         value["resumeGuidance"] = json!("The previous turn stopped here. Continue this plan with progress_report. Check the actual status of each working step by id.");
     }
     value
+}
+// No free-form text is promoted to a higher-priority message. Restore
+// bounded IDs and revision only. Descriptions remain in the journal.
+pub(super) fn task_context(r: &Run, tools: bool) -> String {
+    let v = plan::view(r, super::usage::now());
+    let pending = v["plan"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|t| matches!(t["status"].as_str(), Some("working" | "blocked")))
+        .take(12)
+        .map(|t| format!("{} {}", t["id"], t["status"]))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("Riff active task rev {}. Settled {}/{}. {}. Decision pending: {}. {} current results. {} Reconcile interruptions and changed scope before retry. A status question does not resume a job.\n\n",
+        r.rev, r.step,r.total,pending,r.question_rev.is_some(),r.results.saturating_sub(r.carried),
+        if tools { "Read mcp__cove__progress_read and update affected IDs, including missed host events, before more work." } else {"Report observed changes and missing confirmations."})
+}
+pub(super) fn worker_step(dir: &Path, key: &str, step: &str) -> Result<()> {
+    ensure!(load(dir)?.iter().any(|r| r.id==key && plan::assignable(r,step)),
+        "stepId must identify an open step in this chat. Read progress_read before assigning a worker");
+    Ok(())
 }
 pub fn id(v: &str) -> bool {
     !v.is_empty()
@@ -260,7 +313,39 @@ fn change_with_clock(
     let mut runs = load(dir)?;
     let now = super::usage::now();
     let mut previous = None;
-    if op == "progress_start" {
+    let prior = runs.iter().find(|r| r.id == key);
+    let mut input = arg.clone();
+    let mut receipt = None;
+    if op.starts_with("progress_") {
+        if let Some(fields) = input.as_object_mut() {
+            if let Some(event) = fields.remove("eventId") {
+                let name = event
+                    .as_str()
+                    .filter(|s| id(s))
+                    .context("invalid progress eventId")?;
+                let key_hash = observe::digest(name.as_bytes());
+                let content = observe::digest(&serde_json::to_vec(&(op, &fields))?);
+                if let Some(r) = prior {
+                    if let Some((_, saved)) = r.write_receipts.iter().find(|(k, _)| *k == key_hash)
+                    {
+                        ensure!(*saved == content, "eventId reused with a different change");
+                        return Ok(current_view(r, now, stopped));
+                    }
+                }
+                receipt = Some((key_hash, content));
+            }
+            if let Some(expected) = fields.remove("expectedRev") {
+                ensure!(
+                    expected.as_u64() == Some(prior.map_or(0, |r| r.rev)),
+                    "progress revision changed; reread progress_read"
+                );
+            }
+        }
+    }
+    let arg = &input;
+    let refine =
+        op == "progress_start" && prior.is_some_and(|r| r.status == "working" && r.host_fallback);
+    if op == "progress_start" && !refine {
         if let Some(i) = runs.iter().position(|r| r.id == key) {
             ensure!(
                 runs[i].status == "done",
@@ -283,6 +368,10 @@ fn change_with_clock(
                 // D and Q references survive the lifetime of a conversation. A
                 // late phone answer must never match a question from a new plan.
                 rev: previous.as_ref().map_or(0, |p| p.rev),
+                write_receipts: previous
+                    .as_ref()
+                    .map(|p| p.write_receipts.clone())
+                    .unwrap_or_default(),
                 qid: previous.as_ref().map_or(0, |p| p.qid),
                 results: previous.as_ref().map_or(0, |p| p.results),
                 carried: previous.as_ref().map_or(0, |p| p.results),
@@ -316,6 +405,9 @@ fn change_with_clock(
         r.question_rev = None;
     } else {
         match op {
+            "progress_start" if refine => {
+                plan::refine(r, arg, now)?;
+            }
             "progress_start" => {
                 r.events
                     .push(json!({"type":"run.start","at":now,"title":r.title,"itemLabel":"Шаг","estimates":"explicit"}));
@@ -339,13 +431,32 @@ fn change_with_clock(
                 r.results += 1;
                 let id = format!("D{}", r.results);
                 let title = field(arg, "title")?;
-                let name = super::artifacts::publish(
+                let name = match super::artifacts::publish(
                     dir,
                     key,
                     &id,
                     &project,
                     Path::new(&field(arg, "path")?),
-                )?;
+                ) {
+                    Ok(name) => name,
+                    Err(error) => {
+                        r.results -= 1;
+                        let host = r.host_progress.get_or_insert_with(Default::default);
+                        if !host.failed_delivery {
+                            host.failed_delivery = true;
+                            host.at = now;
+                            r.updated = now;
+                            r.rev += 1;
+                            r.events.push(json!({"type":"activity.add","at":now,"id":format!("H{}-file",r.rev),"text":"Не удалось приложить файл","host":true}));
+                            let (data, _) = pages::prepare(dir, &mut runs)?;
+                            commit(dir, &data, None)?;
+                        }
+                        return Err(error);
+                    }
+                };
+                if let Some(host) = r.host_progress.as_mut() {
+                    host.failed_delivery = false;
+                }
                 let kind = super::artifacts::kind(&name);
                 r.events.push(json!({"type":"deliverable.add","id":id,"at":now,"title":title,"path":name,"kind":kind,"present":arg["present"]==true}));
             }
@@ -353,7 +464,24 @@ fn change_with_clock(
                 if let Some(at) = r.clock_end(stopped).filter(|at| *at < now) {
                     plan::resume(r, at, now);
                 }
-                plan::report(r, arg, now)?
+                plan::report(r, arg, now)?;
+                if let Some(h) = r.host_progress.as_mut() {
+                    if arg.get("updates").is_some()
+                        || arg.get("add").is_some()
+                        || arg.get("step").is_some()
+                    {
+                        h.scope_changed = false;
+                        if h.state != "active" {
+                            h.state.clear();
+                        }
+                    }
+                }
+                if arg.get("updates").is_some()
+                    || arg.get("step").is_some()
+                    || arg.get("add").is_some()
+                {
+                    r.host_fallback = false;
+                }
             }
             "progress_question" => {
                 ensure!(
@@ -388,12 +516,20 @@ fn change_with_clock(
                 );
             }
             "progress_finish" => {
+                r.check_outstanding()?;
+                super::artifacts::verify_current(dir, r)?;
                 plan::finish(r, now)?;
                 r.note = field(arg, "note")?;
                 r.events
                     .push(json!({"type":"run.finish","at":now,"outcome":r.note}));
             }
             _ => bail!("unknown action"),
+        }
+    }
+    if let Some(item) = receipt {
+        r.write_receipts.push(item);
+        if r.write_receipts.len() > 96 {
+            r.write_receipts.remove(0);
         }
     }
     r.updated = now;
@@ -426,6 +562,13 @@ fn commit(dir: &Path, data: &[u8], previous: Option<Run>) -> Result<()> {
 }
 pub fn agent_call(dir: &Path, key: &str, name: &str, args: &Value) -> Result<Value> {
     match name {
+        "skill_read" => {
+            let value = super::skills::read(args)?;
+            if std::env::var_os("COVE_CONTROL").is_some() {
+                super::chats::control::call(key, "skill_observed", &json!({"name":value["name"]}))?;
+            }
+            Ok(value)
+        }
         "sessions_list" | "session_import" | "session_read" | "macs_list" | "tasks_list"
         | "myness_open" | "plugin_open" | "visual_show" | "agent_catalog" | "agent_connect"
         | "agent_group_create"
@@ -480,6 +623,7 @@ fn tools_for(key: &str) -> Vec<Value> {
         json!({"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":false}})
     };
     let mut list=vec![
+ tool("skill_read","Get the executing Riff host’s built-in skill index, or one instruction by exact name. Read-only. No setup, filesystem access or new permissions.",json!({"name":{"type":"string","enum":super::skills::names()}})),
  tool("macs_list","Discover Riff Macs on this LAN. A visible Mac must be paired before control.",json!({})),
  tool("tasks_list","Read task states and pending questions. On the primary this includes connected Macs. No transcripts. Задачи и вопросы.",json!({})),
  tool("progress_read","Read the current plan, estimates, overdue steps, files and the user's answer. Large logs show a preview. Use eventOffset=0 for events. When events[0].eventArchive exists, pass its generation and a zero-based page to read older events. Проверить ответ на вопрос.",json!({})),
@@ -543,6 +687,9 @@ fn tools_for(key: &str) -> Vec<Value> {
     }
     for t in &mut list {
         match t["name"].as_str().unwrap_or("") {
+            "worker_start" => {
+                t["inputSchema"]["properties"]["stepId"] = json!({"type":"string","pattern":"^T[0-9]{2,3}$","description":"Optional existing unsettled Progress step for this assignment. Bind each independent part to its own ID."});
+            }
             "worker_list" => {
                 t["inputSchema"]["properties"]["offset"] = json!({"type":"integer","minimum":0,
                     "description":"Pass nextOffset for older workers. Running workers come first. Capacity counts always cover the whole Mac."});
@@ -592,6 +739,7 @@ fn tools_for(key: &str) -> Vec<Value> {
                     json!({"type":"string","enum":["none","pulse","float","spin","rock"]});
                 fields["color"] = json!({"type":"string","pattern":"^#[0-9a-fA-F]{6}$"});
             }
+            "skill_read" => t["inputSchema"]["required"] = json!([]),
             "progress_read" => {
                 t["inputSchema"]["properties"] = json!({"page":num,"generation":num,
                     "planOffset":{"type":"integer","minimum":0,"description":"Full step details only, starting at this zero-based position. Continue with nextPlanOffset and planRev."},
@@ -607,6 +755,21 @@ fn tools_for(key: &str) -> Vec<Value> {
                 t["inputSchema"]["properties"]["recommend"] = json!({"type":"string","minLength":1,"maxLength":160,"description":"Optional option letter (A is first, B is second) or an exact unique option label. The user decides."})
             }
             _ => (),
+        }
+    }
+    for t in &mut list {
+        if matches!(
+            t["name"].as_str(),
+            Some(
+                "progress_start"
+                    | "progress_report"
+                    | "progress_question"
+                    | "progress_attach"
+                    | "progress_finish"
+            )
+        ) {
+            t["inputSchema"]["properties"]["eventId"] = json!({"type":"string","maxLength":64,"pattern":"^[a-zA-Z0-9._-]+$","description":"Optional unique write ID. Reuse only for the identical request after a lost reply."});
+            t["inputSchema"]["properties"]["expectedRev"] = json!({"type":"integer","minimum":0,"description":"Optional known revision. On conflict reread progress_read and apply only missing changes."});
         }
     }
     list
@@ -891,6 +1054,7 @@ mod tests {
             [
                 "macs_list",
                 "tasks_list",
+                "skill_read",
                 "progress_start",
                 "progress_attach",
                 "progress_report",

@@ -529,7 +529,9 @@ def check_workspace(base, left, right):
     assert s["nativeWorkers"][0]["model"] == "claude-sonnet-4-6"
     messages = until(right, "chat-native", "done")
     assert "hidden-child" not in json.dumps(messages)
-    assert not request(left, type="chat", id="chat-native")["session"]["nativeWorkers"]
+    native_session = request(left, type="chat", id="chat-native")["session"]
+    assert not native_session["nativeWorkers"]
+    assert native_session["recentWorkers"][0]["provider"] == "Claude"
     print(
         "PASS Claude native worker status, hidden child transcript and automatic removal"
     )

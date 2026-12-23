@@ -35,6 +35,9 @@ export function localPanel(path) {
     // Only the adapter carries Riff's timing policy. Keep the upstream
     // renderer pinned and fail the build if a replacement no longer fits.
     code = "import { forecast, elapsed } from '../../../../ui/progress-timing.js'\n" + code
+    code = "import { hostStrip } from '../../../../ui/progress-observations.js'\n" + code
+    code = replace(code, /  return html \+ \(rows\.length \? \x60<div class="hero-status">/,
+      "  return html + hostStrip(d, now, language() === 'ru', esc) + (rows.length ? \x60<div class=\"hero-status\">")
     // A settled plan can have only skipped tickets. No denominator remains.
     code = replace(
       code,

@@ -52,7 +52,10 @@ await pilot(engine, async ({ page, goto }) => {
     await viewer.waitFor()
     await doc.locator('footer').waitFor({ state: 'attached' })
     assert.equal(await viewer.getAttribute('sandbox'), '')
-    assert.equal(await viewer.evaluate((el) => el.contentDocument), null)
+    // Reading contentDocument from the outer frame triggers a security
+    // violation on WebKit. Verify the isolated origin inside the frame.
+    assert.equal(await doc.evaluate(() => self.origin), 'null')
+    if (engine!=='webkit') assert.equal(await viewer.evaluate((el) => el.contentDocument), null)
     assert.equal(await viewer.getAttribute('aria-hidden'), null)
     assert.equal(await viewer.getAttribute('tabindex'), null)
     assert.equal(await top(), 0)

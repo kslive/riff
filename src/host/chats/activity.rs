@@ -29,8 +29,6 @@ pub(super) struct Details {
 }
 
 const OUTPUT_LIMIT: usize = 24 * 1024;
-static PATH_SETUP: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?-u:\b)export[ \t]+PATH=").unwrap());
 static PRIVATE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
         r"(?i)(?:authorization|bearer[ \t]+|cookie|credential|password|passwd|secret|",
@@ -52,26 +50,11 @@ pub(super) fn sensitive(text: &str) -> bool {
 static ANSI: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\x1b(?:\[[0-9;?]*[a-zA-Z]|\][^\x07]*\x07)|[\x00-\x08\x0b-\x1f\x7f]").unwrap()
 });
-fn clean(input: &str, redacted: &mut bool) -> String {
-    let stripped = ANSI.replace_all(input, "");
-    if stripped.contains("-----BEGIN") {
-        *redacted = true;
-        return "•••".into();
-    }
-    stripped
-        .lines()
-        .map(|line| {
-            // The common shell prelude is harmless. Still scan its value and
-            // the rest of the line, including additional export statements.
-            if PRIVATE.is_match(&PATH_SETUP.replace_all(line, "PATH=")) {
-                *redacted = true;
-                "•••"
-            } else {
-                line
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+// Command details are private to the authenticated transcript drill-down.
+// Strip terminal control sequences, preserving literals, paths and indentation.
+// Alerts and exported context still use sensitive() and never include traces.
+fn display_text(input: &str) -> String {
+    ANSI.replace_all(input, "").into_owned()
 }
 
 impl Details {
@@ -122,17 +105,12 @@ impl Details {
         self.duration_ms = item["durationMs"].as_u64().or(self.duration_ms);
         self.done = true;
     }
-    fn filtered(&self) -> Details {
-        let mut v = self.clone();
-        let private_file = FILES.is_match(&self.command);
-        v.command = clean(&self.command, &mut v.redacted);
-        v.output = if private_file && !self.output.is_empty() {
-            v.redacted = true;
-            "•••".to_string()
-        } else {
-            clean(&self.output, &mut v.redacted)
-        };
-        v
+    fn for_display(&self) -> Details {
+        Details {
+            command: display_text(&self.command),
+            output: display_text(&self.output),
+            ..self.clone()
+        }
     }
 }
 impl Session {
@@ -143,7 +121,7 @@ impl Session {
 impl Task {
     pub(super) fn trace(&self, number: u64) -> Option<Value> {
         if let Some(command) = self.session.active_commands.iter().find(|a| a.id == number) {
-            let mut v = command.detail.filtered();
+            let mut v = command.detail.for_display();
             v.duration_ms = Some(now().saturating_sub(command.started));
             return Some(json!(v));
         }
@@ -213,6 +191,24 @@ fn describe(item: &Value) -> &'static str {
     }
 }
 impl Launch {
+    pub(super) fn observe_operation(&self, id: &str, kind: &str, status: &str) {
+        let alive = self
+            .chats
+            .0
+            .lock()
+            .unwrap()
+            .get(&self.id)
+            .is_some_and(|t| t.running && !t.stop.load(std::sync::atomic::Ordering::Relaxed));
+        if alive {
+            self.observer
+                .record(&self.state, &self.id, id, kind, status);
+        }
+    }
+    pub(super) fn observe_tool_end(&self, id: &str, ok: bool) {
+        if self.observer.started(id, "tool") {
+            self.observe_operation(id, "tool", if ok { "returned" } else { "failed" });
+        }
+    }
     pub(super) fn begin_command(&self, key: &str, item: &Value) {
         if key.is_empty() || key.len() > 256 {
             return;
@@ -236,7 +232,9 @@ impl Launch {
             title,
             started: s.updated,
             id: s.rev,
-        })
+        });
+        drop(all);
+        self.observe_operation(key, "command", "running");
     }
     pub(super) fn append_output(&self, key: &str, data: &str) {
         if let Some(active) = self
@@ -271,7 +269,7 @@ impl Launch {
         detail.complete(item);
         let has_info =
             !detail.command.is_empty() || !detail.output.is_empty() || detail.exit_code.is_some();
-        let detail = detail.filtered();
+        let detail = detail.for_display();
         let label = if ok {
             title.to_owned()
         } else {
@@ -294,6 +292,7 @@ impl Launch {
         self.chats.save_pages(s);
         let name = s.trace_key(id);
         drop(all);
+        self.observe_operation(key, "command", if ok { "returned" } else { "failed" });
         if has_info {
             if let Some(vault) = self.chats.2.get() {
                 if vault.write(&name, &detail).is_err() {
@@ -308,7 +307,22 @@ impl Launch {
                 if e["type"] == "assistant" && part["type"] == "tool_use" && part["name"] == "Bash"
                 {
                     self.begin_command(part["id"].as_str().unwrap_or_default(), &part["input"])
+                } else if e["type"] == "assistant"
+                    && part["type"] == "tool_use"
+                    && part["name"].as_str().is_some_and(|n| {
+                        !matches!(n, "Agent" | "Task") && !n.starts_with("mcp__cove__")
+                    })
+                {
+                    self.observe_operation(
+                        part["id"].as_str().unwrap_or_default(),
+                        "tool",
+                        "running",
+                    );
                 } else if e["type"] == "user" && part["type"] == "tool_result" {
+                    self.observe_tool_end(
+                        part["tool_use_id"].as_str().unwrap_or_default(),
+                        part["is_error"] != true,
+                    );
                     self.finish_command(
                         part["tool_use_id"].as_str().unwrap_or_default(),
                         part["is_error"] != true,
@@ -325,31 +339,28 @@ impl Launch {
 mod tests {
     use super::*;
     #[test]
-    fn details_are_bounded_and_filter_private_material() {
+    fn details_are_bounded_and_only_strip_terminal_controls() {
+        let path = "Modules/Payments/Features/Providers/Presentation/Balance/BalanceView.swift";
+        let cmd = format!("git diff -- {path}");
         let mut trace = Details::default();
-        trace.insert_command(&json!({"command":"export SECRET=abc\npython3 test.py"}));
-        trace.append("Authorization: Bearer abc\n");
+        trace.insert_command(&json!({"command":cmd}));
+        trace.append(&format!(
+            "\x1b[31m+++ b/{path}\x1b[0m\n  let tokenCount = 1\n"
+        ));
         trace.append(&"✅".repeat(OUTPUT_LIMIT));
-        let out = trace.filtered();
-        assert!(out.truncated && out.redacted && !json!(out).to_string().contains("abc"));
-        assert!(out.command.contains("test.py"));
-        trace.complete(&json!({"command":"cat .env","aggregatedOutput":"hidden","exitCode":2}));
-        assert_eq!(trace.filtered().output, "•••");
+        let out = trace.for_display();
+        assert!(out.truncated && !out.redacted);
+        assert_eq!(out.command, cmd);
+        assert!(out
+            .output
+            .starts_with(&format!("+++ b/{path}\n  let tokenCount = 1\n")));
+        assert!(!out.output.contains('\x1b'));
+        trace.complete(
+            &json!({"command":"cat .env","aggregatedOutput":"FAKE_TOKEN=fixture","exitCode":2}),
+        );
+        assert_eq!(trace.for_display().output, "FAKE_TOKEN=fixture");
+        assert!(sensitive(&trace.command) && sensitive(&trace.output));
         assert_eq!(trace.exit_code, Some(2));
-    }
-    #[test]
-    fn path_setup_does_not_hide_ordinary_commands() {
-        let line = r#"/bin/zsh -lc 'export PATH="$HOME/.cargo/bin:$PATH"; cargo test'"#;
-        assert_eq!(clean(line, &mut false), line);
-        for private in [
-            "echo bearer short",
-            "curl -u me:abc example.com",
-            "curl --user=me:abc example.com",
-            "/bin/zsh -lc 'export CUSTOM=abc; cargo test'",
-            "export PATH=/bin; export CUSTOM=abc",
-        ] {
-            assert_eq!(clean(private, &mut false), "•••");
-        }
     }
     #[test]
     fn activity_never_exposes_shell_arguments() {

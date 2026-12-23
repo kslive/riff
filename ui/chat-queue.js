@@ -60,7 +60,7 @@ function queueList(c) {
       const title = [item.text, files.join(' · ')].filter(Boolean).join('\n')
       const gallery = photoGroup(c, item.source || item, title)
       const caption = gallery ? gallery.caption : item.text
-      const labels = gallery ? gallery.files : files
+      const labels = gallery ? gallery.files.map((file) => file.name) : files
       return `<div class="queue-row" data-keep="queued-${esc(c.id)}-${esc(id)}">
       <span class="queue-state">${icon('list-end', 14)}<span>${sending ? tr("Отправляю…") : tr("В очереди")}</span>${rows.length > 1 ? `<b>${i + 1}</b>` : ''}</span>
       ${gallery?.html || ''}

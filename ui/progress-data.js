@@ -44,6 +44,15 @@ export function dashboard(r, preferences = {}) {
       now,
     )
     d.validUntil = validUntil
+    if (r.hostProgress || r.skills || r.offline || r.permission) {
+      d.riff = {
+        progress: r.hostProgress, skills: r.skills, offline: r.offline, permission: r.permission,
+        lastReport: r.events.findLast((e) => e.type === 'ticker.set')?.at || 0,
+        paused: r.progressStatus === 2 || !!r.progressClockEnd,
+      }
+      const until = (r.hostProgress?.at || 0) + 60000
+      if (until > +now) d.validUntil = Math.min(d.validUntil ?? Infinity, until)
+    }
     // An imported plan can be intentionally parked with unfinished steps.
     // A quiet archive isn't a stalled worker. Keep genuine stalls visible.
     if (

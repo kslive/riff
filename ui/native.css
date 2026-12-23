@@ -1171,3 +1171,16 @@ button.history-status:hover {
   margin: 7px 0 3px;
   padding: 8px 8px 1px;
 }
+
+.real-thread details.thinking-note { display: block; min-width: 0 }
+.thinking-note summary { display: flex; align-items: center; gap: 7px; cursor: pointer; list-style: none }
+.thinking-note summary::-webkit-details-marker { display: none }
+.thinking-note[open] summary > svg:last-child { transform: rotate(90deg) }
+.thinking-note div {
+  margin: 8px 0 2px 6px;
+  padding-left: 14px;
+  border-left: 1px solid var(--hair);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}

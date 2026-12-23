@@ -23,6 +23,7 @@ pub(super) struct Turn {
     pub nonce: String,
     pub text: String,
     pub files: Attachments,
+    pub file_sizes: Vec<Option<u64>>,
     pub photos: Vec<super::photos::Pending>,
     pub model: Option<String>,
     pub permission_mode: String,
@@ -98,6 +99,11 @@ impl Turn {
             target: Value::Null,
             nonce: nonce.to_string(),
             text: text.to_string(),
+            file_sizes: files
+                .paths
+                .iter()
+                .map(|p| p.metadata().ok().map(|m| m.len()))
+                .collect(),
             photos: super::photos::prepare(&files),
             files,
             model: choice.model,
@@ -136,6 +142,7 @@ impl Turn {
         transcript.retain(|m| matches!(m.role, "user" | "assistant"));
         for row in &mut transcript {
             row.attachments.clear();
+            row.thinking = None;
         }
         while transcript.iter().map(|m| m.text.len()).sum::<usize>() > 48_000
             && transcript.len() > 1

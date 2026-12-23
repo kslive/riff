@@ -507,3 +507,15 @@
     }
   }
 }
+
+.worker-recent {
+  font-size: 12px;
+  min-height: 28px;
+  padding: 3px 7px;
+  gap: 6px;
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+  border-radius: 8px;
+}
+.worker-recent:hover { background: var(--tint); color: var(--ink) }
+.past-workers { --group-color: var(--soft); margin-top: 5px }

@@ -69,6 +69,7 @@ impl Session {
         history.retain(|v| matches!(v.role, "user" | "assistant"));
         for row in &mut history {
             row.attachments.clear();
+            row.thinking = None;
         }
         while history.len() > 1 && history.iter().map(|m| m.text.len()).sum::<usize>() > 48_000 {
             history.pop_front();

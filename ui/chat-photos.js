@@ -3,10 +3,11 @@
 const localPhotos = new WeakMap()
 const sendingPhotos = new WeakMap()
 function rememberPhotos(item, files) {
-  if (!files.some((f) => f.preview)) return
-  localPhotos.set(item, files.map(({ name, preview, width, height }) => ({ name, preview, width, height })))
+  if (!files.length) return
+  localPhotos.set(item, files.map(({ name, size, preview, width, height }) => ({ name, size, preview, width, height })))
   // Only an in-flight echo may retain the larger vision copies. They must
   // not follow the thumbnails into old-host history or a restored queue.
+  if (!files.some((f) => f.preview)) return
   sendingPhotos.set(item, files.map(({ preview, body, kind, reduced }) => ({ preview, body, kind, reduced })))
 }
 function inheritPhotos(row, item) {
@@ -25,9 +26,29 @@ function photoButton(c, file, index) {
   }
   return `<button class="chat-photo" type="button" data-a="photo-open" ${ref} title="${name}" aria-label="${name}">${content}</button>`
 }
+// Before build 68, messages without photos had only a plain-text suffix.
+// Narrow, inert styling for a document line in a sent message. Never create
+// links, infer a size, or open a path from text.
+function legacyFileLine(row, label) {
+  if (!row.nonce || row.role !== 'user' || !label.includes('\n')) return
+  const names = label.slice(label.lastIndexOf('\n') + 1).split(' · ')
+  if (names.length <= 6 && names.every((name) =>
+    /^[\p{L}\d_][\p{L}\d_.()+-]{0,192}\.(zip|7z|rar|tar|tgz|gz|pdf|docx?|xlsx?|pptx?|csv|apk|dmg)$/iu.test(name)))
+    return names.map((name) => ({ name }))
+}
+function chatFileCard(file) {
+  const name = esc(file.name)
+  const ext = /\.([a-z0-9]{1,9})$/i.exec(file.name)?.[1].toUpperCase() || ''
+  const archive = /^(ZIP|RAR|7Z|GZ|TGZ|TAR|XZ|BZ2)$/.test(ext)
+  const glyph = archive ? 'file-archive' : /^(JS|JSON|CSS|HTML|RS|SWIFT|TS|PY)$/.test(ext) ? 'file-code' : 'file-text'
+  const meta = [ext, Number.isSafeInteger(file.size) && file.size >= 0 ? fileSizeLabel(file.size) : ''].filter(Boolean).join(' · ')
+  return '<span class="sent-file' + (archive ? ' packed' : '') + '" title="' + name + '">' +
+    '<span class="sent-glyph">' + icon(glyph, 21) + '</span><span class="sent-label"><bdi class="photo-file">' +
+    name + '</bdi>' + (meta ? '<small>' + esc(meta) + '</small>' : '') + '</span></span>'
+}
 function photoGroup(c, row, label) {
   const local = localPhotos.get(row)
-  const entries = local || row.attachments
+  const entries = local || (row.attachments?.length ? row.attachments : legacyFileLine(row, label))
   if (!Array.isArray(entries) || !entries.length || entries.length > 6) return
   // Keep the legacy text intact unless the host associated these exact files
   // with the message. An old filename or a pasted path is never a picture.
@@ -39,9 +60,9 @@ function photoGroup(c, row, label) {
   for (const [index, file] of entries.entries()) {
     if (local ? file.preview : /^[a-f0-9]{32}$/.test(file.photo?.key))
       pictures.push(photoButton(c, file, index))
-    else files.push(file.name)
+    else files.push(file)
   }
-  if (!pictures.length) return
+  if (!pictures.length) return { html: '', caption, files }
   const first = entries.find((f) => local ? f.preview : f.photo)
   const { width, height } = local ? first : first.photo
   const ratio = Math.min(2.4, Math.max(0.5, width / height || 1))
@@ -53,9 +74,7 @@ function photoGroup(c, row, label) {
 function userContent(c, row, label) {
   const group = photoGroup(c, row, label)
   if (!group) return esc(label)
-  const files = group.files.map((name) =>
-    `<span class="photo-file">${icon('file-text', 15)}${esc(name)}</span>`,
-  ).join('')
+  const files = group.files.map(chatFileCard).join('')
   const caption = group.caption ? `<div class="photo-caption">${esc(group.caption)}</div>` : ''
   return group.html + files + caption
 }

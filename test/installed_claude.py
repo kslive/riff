@@ -76,7 +76,8 @@ class Local(BaseHTTPRequestHandler):
                 if phase == 0:
                     calls = [("Read", {"file_path": str(self.server.project / f"example-{i}.txt")}) for i in range(12)]
                 elif phase == 1:
-                    calls = [("mcp__cove__progress_read", {})]
+                    calls = [("mcp__cove__progress_read", {}),
+                             ("mcp__cove__skill_read", {"name":"verify-change"})]
                 elif phase == 2:
                     calls = [("mcp__cove__progress_report", dict(
                         note="Checked", add=[dict(title="Review", minutes=7)],
@@ -263,9 +264,16 @@ def main():
                 "Riff tools present, reply displayed",
                 flush=True,
             )
-        runs = send(dict(type="snapshot"))["runs"]
+        snapshot = send(dict(type="snapshot"))
+        session = next(s for s in snapshot["chats"] if s["id"]=="chat-local-test")
+        assert "verify-change" in session["skills"]["reads"]
+        runs = snapshot["runs"]
         run = next(r for r in runs if r["id"] == "chat-local-test")
-        assert run["total"] == 65 and run["note"] == "Checked" and run["rev"] == 2
+        assert run["total"] == 65 and run["note"] == "Checked"
+        # Provider-emitted Read starts and results now advance the same revision.
+        ops = run["hostProgress"]["recent"]
+        assert run["rev"] >= 26 and len(ops)==12
+        assert all(op["status"]=="returned" and op["kind"]=="tool" for op in ops)
         assert model.resume_seen, "missing plan context on resume"
         assert model.reminder_seen, "no checkpoint delivered for a long tool sequence"
         print("PASS Claude Code resumed a 64-step plan, received a checkpoint and updated step 65")

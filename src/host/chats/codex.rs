@@ -202,6 +202,13 @@ impl Launch {
         }
         task.queue_changed();
         self.chats.checkpoint(task);
+        drop(all);
+        if matches!(outcome, Delivery::Accepted)
+            && !crate::host::skills::quick(&message.text)
+            && !crate::host::skills::cancel(&message.text)
+        {
+            self.observe_operation(nonce, "scope", "returned");
+        }
         Some(message)
     }
 
@@ -567,6 +574,7 @@ impl Launch {
             }
             let item = &p["item"];
             let id = item["id"].as_str().unwrap_or_default();
+            self.observe_thinking(super::thinking::codex(method, item));
             match method {
                 // Some app-server versions send the typed reason separately
                 // and leave turn.error null. Only the matching terminal turn
@@ -602,6 +610,25 @@ impl Launch {
                 }
                 "item/started" | "item/completed" => {
                     let kind = item["type"].as_str().unwrap_or_default();
+                    if matches!(
+                        kind,
+                        "fileChange" | "webSearch" | "dynamicToolCall" | "mcpToolCall"
+                    ) {
+                        let group = if kind == "fileChange" { "file" } else { "tool" };
+                        if method == "item/started" && item["server"] != "cove" {
+                            self.observe_operation(id, group, "running");
+                        } else if method == "item/completed" && self.observer.started(id, group) {
+                            self.observe_operation(
+                                id,
+                                group,
+                                if item["status"] == "failed" || item["error"].is_object() {
+                                    "failed"
+                                } else {
+                                    "returned"
+                                },
+                            );
+                        }
+                    }
                     if kind == "collabAgentToolCall" || kind == "subAgentActivity" {
                         self.observe_workers("codex", p);
                     }

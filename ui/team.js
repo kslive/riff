@@ -27,9 +27,38 @@ function activeWorkers(c) {
   )
   return children.concat(builtIn)
 }
+// Only active workers count towards capacity. Keep the history available
+// after a quick task, an interruption, a model change or reconnect.
+function pastWorkers(c) {
+  if (!c) return []
+  const children = workersOf(c)
+  const rows = children.filter((m) => !m.permission && (m.failed || m.status >= 2)).map((m) => ({
+    title: m.title, model: m.sessionModel, provider: m.provider, at: m.updated,
+    outcome: m.failed ? 'failed' : m.status === 3 ? 'completed' : 'unknown',
+  }))
+  return rows.concat([c, ...children].flatMap((m) => m.recentWorkers || []))
+    .sort((a, b) => b.at - a.at).slice(0, 24)
+}
+function workerHistory(rows) {
+  if (!rows.length) return ''
+  const body = rows.map((r) => {
+    const status = r.outcome === 'completed' ? tr("Завершено")
+      : r.outcome === 'failed' ? tr("Ошибка")
+      : r.outcome === 'interrupted' ? tr("Остановлено") : tr("Результат не подтверждён")
+    const when = r.at ? new Date(r.at).toLocaleTimeString(appLocale(), {hour:'2-digit', minute:'2-digit'}) : ''
+    return '<div class="worker-row">' + agentIcon(r.provider, 15) + '<div><div class="worker-title"><b>' + esc(r.title) +
+      '</b></div><span>' + esc([r.model || r.provider, status, when].filter(Boolean).join(' · ')) + '</span></div></div>'
+  }).join('')
+  return '<section class="worker-section past-workers"><div class="worker-heading">' + icon('history',15) +
+    tr("Недавние субагенты") + '<b>' + rows.length + '</b></div>' + body + '</section>'
+}
 function teamControl(c) {
   const list = activeWorkers(c)
-  if (!list.length) return ''
+  if (!list.length) {
+    const past = pastWorkers(c)
+    return past.length ? act('menu:workers', icon('history', 15) + tr("Субагенты") +
+      '<span>' + past.length + '</span>', 'worker-recent', tr("Недавние субагенты")) : ''
+  }
   const waiting = list.some((m) => m.questionPending || m.status === 0 || m.permission)
   return act(
     'menu:workers',
@@ -108,8 +137,10 @@ function workerSection(c, list, builtIn) {
 }
 function workersMenu(c) {
   const list = activeWorkers(c)
+  const past = workerHistory(pastWorkers(c))
+  if (!list.length) return past
   return `<header><b class="grow">${tr("Субагенты")}</b><span>${tr("Всего")} <b>${list.length}</b></span></header>
-    ${workerSection(c, list, false)}${workerSection(c, list, true)}`
+    ${workerSection(c, list, false)}${workerSection(c, list, true)}${past}`
 }
 function refreshWorkers(c) {
   const dock = $('#worker-area')
@@ -122,7 +153,7 @@ function refreshWorkers(c) {
   uiTree.patch(dock, workerDock(c))
   uiTree.patch($('#worker-active'), teamControl(c))
   if (s.popup === 'workers') {
-    if (!activeWorkers(c).length) s.popup = ''
+    if (!activeWorkers(c).length && !pastWorkers(c).length) s.popup = ''
     overlay()
   }
 }

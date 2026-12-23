@@ -97,3 +97,18 @@ body:has(.foot) .toast {
 [data-act='reveal-file'] {
   display: none !important;
 }
+
+.riff-host-status {
+  display: grid;
+  gap: 5px;
+  margin: 10px 0 2px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.riff-host-line { display: flex; justify-content: space-between; align-items: baseline; gap: 8px }
+.riff-host-line span { overflow-wrap: anywhere }
+.riff-host-line small { font-size: 11px; opacity: .78; text-align: right; overflow-wrap: anywhere }
+.riff-host-line.warning span { font-weight: 580 }

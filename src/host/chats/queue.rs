@@ -110,7 +110,7 @@ impl Task {
                             "steer":self.can_steer(t),"managed":t.nonce.starts_with("job-"),
                             "permissionMode":t.permission_mode
                         });
-                        if !t.photos.is_empty() {
+                        if !t.files.paths.is_empty() {
                             row["attachments"] = json!(t.attachments());
                         }
                         row

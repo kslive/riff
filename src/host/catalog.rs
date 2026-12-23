@@ -257,6 +257,7 @@ impl Catalog {
         // tools update the active run or read state available to this room.
         // Never infer trust from a prompt or apply it to a user-supplied server.
         let mut tools = vec![
+            "skill_read",
             "progress_read",
             "progress_start",
             "progress_question",
