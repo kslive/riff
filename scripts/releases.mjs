@@ -94,6 +94,15 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      69: [
+        'Expandable summaries and stable subagent lists',
+        [
+          'Open Thinking to read the summary shared by the provider. The text stays open as new messages arrive. A completed step with no summary leaves no timer in the chat.',
+          'Chat separates active subagents from recent ones. The list keeps your place as helpers start or stop. Claude Code reports built-in helpers even when a session resumes without the original start event.',
+          'Progress and Tasks show a loading view on the first frame. If a panel stalls, you can retry it. Activity shows the agent’s notes and excludes automatic command and tool receipts, including in history.',
+          'Update the Mac running the agent and the device you use to read the chat. Older entries that stored only a duration cannot recover the summary. As in build 68, expanded commands can include credentials. Check them before sharing.',
+        ],
+      ],
       68: [
         'Built-in skills, subagents and file cards',
         [
@@ -474,6 +483,15 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      69: [
+        'Раскрываемые сводки и прокрутка списка субагентов',
+        [
+          'Нажми «Размышление», чтобы прочитать сводку от модели. Текст остаётся открытым, пока приходят новые сообщения. Если сводки нет, после завершения этапа в чате не остаётся пустого таймера.',
+          'В чате видно, кто из субагентов работает и кто уже закончил. Список сохраняет место при обновлении. Riff учитывает встроенных помощников Claude Code и при возобновлении чата без исходного события запуска.',
+          'В «Прогрессе» и «Задачах» сразу виден экран загрузки. Если панель не открылась, можно повторить попытку. В «Активности» остались заметки агента. Служебные записи команд и инструментов исключены и в истории.',
+          'Обнови Мак с агентом и устройство, на котором читаешь чат. Если раньше сохранилось только время, текст сводки восстановить нельзя. Как и в сборке 68, в раскрытых командах могут быть ключи и пароли. Проверь их перед отправкой снимка экрана.',
+        ],
+      ],
       68: [
         'Встроенные навыки, субагенты и карточки файлов',
         [

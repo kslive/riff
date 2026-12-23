@@ -4,24 +4,24 @@
 
 Open source · MIT · Apple Silicon and ARM64
 
-## [0.1.57 · Built-in skills, subagents and file cards](https://github.com/kslive/riff/releases/tag/v0.1.57)
+## [0.1.58 · Expandable summaries and stable subagent lists](https://github.com/kslive/riff/releases/tag/v0.1.58)
 
-**23 December 2026** · Build 68 · Release
+**24 December 2026** · Build 69 · Release
 
 **A lightweight Orca clone with a Rust core.** Chat with coding agents, run commands and review the result in one window.
 
 ![A chat, a radio player preview, terminal test results and a Progress panel.](release/hero.en.png)
 
-- The Mac running your task provides 24 built-in skills. New and existing chats can use instructions for the current phase without any setup.
-- Progress shows host operations and when they were last confirmed. If an agent skips planning, Riff can start a provisional plan from observed work. The agent still needs to verify the result.
-- Chat lists active and recent subagents. A thinking indicator appears when the provider reports that phase. Expand a public summary if one is available. Sent archives and documents appear as file cards.
-- Expanded details show the original text and output of new commands across all profiles, including any keys or passwords they contain. Check before sharing a screenshot or copying output. Previously masked text cannot be recovered.
+- Open Thinking to read the summary shared by the provider. The text stays open as new messages arrive. A completed step with no summary leaves no timer in the chat.
+- Chat separates active subagents from recent ones. The list keeps your place as helpers start or stop. Claude Code reports built-in helpers even when a session resumes without the original start event.
+- Progress and Tasks show a loading view on the first frame. If a panel stalls, you can retry it. Activity shows the agent’s notes and excludes automatic command and tool receipts, including in history.
+- Update the Mac running the agent and the device you use to read the chat. Older entries that stored only a duration cannot recover the summary. As in build 68, expanded commands can include credentials. Check them before sharing.
 
 | Package | Download | Size |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.57/Riff-macOS.zip) | 50.5 MB |
-| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.57/Riff-arm64.apk) | 38.8 MB |
-| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.57/Riff-Server.zip) | 3.8 MB |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.58/Riff-macOS.zip) | 50.5 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.58/Riff-arm64.apk) | 38.8 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.58/Riff-Server.zip) | 3.8 MB |
 
 ### Assistant · What needs my input?
 
@@ -48,7 +48,24 @@ Check for updates in Settings → Management → Riff. The Mac can fetch public 
 
 These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.
 
-[Checksums](https://github.com/kslive/riff/releases/download/v0.1.57/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.57/Riff-Releases.html) · [Explore Riff](../README.md)
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.58/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.58/Riff-Releases.html) · [Explore Riff](../README.md)
+
+## [0.1.57 · Built-in skills, subagents and file cards](https://github.com/kslive/riff/releases/tag/v0.1.57)
+
+**23 December 2026** · Build 68 · Release
+
+- The Mac running your task provides 24 built-in skills. New and existing chats can use instructions for the current phase without any setup.
+- Progress shows host operations and when they were last confirmed. If an agent skips planning, Riff can start a provisional plan from observed work. The agent still needs to verify the result.
+- Chat lists active and recent subagents. A thinking indicator appears when the provider reports that phase. Expand a public summary if one is available. Sent archives and documents appear as file cards.
+- Expanded details show the original text and output of new commands across all profiles, including any keys or passwords they contain. Check before sharing a screenshot or copying output. Previously masked text cannot be recovered.
+
+| Package | Download | Size |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.57/Riff-macOS.zip) | 50.5 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.57/Riff-arm64.apk) | 38.8 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.57/Riff-Server.zip) | 3.8 MB |
+
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.57/SHA256SUMS)
 
 ## [0.1.56 · Keep your place when resizing a Mac chat](https://github.com/kslive/riff/releases/tag/v0.1.56)
 
