@@ -505,10 +505,13 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
     host.executableURL = Bundle.main.executableURL!.deletingLastPathComponent()
       .appendingPathComponent("riff-host")
     let addr = config.address
+    let follow = config.followLAN
+    let count = follow == nil ? 2 : 1
     var args = [
       "host", "--bind", addr, "--project", config.project, "--name", config.name, "--clients",
-      "2", "--json", "--control",
+      String(count), "--json", "--control",
     ]
+    if let follow { args += ["--follow-lan", follow] }
     primaryHost = config.primary
     if primaryHost { args.append("--primary") }
     if config.agents { args += ["--terminal", "--agents", "--usage", "--updates"] }
@@ -543,6 +546,7 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
       host.standardOutput = pipe
       let events = Pipe()
       let parser = WorkSignals()
+      parser.lanChanged = { [weak self] in self?.syncLAN() }
       host.standardError = events
       host.terminationHandler = { [weak self] task in
         DispatchQueue.main.async {
@@ -571,8 +575,8 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
       startingHost = true
       let localOnly = addr.hasPrefix("127.") || addr.hasPrefix("[::1]")
       controlQueue.async { [weak self] in
-        let connected: (String, String, String)? = {
-          guard let codes = try? reader.initialCodes() else { return nil }
+        let connected: (String, Sharing, String?)? = {
+          guard let codes = try? reader.initialCodes(count: count) else { return nil }
           let parts = codes[0].split(separator: "/")
           guard parts.count == 4 else { return nil }
           let owner = String(parts[2])
@@ -581,20 +585,21 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
             let result = try? JSONSerialization.jsonObject(with: Data(join.utf8)) as? [String: Any],
             let meta = result["data"] as? [String: Any], meta["host"] as? String == owner
           else { return nil }
-          return (owner, String(parts[1]), codes[1])
+          var saved = config
+          if follow == nil { saved.address = String(parts[1]) }
+          return (owner, saved, codes.dropFirst().first)
         }()
         DispatchQueue.main.async {
           guard let self else { return }
           self.startingHost = false
-          guard self.process === host, host.isRunning, let (owner, address, code) = connected else {
+          guard self.process === host, host.isRunning, let (owner, saved, code) = connected else {
             self.launchFailed(host, quiet: quiet)
             return
           }
           self.localKey = owner
-          var saved = config
-          saved.address = address
           self.resume = saved
           self.saveWorkspace()
+          self.syncLAN()
           self.syncLinks()
           self.web.evaluateJavaScript(
             "window.coveOwner=\(jsonString(owner));window.coveHostStarted()")
@@ -602,8 +607,10 @@ final class Workspace: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
             if localOnly {
               self.closeSharing()
               self.web.evaluateJavaScript("window.coveLocalReady()")
-            } else {
+            } else if let code {
               self.showCode(code)
+            } else {
+              self.share()
             }
           }
         }

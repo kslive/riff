@@ -56,6 +56,7 @@ final class WakePolicy {
 // The bundled host owns all local chat workers. Consume only transition
 // records from its private diagnostics pipe. No WebKit timers or network polls.
 final class WorkSignals {
+  var lanChanged: (() -> Void)?
   private var line = Data()
   private var overflow = false
   func read(_ bytes: Data, notify: (Bool) -> Void) {
@@ -64,6 +65,7 @@ final class WorkSignals {
         if !overflow {
           if line.elementsEqual("riff:work:on".utf8) { notify(true) }
           if line.elementsEqual("riff:work:off".utf8) { notify(false) }
+          if line.elementsEqual("riff:lan".utf8) { lanChanged?() }
         }
         line.removeAll(keepingCapacity: true)
         overflow = false

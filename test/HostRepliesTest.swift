@@ -14,6 +14,11 @@ struct HostRepliesTest {
     try send("{\"code\":\"owner\"}\n{\"code\":\"other\"}\n")
     let codes = try reader.initialCodes()
     precondition(codes == ["owner", "other"])
+    try send("{\"code\":\"local\"}\n{\"address\":null,\"interface\":\"en0\"}\n")
+    let owner = try reader.initialCodes(count: 1)
+    precondition(owner == ["local"])
+    let offline = try reader.request("lan_status", on: pipe)
+    precondition(offline["address"] is NSNull && offline["interface"] as? String == "en0")
 
     // A real host leaves the pipe open after every short response.
     try send("{\"code\":\"new\"}\n")

@@ -9,6 +9,39 @@ struct Sharing: Codable {
   let primary: Bool
   let agents: Bool
   let devices: Bool
+  // Absent in older workspaces. Transport choices must not change the
+  // workspace directory or its key when the DHCP lease changes.
+  var lanInterface: String? = nil
+
+  private static func privateLAN(_ address: String) -> Bool {
+    let parts = address.split(separator: ":", omittingEmptySubsequences: false)
+    guard parts.count == 2, UInt16(parts[1]) != nil else { return false }
+    let octets = parts[0].split(separator: ".", omittingEmptySubsequences: false)
+    guard octets.count == 4 else { return false }
+    let ip = octets.compactMap { UInt8($0) }
+    guard ip.count == 4 else { return false }
+    return ip[0] == 10 || (ip[0] == 172 && (16...31).contains(ip[1]))
+      || (ip[0] == 192 && ip[1] == 168)
+  }
+
+  var followLAN: String? {
+    guard lanInterface != "fixed", Self.privateLAN(address) else { return nil }
+    return lanInterface ?? "auto"
+  }
+
+  mutating func updateLAN(_ reply: [String: Any]) -> Bool {
+    guard let selected = followLAN, let current = reply["address"] as? String,
+      Self.privateLAN(current), !current.hasSuffix(":0"),
+      let interface = reply["interface"] as? String,
+      selected == "auto" || selected == interface,
+      interface == "fixed" || interface.range(of: #"^en[0-9]{1,10}$"#, options: .regularExpression) != nil,
+      current != address || interface != lanInterface
+    else { return false }
+    address = current
+    lanInterface = interface
+    return true
+  }
+
   var scope: String {
     let binding = Data("\(project)\0\(primary)\0\(agents)\0\(devices)".utf8)
     return SHA256.hash(data: binding).prefix(16).map { String(format: "%02x", $0) }.joined()

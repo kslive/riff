@@ -10,6 +10,10 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+mod lan;
+pub use lan::FollowLan;
+pub(super) use lan::{serve_controlled, LanStatus};
+
 #[cfg(target_os = "macos")]
 mod bonjour;
 
@@ -43,16 +47,39 @@ pub fn service_address(port: u16) -> Result<SocketAddr> {
     Ok(SocketAddr::new(ip, port))
 }
 pub fn interfaces() -> Vec<serde_json::Value> {
-    let mut addresses = if_addrs::get_if_addrs()
-        .unwrap_or_default()
-        .into_iter()
+    let interfaces = if_addrs::get_if_addrs().unwrap_or_default();
+    let mut addresses = interfaces
+        .iter()
         .map(|n| n.ip())
         .filter(|ip| ip.is_ipv4() && !ip.is_loopback() && allowed(SocketAddr::new(*ip, 1)))
         .collect::<Vec<_>>();
     addresses.sort_by_key(|ip| (tail(*ip), *ip));
     addresses.dedup();
     addresses.push([127, 0, 0, 1].into());
-    addresses.into_iter().map(|ip|serde_json::json!({"address":ip.to_string(),"kind":if ip.is_loopback(){"local"}else if tail(ip){"tailnet"}else{"lan"}})).collect()
+    addresses
+        .into_iter()
+        .map(|ip| {
+            let kind = if ip.is_loopback() {
+                "local"
+            } else if tail(ip) {
+                "tailnet"
+            } else {
+                "lan"
+            };
+            let mut row = serde_json::json!({"address":ip.to_string(),"kind":kind});
+            if kind == "lan" {
+                // Only a unique physical interface can follow future leases.
+                let mut matching = interfaces.iter().filter(|n| n.ip() == ip);
+                let name = matching
+                    .next()
+                    .filter(|n| lan::physical(&n.name) && !n.is_p2p)
+                    .filter(|_| matching.next().is_none())
+                    .map_or("fixed", |n| n.name.as_str());
+                row["interface"] = serde_json::json!(name);
+            }
+            row
+        })
+        .collect()
 }
 #[derive(Clone, Debug, Serialize)]
 pub struct Nearby {
@@ -127,6 +154,13 @@ pub(super) struct Announcement {
     #[cfg(target_os = "macos")]
     _native: Option<bonjour::Registration>,
     _portable: Option<ServiceDaemon>,
+}
+impl Drop for Announcement {
+    fn drop(&mut self) {
+        if let Some(service) = &self._portable {
+            let _ = service.shutdown();
+        }
+    }
 }
 pub(super) fn announce(
     addr: SocketAddr,

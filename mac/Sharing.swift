@@ -120,7 +120,8 @@ extension Workspace {
         launch(
           Sharing(
             address: bind, project: folder.path, name: name, primary: primary && !local,
-            agents: agents, devices: devices), quiet: false)
+            agents: agents, devices: devices, lanInterface: sharing.interfaces[index]["interface"]),
+          quiet: false)
       } else if op == "refresh", process?.isRunning == true {
         share()
       } else if op == "copy", let code = sharing.code, sharing.expires > Date() {
@@ -155,6 +156,13 @@ extension Workspace {
         guard self.sharing.generation == generation else { return }
         self.sharing.issuing = false
         guard let code = reply?["code"] as? String else {
+          if reply?["error"] as? String == "lan_unavailable" {
+            self.shareError(
+              riffText(
+                "Сервер пока недоступен в выбранной сети. Локальные чаты работают. Повтори после подключения.",
+                "The server is unavailable on the selected network. Local chats still work. Retry after reconnecting."))
+            return
+          }
           self.shareError(
             riffText(
               "Не удалось создать QR. Проверь состояние хоста.",
@@ -178,6 +186,14 @@ extension Workspace {
       let json = String(data: data, encoding: .utf8)
     else { return }
     web.evaluateJavaScript("window.coveSetup(\(json))")
+  }
+  func syncLAN() {
+    guard !startingHost, resume?.followLAN != nil else { return }
+    requestInvitationState("lan_status") { [weak self] reply in
+      guard let self, let reply, var saved = self.resume, saved.updateLAN(reply) else { return }
+      self.resume = saved
+      self.saveWorkspace()
+    }
   }
   private func requestInvitationState(_ command: String, done: @escaping ([String: Any]?) -> Void) {
     guard let requests, let replies, let running = process, running.isRunning else {

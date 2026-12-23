@@ -9,6 +9,12 @@ import Foundation
     precondition(!policy.active && policy.mode == .off)
     let stream = WorkSignals()
     func signal(_ text: String) { stream.read(Data(text.utf8)) { policy.work($0) } }
+    var changed = 0
+    stream.lanChanged = { changed += 1 }
+    signal("xriff:lan\nriff:la")
+    precondition(changed == 0)
+    signal("n\nriff:land\n")
+    precondition(changed == 1 && !policy.busy)
     signal("xriff:work:on\nriff:work:on\n")
     precondition(!policy.active && policy.busy)
     policy.select(.agent)

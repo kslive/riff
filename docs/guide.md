@@ -10,6 +10,8 @@ Riff follows your device language by default. It uses Russian on a Russian syste
 2. The first setup enables the primary Mac, agents, terminal and Myness. Turn off anything you do not need before inviting another device. Commands run with the privileges of the signed-in user. The working folder is the starting location. The shell can also access other files available to that user.
 3. Click **+** beside the Mac, choose an agent profile and select a model. Available reasoning levels depend on the provider. New Kimi and OMP chats start in **Ask**. Codex and Claude start in **Full access** where supported. Use the permissions menu beside the message field to set the mode for the next turn.
 
+If your router assigns a new address to the selected Wi-Fi or Ethernet interface, Riff keeps local chats running. Paired devices can reconnect without a new pairing. If an unused QR code was open when the address changed, create a new code. With several possible interfaces, older settings may require you to select the network again.
+
 ## Photos and files
 
 Click **+** beside the message field and select up to six files totalling **100 MB** (104,857,600 bytes). On Android you can also choose photos from the gallery. Wait for the previews before sending. For large files, update the app, the primary Mac and the linked Mac that runs the chat. The progress bar shows how much the destination has received. Cancelling leaves the files in the draft.

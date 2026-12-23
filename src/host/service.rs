@@ -116,7 +116,7 @@ impl Host {
         }
         let socket = UnixListener::bind(&path)?;
         fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
-        self.serve_inner(listener, false, Some(Owner { socket, dynamic }))
+        self.serve_inner(listener, false, Some(Owner { socket, dynamic }), None)
     }
     fn local_action(&self, op: &str) -> Result<Value> {
         Ok(match op {

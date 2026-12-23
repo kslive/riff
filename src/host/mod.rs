@@ -90,6 +90,7 @@ struct Grant {
 struct Registry {
     invites: Vec<(Instant, Secret)>,
     grants: Vec<Grant>,
+    lan: Option<network::LanStatus>,
 }
 pub struct Host {
     addr: SocketAddr,
@@ -225,6 +226,7 @@ impl Host {
         let registry = Mutex::new(Registry {
             invites,
             grants: Vec::new(),
+            lan: None,
         });
         let helper = power::Helper::at(&options.state);
         let chats = chats::Chats::default();
@@ -259,6 +261,13 @@ impl Host {
     // Only the owning process can issue invitations via the control pipe or local owner socket.
     pub fn invite(&self) -> Result<Invitation> {
         let mut registry = self.registry.lock().unwrap();
+        let addr = if let Some(lan) = &mut registry.lan {
+            let addr = lan.address.context("LAN unavailable")?;
+            lan.expired = false;
+            addr
+        } else {
+            self.addr
+        };
         registry
             .invites
             .retain(|(at, _)| at.elapsed() < Duration::from_secs(180));
@@ -268,7 +277,7 @@ impl Host {
         let token = random()?;
         registry.invites.push((Instant::now(), token));
         Ok(Invitation {
-            addr: self.addr,
+            addr,
             pin: self.keys.public.as_slice().try_into()?,
             token,
         })
@@ -290,11 +299,18 @@ impl Host {
                     .iter()
                     .position(|(_, k)| bool::from(k.ct_eq(&key)))
                     .context("invalid invitation")?;
+                let owner = self.owner_invite.is_some_and(|v| bool::from(v.ct_eq(&key)));
+                if let Some(lan) = &registry.lan {
+                    let endpoint = if owner { Some(self.addr) } else { lan.address };
+                    ensure!(
+                        path.is_some_and(|(local, _)| Some(local) == endpoint),
+                        "wrong invitation endpoint"
+                    );
+                }
                 registry.invites.swap_remove(index);
                 let prefs = Preferences::load(&self.options)?;
                 let effective = prefs.options(&self.options)?;
                 let token = random()?;
-                let owner = self.owner_invite.is_some_and(|v| bool::from(v.ct_eq(&key)));
                 ensure!(owner || registry.grants.len() < 64, "device limit");
                 let device = if owner {
                     "cove-owner0".to_owned()
@@ -316,6 +332,16 @@ impl Host {
                 .iter()
                 .position(|k| bool::from(k.token.ct_eq(&key)))
                 .context("revoked session")?;
+            if let Some(lan) = &registry.lan {
+                let owner = registry.grants[i].device == "cove-owner0";
+                // A previously accepted connection can outlive its listener.
+                // Recheck the current address for each frame after a lease change.
+                let endpoint = if owner { Some(self.addr) } else { lan.address };
+                ensure!(
+                    path.is_some_and(|(local, _)| Some(local) == endpoint),
+                    "wrong session endpoint"
+                );
+            }
             if v["request"]["type"] == "forget" {
                 let g = registry.grants.swap_remove(i);
                 self.save_grants(&registry)?;
@@ -870,13 +896,22 @@ impl Host {
         }
     }
     pub fn serve(self, listener: TcpListener, control: bool) -> Result<()> {
-        self.serve_inner(listener, control, None)
+        self.serve_inner(listener, control, None, None)
+    }
+    pub fn serve_on_lan(mut self, listener: TcpListener, lan: network::FollowLan) -> Result<()> {
+        ensure!(
+            listener.local_addr()?.ip().is_loopback() && self.owner_invite.is_some(),
+            "LAN sharing needs a local owner"
+        );
+        self.registry.get_mut().unwrap().lan = Some(network::LanStatus::default());
+        self.serve_inner(listener, true, None, Some(lan))
     }
     fn serve_inner(
         self,
         listener: TcpListener,
         control: bool,
         service: Option<service::Owner>,
+        lan: Option<network::FollowLan>,
     ) -> Result<()> {
         let _discovery = network::announce(
             listener.local_addr()?,
@@ -911,11 +946,13 @@ impl Host {
             host.chats.clean_idle(usage::now());
             host.poll_limits();
         });
-        let ended = Arc::new(std::sync::atomic::AtomicBool::new(false));
         if control {
-            let finished = ended.clone();
+            // Closing the private socket wakes poll even with Wi-Fi off, an
+            // unassigned IP or a full TCP backlog. Never dial the old address.
+            let (closed, lifetime) = std::os::unix::net::UnixStream::pair()?;
             let owner = shared.clone();
             std::thread::spawn(move || {
+                let _lifetime = lifetime;
                 use std::io::{BufRead, Write};
                 for line in std::io::stdin().lock().lines().map_while(Result::ok) {
                     if let Some(records) = line.strip_prefix("links ") {
@@ -941,6 +978,8 @@ impl Host {
                             .revoke_all()
                             .map(|_| json!({"revoked":true}))
                             .unwrap_or_else(|_| json!({"error":"revocation failed"}))
+                    } else if line == "lan_status" {
+                        json!(owner.registry.lock().unwrap().lan)
                     } else if line == "invite_status" {
                         // Only the owner control pipe can observe redemption. No
                         // token, device identity or client record leaves the host.
@@ -949,12 +988,20 @@ impl Host {
                             .invites
                             .iter()
                             .any(|(at, _)| at.elapsed() < Duration::from_secs(180));
-                        json!({"pending":usable,"redeemed":registry.invites.is_empty()})
+                        let moved = registry.lan.as_ref().is_some_and(|v| v.expired);
+                        json!({"pending":usable,"redeemed":registry.invites.is_empty() && !moved})
                     } else if line == "invite" {
                         owner
                             .invite()
                             .map(|i| json!({"code":i.encode(),"expires_in":180}))
-                            .unwrap_or_else(|_| json!({"error":"cannot issue invitation"}))
+                            .unwrap_or_else(|_| {
+                                let registry = owner.registry.lock().unwrap();
+                                if registry.lan.as_ref().is_some_and(|l| l.address.is_none()) {
+                                    json!({"error":"lan_unavailable"})
+                                } else {
+                                    json!({"error":"cannot issue invitation"})
+                                }
+                            })
                     } else {
                         json!({"error":"unknown command"})
                     };
@@ -966,25 +1013,22 @@ impl Host {
                         break;
                     }
                 }
-                // Owner closed the control pipe. A detached host must not outlive the app.
-                finished.store(true, std::sync::atomic::Ordering::Release);
-                let _ = TcpStream::connect_timeout(&owner.addr, Duration::from_secs(2));
             });
+            return network::serve_controlled(&shared, listener, closed, lan);
         }
         for socket in listener.incoming() {
-            if ended.load(std::sync::atomic::Ordering::Acquire) {
-                break;
-            }
-            let socket = socket?;
-            if Arc::strong_count(&shared) > 24 {
-                continue;
-            }
-            let host = shared.clone();
-            std::thread::spawn(move || {
-                let _ = host.exchange(socket);
-            });
+            shared.dispatch_socket(socket?);
         }
         Ok(())
+    }
+    fn dispatch_socket(self: &Arc<Self>, socket: TcpStream) {
+        if Arc::strong_count(self) > 24 {
+            return;
+        }
+        let host = self.clone();
+        std::thread::spawn(move || {
+            let _ = host.exchange(socket);
+        });
     }
 }
 

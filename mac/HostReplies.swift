@@ -39,9 +39,10 @@ final class HostReplies {
     }
   }
 
-  func initialCodes() throws -> [String] {
+  func initialCodes(count: Int = 2) throws -> [String] {
+    guard count == 1 || count == 2 else { throw Failure.invalid }
     let deadline = uptime + 15
-    return try (0..<2).map { _ in
+    return try (0..<count).map { _ in
       let data = try line(until: deadline)
       guard let result = try JSONSerialization.jsonObject(with: data) as? [String: Any],
         let code = result["code"] as? String

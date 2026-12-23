@@ -260,6 +260,7 @@ fn main() -> Result<()> {
         bail!("{HELP}")
     }
     let service = flag(&mut args, "--service");
+    let follow_lan = parse(&mut args, "--follow-lan")?;
     let bind = parse(&mut args, "--bind")?.unwrap_or_else(|| "127.0.0.1:0".to_string());
     let dynamic = bind.starts_with("lan:");
     let addr: SocketAddr = if let Some(port) = bind.strip_prefix("lan:") {
@@ -346,6 +347,17 @@ fn main() -> Result<()> {
         !remember || (control && base.is_some() && count >= 1),
         "private storage needs --state and owner control"
     );
+    // The Mac app consumes one private invitation over loopback. LAN invites
+    // are requested separately over the control pipe after the owner joins.
+    let lan = if let Some(interface) = follow_lan {
+        ensure!(
+            remember && count == 1,
+            "--follow-lan requires one remembered owner"
+        );
+        Some(cove_core::host::network::FollowLan::new(addr, &interface)?)
+    } else {
+        None
+    };
     ensure!(args.is_empty(), "unexpected argument, see --help");
     let tmp = tempfile::Builder::new().prefix("cove-").tempdir()?;
     let state = base.unwrap_or_else(|| tmp.path().into());
@@ -354,7 +366,11 @@ fn main() -> Result<()> {
         std::fs::set_permissions(&state, std::fs::Permissions::from_mode(0o700))?;
     }
     let state = state.canonicalize()?;
-    let socket = TcpListener::bind(addr)?;
+    let socket = if lan.is_some() {
+        TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))?
+    } else {
+        TcpListener::bind(addr)?
+    };
     let options = Options {
         root,
         state: state.clone(),
@@ -410,5 +426,8 @@ fn main() -> Result<()> {
         }
     }
     std::io::stdout().flush()?;
-    host.serve(socket, control)
+    match lan {
+        Some(lan) => host.serve_on_lan(socket, lan),
+        None => host.serve(socket, control),
+    }
 }
