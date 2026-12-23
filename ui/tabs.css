@@ -143,6 +143,12 @@
   background: var(--background);
   color-scheme: inherit;
 }
+.doc-view:has(> iframe[aria-busy])::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--background);
+}
 .doc-view > pre {
   flex: 1;
   min-height: 0;

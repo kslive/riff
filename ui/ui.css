@@ -758,8 +758,7 @@ input::placeholder {
   overflow: hidden;
   background: var(--background);
 }
-#plugslot iframe[aria-busy],
-.doc-view iframe[aria-busy] {
+#plugslot iframe[aria-busy] {
   opacity: 0;
   pointer-events: none;
 }

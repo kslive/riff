@@ -18,6 +18,7 @@ const suites = [
   'power',
   'myness_access',
   'mac_files',
+  'html_scroll',
   'mac_visuals',
   'effort',
   'permissions',

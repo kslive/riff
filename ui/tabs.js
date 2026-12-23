@@ -220,10 +220,22 @@ function docNode(d) {
     frame.setAttribute('sandbox', '')
     frame.setAttribute('title', d.name)
     frame.referrerPolicy = 'no-referrer'
-    prepareFrame(frame)
-    frame.addEventListener('load', () => {
-      requestAnimationFrame(() => revealFrame(frame, frame.dataset.theme))
-    })
+    // WebKit can leave the document scroller disabled if srcdoc loads
+    // inert or with pointer-events: none. Cover it until the first paint.
+    frame.tabIndex = -1
+    frame.setAttribute('aria-busy', 'true')
+    frame.setAttribute('aria-hidden', 'true')
+    frame.addEventListener(
+      'load',
+      () => {
+        requestAnimationFrame(() => {
+          frame.removeAttribute('tabindex')
+          frame.removeAttribute('aria-hidden')
+          frame.removeAttribute('aria-busy')
+        })
+      },
+      { once: true },
+    )
     frame.srcdoc =
       `<!doctype html><meta name="color-scheme" content="${s.dark ? 'dark light' : 'light dark'}"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; base-uri 'none'; form-action 'none'"><style>*{scrollbar-width:none!important}*::-webkit-scrollbar{display:none!important}</style>` +
       d.text
