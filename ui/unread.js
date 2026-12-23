@@ -1,38 +1,85 @@
-// Each device remembers one opaque reply ID per chat. Titles, timestamps,
-// settings changes and message bodies are deliberately not part of this key.
+// The cache includes quiet history from first launch. Only replies actually
+// viewed on this device may be sent to the Mac that owns the conversation.
 function saveSeenResults(p) {
   remember('seenResults.' + p.host, Object.fromEntries(p.seenResults))
+  remember('pendingReads.' + p.host, Object.fromEntries([...p.pendingReads].map(([id, r]) => [id, r.turn])))
+}
+function recordResultRead(p, id, turn) {
+  p.seenResults.set(id, turn)
+  if (p.pendingReads.get(id)?.turn !== turn) p.pendingReads.set(id, { turn })
+}
+async function flushResultReads(p) {
+  if (
+    !s.live ||
+    !p.pendingReads?.size ||
+    p.sendingReads ||
+    !p.snapshot?.resultSync ||
+    (p.via && !ls.peers.find((m) => m.host === p.via)?.snapshot?.resultSync)
+  )
+    return
+  p.sendingReads = true
+  try {
+    for (const [id, read] of p.pendingReads) {
+      if (p.offline || p.retrying || p.disconnecting || !ls.peers.includes(p)) break
+      if (read.sent || read.retryAt > Date.now()) continue
+      try {
+        const reply = await rpc(p, { type: 'result_seen', id, completedTurn: read.turn })
+        // Only a subsequent snapshot can retire a pending read. A delayed
+        // response must never acknowledge a new turn in the same chat.
+        read.sent = reply.seen || reply.stale
+      } catch {
+        // Retry on a later poll without blocking reads in other chats.
+        read.retryAt = Date.now() + 2000
+      }
+    }
+  } finally {
+    p.sendingReads = false
+  }
 }
 function syncSeenResults(p, threads, known) {
+  let changed = false
   if (!p.seenResults) {
     const saved = fromStore('seenResults.' + p.host, null)
     p.seenResults = new Map(Object.entries(saved || {}))
+    const pending = fromStore('pendingReads.' + p.host, {})
+    p.pendingReads = new Map(Object.entries(pending).map(([id, turn]) => [id, { turn }]))
     if (!saved) {
       // Start from the first complete, paged snapshot. Existing history is
       // quiet, but a turn in flight at startup can still finish as unread.
       for (const t of threads) if (t.completedTurn) p.seenResults.set(t.id, t.completedTurn)
-      saveSeenResults(p)
-      return
+      changed = true
     }
   }
-  const before = p.seenResults.size
-  for (const id of p.seenResults.keys()) if (!known.has(id)) p.seenResults.delete(id)
-  let changed = before !== p.seenResults.size
-  // The foreground stream can finish before the list supplies its reply ID.
-  // A later turn in the same chat must never inherit that acknowledgement.
-  if (p.seenAhead?.size) {
-    for (const id of p.seenAhead.keys()) if (!known.has(id)) p.seenAhead.delete(id)
-    for (const t of threads) {
-      const rev = p.seenAhead.get(t.id)
-      if (rev == null || t.rev < rev) continue
-      p.seenAhead.delete(t.id)
-      if (rev === t.rev && t.completedTurn) {
-        p.seenResults.set(t.id, t.completedTurn)
+  for (const map of [p.seenResults, p.pendingReads, p.seenAhead]) {
+    if (!map) continue
+    for (const id of map.keys())
+      if (!known.has(id)) {
+        map.delete(id)
         changed = true
       }
+  }
+  for (const t of threads) {
+    const pending = p.pendingReads.get(t.id)
+    if (pending && (t.resultSeen || t.completedTurn !== pending.turn)) {
+      p.pendingReads.delete(t.id)
+      changed = true
+    }
+    // The foreground stream may deliver the final body before the list
+    // supplies its opaque reply ID. Match that exact revision only.
+    const rev = p.seenAhead?.get(t.id)
+    if (rev != null && t.rev >= rev) p.seenAhead.delete(t.id)
+    if (!t.completedTurn) continue
+    if (t.resultSeen || pending?.turn === t.completedTurn) {
+      if (p.seenResults.get(t.id) === t.completedTurn) continue
+      p.seenResults.set(t.id, t.completedTurn)
+      changed = true
+    } else if (rev != null && t.rev === rev) {
+      recordResultRead(p, t.id, t.completedTurn)
+      changed = true
     }
   }
   if (changed) saveSeenResults(p)
+  flushResultReads(p)
 }
 function resultReady(c) {
   return (
@@ -100,12 +147,18 @@ function scheduleResultRead() {
       p = hostOf(c)
     if (!c?.agentChat || !p?.seenResults || p.host !== c.hostId || c.loaded !== c.turnRev) return
     const ahead = c.loaded > c.listedRev && c.lastSession?.status === 'done'
-    if (ahead ? !resultReady(c) : !unreadResult(c, p)) return
+    if (!resultReady(c)) return
+    const unread = c.completedTurn && p.seenResults.get(c.remote) !== c.completedTurn
+    // Quiet history can still be unread on another device. Share it on
+    // actual display, never just because this device downloaded the index.
+    const share =
+      c.completedTurn && c.resultSeen === false && p.pendingReads.get(c.remote)?.turn !== c.completedTurn
+    if (!ahead && !share && !unread) return
     const tree = $('#tree')
     if (!viewingLatest(c)) {
       // The reader can scroll up between the list and the final body.
       const row = tree?.querySelector('.chat-row.active')
-      if (!ahead && row && !row.querySelector('.unread-result'))
+      if (!ahead && unread && row && !row.querySelector('.unread-result'))
         uiTree.patch(tree, macs().map(macList).join(''))
       return
     }
@@ -114,8 +167,9 @@ function scheduleResultRead() {
       p.seenAhead.set(c.remote, c.loaded)
       return
     }
-    p.seenResults.set(c.remote, c.completedTurn)
+    recordResultRead(p, c.remote, c.completedTurn)
     saveSeenResults(p)
+    flushResultReads(p)
     if (tree?.querySelector('.unread-result')) uiTree.patch(tree, macs().map(macList).join(''))
   })
 }

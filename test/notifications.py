@@ -85,6 +85,29 @@ def check():
         assert detail(studio, profile="other") == {"stale": True}
         assert detail(studio, row=question) == {"stale": True}
         print("PASS opt-in detail, correct linked source, no text by default")
+        # A read changes the shared finished-chat index, never the chat itself
+        # or the notification stream. The same chat ID on a peer is independent.
+        before = request(tablet, type="snapshot", chatPaging=True)
+        assert before["resultSync"] and completed["resultSeen"] is False
+        ack = dict(type="result_seen", id=sid, completedTurn=first["event"])
+        rejected(phone, type="result_seen", id=sid)
+        rejected(phone, **{**ack, "id": "chat-hub-reserved"})
+        assert request(phone, **{**ack, "completedTurn": "obsolete"}) == {"stale": True}
+        assert request(phone, **ack) == {"seen": True}
+        after = request(tablet, type="snapshot", chatPaging=True, since=before["revision"],
+                        pastRevision=before["pastRevision"], runsRevision=before["runsRevision"])
+        assert after["pastRevision"] != before["pastRevision"] and after["runsSame"]
+        row = next(c for c in before["past"] if c["id"] == sid)
+        assert next(c for c in after["past"] if c["id"] == sid) == {**row, "resultSeen": True}
+        assert request(tablet, **ack) == {"seen": True}
+        assert not watch(0)["nodes"]
+        remote_row = next(c for c in request(direct, type="snapshot")["chats"] if c["id"] == sid)
+        assert remote_row["resultSeen"] is False
+        remote_ack = {**ack, "completedTurn": remote_row["completedTurn"]}
+        assert request(phone, type="route", host=laptop, request=remote_ack) == {"seen": True}
+        assert next(c for c in request(direct, type="snapshot")["chats"] if c["id"] == sid)["resultSeen"]
+        assert not watch(0)["nodes"]
+        print("PASS direct and relayed reads, unchanged body cursors, progress and notification stream")
         # A settings-only write must not alert a phone. Equal IDs on two
         # hosts still refer to independent conversations.
         current = request(direct, type="chat", id=sid)["session"]
@@ -106,6 +129,9 @@ def check():
         turn(tablet, "unpublished", "unpublished-3")
         until(tablet, sid, "done")
         expect(lambda: status(studio) == "done" and rows[studio][sid]["event"] != token)
+        assert request(phone, **ack) == {"stale": True}
+        latest = next(c for c in request(tablet, type="snapshot")["chats"] if c["id"] == sid)
+        assert latest["completedTurn"] != token and latest["resultSeen"] is False
         assert detail(studio, row=first) == {"stale": True}
         request(tablet, type="assistant_turn", profile="codex", text="assistant-list", nonce="assistant1")
         expect(lambda: any(r.get("profile") == "codex" and r["status"] == "done"
@@ -213,6 +239,7 @@ def check():
             time.sleep(0.25)
             assert line(primary, "revoke")["revoked"]
             waiting.result(3)
+            rejected(tablet, **{**ack, "completedTurn": latest["completedTurn"]})
         print("PASS offline isolation, wait interrupt, host removal and grant revocation during watch")
 
 

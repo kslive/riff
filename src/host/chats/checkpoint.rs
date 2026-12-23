@@ -156,28 +156,61 @@ impl Chats {
     }
 }
 
-#[test]
-fn restart_preserves_more_than_256_conversations_and_releases_slots() {
+#[cfg(test)]
+fn open_fixture(root: &std::path::Path) -> crate::host::Host {
     use crate::host::{Host, Options};
+    let opt = Options {
+        root: root.into(),
+        state: root.into(),
+        panels: None,
+        name: "Test".into(),
+        devices: false,
+        desktop: None,
+        quotas: false,
+        profiles: vec![],
+        scanner: None,
+    };
+    let (mut host, mut codes) = Host::create(opt, "127.0.0.1:6789".parse().unwrap(), 1).unwrap();
+    host.remember([8; 32], &mut codes, false, false).unwrap();
+    host
+}
+
+#[test]
+fn read_receipt_survives_restart_without_changing_the_chat() {
     use serde_json::json;
     let temp = tempfile::tempdir().unwrap();
-    let open = || {
-        let opt = Options {
-            root: temp.path().into(),
-            state: temp.path().into(),
-            panels: None,
-            name: "Test".into(),
-            devices: false,
-            desktop: None,
-            quotas: false,
-            profiles: vec![],
-            scanner: None,
-        };
-        let (mut host, mut codes) =
-            Host::create(opt, "127.0.0.1:6789".parse().unwrap(), 1).unwrap();
-        host.remember([8; 32], &mut codes, false, false).unwrap();
-        host
-    };
+    let host = open_fixture(temp.path());
+    let mut t = Task::default();
+    t.session.id = "chat-reply".into();
+    t.session.status = "done";
+    t.session.last_public = "reply".into();
+    t.session.push("assistant", "reply", false);
+    // A checkpoint from before read sync has no seen field.
+    let old = json!({"nonce":"test-turn","status":"done","result":"reply"});
+    t.receipts.push_back(serde_json::from_value(old).unwrap());
+    let ack = json!({"id":t.session.id,"completedTurn":t.turn_event()});
+    host.chats.0.lock().unwrap().insert(t.session.id.clone(), t);
+    let mut expected = host.chats.list();
+    assert_eq!(expected[0]["resultSeen"], false);
+    // A failed commit must not leave the in-memory snapshot ahead of disk.
+    let path = temp.path().join(".cove-vault/chat-reply");
+    std::fs::create_dir(&path).unwrap();
+    assert!(host.chats.mark_result_seen(&ack).is_err());
+    assert_eq!(host.chats.list(), expected);
+    std::fs::remove_dir(path).unwrap();
+    expected[0]["resultSeen"] = json!(true);
+    assert_eq!(host.chats.mark_result_seen(&ack).unwrap()["seen"], true);
+    drop(host);
+    let host = open_fixture(temp.path());
+    assert_eq!(host.chats.list(), expected);
+    assert_eq!(host.chats.mark_result_seen(&ack).unwrap()["seen"], true);
+}
+
+#[test]
+fn restart_preserves_more_than_256_conversations_and_releases_slots() {
+    use serde_json::json;
+    let temp = tempfile::tempdir().unwrap();
+    let open = || open_fixture(temp.path());
     let host = open();
     for i in 0..300 {
         let mut t = Task::default();

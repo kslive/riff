@@ -85,7 +85,9 @@ try {
       return verifyLimit({ page, click })
     }
     if (process.env.RIFF_UNREAD_CHECK) {
+      const { verifyReadSync } = await import('./unread-sync.mjs')
       const { verifyUnread } = await import('./unread.mjs')
+      await verifyReadSync({ page, bridge, engine })
       return verifyUnread({ page, click })
     }
     if (process.env.RIFF_IMMEDIATE_CHECK) {

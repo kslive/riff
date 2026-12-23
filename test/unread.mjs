@@ -260,6 +260,10 @@ export async function verifyUnread({ page, click, mobile = false }) {
   await viewed(main)
   await page.evaluate(() => window.restoreList())
   assert.equal(await unread(shared), false, 'the list arrived after the visible body')
+  await wait((id) => {
+    const c = ls.runs.find((r) => r.remote === id)
+    return !hostOf(c).snapshot.resultSync || (c.resultSeen && !hostOf(c).pendingReads.has(id))
+  }, shared)
   await turn(shared, 'startup-failed')
   assert.equal(await unread(shared), false)
   await turn(shared, 'notify-partial')

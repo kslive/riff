@@ -618,6 +618,7 @@ impl Host {
                     req,
                 )
             }
+            Some("result_seen") => self.chats.mark_result_seen(req),
             Some("limit_continue") => self.chats.set_limit(req),
             Some("limit_default") => {
                 let _guard = self.checkout.switching.lock().unwrap();

@@ -641,6 +641,7 @@ async function refreshOne(p, scan = false) {
       if (fresh.organization) applyOrg(p, fresh.organization)
       if (Array.isArray(fresh.profiles)) p.profiles = fresh.profiles
       p.offline = p.retrying = false
+      if (!changed) flushResultReads(p)
       if (s.live && pendingFolds.size) for (const f of org(p).folders) flushFolder(p, f)
       p.misses = 0
     } catch (error) {
@@ -1022,6 +1023,7 @@ function liveChats(p, previous) {
       branchType: t.branchType,
       lastPublic: t.lastPublic,
       completedTurn: !r || r.status === 'done' ? t.completedTurn : null,
+      resultSeen: t.resultSeen,
       resumeWaiting: !!t.resumeWaiting,
       nativeWorkers: t.nativeWorkers || [],
       activeCommands: t.activeCommands || [],

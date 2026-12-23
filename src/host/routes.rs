@@ -90,6 +90,7 @@ pub fn allow(v: &Value) -> Result<()> {
             | "chat"
             | "notification_detail"
             | "chat_choice"
+            | "result_seen"
             | "limit_continue"
             | "limit_default"
             | "upload_begin"

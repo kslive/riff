@@ -20,6 +20,7 @@ mod queue;
 mod reference;
 mod transcript;
 mod turn;
+mod unread;
 mod visual;
 mod wake;
 use super::{
@@ -290,13 +291,9 @@ impl Chats {
             .into_iter()
             .map(|t| {
                 let mut row = t.public_session();
-                if t.session.status == "done"
-                    && t.session.parent.is_none()
-                    && !t.terminal_handoff
-                    && !t.session.last_public.trim().is_empty()
-                    && t.receipts.back().is_some_and(|r| r.status == "done")
-                {
+                if let Some(receipt) = t.completed_receipt() {
                     row["completedTurn"] = json!(t.turn_event());
+                    row["resultSeen"] = json!(receipt.seen);
                 }
                 if t.session.status == "error" {
                     // Whitelist the cause, never copy transcript text into the list.
@@ -682,6 +679,7 @@ impl Chats {
             nonce: nonce.into(),
             status: "queued",
             result: String::new(),
+            seen: false,
         });
         if task.receipts.len() > 32 {
             task.receipts.pop_front();

@@ -12,6 +12,8 @@ pub(super) struct Receipt {
     #[serde(deserialize_with = "super::checkpoint::constant")]
     pub status: super::StaticLabel,
     pub result: String,
+    #[serde(default)]
+    pub seen: bool,
 }
 
 pub(super) struct Turn {

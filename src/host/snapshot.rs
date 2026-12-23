@@ -450,7 +450,7 @@ impl Host {
         let inventory = self.snapshots.names(&effective);
         let mut result = json!({
             "power":1,"runsRevision":runs_revision,"progressPaging":true,"choiceSync":true,"chatDelete":true,
-            "folderSync":true,"sessionIds":true,
+            "folderSync":true,"sessionIds":true,"resultSync":true,
             "limitContinueSince":prefs.limit_continue_since,
             "attachmentLimit":workspace::MAX_INPUT,
             "remotes":self.primary.as_ref().filter(|_|!indirect).map(|p|p.list()),
