@@ -94,6 +94,14 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      66: [
+        'Read full answers and keep the Assistant ring moving',
+        [
+          'Progress shows the complete text of each option before you send it. Long choices, recommendations and saved answers wrap in narrow panels. Quick replies grow with the text.',
+          'The Assistant ring keeps moving while you read, including when you collapse the sidebar to icons. It pauses in background windows and respects reduced motion and the setting to turn animations off.',
+          'This update includes the subagent counts by model, photo previews, large HTML reports and compact Codex file citations from 0.1.54. You can update directly from an earlier version.',
+        ],
+      ],
       65: [
         'Subagents by model, photos in chat and large HTML reports',
         [
@@ -449,6 +457,14 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      66: [
+        'Полные ответы в «Прогрессе» и анимация «Ассистента»',
+        [
+          'В «Прогрессе» можно прочитать каждый вариант целиком до отправки. В узкой панели длинные варианты, рекомендации и сохранённые ответы переносятся на новые строки. Кнопки быстрых ответов растут по высоте вместе с текстом.',
+          'Кольцо «Ассистента» продолжает вращаться при чтении, в том числе когда боковая панель свёрнута до значков. В фоновом окне анимация приостанавливается. Настройки уменьшения движения и отключения анимации сохраняются.',
+          'В обновление вошли и изменения 0.1.54 — счётчики субагентов по моделям, просмотр фото в чате, большие HTML-отчёты и короткие ссылки Codex на файлы. С более ранней версии можно обновиться сразу.',
+        ],
+      ],
       65: [
         'Субагенты по моделям, фото в чате и большие HTML-отчёты',
         [

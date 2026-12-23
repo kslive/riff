@@ -4,24 +4,23 @@
 
 Open source · MIT · Apple Silicon and ARM64
 
-## [0.1.54 · Subagents by model, photos in chat and large HTML reports](https://github.com/kslive/riff/releases/tag/v0.1.54)
+## [0.1.55 · Read full answers and keep the Assistant ring moving](https://github.com/kslive/riff/releases/tag/v0.1.55)
 
-**23 December 2026** · Build 65 · Release
+**23 December 2026** · Build 66 · Release
 
 **A lightweight Orca clone with a Rust core.** Chat with coding agents, run commands and review the result in one window.
 
 ![A chat, a radio player preview, terminal test results and a Progress panel.](release/hero.en.png)
 
-- Open Subagents to see the total working or waiting for you. Riff child sessions and built-in helpers have separate counts by model. The list includes helpers that Codex or Claude Code reports inside a child session. A Session label identifies the parent model when the helper’s model is unknown.
-- Preview new photos in drafts, queued messages and sent messages. Open a picture to zoom or browse the other images. Update the Mac running the chat and your viewing device to see saved previews. Older messages keep their file names.
-- Large HTML reports with embedded images open as scrollable pages in Results. Switch to source to read the markup in chunks. Scripts stay disabled.
-- Codex file citations show the file name. When exactly one result in the chat has that name, select it to open the saved copy.
+- Progress shows the complete text of each option before you send it. Long choices, recommendations and saved answers wrap in narrow panels. Quick replies grow with the text.
+- The Assistant ring keeps moving while you read, including when you collapse the sidebar to icons. It pauses in background windows and respects reduced motion and the setting to turn animations off.
+- This update includes the subagent counts by model, photo previews, large HTML reports and compact Codex file citations from 0.1.54. You can update directly from an earlier version.
 
 | Package | Download | Size |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.54/Riff-macOS.zip) | 50.3 MB |
-| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.54/Riff-arm64.apk) | 38.7 MB |
-| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.54/Riff-Server.zip) | 3.7 MB |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.55/Riff-macOS.zip) | 50.3 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.55/Riff-arm64.apk) | 38.7 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.55/Riff-Server.zip) | 3.7 MB |
 
 ### Assistant · What needs my input?
 
@@ -48,7 +47,24 @@ Check for updates in Settings → Management → Riff. The Mac can fetch public 
 
 These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.
 
-[Checksums](https://github.com/kslive/riff/releases/download/v0.1.54/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.54/Riff-Releases.html) · [Explore Riff](../README.md)
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.55/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.55/Riff-Releases.html) · [Explore Riff](../README.md)
+
+## [0.1.54 · Subagents by model, photos in chat and large HTML reports](https://github.com/kslive/riff/releases/tag/v0.1.54)
+
+**23 December 2026** · Build 65 · Release
+
+- Open Subagents to see the total working or waiting for you. Riff child sessions and built-in helpers have separate counts by model. The list includes helpers that Codex or Claude Code reports inside a child session. A Session label identifies the parent model when the helper’s model is unknown.
+- Preview new photos in drafts, queued messages and sent messages. Open a picture to zoom or browse the other images. Update the Mac running the chat and your viewing device to see saved previews. Older messages keep their file names.
+- Large HTML reports with embedded images open as scrollable pages in Results. Switch to source to read the markup in chunks. Scripts stay disabled.
+- Codex file citations show the file name. When exactly one result in the chat has that name, select it to open the saved copy.
+
+| Package | Download | Size |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.54/Riff-macOS.zip) | 50.3 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.54/Riff-arm64.apk) | 38.7 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.54/Riff-Server.zip) | 3.7 MB |
+
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.54/SHA256SUMS)
 
 ## [0.1.53 · Find unread replies in Tasks](https://github.com/kslive/riff/releases/tag/v0.1.53)
 
