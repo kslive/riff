@@ -217,6 +217,29 @@ impl Entry {
 fn read_yaml(home: &Path, file: &str) -> Option<FileModels> {
     serde_yaml_ng::from_reader(owner_file(home, file, false, 1_048_576)?.take(1_048_577)).ok()
 }
+fn extend_omp(home: &Path, file: &str, table: &mut Table) {
+    if let Some(settings) = read_yaml(home, file) {
+        for (provider, items) in settings.providers.into_iter().take(64) {
+            for item in items.models.into_iter().take(96) {
+                item.insert(&provider, table);
+            }
+        }
+    }
+}
+pub(super) fn import_omp(home: &Path, file: &str, profile: &mut Profile) {
+    let path = Path::new(file);
+    if path.file_name().is_none_or(|s| s != "models.yml")
+        || !path
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)))
+    {
+        return;
+    }
+    let mut table = Table::new();
+    extend_omp(home, file, &mut table);
+    table.retain(|name, _| profile.models.contains(name));
+    profile.discovery.local = Arc::new(table);
+}
 fn query(mut cmd: Command, seconds: u64) -> Option<Vec<u8>> {
     let mut file = tempfile::tempfile().ok()?;
     let mut child = cmd
@@ -326,7 +349,6 @@ pub(super) fn populate(home: &Path, profiles: &mut [Profile]) {
     }
     let mut main = Table::new();
     let mut zai = Table::new();
-    let mut station = Table::new();
     let mut claude = Table::new();
     for (family, file, provider, table) in [
         (
@@ -345,22 +367,11 @@ pub(super) fn populate(home: &Path, profiles: &mut [Profile]) {
     for (file, table) in [
         (".omp/agent/models.yml", &mut main),
         (".config/zai/omp/models.yml", &mut zai),
-        (
-            ".local/share/ai-station-local/home/.omp/agent/models.yml",
-            &mut station,
-        ),
     ] {
-        if let Some(settings) = read_yaml(home, file) {
-            for (provider, items) in settings.providers.into_iter().take(64) {
-                for item in items.models.into_iter().take(96) {
-                    item.insert(&provider, table);
-                }
-            }
-        }
+        extend_omp(home, file, table);
     }
     let main = Arc::new(main);
     let zai = Arc::new(zai);
-    let station = Arc::new(station);
     let claude = Arc::new(claude);
     let fresh = Arc::new(OnceLock::new());
     let initial: Vec<String> = profiles
@@ -378,8 +389,6 @@ pub(super) fn populate(home: &Path, profiles: &mut [Profile]) {
             if p.id == "omp" && p.models.is_empty() {
                 p.models = initial.clone();
             }
-        } else if p.id == "omp-station" {
-            p.discovery.local = station.clone();
         } else if p.id == "omp-zai" {
             p.discovery.local = zai.clone();
             for id in zai.keys().rev().filter(|s| s.starts_with("zai/glm-")) {

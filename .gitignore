@@ -29,6 +29,9 @@ private/
 .riff-compute-v1/
 .riff-result-*/
 # Private signing and workspace state
+omp-imports.json
+.config/cove/
+.config/orca-omp/
 apk.pass
 *.pfx
 *.keychain-db

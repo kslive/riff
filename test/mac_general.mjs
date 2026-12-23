@@ -15,7 +15,7 @@ await pilot(process.argv[2] || 'webkit', async ({ page, goto }) => {
     s.popup = ''
     demoMacs.length = 1
     const p = demoMacs[0]
-    p.name = p.defaultName = 'General'
+    p.name = p.defaultName = 'Desktop'
     demos.length = 6
     demos.forEach((v, i) => {
       Object.assign(v, {
@@ -52,7 +52,7 @@ await pilot(process.argv[2] || 'webkit', async ({ page, goto }) => {
         size('.mac-avatar .hardware').width,
       ]
     })
-  const expected = [1, 0, 5, 'General', 'Больше1', 24, '11.5px', 12, '13px', 15]
+  const expected = [1, 0, 5, 'Desktop', 'Больше1', 24, '11.5px', 12, '13px', 15]
   await page.locator('.chat-row').last().hover()
   assert.deepEqual(await geometry(), expected)
   const opts = page.locator('.chat-options').last()

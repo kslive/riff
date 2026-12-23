@@ -64,7 +64,30 @@ fn wrapper(home: &Path, file: &str, n: Option<u8>, actual: &[String]) -> Option<
     let f = owner_file(home, file, false, 1_048_576)?;
     (f.metadata().ok()?.mode() & 0o100 != 0).then_some(args)
 }
-fn station(home: &Path, actual: &[String]) -> Option<Vec<String>> {
+// A provider inventory can supply model ids, but never authorize a command.
+// Custom wrappers must be pinned in a private, user-owned Riff config.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct Import {
+    label: String,
+    command: Vec<String>,
+    models_file: Option<String>,
+}
+
+fn imports(config: &Path) -> BTreeMap<String, Import> {
+    owner_file(config, "omp-imports.json", true, 65_536)
+        .and_then(|f| serde_json::from_reader(f).ok())
+        .unwrap_or_default()
+}
+
+fn python_wrapper(home: &Path, actual: &[String], approved: &Import) -> Option<Vec<String>> {
+    if actual != approved.command
+        || approved.label.trim().is_empty()
+        || approved.label.len() > 80
+        || approved.label.chars().any(char::is_control)
+    {
+        return None;
+    }
     let [python, script] = actual else {
         return None;
     };
@@ -99,11 +122,15 @@ fn station(home: &Path, actual: &[String]) -> Option<Vec<String>> {
     {
         return None;
     }
-    const FILE: &str = ".local/share/ai-station-local/launch.py";
-    if Path::new(script) != home.join(FILE) {
+    let relative = Path::new(script).strip_prefix(home).ok()?;
+    if relative.extension()? != "py"
+        || !relative
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)))
+    {
         return None;
     }
-    owner_file(home, FILE, false, 1_048_576)?;
+    owner_file(home, relative.to_str()?, false, 1_048_576)?;
     Some(actual.to_vec())
 }
 
@@ -180,6 +207,10 @@ fn add(list: &mut Vec<Profile>, id: &str, label: &str, argv: Vec<String>, models
     });
 }
 pub(super) fn discover(home: &Path, list: &mut Vec<Profile>) {
+    discover_from(home, &super::directory(), list)
+}
+
+fn discover_from(home: &Path, config: &Path, list: &mut Vec<Profile>) {
     let Some(file) = owner_file(home, ".config/orca-omp/variants.json", false, 524_288) else {
         return;
     };
@@ -203,17 +234,9 @@ pub(super) fn discover(home: &Path, list: &mut Vec<Profile>) {
             )
         }
     }
+    let approved = imports(config);
     for v in &data.variants {
-        if v.id == "station" && (1..=256).contains(&v.models.len()) {
-            if let Some(argv) = station(home, &v.command) {
-                add(
-                    list,
-                    "omp-station",
-                    "AI Station",
-                    argv,
-                    data.models("station", &v.models),
-                );
-            }
+        if !(1..=256).contains(&v.models.len()) {
             continue;
         }
         let (provider, path, slot, label) = if v.id == "zai" {
@@ -230,11 +253,22 @@ pub(super) fn discover(home: &Path, list: &mut Vec<Profile>) {
                 format!("Claude {n} · OMP"),
             )
         } else {
+            let Some(entry) = approved.get(&v.id) else {
+                continue;
+            };
+            let id = format!("omp-{}", v.id);
+            if !super::journal::id(&v.id) || !super::journal::id(&id) {
+                continue;
+            }
+            if let Some(argv) = python_wrapper(home, &v.command, entry) {
+                let before = list.len();
+                add(list, &id, &entry.label, argv, data.models(&v.id, &v.models));
+                if let (Some(p), Some(file)) = (list.get_mut(before), &entry.models_file) {
+                    super::models::import_omp(home, file, p);
+                }
+            }
             continue;
         };
-        if v.models.is_empty() || v.models.len() > 256 {
-            continue;
-        }
         if let Some(argv) = wrapper(home, path, slot, &v.command) {
             add(
                 list,
@@ -253,25 +287,64 @@ mod tests {
     use serde_json::json;
     use std::{fs, os::unix::fs::PermissionsExt};
     #[test]
-    fn station_only_accepts_existing_launcher_and_known_python() {
+    fn custom_inventory_needs_an_exact_private_approval() {
         let dir = tempfile::tempdir().unwrap();
         let home = dir.path();
-        let script = home.join(".local/share/ai-station-local/launch.py");
-        let mut args = vec![
-            "/usr/bin/python3".to_owned(),
-            script.to_string_lossy().to_string(),
-        ];
-        assert!(station(home, &args).is_none());
-        fs::create_dir_all(script.parent().unwrap()).unwrap();
-        fs::write(&script, "raise RuntimeError('not for discovery')").unwrap();
-        if Path::new("/usr/bin/python3").is_file() {
-            assert!(station(home, &args).is_some());
+        let config = home.join("settings");
+        let inventory = home.join(".config/orca-omp/variants.json");
+        let script = home.join("example/launch.py");
+        let policy = config.join("omp-imports.json");
+        for file in [&policy, &inventory, &script] {
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
         }
-        args[0] = "/bin/sh".into();
-        assert!(station(home, &args).is_none());
-        args[0] = "/usr/bin/python3".into();
-        args.push("-c".into());
-        assert!(station(home, &args).is_none());
+        let args = json!(["/usr/bin/python3", script]);
+        let mut data = json!({"variants":[{"id":"sample","command":args,"models":[
+            {"id":"sample/demo"},{"id":"other/wrong"}
+        ]}]});
+        let read = |data: &serde_json::Value| {
+            fs::write(&inventory, data.to_string()).unwrap();
+            let mut list = Vec::new();
+            discover_from(home, &config, &mut list);
+            list
+        };
+        fs::write(&script, "raise RuntimeError('not for discovery')").unwrap();
+        fs::write(
+            home.join("example/models.yml"),
+            "providers:\n  sample:\n    models:\n      - id: demo\n        contextWindow: 5000\n",
+        )
+        .unwrap();
+        assert!(read(&data).is_empty());
+        fs::write(
+            &policy,
+            json!({"sample":{"label":"Example","command":args,
+                  "modelsFile":"example/models.yml"}})
+            .to_string(),
+        )
+        .unwrap();
+        fs::set_permissions(&policy, fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(read(&data).is_empty());
+        fs::set_permissions(&policy, fs::Permissions::from_mode(0o600)).unwrap();
+        if Path::new("/usr/bin/python3").is_file() {
+            let list = read(&data);
+            assert_eq!(list.len(), 1);
+            assert_eq!(list[0].id, "omp-sample");
+            assert_eq!(list[0].models, ["sample/demo"]);
+            assert_eq!(
+                list[0].discovery.get("sample/demo").unwrap().window,
+                Some(5000)
+            );
+            let public = json!(list).to_string();
+            assert!(!public.contains("launch.py") && !public.contains("models.yml"));
+        }
+        data["variants"][0]["command"] = json!(["/bin/sh", script]);
+        assert!(read(&data).is_empty());
+        data["variants"][0]["command"] = json!(["/usr/bin/python3", script, "-c"]);
+        assert!(read(&data).is_empty());
+        data["variants"][0]["command"] = args;
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o666)).unwrap();
+        assert!(read(&data).is_empty());
+        fs::remove_file(&script).unwrap();
+        assert!(read(&data).is_empty());
     }
     #[test]
     fn only_known_owned_wrappers_and_projected_ids() {

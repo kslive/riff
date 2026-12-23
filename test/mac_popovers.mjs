@@ -21,7 +21,7 @@ await pilot(engine, async ({ page, goto, click, a }) => {
       status: !current ? 'disabled' : latest === current ? 'current' : 'ready',
     })
     demoMacs.forEach((p, i) => {
-      p.name = ['General', 'C', 'U', 'F/R'][i]
+      p.name = ['Desktop', 'A', 'B', 'Q/A'][i]
       p.offline = false
       cliSamples[i] = [
         ...(i === 1 ? [] : [tool('claude', ['2.1.347', '', '2.1.322', '2.1.341'][i], '2.1.348')]),

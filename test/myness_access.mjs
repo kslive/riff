@@ -77,7 +77,7 @@ await pilot(engine, async ({ page, goto, click }) => {
     const p = {
       host: 'build',
       via: 'home',
-      name: 'F/R',
+      name: 'Q/A',
       devices: true,
       snapshot: qa.snapshot(),
       profiles: [{ id: 'codex', label: 'Codex', tools: 'codex', models: ['demo'] }],
@@ -94,7 +94,7 @@ await pilot(engine, async ({ page, goto, click }) => {
   }, mobile)
   const card = page.locator('.my-access')
   await card.waitFor()
-  assert.match(await card.innerText(), /riff-host[\s\S]*F\/R/)
+  assert.match(await card.innerText(), /riff-host[\s\S]*Q\/A/)
   assert.equal(await page.locator('.device-row').count(), 1)
   assert.equal(await page.locator('.show-screen').count(), 0)
   assert.ok(await card.evaluate((el) => el.scrollWidth <= el.clientWidth))
@@ -108,7 +108,7 @@ await pilot(engine, async ({ page, goto, click }) => {
   await click('from-view')
   await click('my-app:a2')
   assert.equal(await page.evaluate(() => qa.app), 'a2')
-  assert.match(await page.locator('#toast').getAttribute('data-text'), /riff-host.*F\/R/)
+  assert.match(await page.locator('#toast').getAttribute('data-text'), /riff-host.*Q\/A/)
   assert.deepEqual(await page.evaluate(() => qa.calls), [])
   await click('my-access')
   await page.evaluate(() => {

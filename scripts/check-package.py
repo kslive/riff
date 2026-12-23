@@ -34,7 +34,9 @@ def check(path: str, data: bytes):
     if any(v in data for v in markers):
         raise SystemExit("Publisher material found in output")
     if re.search(
-        r"(^|/)(?:\.git|\._[^/]*|\.DS_Store|__pycache__|workspace\.sealed|\.cove-vault|apk\.pass|\.env[^/]*)($|/)|\.(?:jks|keystore|p12|pfx|pem|key|sqlite)$",
+        r"(^|/)(?:\.git|\._[^/]*|\.DS_Store|__pycache__|workspace\.sealed|\.cove-vault|"
+        r"omp-imports\.json|profiles\.json|variants\.json|apk\.pass|\.env[^/]*)($|/)|"
+        r"\.(?:jks|keystore|p12|pfx|pem|key|sqlite)$",
         path,
         re.I,
     ):

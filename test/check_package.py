@@ -37,7 +37,10 @@ with tempfile.TemporaryDirectory() as temp:
         str(Path.cwd()).encode("utf-16-le"),
     ]:
         rejected(check, "binary", data)
-    for name in ["config/private.pem", "app/secret.jks", ".env.local", "apk.pass"]:
+    for name in [
+        "config/private.pem", "app/secret.jks", ".env.local", "apk.pass",
+        "app/Resources/omp-imports.json", "profiles.json", "config/variants.json",
+    ]:
         rejected(check, name, b"example")
     apk = BytesIO()
     with zipfile.ZipFile(apk, "w") as z:

@@ -30,7 +30,7 @@ await pilot(process.argv[2] || 'webkit', async ({ page, goto, a, click }) => {
       const ds = ['deepseek-api/deepseek-v4-pro', 'deepseek-api/deepseek-flash']
       const codex = ['gpt-6-astra', 'gpt-6.3-astra']
       const p = demoMacs[0]
-      p.name = 'General'
+      p.name = 'Desktop'
       p.primary = true
       p.profiles = [
         f('codex', 'Codex', codex[0], codex, 'codex', [
