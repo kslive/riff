@@ -44,7 +44,8 @@
   overflow: visible;
 }
 @media (prefers-reduced-motion: no-preference) {
-  #app:not([data-motion='none']) .hub-button .assistant-mark {
+  /* Match the shared action in both the sidebar and the compact rail. */
+  #app:not([data-motion='none']) [data-a='hub-open'] .assistant-mark {
     animation: ring-turn 13s linear infinite;
   }
 }

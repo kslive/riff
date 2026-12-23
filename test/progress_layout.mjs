@@ -411,6 +411,44 @@ await pilot(engine, async ({ page, goto }) => {
   await frame.locator('[data-id="deliverables"][aria-selected="true"]').waitFor()
   await frame.getByText('Сравнение', { exact: false }).first().waitFor()
   assert.equal(await page.evaluate(() => current().messages.length), 4)
+  // A choice can end with the condition that determines whether it is safe
+  // to send. Show the complete label on both surfaces before any click.
+  if (phone) await page.setViewportSize({ width: 320, height: 660 })
+  const label = 'Сверить изменения и сохранить отчёт в проекте. Продолжить только после проверки всех страниц.'
+  await page.evaluate((label) => {
+    const c = current()
+    const at = Date.now()
+    const options = ['Проверить', label, 'Project' + 'x'.repeat(122)]
+    s.rightSize = 280
+    s.ask = false
+    Object.assign(c, {
+      status: 0, progressStatus: 0, failed: false, rev: c.rev + 1, updated: at,
+      questionPending: true, qid: 'Q25', question: 'Как продолжить?', options, answer: '',
+      events: [
+        { type: 'run.start', at, title: 'Проверка', itemLabel: 'Шаг' },
+        { type: 'question.ask', id: 'Q25', at, title: 'Варианты', question: 'Как продолжить?',
+          recommend: 'B', options: options.map((text, i) => ({ letter: 'ABC'[i], label: text })) },
+      ],
+    })
+    draw()
+    sendState(true)
+  }, label)
+  const readable = async (target) => {
+    await target.first().waitFor()
+    assert.ok(await target.evaluateAll((els) => els.every((el) =>
+      el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1 &&
+      el.getBoundingClientRect().right <= innerWidth + 1 && el.getBoundingClientRect().left >= 0,
+    )))
+  }
+  await readable(frame.locator('.quick .qa-label'))
+  await frame.locator('[data-to="question"][data-id="Q25"]').click()
+  await readable(frame.locator('.s-question .opt .name'))
+  const option = frame.locator('.s-question .opt.rec')
+  assert.ok((await option.locator('.name').textContent()).includes(label))
+  assert.equal(await option.locator('[data-act="copy-choice"][data-letter="B"]').count(), 1)
+  assert.equal(await option.locator('[data-act="send-choice"][data-letter="B"]').count(), 1)
+  await frame.locator('[data-act="send-own"]').scrollIntoViewIfNeeded()
+  assert.ok(await pane.evaluate(() => document.scrollingElement.scrollWidth <= innerWidth))
   console.log(
     'PASS',
     engine,

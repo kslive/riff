@@ -100,13 +100,13 @@ function initNative() {
     const motion = () => {
       clearTimeout(rest)
       const quiet = !windowActive || document.hidden
+      document.documentElement.classList.toggle('riff-background', quiet)
       document.documentElement.classList.toggle('riff-rest', quiet)
       if (!quiet) rest = setTimeout(() => document.documentElement.classList.add('riff-rest'), 10000)
     }
     window.riffKeyWindow = (active) => {
       if (windowActive === active) return
       windowActive = active
-      document.documentElement.classList.toggle('riff-background', !active)
       motion()
       queuePoll()
       if (active) {

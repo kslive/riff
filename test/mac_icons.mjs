@@ -35,8 +35,25 @@ await pilot(engine, async ({ page, goto }) => {
       .first()
       .dispatchEvent('contextmenu')
   const ring = page.locator('.hub-button .assistant-mark')
+  const railRing = page.locator('.rail [data-a="hub-open"] .assistant-mark')
+  const ringState = (mark) => mark.evaluate((el) => {
+    const { animationName, animationPlayState } = getComputedStyle(el)
+    return [animationName, animationPlayState]
+  })
   assert.equal(await ring.locator('ellipse').count(), 19)
   assert.equal(await ring.evaluate((el) => getComputedStyle(el).animationName), 'ring-turn')
+  await press('left')
+  assert.deepEqual(await ringState(railRing), ['ring-turn', 'running'])
+  // Reading for ten seconds pauses the dense icon lists, but the only
+  // Assistant shortcut in a foreground window should still be moving.
+  await page.evaluate(() => document.documentElement.classList.add('riff-rest'))
+  assert.deepEqual(await ringState(railRing), ['ring-turn', 'running'])
+  await page.evaluate(() => window.riffKeyWindow(false))
+  assert.deepEqual(await ringState(railRing), ['ring-turn', 'paused'])
+  await page.evaluate(() => window.riffKeyWindow(true))
+  assert.deepEqual(await ringState(railRing), ['ring-turn', 'running'])
+  await press('left')
+  assert.deepEqual(await ringState(ring), ['ring-turn', 'running'])
   for (const key of ['float', 'pulse', 'spin', 'none']) {
     await menu()
     await press('motion:' + key)
@@ -48,6 +65,9 @@ await pilot(engine, async ({ page, goto }) => {
     )
     assert.equal(anim[2], 'none')
   }
+  await press('left')
+  assert.equal((await ringState(railRing))[0], 'none')
+  await press('left')
   await goto('dark')
   assert((await animations()).every((n) => n === 'none'))
   await menu('hub-open')
@@ -65,6 +85,9 @@ await pilot(engine, async ({ page, goto }) => {
   assert.equal(await page.locator('#app').getAttribute('data-motion'), 'signature')
   await page.emulateMedia({ reducedMotion: 'reduce' })
   assert((await animations()).every((n) => n === 'none'))
+  await press('left')
+  assert.equal((await ringState(railRing))[0], 'none')
+  await press('left')
   await page.evaluate(() => {
     current().context = { used: 86808, window: 258400, estimated: true }
     draw()

@@ -14,6 +14,35 @@
   display: block;
   margin-top: 2px;
 }
+/* Choices must be readable before sending, including the recommendation
+   at the end of a long label. Keep the compact clamp on unrelated lists. */
+.s-question .row.wrap-lines :is(.name, .line),
+.quick .qa-label {
+  display: block;
+  min-width: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  overflow: visible;
+  text-overflow: clip;
+  -webkit-line-clamp: none;
+}
+.s-question .row.opt .chip {
+  height: auto;
+  min-height: 18px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.quick .qa {
+  min-height: 26px;
+  height: auto;
+  padding-block: 5px;
+  text-align: left;
+}
+[data-mac] .quick .qa {
+  min-height: 23px;
+  height: auto;
+  padding-block: 4px;
+}
 /* The window also scrolls the header and the history. Keep even a
    temporarily narrow meter inside its own box during a resize. */
 .meter[role='progressbar'] {
