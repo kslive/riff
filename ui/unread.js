@@ -170,6 +170,7 @@ function scheduleResultRead() {
     recordResultRead(p, c.remote, c.completedTurn)
     saveSeenResults(p)
     flushResultReads(p)
+    if (unread) uiTree.patch($('.nav-tools'), leftShortcuts())
     if (tree?.querySelector('.unread-result')) uiTree.patch(tree, macs().map(macList).join(''))
   })
 }

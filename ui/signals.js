@@ -39,6 +39,10 @@ function runSignal(p = activeMac()) {
   const text = [value, word, ...(c.questionPending && !ask ? [tr("Ждёт ответа")] : []), ...(ask && stuck ? [tr("Застряло")] : [])].filter(Boolean).join(' · ')
   return { state, pct, value, text, stuck }
 }
+// Review is a board lane. Keep the completed chat and its progress intact.
+function taskLane(c) {
+  return c.completedTurn && unreadResult(c, hostOf(c)) ? 2 : c.status
+}
 function taskSignal() {
   const total = [0, 0, 0, 0]
   for (const c of chats())
@@ -47,7 +51,7 @@ function taskSignal() {
         ? 3
         : c.permission || workersOf(c).some((m) => m.status === 0 || m.permission)
           ? 0
-          : c.status
+          : taskLane(c)
       if (lane < 3 || c.failed) total[lane]++
     }
   const words = [tr("Ждут ответа"), tr("В работе"), tr("К проверке"), tr("Ошибки")]

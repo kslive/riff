@@ -128,6 +128,24 @@ export async function verifyUnread({ page, click, mobile = false }) {
   await sidebar()
   await chat(main).locator('.unread-result').waitFor()
   console.log('PASS baseline, same reply text, other Mac, folded folder, Mac and reload')
+  await click('toggle:tasks')
+  const board = page.frameLocator('#plugslot iframe')
+  if (mobile) {
+    // Narrow boards use either tabs or a single expanded column.
+    const tab = board.locator('[data-lane="review"]')
+    const strip = board.locator('.lane-review.collapsed [data-lane-toggle="review"]')
+    await board.locator('[data-lane="review"], .lane-review').first().waitFor()
+    if (await tab.isVisible()) await tab.click()
+    else if (await strip.isVisible()) await strip.click()
+  }
+  const review = board.locator('.lane-review .tcard[data-details$=".chat-main"]')
+  await review.waitFor()
+  assert.equal(await board.locator('.lane-done .tcard[data-details$=".chat-main"]').count(), 0)
+  assert.equal(await board.locator('.lane-review .tcard[data-details$=".chat-shared"]').count(), 0)
+  await review.locator('.c-title').click()
+  const openChat = board.locator('.dcard [data-act="open"]')
+  await openChat.waitFor()
+  assert.equal(await unread(main), true)
   // Hold the body after the user picks a row, then deliver it in the background.
   await page.evaluate(() => {
     const original = rpc
@@ -141,7 +159,7 @@ export async function verifyUnread({ page, click, mobile = false }) {
       return response
     }
   })
-  await chat(main).click()
+  await openChat.click()
   await wait(() => !!window.releasePage)
   assert.equal(await unread(main), true)
   await page.evaluate((mobile) => {
@@ -159,6 +177,8 @@ export async function verifyUnread({ page, click, mobile = false }) {
     } else window.riffKeyWindow(true)
   }, mobile)
   await viewed(main)
+  assert.equal(await page.evaluate(() => taskSignal().total[2]), 0)
+  console.log('PASS Tasks keeps the reply in Review through card details until the chat is visible')
   await sidebar()
   assert.equal(await chat(main).locator('.unread-result').count(), 0)
   await chat(shared).click()
