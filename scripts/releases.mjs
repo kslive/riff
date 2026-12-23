@@ -94,6 +94,14 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      64: [
+        'Find unread replies in Tasks',
+        [
+          'Chats with a green dot stay in Review until you open the chat and see the latest reply. You can browse the board and inspect a card without marking the reply as read.',
+          'Reading a reply on one paired device clears the dot and moves the card to Done on the others. If you lose your connection, Riff syncs when you reconnect. A delayed read never clears a newer reply.',
+          'Update the devices you use, the primary Mac and the Mac running the chat. Open any replies you read before the update once more to clear their dots on other devices.',
+        ],
+      ],
       62: [
         'Scroll through long HTML reports in Riff',
         [
@@ -432,6 +440,14 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      64: [
+        'Непрочитанные ответы в «Задачах»',
+        [
+          'Чаты с зелёной точкой остаются в колонке «Проверить», пока ты не откроешь чат и не увидишь последний ответ. Просмотр доски и карточки не снимает отметку.',
+          'Когда ты читаешь ответ на одном устройстве, на остальных исчезает точка и карточка переходит в «Готово». После обрыва связи Riff синхронизирует отметки при следующем подключении. Запоздалая отметка не скроет новый ответ.',
+          'Обнови свои устройства, основной Мак и Мак с чатом. Если на другом устройстве осталась точка у ответа, прочитанного до обновления, открой этот ответ ещё раз.',
+        ],
+      ],
       62: [
         'Прокрутка длинных HTML-отчётов во вкладке Riff',
         [
