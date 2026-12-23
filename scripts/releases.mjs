@@ -94,6 +94,14 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      62: [
+        'Scroll through long HTML reports in Riff',
+        [
+          'On Mac, the mouse wheel and trackpad now scroll the full HTML report inside its tab. You can keep Progress open alongside it.',
+          'We fixed how Riff covers the preview during loading. The report stays isolated, and its scripts remain disabled.',
+          'This release includes the Progress estimates and Claude Code improvements from 0.1.51. For the scrolling fix, update the client that displays the report.',
+        ],
+      ],
       61: [
         'Keep chats running when the Mac changes IP address',
         [
@@ -424,6 +432,14 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      62: [
+        'Прокрутка длинных HTML-отчётов во вкладке Riff',
+        [
+          'На Маке длинный HTML-отчёт можно прокрутить до конца колёсиком мыши или трекпадом. Панель «Прогресс» можно оставить открытой рядом.',
+          'Исправили показ страницы во время загрузки. Отчёт по-прежнему открывается изолированно, выполнение скриптов отключено.',
+          'В выпуск вошли оценки времени в «Прогрессе» и улучшения Claude Code из 0.1.51. Для исправления прокрутки достаточно обновить клиент, в котором открыт отчёт.',
+        ],
+      ],
       61: [
         'Чаты продолжают работать при смене IP на Маке',
         [

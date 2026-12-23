@@ -4,27 +4,23 @@
 
 Open source · MIT · Apple Silicon and ARM64
 
-## [0.1.51 · Keep chats running when the Mac changes IP address](https://github.com/kslive/riff/releases/tag/v0.1.51)
+## [0.1.52 · Scroll through long HTML reports in Riff](https://github.com/kslive/riff/releases/tag/v0.1.52)
 
-**23 December 2026** · Build 61 · Release
+**23 December 2026** · Build 62 · Release
 
 **A lightweight Orca clone with a Rust core.** Chat with coding agents, run commands and review the result in one window.
 
 ![A chat, a radio player preview, terminal test results and a Progress panel.](release/hero.en.png)
 
-- When your router assigns a new address to the selected Wi-Fi or Ethernet interface, local tasks keep running. Paired devices can reconnect without pairing again. Create a fresh QR code if an invitation was open during the change.
-- On Mac and Android, you can let Riff resume a paused chat once the provider confirms a quota reset. Choose this for one pause or for future pauses across all agents on that Mac.
-- Claude Code displays the available model versions and account limits. Sending a follow-up during a reply preserves the session, and Riff keeps listening for background results.
-- Copy a Riff session ID from the chat menu to let another agent on the same Mac read the conversation. A dot beside a finished chat marks a result you haven’t viewed yet.
-- Progress shows time to finish and total work separately when steps overlap. Estimates stay visible in long plans. Claude Code gets a reminder to check the plan during long stretches of tool use. A plan now holds up to 256 steps.
-- Shift+Enter sends multiline messages without moving the draft. Notifications focus on the main chat. You can turn on short summaries.
-- Update Riff Server on additional Macs for the agent, networking and build scheduling fixes. Custom Python launchers for OMP now use the local omp-imports.json file.
+- On Mac, the mouse wheel and trackpad now scroll the full HTML report inside its tab. You can keep Progress open alongside it.
+- We fixed how Riff covers the preview during loading. The report stays isolated, and its scripts remain disabled.
+- This release includes the Progress estimates and Claude Code improvements from 0.1.51. For the scrolling fix, update the client that displays the report.
 
 | Package | Download | Size |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.51/Riff-macOS.zip) | 49.8 MB |
-| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.51/Riff-arm64.apk) | 38.7 MB |
-| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.51/Riff-Server.zip) | 3.5 MB |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.52/Riff-macOS.zip) | 49.8 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.52/Riff-arm64.apk) | 38.7 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.52/Riff-Server.zip) | 3.5 MB |
 
 ### Assistant · What needs my input?
 
@@ -51,7 +47,27 @@ Check for updates in Settings → Management → Riff. The Mac can fetch public 
 
 These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.
 
-[Checksums](https://github.com/kslive/riff/releases/download/v0.1.51/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.51/Riff-Releases.html) · [Explore Riff](../README.md)
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.52/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.52/Riff-Releases.html) · [Explore Riff](../README.md)
+
+## [0.1.51 · Keep chats running when the Mac changes IP address](https://github.com/kslive/riff/releases/tag/v0.1.51)
+
+**23 December 2026** · Build 61 · Release
+
+- When your router assigns a new address to the selected Wi-Fi or Ethernet interface, local tasks keep running. Paired devices can reconnect without pairing again. Create a fresh QR code if an invitation was open during the change.
+- On Mac and Android, you can let Riff resume a paused chat once the provider confirms a quota reset. Choose this for one pause or for future pauses across all agents on that Mac.
+- Claude Code displays the available model versions and account limits. Sending a follow-up during a reply preserves the session, and Riff keeps listening for background results.
+- Copy a Riff session ID from the chat menu to let another agent on the same Mac read the conversation. A dot beside a finished chat marks a result you haven’t viewed yet.
+- Progress shows time to finish and total work separately when steps overlap. Estimates stay visible in long plans. Claude Code gets a reminder to check the plan during long stretches of tool use. A plan now holds up to 256 steps.
+- Shift+Enter sends multiline messages without moving the draft. Notifications focus on the main chat. You can turn on short summaries.
+- Update Riff Server on additional Macs for the agent, networking and build scheduling fixes. Custom Python launchers for OMP now use the local omp-imports.json file.
+
+| Package | Download | Size |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.51/Riff-macOS.zip) | 49.8 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.51/Riff-arm64.apk) | 38.7 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.51/Riff-Server.zip) | 3.5 MB |
+
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.51/SHA256SUMS)
 
 ## [0.1.41 · The message box follows the Android keyboard](https://github.com/kslive/riff/releases/tag/v0.1.41)
 
