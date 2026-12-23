@@ -94,6 +94,15 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      68: [
+        'Built-in skills, subagents and file cards',
+        [
+          'The Mac running your task provides 24 built-in skills. New and existing chats can use instructions for the current phase without any setup.',
+          'Progress shows host operations and when they were last confirmed. If an agent skips planning, Riff can start a provisional plan from observed work. The agent still needs to verify the result.',
+          'Chat lists active and recent subagents. A thinking indicator appears when the provider reports that phase. Expand a public summary if one is available. Sent archives and documents appear as file cards.',
+          'Expanded details show the original text and output of new commands across all profiles, including any keys or passwords they contain. Check before sharing a screenshot or copying output. Previously masked text cannot be recovered.',
+        ],
+      ],
       67: [
         'Keep your place when resizing a Mac chat',
         [
@@ -465,6 +474,15 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      68: [
+        'Встроенные навыки, субагенты и карточки файлов',
+        [
+          'В Riff встроены 24 навыка. На Маке, где идёт работа, агент получает инструкции для текущего этапа. Они доступны и в существующих чатах после обновления, без ручной настройки.',
+          '«Прогресс» показывает операции хоста и время последнего подтверждения. Если агент пропустил создание плана, Riff соберёт предварительный план из наблюдаемых действий. Проверку результата агент отмечает отдельно.',
+          'В чате видны работающие и недавние субагенты. Если провайдер сообщает о размышлении, Riff показывает этот этап. При наличии публичной сводки её можно раскрыть. Отправленные документы и архивы получили отдельные карточки.',
+          'В деталях новых команд видны исходный текст и вывод для всех профилей. Ключи и пароли в этом выводе тоже видны. Проверь содержимое перед копированием и отправкой снимка экрана. Ранее скрытые данные не восстанавливаются.',
+        ],
+      ],
       67: [
         'Чат на Маке сохраняет место чтения при изменении размера окна',
         [

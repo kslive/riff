@@ -4,23 +4,24 @@
 
 Open source · MIT · Apple Silicon and ARM64
 
-## [0.1.56 · Keep your place when resizing a Mac chat](https://github.com/kslive/riff/releases/tag/v0.1.56)
+## [0.1.57 · Built-in skills, subagents and file cards](https://github.com/kslive/riff/releases/tag/v0.1.57)
 
-**23 December 2026** · Build 67 · Release
+**23 December 2026** · Build 68 · Release
 
 **A lightweight Orca clone with a Rust core.** Chat with coding agents, run commands and review the result in one window.
 
 ![A chat, a radio player preview, terminal test results and a Progress panel.](release/hero.en.png)
 
-- Riff resizes the conversation and restores its scroll position together. This addresses an empty chat area after widening a window, including when the sidebar shows only icons.
-- If you are following a live reply, its latest text stays in view. If you scroll back, Riff keeps the passage or table row you were reading in view while new text arrives.
-- Dragging a side panel reflows the visible messages without rebuilding the conversation history on every frame. Update the Mac where you read the chat.
+- The Mac running your task provides 24 built-in skills. New and existing chats can use instructions for the current phase without any setup.
+- Progress shows host operations and when they were last confirmed. If an agent skips planning, Riff can start a provisional plan from observed work. The agent still needs to verify the result.
+- Chat lists active and recent subagents. A thinking indicator appears when the provider reports that phase. Expand a public summary if one is available. Sent archives and documents appear as file cards.
+- Expanded details show the original text and output of new commands across all profiles, including any keys or passwords they contain. Check before sharing a screenshot or copying output. Previously masked text cannot be recovered.
 
 | Package | Download | Size |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.56/Riff-macOS.zip) | 50.3 MB |
-| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.56/Riff-arm64.apk) | 38.7 MB |
-| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.56/Riff-Server.zip) | 3.7 MB |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.57/Riff-macOS.zip) | 50.5 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.57/Riff-arm64.apk) | 38.8 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.57/Riff-Server.zip) | 3.8 MB |
 
 ### Assistant · What needs my input?
 
@@ -47,7 +48,23 @@ Check for updates in Settings → Management → Riff. The Mac can fetch public 
 
 These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.
 
-[Checksums](https://github.com/kslive/riff/releases/download/v0.1.56/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.56/Riff-Releases.html) · [Explore Riff](../README.md)
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.57/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.57/Riff-Releases.html) · [Explore Riff](../README.md)
+
+## [0.1.56 · Keep your place when resizing a Mac chat](https://github.com/kslive/riff/releases/tag/v0.1.56)
+
+**23 December 2026** · Build 67 · Release
+
+- Riff resizes the conversation and restores its scroll position together. This addresses an empty chat area after widening a window, including when the sidebar shows only icons.
+- If you are following a live reply, its latest text stays in view. If you scroll back, Riff keeps the passage or table row you were reading in view while new text arrives.
+- Dragging a side panel reflows the visible messages without rebuilding the conversation history on every frame. Update the Mac where you read the chat.
+
+| Package | Download | Size |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.56/Riff-macOS.zip) | 50.3 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.56/Riff-arm64.apk) | 38.7 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.56/Riff-Server.zip) | 3.7 MB |
+
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.56/SHA256SUMS)
 
 ## [0.1.55 · Read full answers and keep the Assistant ring moving](https://github.com/kslive/riff/releases/tag/v0.1.55)
 
