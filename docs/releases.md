@@ -4,23 +4,24 @@
 
 Open source · MIT · Apple Silicon and ARM64
 
-## [0.1.53 · Find unread replies in Tasks](https://github.com/kslive/riff/releases/tag/v0.1.53)
+## [0.1.54 · Subagents by model, photos in chat and large HTML reports](https://github.com/kslive/riff/releases/tag/v0.1.54)
 
-**23 December 2026** · Build 64 · Release
+**23 December 2026** · Build 65 · Release
 
 **A lightweight Orca clone with a Rust core.** Chat with coding agents, run commands and review the result in one window.
 
 ![A chat, a radio player preview, terminal test results and a Progress panel.](release/hero.en.png)
 
-- Chats with a green dot stay in Review until you open the chat and see the latest reply. You can browse the board and inspect a card without marking the reply as read.
-- Reading a reply on one paired device clears the dot and moves the card to Done on the others. If you lose your connection, Riff syncs when you reconnect. A delayed read never clears a newer reply.
-- Update the devices you use, the primary Mac and the Mac running the chat. Open any replies you read before the update once more to clear their dots on other devices.
+- Open Subagents to see the total working or waiting for you. Riff child sessions and built-in helpers have separate counts by model. The list includes helpers that Codex or Claude Code reports inside a child session. A Session label identifies the parent model when the helper’s model is unknown.
+- Preview new photos in drafts, queued messages and sent messages. Open a picture to zoom or browse the other images. Update the Mac running the chat and your viewing device to see saved previews. Older messages keep their file names.
+- Large HTML reports with embedded images open as scrollable pages in Results. Switch to source to read the markup in chunks. Scripts stay disabled.
+- Codex file citations show the file name. When exactly one result in the chat has that name, select it to open the saved copy.
 
 | Package | Download | Size |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.53/Riff-macOS.zip) | 49.8 MB |
-| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.53/Riff-arm64.apk) | 38.7 MB |
-| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.53/Riff-Server.zip) | 3.5 MB |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.54/Riff-macOS.zip) | 50.3 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.54/Riff-arm64.apk) | 38.7 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.54/Riff-Server.zip) | 3.7 MB |
 
 ### Assistant · What needs my input?
 
@@ -47,7 +48,23 @@ Check for updates in Settings → Management → Riff. The Mac can fetch public 
 
 These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.
 
-[Checksums](https://github.com/kslive/riff/releases/download/v0.1.53/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.53/Riff-Releases.html) · [Explore Riff](../README.md)
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.54/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.54/Riff-Releases.html) · [Explore Riff](../README.md)
+
+## [0.1.53 · Find unread replies in Tasks](https://github.com/kslive/riff/releases/tag/v0.1.53)
+
+**23 December 2026** · Build 64 · Release
+
+- Chats with a green dot stay in Review until you open the chat and see the latest reply. You can browse the board and inspect a card without marking the reply as read.
+- Reading a reply on one paired device clears the dot and moves the card to Done on the others. If you lose your connection, Riff syncs when you reconnect. A delayed read never clears a newer reply.
+- Update the devices you use, the primary Mac and the Mac running the chat. Open any replies you read before the update once more to clear their dots on other devices.
+
+| Package | Download | Size |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.53/Riff-macOS.zip) | 49.8 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.53/Riff-arm64.apk) | 38.7 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.53/Riff-Server.zip) | 3.5 MB |
+
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.53/SHA256SUMS)
 
 ## [0.1.52 · Scroll through long HTML reports in Riff](https://github.com/kslive/riff/releases/tag/v0.1.52)
 

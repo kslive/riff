@@ -94,6 +94,15 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      65: [
+        'Subagents by model, photos in chat and large HTML reports',
+        [
+          'Open Subagents to see the total working or waiting for you. Riff child sessions and built-in helpers have separate counts by model. The list includes helpers that Codex or Claude Code reports inside a child session. A Session label identifies the parent model when the helper’s model is unknown.',
+          'Preview new photos in drafts, queued messages and sent messages. Open a picture to zoom or browse the other images. Update the Mac running the chat and your viewing device to see saved previews. Older messages keep their file names.',
+          'Large HTML reports with embedded images open as scrollable pages in Results. Switch to source to read the markup in chunks. Scripts stay disabled.',
+          'Codex file citations show the file name. When exactly one result in the chat has that name, select it to open the saved copy.',
+        ],
+      ],
       64: [
         'Find unread replies in Tasks',
         [
@@ -440,6 +449,15 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      65: [
+        'Субагенты по моделям, фото в чате и большие HTML-отчёты',
+        [
+          'В меню «Субагенты» видно, сколько помощников работает или ждёт ответа. У дочерних сессий Riff и встроенных помощников свои счётчики по моделям. В список входят и помощники, о которых Codex или Claude Code сообщили из дочерней сессии. Если модель помощника неизвестна, пометка «Сессия» указывает на модель родителя.',
+          'Новые фото видны в черновике, очереди и переписке. Нажми на снимок, чтобы увеличить его или пролистать другие фото. Для сохранённых миниатюр обнови Мак с чатом и устройство, с которого читаешь переписку. В старых сообщениях останутся имена файлов.',
+          'Большие HTML-отчёты со встроенными картинками открываются в «Результатах» как страницы с прокруткой. Исходный код можно смотреть по частям. Скрипты остаются отключены.',
+          'В ссылках Codex на файлы видно только имя. Если в чате есть ровно один результат с таким именем, по нажатию откроется сохранённая копия.',
+        ],
+      ],
       64: [
         'Непрочитанные ответы в «Задачах»',
         [
