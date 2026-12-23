@@ -245,7 +245,7 @@ function geometry() {
     sizeTerminal()
   }
 }
-function draw() {
+function draw(resizing = false) {
   syncPowerVisibility()
   if (edition === 'design') {
     document.body.classList.toggle('mac-mode', macLayout())
@@ -265,7 +265,7 @@ function draw() {
   const room = s.assistant ? 'assistant-' + assistantRoom()?.key : s.id
   const entering = !s.assistant && !!s.id && s.enterChat === s.id
   s.enterChat = ''
-  const before = entering ? { room, bottom: true } : savePosition()
+  const before = entering ? { room, bottom: true } : savePosition($('.transcript'), desktop())
   document.documentElement.classList.toggle('dark', s.dark)
   document.documentElement.style.colorScheme = s.dark ? 'dark' : 'light'
   if (desktop() && ls.dark !== s.dark) {
@@ -297,9 +297,10 @@ function draw() {
   app.style.setProperty('--zoom', s.scale)
   if (macLayout()) app.style.setProperty('--chat-size', Math.round(s.scale * 12) + 'px')
   else app.style.removeProperty('--chat-size')
-  $('#shell').dataset.current = s.id
+  const shell = $('#shell')
+  shell.dataset.current = s.id
   uiTree.patch(
-    $('#shell'),
+    shell,
     s.live && !ls.peers.length && !s.assistant && !s.terminal && !s.panel
       ? welcomeStart(updateSlot)
       : `${l.left ? sidebar() + '<div class="resize l-grip" data-drag="left" role="separator"></div>' : l.rail ? focusRail() : ''}
@@ -309,8 +310,18 @@ function draw() {
   paintUpdateBanner()
   if (s.voice || assistantState.listening) animateVoice()
   const real = $('.real-thread')
+  if (desktop()) {
+    // Keep the Mac chat at its last painted size until savePosition has
+    // read it. Otherwise WebKit wraps the old rows and clamps scrollTop
+    // before the resize event, then wraps them again as the rails change.
+    shell.style.width = real ? l.w + 'px' : ''
+    shell.style.height = real ? app.clientHeight + 'px' : ''
+  }
   if (real && c) {
-    paintMessages(real, c, before)
+    // Resizing an existing thread only reflows it. Do not parse the
+    // whole history window again for each pixel dragged.
+    if (!resizing || !desktop() || entering || real.__chat !== c.id || !real.firstElementChild)
+      paintMessages(real, c, before)
     updateJobs(c)
   }
   overlay()

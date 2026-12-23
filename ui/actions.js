@@ -720,7 +720,10 @@ function start() {
       ),
     )
     const layout = getLayout()
+    const view = $('.real-thread')?.parentElement
+    const position = view && savePosition(view, desktop())
     app.style.setProperty(left ? '--lw' : '--rw', (left ? layout.lw : layout.rw) + 'px')
+    if (view) restorePosition(view, position, current())
     geometry()
   })
   for (const key of ['pointerup', 'pointercancel', 'lostpointercapture'])
@@ -760,20 +763,26 @@ function start() {
     }
     swipe = null
   })
-  let previous = width()
+  const resizeSurface = () => {
+    sizeSurface()
+    const shell = $('#shell')
+    if (
+      Number(app.dataset.renderedWidth) === width() &&
+      (!shell.style.height || shell.clientHeight === app.clientHeight)
+    ) {
+      positionPopup()
+      geometry()
+      return
+    }
+    if (!small() && getLayout().left) s.nav = false
+    draw(true)
+  }
   window.addEventListener('resize', () => {
+    // Apply the new pane size and scroll offset in the same WebKit
+    // update, including when an inactive Mac window has no frame ticks.
+    if (desktop()) return resizeSurface()
     cancelAnimationFrame(viewportTimer)
-    viewportTimer = requestAnimationFrame(() => {
-      sizeSurface()
-      if (previous === width()) {
-        positionPopup()
-        geometry()
-        return
-      }
-      previous = width()
-      if (!small() && getLayout().left) s.nav = false
-      draw()
-    })
+    viewportTimer = requestAnimationFrame(resizeSurface)
   })
   document.addEventListener(
     'toggle',

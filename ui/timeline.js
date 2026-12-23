@@ -11,7 +11,67 @@ function atThreadEnd(view) {
   const sel = window.getSelection()
   return !sel || sel.isCollapsed || !view.contains(sel.anchorNode)
 }
-function savePosition(view = $('.transcript')) {
+function firstVisible(count, top, box) {
+  let lo = 0,
+    hi = count
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (box(mid).bottom <= top) lo = mid + 1
+    else hi = mid
+  }
+  return lo
+}
+function firstVisibleRow(rows, top) {
+  return firstVisible(rows.length, top, (i) => rows[i].getBoundingClientRect())
+}
+// Keep the same character throughout a drag. Repeatedly choosing the
+// first word on a newly wrapped line walks backwards through the text.
+const reflowLines = new WeakMap()
+function readingLine(node, top, scroll) {
+  if (!node.matches('.formatted,.bubble')) return
+  const held = reflowLines.get(node)
+  if (held?.scroll === scroll && node.contains(held.target)) return held
+  const block = node.children[firstVisibleRow(node.children, top)] || node
+  const rows = block.classList.contains('answer-table') && block.querySelector('table')?.rows
+  const row = rows && rows[firstVisibleRow(rows, top)]
+  if (row) return { target: row, offset: row.getBoundingClientRect().top - top }
+  if (!block.matches('p,.bubble')) return { target: block, offset: block.getBoundingClientRect().top - top }
+  // The old column can be entirely outside a newly narrowed window.
+  // Search by height, including inline Markdown and split text nodes.
+  // Keep the text node and offset since moving a pane resets live Ranges.
+  let target = block
+  const range = document.createRange()
+  while (target?.nodeType === Node.ELEMENT_NODE && target.firstChild) {
+    const children = target.childNodes
+    const index = children.length === 1
+      ? 0
+      : firstVisible(children.length, top, (i) => {
+          range.selectNodeContents(children[i])
+          return range.getBoundingClientRect()
+        })
+    target = children[index]
+  }
+  if (target?.nodeType !== Node.TEXT_NODE) return
+  const at = firstVisible(target.length, top, (i) => {
+    range.setStart(target, i)
+    range.collapse(true)
+    return range.getBoundingClientRect()
+  })
+  range.setStart(target, at)
+  range.collapse(true)
+  const box = range.getBoundingClientRect()
+  if (box.height) return { target, at, offset: box.top - top }
+}
+function readingBox(node, line) {
+  if (!line || !node.contains(line.target)) return
+  if (line.at == null) return line.target.getBoundingClientRect()
+  if (line.at > line.target.length) return
+  const range = document.createRange()
+  range.setStart(line.target, line.at)
+  range.collapse(true)
+  return range.getBoundingClientRect()
+}
+function savePosition(view = $('.transcript'), reflow = false) {
   if (!view) return null
   const editing = document.activeElement
   const typing =
@@ -25,23 +85,20 @@ function savePosition(view = $('.transcript')) {
     const wrap = view.getBoundingClientRect()
     const children = view.querySelector('.real-thread')?.children
     if (children?.length) {
-      let lo = 0,
-        hi = children.length
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1
-        if (children[mid].getBoundingClientRect().bottom <= wrap.top) lo = mid + 1
-        else hi = mid
-      }
+      let lo = firstVisibleRow(children, wrap.top)
       // At the upper edge the loading notice may be the first visible
       // element. Groups can also change their key as pages join.
       for (; lo < children.length; lo++) {
         const node = children[lo]
         if (!node.dataset.msg) continue
-        const offset = node.getBoundingClientRect().top - wrap.top
+        const rect = node.getBoundingClientRect()
+        const offset = rect.top - wrap.top
         if (!pos.node) {
           pos.node = node
           pos.msg = node.dataset.msg
           pos.offset = offset
+          if (reflow && offset < 0 && rect.bottom > wrap.top)
+            pos.line = readingLine(node, wrap.top, pos.top)
         } else {
           pos.next = { msg: node.dataset.msg, offset }
           break
@@ -68,10 +125,16 @@ function restorePosition(view, pos, c) {
         offset = pos.next.offset
       }
     }
-    if (node) top = view.scrollTop + node.getBoundingClientRect().top - view.getBoundingClientRect().top - offset
+    if (node) {
+      const box = readingBox(node, pos.line)
+      const y = box?.height ? box.top - pos.line.offset : node.getBoundingClientRect().top - offset
+      top = view.scrollTop + y - view.getBoundingClientRect().top
+    }
   }
   const bounded = Math.max(0, Math.min(top, view.scrollHeight - view.clientHeight))
   if (Math.abs(view.scrollTop - bounded) > 1) view.scrollTop = bounded
+  if (same && pos.line && top === bounded)
+    reflowLines.set(pos.node, { ...pos.line, scroll: view.scrollTop })
   updateJump(view)
 }
 function updateJump(view) {

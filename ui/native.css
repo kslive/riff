@@ -343,6 +343,14 @@
   gap: 10px;
   min-height: 100%;
 }
+/* Use the size of the rendered Mac pane even while the next window
+   size is pending. A viewport-relative inset moves the reading anchor. */
+.mac-mode .main:has(> .transcript > .real-thread) {
+  container-type: size;
+}
+.mac-mode .real-thread {
+  padding-top: clamp(18px, 2.5cqh, 28px);
+}
 .real-thread .bubble {
   margin: 0 0 0 auto;
 }
