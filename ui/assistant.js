@@ -301,6 +301,9 @@ function assistantPermission() {
 }
 function assistantTimeline(p, r, h) {
   reconcileOutgoing(r, h)
+  const prune = pruneOnOverflow(() =>
+    (h.messages || []).filter(m => m.role === 'assistant').map(m => answers.visibleAnswer(m.text)),
+  )
   const jobs = h.jobs || [],
     shown = new Set()
   let content = ''
@@ -316,7 +319,7 @@ function assistantTimeline(p, r, h) {
     }
     content +=
       m.role === 'assistant'
-        ? agentText(answers.visibleAnswer(m.text))
+        ? agentText(answers.visibleAnswer(m.text), undefined, prune)
         : `<div class="${m.role === 'user' ? 'bubble' : 'agent-text'}">${esc(m.text)}</div>`
     if (m.role === 'user' && m.nonce)
       jobs.forEach((v, i) => {

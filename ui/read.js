@@ -1,6 +1,25 @@
 const markupCache = new Map()
 let markupSize = 0
-function agentText(text, c) {
+function markupFits(size) {
+  return markupCache.size < historyRows && markupSize + size <= 750000
+}
+// A sequential scan must not evict the next answer it is about to read.
+// Only collect the window's keys on pressure, once per paint. If the window
+// itself exceeds the budget, render the excess without displacing its peers.
+function pruneOnOverflow(visibleTexts) {
+  let pruned = false
+  return () => {
+    if (pruned) return
+    pruned = true
+    const visible = new Set(visibleTexts())
+    for (const [text, markup] of markupCache) {
+      if (visible.has(text)) continue
+      markupSize -= text.length + markup.length
+      markupCache.delete(text)
+    }
+  }
+}
+function agentText(text, c, prune) {
   if (!text) return ''
   if (text.includes(':codex-file-citation{'))
     return '<div class="agent-text formatted">' + answers.render(text, resultList(c)) + '</div>'
@@ -8,15 +27,14 @@ function agentText(text, c) {
   if (!markup) {
     markup = '<div class="agent-text formatted">' + answers.render(text) + '</div>'
     const size = markup.length + text.length
-    if (size < 260000) {
-      while (markupCache.size >= 96 || markupSize + size > 750000) {
-        const key = markupCache.keys().next().value
-        markupSize -= key.length + markupCache.get(key).length
-        markupCache.delete(key)
-      }
-      markupCache.set(text, markup)
-      markupSize += size
+    if (size >= 260000) return markup
+    if (!markupFits(size)) {
+      // A stream delta has no view of its peers. Only a full paint can evict.
+      prune?.()
+      if (!markupFits(size)) return markup
     }
+    markupCache.set(text, markup)
+    markupSize += size
   }
   return markup
 }
