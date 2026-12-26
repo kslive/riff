@@ -63,6 +63,9 @@ public final class MainActivity extends Activity {
         root.requestApplyInsets();
         applyColors(initialDark);
         WebSettings settings=web.getSettings();
+        // The entire app shares this WebView. Viewers handle their own zoom.
+        settings.setSupportZoom(false);
+        settings.setBuiltInZoomControls(false);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);

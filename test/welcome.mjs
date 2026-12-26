@@ -121,6 +121,30 @@ await pilot(engine, async ({ page, goto, a, click }) => {
       assert.equal(await page.locator('#join-code').inputValue(), '')
     }
   }
+  if (!desktopOnly && engine === 'chromium') {
+    // Both clients load the same native page. A positive control catches an
+    // ignored gesture as well as an accidental zoom lock on other clients.
+    const touch = await page.context().newCDPSession(page)
+    await touch.send('Emulation.setDeviceMetricsOverride', {
+      width: 393, height: 860, deviceScaleFactor: 2.75, mobile: true,
+    })
+    await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 })
+    const pinch = async (mac) => {
+      await goto(mac ? 'desktop' : '', 'native')
+      if (mac) await page.evaluate(() => window.coveHostStarted())
+      await page.locator('.intro').waitFor()
+      assert.equal(await page.evaluate(() => visualViewport.scale), 1)
+      await touch.send('Input.synthesizePinchGesture', {
+        x: 196, y: 350, scaleFactor: 2, gestureSourceType: 'touch',
+      })
+      return page.evaluate(() => visualViewport.scale)
+    }
+    assert.ok((await pinch(true)) > 1, 'control page did not receive the pinch')
+    assert.equal(await pinch(false), 1, 'pinch zoomed the Android shell')
+    await click('menu:settings')
+    await page.locator('.preferences').waitFor()
+    await touch.detach()
+  }
   console.log(
     engine,
     desktopOnly

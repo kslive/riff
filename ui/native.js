@@ -54,6 +54,8 @@ let windowActive = true
 function initNative() {
   document.body.classList.toggle('android-mode', android())
   document.body.classList.toggle('mac-mode', desktop())
+  // Keep the Android shell at device width, including after a resize on a foldable.
+  if (android()) $('meta[name="viewport"]').content += ', minimum-scale=1, maximum-scale=1'
   if (desktop() || edition === 'design') {
     s.leftSize = fromStore('left', 224)
     s.rightSize = fromStore('right', 312)
