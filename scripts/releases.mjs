@@ -94,6 +94,15 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      72: [
+        'Kimi background replies and longer messages',
+        [
+          'With Kimi Code 2.11.0, a background command can finish after the first reply. Riff now shows the follow-up in the same chat without waiting for another message.',
+          'If Kimi says it is busy before accepting a message, Riff waits and tries again. If delivery is uncertain, Riff shows the problem and leaves the decision to you.',
+          'You can send or edit up to 128 KiB of UTF-8 text in a message. For longer text, attach a file.',
+          'Update Riff or Riff Server on the Mac that runs Kimi. Updating the Android client alone leaves the Mac unchanged.',
+        ],
+      ],
       71: [
         'Faster chat and Progress replies, stable scrolling and subagent access',
         [
@@ -500,6 +509,15 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      72: [
+        'Фоновые ответы Kimi и длинные сообщения',
+        [
+          'В Kimi Code 2.11.0 фоновая команда может закончиться после первого ответа. Теперь продолжение появляется в том же чате, даже если ты больше ничего не пишешь.',
+          'Если Kimi сообщил, что занят и не принял сообщение, Riff подождёт и повторит отправку. Если неизвестно, дошло ли сообщение, Riff покажет ошибку и оставит решение за тобой.',
+          'В сообщениях и при правке очереди можно использовать до 128 КиБ текста в UTF-8. Более длинный текст можно прикрепить файлом.',
+          'Обнови Riff или Riff Server на том Маке, где работает Kimi. Обновление Android само по себе не меняет версию на Маке.',
+        ],
+      ],
       71: [
         'Быстрая отправка в чате и «Прогрессе», плавная прокрутка и права субагентов',
         [

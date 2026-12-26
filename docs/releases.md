@@ -4,24 +4,24 @@
 
 Open source · MIT · Apple Silicon and ARM64
 
-## [0.1.60 · Faster chat and Progress replies, stable scrolling and subagent access](https://github.com/kslive/riff/releases/tag/v0.1.60)
+## [0.1.61 · Kimi background replies and longer messages](https://github.com/kslive/riff/releases/tag/v0.1.61)
 
-**26 December 2026** · Build 71 · Release
+**26 December 2026** · Build 72 · Release
 
 **A lightweight Orca clone with a Rust core.** Chat with coding agents, run commands and review the result in one window.
 
 ![A chat, a radio player preview, terminal test results and a Progress panel.](release/hero.en.png)
 
-- Sent text stays readable. As soon as the Mac confirms a message or an answer in Progress, you can move on while the chat list refreshes. Android reserves capacity for these actions even during downloads.
-- A background command appears as a floating button. Starting or finishing a command keeps your reading position and the message field in place.
-- New Riff subagents in the same project inherit the main agent’s access mode across profiles, including full access. A profile that cannot use that mode asks for permission. Model and speed settings stay specific to each profile.
-- Update the device you chat on and the Mac running the agent. Check the main agent’s access mode before delegating.
+- With Kimi Code 2.11.0, a background command can finish after the first reply. Riff now shows the follow-up in the same chat without waiting for another message.
+- If Kimi says it is busy before accepting a message, Riff waits and tries again. If delivery is uncertain, Riff shows the problem and leaves the decision to you.
+- You can send or edit up to 128 KiB of UTF-8 text in a message. For longer text, attach a file.
+- Update Riff or Riff Server on the Mac that runs Kimi. Updating the Android client alone leaves the Mac unchanged.
 
 | Package | Download | Size |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.60/Riff-macOS.zip) | 50.5 MB |
-| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.60/Riff-arm64.apk) | 38.8 MB |
-| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.60/Riff-Server.zip) | 3.8 MB |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.61/Riff-macOS.zip) | 50.6 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.61/Riff-arm64.apk) | 38.8 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.61/Riff-Server.zip) | 3.8 MB |
 
 ### Assistant · What needs my input?
 
@@ -48,7 +48,24 @@ Check for updates in Settings → Management → Riff. The Mac can fetch public 
 
 These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.
 
-[Checksums](https://github.com/kslive/riff/releases/download/v0.1.60/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.60/Riff-Releases.html) · [Explore Riff](../README.md)
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.61/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.61/Riff-Releases.html) · [Explore Riff](../README.md)
+
+## [0.1.60 · Faster chat and Progress replies, stable scrolling and subagent access](https://github.com/kslive/riff/releases/tag/v0.1.60)
+
+**26 December 2026** · Build 71 · Release
+
+- Sent text stays readable. As soon as the Mac confirms a message or an answer in Progress, you can move on while the chat list refreshes. Android reserves capacity for these actions even during downloads.
+- A background command appears as a floating button. Starting or finishing a command keeps your reading position and the message field in place.
+- New Riff subagents in the same project inherit the main agent’s access mode across profiles, including full access. A profile that cannot use that mode asks for permission. Model and speed settings stay specific to each profile.
+- Update the device you chat on and the Mac running the agent. Check the main agent’s access mode before delegating.
+
+| Package | Download | Size |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.60/Riff-macOS.zip) | 50.5 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.60/Riff-arm64.apk) | 38.8 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.60/Riff-Server.zip) | 3.8 MB |
+
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.60/SHA256SUMS)
 
 ## [0.1.59 · Stable interface scale on Android](https://github.com/kslive/riff/releases/tag/v0.1.59)
 
