@@ -260,6 +260,9 @@ function permissionButton(c) {
 }
 function permissionChoices(c) {
   const driver = driverFor(profileOf(c))
+  const inheritance = !s.live || hostOf(c)?.snapshot?.workerAccessSync
+    ? tr("Субагенты в этом проекте наследуют выбранный режим. Если профиль его не поддерживает, он запросит разрешение.")
+    : tr("Режим действует и для субагентов с тем же профилем в этом проекте.")
   const detail = (k) => {
     if (k === 'auto' && driver === 'kimi')
       return tr("Обычные действия автоматически, важные — с подтверждением")
@@ -271,7 +274,7 @@ function permissionChoices(c) {
   }
   return (
     `<header><b class="grow">${tr("Разрешения")}</b>${hint(c.provider)}</header>` +
-    (c.parent || c.plan ? '' : `<div class="line policy"><small>${tr("Режим действует и для субагентов с тем же профилем в этом проекте.")}</small></div>`) +
+    (c.parent || c.plan ? '' : `<div class="line policy"><small>${inheritance}</small></div>`) +
     permissionModes(c)
       .map((k) =>
         act(

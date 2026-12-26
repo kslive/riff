@@ -459,11 +459,11 @@ impl Chats {
                 })
                 .map(|p| {
                     let mut row = json!(p);
+                    row["permissionMode"] = json!(owner.session.worker_mode(options, p));
                     if p.id == owner.session.profile {
                         row["model"] = json!(owner.session.model);
                         row["effort"] = json!(owner.session.effort);
                         row["serviceTier"] = json!(owner.session.service_tier);
-                        row["permissionMode"] = json!(owner.session.permission_mode);
                     }
                     row
                 })

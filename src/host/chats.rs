@@ -157,6 +157,17 @@ pub struct Session {
     requests: VecDeque<String>,
 }
 impl Session {
+    // Both discovery and dispatch use the live coordinator grant. Profiles
+    // without an exact match keep asking, including on hosts without a shell.
+    fn worker_mode(&self, options: &Options, profile: &Profile) -> &str {
+        let mode = self.permission_mode.as_str();
+        if profile.permissions(options).contains(&mode) {
+            mode
+        } else {
+            "ask"
+        }
+    }
+
     // Let clients replace the local bubble even when another device sends
     // identical text or the server normalizes an attachment's filename.
     fn push_user(&mut self, turn: &Turn) {
@@ -494,14 +505,10 @@ impl Chats {
                 worker_slots(&all, agent_capacity()) > 0,
                 "No free slots on this Mac. Check worker_list before retrying."
             );
-            // Only the host can propagate a live grant. worker_start has no
-            // permission argument. A different profile keeps its own boundary.
-            let mode = root.session.permission_mode.as_str();
-            if root.session.profile == profile.id
-                && root.session.cwd == cwd
-                && profile.permissions(opt).contains(&mode)
-            {
-                turn.permission_mode = mode.to_owned();
+            // Only the host can propagate the active turn's project access.
+            // worker_start cannot supply or override a permission mode.
+            if root.session.cwd == cwd {
+                turn.permission_mode = root.session.worker_mode(opt, profile).to_owned();
             }
         }
         ensure!(!journal::deleted(&base.state, id)?, "Chat was deleted");

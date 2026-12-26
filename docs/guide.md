@@ -106,7 +106,9 @@ In **Progress → Results**, even large HTML reports with embedded pictures open
 
 In a long conversation, **Progress** shows the current steps while earlier activity loads from the Mac running the chat. If an earlier version rejected an update with `journal is full`, update Riff on that Mac and ask the agent to verify the results and record the missing changes in the same plan. Saved reports and file numbers stay in place.
 
-You can answer a question later while independent work continues. Steps that need your decision or an explicit permission can still wait. When you request parallel work, subagents in the same project and profile inherit the active model, reasoning effort, speed and supported access mode. Another profile uses its own settings.
+You can answer a question later while independent work continues. Steps that need your decision or an explicit permission can still wait.
+
+New Riff subagents in this project inherit the main agent’s current access mode, including **Full access** if the Mac and the selected profile support it. An unsupported mode falls back to **Ask**. Check the shield menu before delegating. The same profile also inherits the model, reasoning effort and speed. Other profiles keep their own model settings.
 
 Open **Subagents** to see how many helpers are working or waiting for you. **Riff** lists separate child sessions. **Built-in** lists helpers reported by Codex and Claude Code, including those started inside a child session. Each section shows counts by model. A **Session** label identifies the parent model when the provider omits the helper’s model. Only Riff child sessions have an individual stop button here.
 

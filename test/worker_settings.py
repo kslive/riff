@@ -39,8 +39,13 @@ def check(p):
     profile = next(r for r in info["profiles"] if r["id"] == "codex")
     for item in (profile, info["coordinator"]):
         assert all(item[k] == v for k, v in expected.items()), item
-    for target in ["codex", "other"]:
-        task = ("child/" + mode) if target == "codex" else "other/ask"
+    for target in ["codex", "other", "kimi", "omp"]:
+        effective = "ask" if target == "omp" and mode == "auto" else mode
+        profile = next(r for r in info["profiles"] if r["id"] == target)
+        assert profile.get("permissionMode") == effective, (target, mode, profile)
+        task = ("child/" if target == "codex" else "other/") + effective
+        if target == "omp" and effective == "full-access":
+            task = "read"
         # extra client fields must never override host authority
         value = tool("worker_start", profile=target, nonce=target + "-" + mode,
                      task=task, permissionMode="full-access", model="demo/base", effort="medium")
@@ -56,8 +61,16 @@ def check(p):
         if target == "codex":
             assert all(row[k] == v for k, v in expected.items()), row
             assert result["latest"] == "verified-" + mode
+        elif target == "other":
+            assert row["permissionMode"] == mode and result["latest"] == "isolated"
         else:
-            assert row["permissionMode"] == "ask" and result["latest"] == "isolated"
+            assert row["permissionMode"] == effective, row
+            # Confirm Kimi's actual ACP configuration and exercise a real
+            # OMP read permission with the existing isolated ACP fixture.
+            expected_mode = "default"
+            if target == "kimi":
+                expected_mode = {"full-access": "auto", "auto": "yolo", "ask": "default"}[mode]
+            assert result["latest"] == expected_mode + "-1", result
     return "checked-" + mode
 
 
@@ -94,6 +107,9 @@ def run():
         argv = [sys.executable, str(Path(__file__).resolve()), "serve"]
         profiles = [dict(id=name, tools="codex", label=name, model="demo/base", argv=argv)
                     for name in ("codex", "other")]
+        profiles.extend(dict(id=name, label=name, tools=name,
+                             argv=[sys.executable, str(Path(__file__).with_name("acp_access.py").resolve()), name])
+                        for name in ("kimi", "omp"))
         _, env, codes = machine(stack, root, profiles=profiles, extra=["--terminal"])
         models = [dict(slug="demo/base", supported_reasoning_levels=["medium"],
                        default_reasoning_level="medium"),
@@ -103,6 +119,7 @@ def run():
         path.parent.mkdir(exist_ok=True)
         path.write_text(json.dumps(dict(models=models)))
         a, b = [link(stack, env, c)[0] for c in codes]
+        assert request(a, type="snapshot")["workerAccessSync"] is True
         for mode in ("full-access", "auto", "ask"):
             sid = "chat-owner-" + mode
             request(a, type="turn", id=sid, text="parent/" + mode, profile="codex",
@@ -113,7 +130,7 @@ def run():
             finally:
                 if (root / "trace").is_file():
                     raise AssertionError((root / "trace").read_text())
-            print("PASS", mode, "same-profile inheritance, independent account stays scoped")
+            print("PASS", mode, "worker access across profiles, model isolation, Kimi mode and OMP fallback")
 
 
 if __name__ == "__main__":

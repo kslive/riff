@@ -296,6 +296,7 @@
   "Разрешать правки": "Allow edits",
   "Полный доступ": "Full access",
   "Режим действует и для субагентов с тем же профилем в этом проекте.": "This mode also applies to subagents using the same profile in this project.",
+  "Субагенты в этом проекте наследуют выбранный режим. Если профиль его не поддерживает, он запросит разрешение.": "Subagents in this project inherit the selected access mode. Profiles that do not support it will ask for permission.",
   "Обычные действия автоматически, важные — с подтверждением": "Run routine actions automatically, confirm sensitive actions",
   "Kimi · без запросов, с учётом запретов профиля": "Kimi · no prompts, respects profile restrictions",
   "Файлы, команды и сеть без подтверждения. Остальные действия — по запросу": "Files, commands and network without asking. Other actions still require approval.",
