@@ -448,6 +448,12 @@
 #jobs:empty {
   display: none;
 }
+/* A terminal may keep running after the reply ends. With no status row
+   available, straddle the input border and leave the final line readable. */
+.transcript:not(:has(.working-note)) + .compose-wrap > .jump-latest[hidden] + #jobs {
+  bottom: calc(100% - 18px);
+  --job-height: 20px;
+}
 @container (max-width: 560px) {
   .jump-latest:not([hidden]) + #jobs summary > span {
     display: none;
@@ -475,7 +481,7 @@
   gap: 7px;
   list-style: none;
   padding: 0 10px;
-  height: 26px;
+  height: var(--job-height, 26px);
   cursor: pointer;
   background: var(--card);
   border-radius: 14px;
@@ -498,6 +504,7 @@
   color: var(--amber);
 }
 .job-list summary > .icon:last-child {
+  order: 2;
   color: var(--soft);
   transition: transform 0.18s ease;
 }

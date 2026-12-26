@@ -83,6 +83,21 @@ await pilot(engine, async ({ page, goto }) => {
       view.scrollTop = view.scrollHeight
       updateJump(view)
       const finished = !$('.job-list') && gap() === normal
+      // An independent terminal can still be active after the agent finishes.
+      c.working = false
+      c.status = 3
+      liveMessages(c)
+      view.scrollTop = view.scrollHeight
+      updateJump(view)
+      const last = () => $('.real-thread > :last-child').getBoundingClientRect().bottom
+      const end = last()
+      set(long)
+      const chip = $('.job-list summary').getBoundingClientRect()
+      const readable = end === last() && chip.top >= end && chip.bottom <= $('#draft').getBoundingClientRect().top
+      set()
+      c.working = true
+      c.status = 1
+      liveMessages(c)
       const rpcBefore = rpc
       const t = {
         chatId: c.id,
@@ -129,6 +144,7 @@ await pilot(engine, async ({ page, goto }) => {
           fixed: [shown, removed].every((sample) => sample.every((v, i) => v === before[i])),
           fits,
           anchor,
+          readable,
           flashes,
           jumps,
           changes,
@@ -154,6 +170,7 @@ await pilot(engine, async ({ page, goto }) => {
       fixed: true,
       fits: true,
       anchor: true,
+      readable: true,
       flashes: 0,
       jumps: 0,
       changes: 0,
