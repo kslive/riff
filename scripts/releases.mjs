@@ -94,6 +94,15 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      71: [
+        'Faster chat and Progress replies, stable scrolling and subagent access',
+        [
+          'Sent text stays readable. As soon as the Mac confirms a message or an answer in Progress, you can move on while the chat list refreshes. Android reserves capacity for these actions even during downloads.',
+          'A background command appears as a floating button. Starting or finishing a command keeps your reading position and the message field in place.',
+          'New Riff subagents in the same project inherit the main agent’s access mode across profiles, including full access. A profile that cannot use that mode asks for permission. Model and speed settings stay specific to each profile.',
+          'Update the device you chat on and the Mac running the agent. Check the main agent’s access mode before delegating.',
+        ],
+      ],
       70: [
         'Stable interface scale on Android',
         [
@@ -491,6 +500,15 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      71: [
+        'Быстрая отправка в чате и «Прогрессе», плавная прокрутка и права субагентов',
+        [
+          'Текст сообщения больше не сереет. Сразу после подтверждения с Мака можно писать дальше. Ответ в «Прогрессе» тоже виден сразу, пока обновляется список чатов. На Android для отправки выделены отдельные потоки.',
+          'Кнопка фоновой команды появляется поверх чата. При запуске и завершении команды переписка и поле ввода остаются на месте.',
+          'Новые субагенты Riff в том же проекте наследуют режим доступа главного агента, в том числе полный доступ, даже с другим профилем. Если профиль не поддерживает этот режим, он запросит разрешение. Модель и скорость у каждого профиля свои.',
+          'Обнови устройство, на котором читаешь чат, и Мак, на котором работает агент. Перед делегированием проверь режим доступа главного агента.',
+        ],
+      ],
       70: [
         'Масштаб интерфейса на Android',
         [

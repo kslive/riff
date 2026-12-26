@@ -4,23 +4,24 @@
 
 Открытый код · MIT · Apple Silicon и ARM64
 
-## [0.1.59 · Масштаб интерфейса на Android](https://github.com/kslive/riff/releases/tag/v0.1.59)
+## [0.1.60 · Быстрая отправка в чате и «Прогрессе», плавная прокрутка и права субагентов](https://github.com/kslive/riff/releases/tag/v0.1.60)
 
-**26 декабря 2026 г.** · Сборка 70 · Релиз
+**26 декабря 2026 г.** · Сборка 71 · Релиз
 
 **Лёгкий клон Orca с ядром на Rust.** Общайся с агентами, запускай команды и проверяй результат в одном окне.
 
 ![Чат, макет плеера, результаты тестов в терминале и панель прогресса.](release/hero.ru.png)
 
-- При сведении и разведении пальцев чат, кнопки и поле ввода сохраняют обычный размер. Это работает и после поворота телефона.
-- Фотографии по-прежнему можно увеличивать в просмотрщике, а размер текста в чате менять в настройках.
-- Установи обновление Android поверх текущей версии. Приложение для Мака содержит тот же подписанный APK для подключённых телефонов.
+- Текст сообщения больше не сереет. Сразу после подтверждения с Мака можно писать дальше. Ответ в «Прогрессе» тоже виден сразу, пока обновляется список чатов. На Android для отправки выделены отдельные потоки.
+- Кнопка фоновой команды появляется поверх чата. При запуске и завершении команды переписка и поле ввода остаются на месте.
+- Новые субагенты Riff в том же проекте наследуют режим доступа главного агента, в том числе полный доступ, даже с другим профилем. Если профиль не поддерживает этот режим, он запросит разрешение. Модель и скорость у каждого профиля свои.
+- Обнови устройство, на котором читаешь чат, и Мак, на котором работает агент. Перед делегированием проверь режим доступа главного агента.
 
 | Пакет | Скачать | Размер |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.59/Riff-macOS.zip) | 50,5 МБ |
-| Android · Телефон или планшет · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.59/Riff-arm64.apk) | 38,8 МБ |
-| Riff Server · Фоновый сервер · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.59/Riff-Server.zip) | 3,8 МБ |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.60/Riff-macOS.zip) | 50,5 МБ |
+| Android · Телефон или планшет · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.60/Riff-arm64.apk) | 38,8 МБ |
+| Riff Server · Фоновый сервер · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.60/Riff-Server.zip) | 3,8 МБ |
 
 ### Ассистент · Где нужен мой ответ?
 
@@ -47,7 +48,23 @@ Riff использует системные WebKit и Android WebView. В об�
 
 На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».
 
-[Контрольные суммы](https://github.com/kslive/riff/releases/download/v0.1.59/SHA256SUMS) · [Руководство](guide.ru.md) · [Обновление и OTA](updates.ru.md) · [Страница релизов для скачивания](https://github.com/kslive/riff/releases/download/v0.1.59/Riff-Releases.html) · [Знакомство с Riff](../README.ru.md)
+[Контрольные суммы](https://github.com/kslive/riff/releases/download/v0.1.60/SHA256SUMS) · [Руководство](guide.ru.md) · [Обновление и OTA](updates.ru.md) · [Страница релизов для скачивания](https://github.com/kslive/riff/releases/download/v0.1.60/Riff-Releases.html) · [Знакомство с Riff](../README.ru.md)
+
+## [0.1.59 · Масштаб интерфейса на Android](https://github.com/kslive/riff/releases/tag/v0.1.59)
+
+**26 декабря 2026 г.** · Сборка 70 · Релиз
+
+- При сведении и разведении пальцев чат, кнопки и поле ввода сохраняют обычный размер. Это работает и после поворота телефона.
+- Фотографии по-прежнему можно увеличивать в просмотрщике, а размер текста в чате менять в настройках.
+- Установи обновление Android поверх текущей версии. Приложение для Мака содержит тот же подписанный APK для подключённых телефонов.
+
+| Пакет | Скачать | Размер |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.59/Riff-macOS.zip) | 50,5 МБ |
+| Android · Телефон или планшет · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.59/Riff-arm64.apk) | 38,8 МБ |
+| Riff Server · Фоновый сервер · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.59/Riff-Server.zip) | 3,8 МБ |
+
+[Контрольные суммы](https://github.com/kslive/riff/releases/download/v0.1.59/SHA256SUMS)
 
 ## [0.1.58 · Раскрываемые сводки и прокрутка списка субагентов](https://github.com/kslive/riff/releases/tag/v0.1.58)
 
