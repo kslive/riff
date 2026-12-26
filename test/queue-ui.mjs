@@ -14,6 +14,10 @@ export async function verifyQueue({ page, draft, click, wait, send, reply, engin
   const ready = () =>
     wait(() => current()?.delivery?.active && current()?.working && !current()?.submitting)
   const idle = () => wait(() => !current()?.working && !current()?.submitting && !current()?.queued)
+  // The composer is usable as soon as the Mac acknowledges a turn. Editing
+  // and steering apply only to queue rows returned by the transcript.
+  const editable = () => wait(() => !current().submitting && current().queueItems?.length &&
+    !current().outgoing?.some((item) => item.queued))
   const key = async () => {
     await draft.press('Meta+Enter')
     await idle()
@@ -24,7 +28,7 @@ export async function verifyQueue({ page, draft, click, wait, send, reply, engin
   await reply('working')
   await send('Проверь, как открывается файл на втором Маке')
   await rows.first().waitFor()
-  await wait(() => !current().submitting)
+  await editable()
   assert.match(await box.innerText(), /В очереди/)
   assert.match(await box.innerText(), /Отправить сейчас/)
   assert.match(await box.innerText(), /⌘Enter/)
@@ -79,7 +83,7 @@ export async function verifyQueue({ page, draft, click, wait, send, reply, engin
   await wait(() => !current().submitting)
   await send('второе')
   await rows.nth(1).waitFor()
-  await wait(() => !current().submitting)
+  await editable()
   assert.equal(await wrap.getByText('Отправить сейчас', { exact: true }).count(), 1)
   await rows.first().locator('.queue-preview').click()
   assert.equal(await rows.first().locator('.queue-preview').getAttribute('aria-expanded'), 'true')
@@ -146,7 +150,7 @@ export async function verifyQueue({ page, draft, click, wait, send, reply, engin
   await ready()
   await send('продолжай')
   await rows.first().waitFor()
-  await wait(() => !current().submitting)
+  await editable()
   assert.match(await box.innerText(), /Прервать и отправить/)
   await rows.first().locator('.queue-now').click()
   await reply('ok-продолжай')

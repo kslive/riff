@@ -11,7 +11,6 @@ import android.widget.*;
 import org.json.JSONObject;
 import java.io.*;
 import java.util.ArrayList;
-import java.util.concurrent.*;
 
 public final class MainActivity extends Activity {
     static { System.loadLibrary("cove_core"); }
@@ -22,7 +21,7 @@ public final class MainActivity extends Activity {
     private static final int INSTALL_ACCESS=5;
     private int installReply;
     static native boolean loadNative(String data);
-    private final ExecutorService background = Executors.newFixedThreadPool(4);
+    private final BridgeDispatch calls = new BridgeDispatch();
     private WebView web;
     private Nearby nearby;
     private final AlertControls alerts = new AlertControls(this);
@@ -191,7 +190,7 @@ public final class MainActivity extends Activity {
                 runOnUiThread(()->openWebLink(id,message));
                 return;
             }
-            background.submit(()->{
+            calls.submit(message,()->{
                 if(message.startsWith("{\"op\":\"file_")){
                     try{
                         String response=exports.process(new JSONObject(message));
@@ -272,7 +271,7 @@ public final class MainActivity extends Activity {
             catch(RuntimeException e){pendingPackage=null;updateError(id,localized(R.string.install_permission));}
             return;
         }
-        background.submit(()->{
+        calls.background.submit(()->{
             try{
                 AppUpdate.submit(this,info);
                 evaluate("window.coveReply("+id+",'{\"data\":true}')");
@@ -307,7 +306,7 @@ public final class MainActivity extends Activity {
                     chooser=null;
                     receiver.onReceiveValue(null);
                     if(result==RESULT_OK)notice(localized(R.string.picker_unreadable));
-                }else background.execute(()->{
+                }else calls.background.execute(()->{
                     android.net.Uri[] files=new android.net.Uri[selected.size()];
                     for(int i=0;i<files.length;i++)files[i]=PickedPhotos.readable(getApplicationContext(),selected.get(i));
                     runOnUiThread(()->{
@@ -348,7 +347,7 @@ public final class MainActivity extends Activity {
     @Override protected void onPause(){microphone.visible(false);alerts.visible(false);nearby.release(this);super.onPause();web.onPause();}
     @Override protected void onResume(){super.onResume();web.onResume();nearby.acquire(this);alerts.visible(true);microphone.visible(true);}
     @Override protected void onDestroy(){
-        nearby.release(this);background.shutdownNow();
+        nearby.release(this);calls.close();
         if(chooser!=null){chooser.onReceiveValue(null);chooser=null;}
         web.removeJavascriptInterface("CoveAndroid");
         web.destroy();

@@ -93,6 +93,10 @@ export async function verifyAndroid({ page, a, click, goto }) {
     return verifySessionID({ page, click, mobile: true })
   }
   if (process.env.RIFF_PHOTO_CHECK) return verifyPhotos({ page, click, mobile: true })
+  if (process.env.RIFF_DELIVERY_CHECK) {
+    const { verifyDelivery } = await import('./delivery.mjs')
+    return verifyDelivery({ page, click })
+  }
   if (process.env.RIFF_SEND_CHECK) {
     const { verifyInstantSend } = await import('./instant-send.mjs')
     return verifyInstantSend({ page, click })

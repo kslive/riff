@@ -103,6 +103,10 @@ try {
       return verifyFolders({ page, bridge, engine })
     }
     if (process.env.RIFF_PHOTO_CHECK) return verifyPhotos({ page, click })
+    if (process.env.RIFF_DELIVERY_CHECK) {
+      const { verifyDelivery } = await import('./delivery.mjs')
+      return verifyDelivery({ page, click })
+    }
     if (process.env.RIFF_SEND_CHECK) {
       const { verifyInstantSend } = await import('./instant-send.mjs')
       return verifyInstantSend({ page, click })

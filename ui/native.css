@@ -356,8 +356,22 @@
 .real-thread .bubble {
   margin: 0 0 0 auto;
 }
-.bubble.outgoing {
-  color: var(--soft);
+.bubble.outgoing[aria-busy] {
+  position: relative;
+}
+.bubble.outgoing[aria-busy]::after {
+  content: '';
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 5px;
+  height: 5px;
+  border: 1px solid var(--soft);
+  border-radius: 50%;
+  animation: pending-send 0s 350ms backwards;
+}
+@keyframes pending-send {
+  from { opacity: 0 }
 }
 .outgoing-recover {
   display: flex;

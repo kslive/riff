@@ -10,6 +10,7 @@ import { applyGeometry } from './ui/orca-ui.ts'
 import { newerSeen, WHATS_NEW } from './whats-new.ts'
 import {
   PAGE,
+  answerKey,
   renderScreen,
   screenKey,
   type DashboardNone,
@@ -54,7 +55,7 @@ const model: Model = {
   settings: null,
   saveRuns: null,
   whatsNewSeen: null,
-  busy: new Set<string>()
+  busy: new Map<string, string>()
 }
 
 const drafts = new Map<string, string>()
@@ -508,7 +509,9 @@ async function sendAnswer(id: string, answer: Answer, now: boolean, busyKey: str
   const current = reply()
   const question = findQuestion(id)
   if (!current || !question) return null
-  model.busy.add(busyKey)
+  const key = answerKey(model, question)
+  if (model.busy.has(key)) return null
+  model.busy.set(key, busyKey)
   render()
   try {
     const { result } = (await orca.plugin.request('answer.send', {
@@ -526,7 +529,7 @@ async function sendAnswer(id: string, answer: Answer, now: boolean, busyKey: str
     toast(tr('Не удалось отправить {0}: {1}. Скопируйте ответ.', question.id, errorText(error)), 'error')
     return null
   } finally {
-    model.busy.delete(busyKey)
+    model.busy.delete(key)
     await refresh()
   }
 }
@@ -628,7 +631,7 @@ async function act(target: HTMLElement): Promise<void> {
     case 'copy-text':
       return copy(data.text ?? '', data.done ?? tr('Скопировано'), target)
     case 'send-choice':
-      if (data.id && data.letter) await sendAnswer(data.id, { choice: data.letter }, false, `${data.id}:${data.letter}`)
+      if (data.id && data.letter) await sendAnswer(data.id, { choice: data.letter }, false, data.letter)
       return
     case 'send-own':
     case 'copy-own': {
@@ -641,7 +644,7 @@ async function act(target: HTMLElement): Promise<void> {
         return
       }
       if (data.act === 'copy-own') return copy(`${question.id} (${question.title}): ${words}`, tr('Ответ на {0} скопирован. Вставьте агенту.', question.id), target)
-      const result = await sendAnswer(question.id, { words }, false, `${question.id}:own`)
+      const result = await sendAnswer(question.id, { words }, false, 'own')
       if (result === 'sent' || result === 'queued') {
         drafts.delete(key)
         render()
@@ -650,7 +653,7 @@ async function act(target: HTMLElement): Promise<void> {
     }
     case 'send-now': {
       const question = data.id ? findQuestion(data.id) : undefined
-      if (question?.given) await sendAnswer(question.id, question.given.answer, true, `${question.id}:now`)
+      if (question?.given) await sendAnswer(question.id, question.given.answer, true, 'now')
       return
     }
     case 'discard': {

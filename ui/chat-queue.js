@@ -44,7 +44,7 @@ function queueList(c) {
   const echo = immediateEcho(c)
   const pending = (c.outgoing || []).filter((item) => item.queued)
   const rows = (echo ? c.queueItems.slice(1) : c.queueItems || []).concat(
-    pending.map((item) => ({ nonce: item.nonce, text: item.label, pending: true, source: item })),
+    pending.map((item) => ({ nonce: item.nonce, text: item.label, pending: !item.accepted, source: item })),
   ),
     edit = c.queueEdit
   const busy = busySending(c)
@@ -66,7 +66,7 @@ function queueList(c) {
       ${gallery?.html || ''}
       ${caption || labels.length ? `<button class="queue-preview" title="${esc(title)}" aria-expanded="${c.queueExpanded === id}" data-a="queue-expand:${esc(id)}">${esc(caption)}${labels.length ? `<span>${icon('paperclip', 11)} ${esc(labels.join(' · '))}</span>` : ''}</button>` : '<span class="grow"></span>'}
       ${
-        sending || item.managed
+        sending || item.managed || item.source
           ? ''
           : `<div class="queue-tools">
         ${btn('queue-edit:' + id, 'pencil', tr("Изменить сообщение"), '', 13)}
@@ -97,6 +97,7 @@ function syncQueue(c) {
     draft &&
     !c.queued &&
     !c.queueItems?.length &&
+    !c.outgoing?.some((item) => item.queued) &&
     !c.permission &&
     !s.voice &&
     !/^\/[\w-]+(?:\s|$)/.test(c.draft)
@@ -121,7 +122,7 @@ function syncQueue(c) {
     c.permission?.id,
     c.queuePending,
     immediateEcho(c)?.nonce,
-    c.outgoing?.filter((item) => item.queued).map((item) => item.nonce),
+    c.outgoing?.filter((item) => item.queued).map((item) => item.nonce + (item.accepted ? '+' : '')),
     c.submitting,
     c.queueExpanded,
     c.queueEdit?.nonce,
@@ -152,6 +153,9 @@ function sendImmediate(c) {
     if (c.queued) toast(tr("Список очереди пока недоступен на этом Маке"))
     return
   }
+  // An accepted queue item may still be waiting for its editable host row.
+  // The shortcut belongs to that row, never to a different draft.
+  if (c.outgoing?.some((item) => item.queued)) return
   if (readingFiles(c) || (!c.draft.trim() && !c.files?.length)) return
   if (!c.working) return action('send')
   if (c.permission) return toast(tr("Сначала ответь на запрос агента"))

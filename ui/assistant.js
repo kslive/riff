@@ -517,9 +517,8 @@ async function sendAssistant() {
       if (response?.choose?.length) {
         r.outgoing = r.outgoing.filter((v) => v !== item)
         r.ambiguous = { text, matches: response.choose }
-      }
-      if (p.loading) await p.loading
-      await refreshOne(p)
+      } else item.accepted = true
+      void refreshAfterWrite(p)
     } else {
       sampleAssignments(r, text, target, nonce)
       r.retry = null

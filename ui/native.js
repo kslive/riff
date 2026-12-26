@@ -717,6 +717,12 @@ async function refreshOne(p, scan = false) {
 function refreshAll() {
   return Promise.all(ls.peers.map((p) => refreshOne(p)))
 }
+// A snapshot already on the wire may predate the write. Coalesce follow-up
+// reads per Mac, without making the composer or Progress wait for either poll.
+async function refreshAfterWrite(p) {
+  if (p.loading) await p.loading
+  if (ls.peers.includes(p)) await refreshOne(p)
+}
 function liveResult(c) {
   return `${(c.questionPending || c.status === 0) && !c.permission && s.panel !== 'progress' ? act('question', icon('circle-help', 16) + esc(c.question) + icon('chevron-right', 16), 'question-link') : ''}
  ${c.answer ? `<div class="bubble">${esc(c.answer)}</div>` : ''}
@@ -726,10 +732,32 @@ function liveResult(c) {
 async function liveAnswer(c, answer, rev) {
   const p = ls.peers.find((m) => m.host === c.hostId)
   if (!p || p.offline) throw Error(tr("Мак не в сети"))
-  await rpc(p, { type: 'answer', id: c.remote, rev, answer })
-  if (p.loading) await p.loading
-  await refreshOne(p)
-  if (c.id === s.id && $('#draft')) draw()
+  const pending = (p.answering ??= new Set())
+  const key = JSON.stringify([c.remote, c.qid, c.asked])
+  if (pending.has(key)) throw Error(tr("Отправляю…"))
+  pending.add(key)
+  let receipt
+  try {
+    receipt = await rpc(p, { type: 'answer', id: c.remote, rev, answer })
+  } finally {
+    pending.delete(key)
+  }
+  if (!ls.peers.includes(p)) return
+  const event = receipt?.events?.findLast((e) => e.type === 'question.answer' && e.id === c.qid)
+  if (receipt?.id === c.remote && receipt.rev > rev && receipt.answer === answer.trim() && event) {
+    // The full journal reply and a projected snapshot differ (pause markers,
+    // archive offsets, host activity). Apply only the committed answer event.
+    const saved = (p.answers ??= new Map())
+    if (!(saved.get(c.remote)?.rev >= receipt.rev))
+      saved.set(c.remote, { rev: receipt.rev, answer: receipt.answer, event })
+    rebuildRuns()
+    sendState()
+    if (s.live && (s.id === c.id || s.id === c.parent)) draw()
+    void refreshAfterWrite(p)
+  } else {
+    // Older servers can acknowledge a write without returning a journal row.
+    await refreshAfterWrite(p)
+  }
   toast(tr("Ответ сохранён на ") + p.name)
 }
 function syncMyness() {
@@ -899,9 +927,12 @@ async function frame() {
     if (next) queue(img.inputs.length ? 0 : next)
   }
 }
+const interactiveCalls = new Set(['turn', 'assistant_turn', 'answer', 'decision', 'stop', 'queue', 'chat_choice'])
 async function rpc(p, request) {
   const result = await bridge({
     op: 'call',
+    // Keep this Android dispatch hint outside the direct or routed wire request.
+    ...(android() && interactiveCalls.has(request.type) ? { interactive: true } : {}),
     host: p.via || p.host,
     request: p.via ? { type: 'route', host: p.host, request } : request,
   })
@@ -968,6 +999,23 @@ function progressClockEnd(lastWorkAt, session) {
 }
 function liveChats(p, previous) {
   const reports = new Map((p.snapshot?.runs || []).map((r) => [r.id, r]))
+  // Keep the snapshot and its revision intact for paging and runsSame. A
+  // delayed poll must not reopen an answered question or hide its successor.
+  for (const [id, saved] of p.answers || []) {
+    const r = reports.get(id)
+    if (!r || r.rev >= saved.rev) {
+      p.answers.delete(id)
+    } else if (saved.event.id === 'Q' + r.qid && (r.questionRev || r.status === 'waiting')) {
+      reports.set(id, {
+        ...r,
+        status: r.status === 'waiting' ? 'working' : r.status,
+        questionRev: null,
+        answer: saved.answer,
+        updated: saved.event.at,
+        events: [...(r.events || []), saved.event],
+      })
+    }
+  }
   const threads = p.snapshot?.chats || []
   const known = new Set(threads.map((t) => t.id))
   if (p.snapshot?.chats) syncSeenResults(p, threads, known)
@@ -983,6 +1031,8 @@ function liveChats(p, previous) {
     const choice = hasProfile ? chatChoice(p, t) : {}
     if (hasProfile && old?.loaded > t.rev) t = { ...t, ...old.lastSession, completedTurn: null }
     const git = t.cwd ? folders.get(t.cwd) ?? t.git : null
+    // Keep a pending account switch until the new profile is visible. An
+    // older poll may arrive after the turn has already been accepted.
     const preferences = old?.profile === t.profile ? old : null
     const changed = old?.rev !== (r?.rev || 0)
     const askedAt = r?.asked || r?.updated || (changed ? time : old?.asked || time)
@@ -1076,7 +1126,7 @@ function liveChats(p, previous) {
       thinkingSince: t.thinkingSince,
       thinkingPreview: t.status === 'working' ? old?.thinkingPreview : undefined,
       files: old?.files || [],
-      replyDraft: old?.replyDraft || '',
+      replyDraft: questionPending && old?.qid === 'Q' + r.qid && old.asked === askedAt ? old.replyDraft || '' : '',
       draft: hasProfile || !changed ? old?.draft || '' : '',
       messages: old?.messages || [],
       cursor: old?.cursor,
@@ -1091,7 +1141,7 @@ function liveChats(p, previous) {
 }
 function typedMessages(c, groups, viewport) {
   const outgoing = outgoingBubbles(c)
-  if (c.local)
+  if (c.local && !c.lastSession)
     return c.fromChat
       ? branchNote(c) + '<div class="agent-text">' + esc(c.inherited) + '</div>' + outgoing
       : outgoing || `<div class="new-agent">${agentIcon(c.provider, 36)}<h2>${esc(c.provider)}</h2><p>${esc(c.hostLabel)}${c.project ? ' · ' + esc(c.project) : ''}</p></div>`
@@ -1131,7 +1181,7 @@ function realConversation(c) {
   return `<div class="transcript" data-keep="chat-view-${esc(c.id)}"><div class="thread real-thread" data-independent></div></div>${composer(c)}`
 }
 async function loadBody(c, watch = false) {
-  if (!s.live || !c?.agentChat || c.local) return
+  if (!s.live || !c?.agentChat || (c.local && !watch)) return
   if (c.loaded != null && !watch && c.loaded === c.turnRev) return loadHistory(c)
   if (c.bodyRetryAt > Date.now()) return
   const p = ls.peers.find((p) => p.host === c.hostId)
@@ -1246,6 +1296,18 @@ async function readBody(p, c, watch) {
     } else if (!watch) toast(tr("Не удалось получить историю с Мака"))
   }
 }
+// Read the affected chat as soon as the Mac accepts a turn. In particular a
+// stale stream read cannot satisfy this request, even on a busy connection.
+async function readAcceptedTurn(p, id, item) {
+  const pending = p.pendingBodies?.get(id)
+  if (pending) await pending
+  const active = current()
+  if (ls.peers.includes(p) && active?.id === id && !s.assistant && !item.seen) {
+    active.bodyRetryAt = null
+    await loadBody(active, true)
+    scheduleStream()
+  }
+}
 async function sendTurn(c, immediate = {}) {
   const p = ls.peers.find((p) => p.host === c.hostId)
   if (!p || p.offline) return toast(tr("Мак не в сети"))
@@ -1259,11 +1321,14 @@ async function sendTurn(c, immediate = {}) {
     retry.files.length === files.length &&
     files.every((file, i) => file === retry.files[i])
   const nonce = same ? retry.nonce : randomId()
-  const { working, overrides, modelChoice, nextProfile } = c
+  const { working, overrides, modelChoice, turnRev } = c
+  // An accepted new chat can still be waiting for its first list and body.
+  // Only the first turn may include a fork source.
+  const creating = c.local && !c.lastSession && !c.outgoing?.some((item) => item.accepted)
   c.submitting = true
   c.retry = { text, files, nonce }
   rememberPanelIntent(c, nonce, text)
-  let item, accepted = false
+  let item
   try {
     const request = {
       type: 'turn',
@@ -1272,7 +1337,7 @@ async function sendTurn(c, immediate = {}) {
       cwd: cwdOf(c),
       profile: c.nextProfile || c.profile,
       group: c.group?.id,
-      fromProfile: c.group && !c.local ? c.profile : undefined,
+      fromProfile: c.group && !creating ? c.profile : undefined,
       nonce,
       text,
       model: c.modelChoice ?? (c.model || undefined),
@@ -1281,7 +1346,7 @@ async function sendTurn(c, immediate = {}) {
       ...workerOptions(c),
       plan: !!c.plan,
       ...turnSettings(c),
-      ...(c.local && c.fromChat
+      ...(creating && c.fromChat
         ? {
             fork: chats().find((m) => m.id === c.fromChat)?.remote,
             branchType: c.branchType,
@@ -1300,32 +1365,29 @@ async function sendTurn(c, immediate = {}) {
       if (!item.queued && !immediate.now) restorePosition($('.transcript'), null, c)
     }
     await sendDraftFiles(p, c, files, request)
-    accepted = true
+    item.accepted = true
     const active = ls.runs.find((a) => a.id === c.id)
     if (active) {
       active.delegate = false
       active.retry = null
-      if (active.nextProfile === nextProfile) active.nextProfile = null
     }
-    if (p.loading) await p.loading
-    await refreshOne(p)
-    // An earlier snapshot may have finished while the turn was being sent.
-    // Keep local choices through that response and any failed refresh.
-    const updated = ls.runs.find((a) => a.id === c.id)
-    if (updated && updated.overrides === overrides && updated.modelChoice === modelChoice) {
+    if (active && current() === active && !s.assistant) {
+      if (files.length) draw()
+      else if (!item.seen && !item.queued) liveMessages(active)
+    }
+    void readAcceptedTurn(p, c.id, item)
+    void refreshAfterWrite(p).then(() => {
+      const updated = ls.runs.find((a) => a.id === c.id)
+      if (!updated || updated.overrides !== overrides || updated.modelChoice !== modelChoice) return
       if (!sharesChoices(p)) rememberChoice(updated.id, null)
-      if (!working && !p.retrying && !p.offline && updated.turnRev > c.turnRev) {
+      if (!working && !p.retrying && !p.offline && updated.turnRev > turnRev) {
         updated.overrides = null
         updated.modelChoice = undefined
       }
-    }
-    if (s.id === c.id && !s.assistant) {
-      draw()
-      await loadBody(current())
-    }
+    })
   } catch (e) {
     const active = ls.runs.find((a) => a.id === c.id)
-    if (accepted || item?.seen) {
+    if (item?.accepted || item?.seen) {
       if (active) active.retry = null
       return refreshOne(p)
     }

@@ -198,7 +198,9 @@ def check():
         assert "queue" not in chat(queueRev=r["delivery"]["revision"])
         assert "remove me" not in json.dumps(request(local, type="snapshot"))
         token = r["queue"][2]["attachments"][0]["photo"]["key"]
-        assert "attachments" not in r["queue"][1]
+        # A non-image with a .png suffix still has a file card. It must not
+        # get a photo capability, attached bytes or a local path.
+        assert r["queue"][1]["attachments"] == [{"name": "x.png", "size": len(b"picture")}]
         assert chat(photo=token)["jpeg"].startswith("/9j/")
         queued("remove", "third", "remove me")
         rejected(local, type="chat", id=sid, photo=token)

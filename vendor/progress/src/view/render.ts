@@ -111,7 +111,7 @@ export type Model = {
   saveRuns: SaveRunsView | null
   // Последняя запись «Что нового», которую пользователь видел (null — ещё не знаем).
   whatsNewSeen: string | null
-  busy: Set<string>
+  busy: Map<string, string>
 }
 
 export type Part = { key: string; html: string; className?: string }
@@ -510,17 +510,23 @@ function questionsSection(model: Model, questions: Question[], now: number): str
 // Ответ одним нажатием прямо из списка: вариант уходит агенту, как кнопка «отправить» в вопросе.
 // Только пока ответа нет и вариантов немного; остальное — на экране вопроса.
 export const QUICK_MAX = 4
+// The same question number can be open in multiple chats at once.
+export function answerKey(model: Model, question: Question): string {
+  const current = reply(model)
+  return JSON.stringify([current?.hostId, current?.sessionId, question.id, question.askedAt])
+}
 export function quickAnswers(model: Model, question: Question): string {
   if (question.answer || (question.given && question.given.state !== 'held')) return ''
   const options = question.options.filter((option) => answerMessage(question, { choice: option.letter }) !== null)
   if (!options.length || options.length > QUICK_MAX) return ''
+  const pending = model.busy.get(answerKey(model, question))
   return `<div class="quick" role="group" aria-label="${tr('Ответить на {0}', esc(question.id))}">${options
     .map((option) => {
-      const busy = model.busy.has(`${question.id}:${option.letter}`)
+      const busy = pending === option.letter
       const recommended = option.letter === question.recommended
       const tip = tr('Отправить агенту: {0} {1} — {2}{3}', question.id, option.letter, option.label, recommended ? ` ${tr('(рекомендует агент)')}` : '')
       return `<button type="button" class="qa${recommended ? ' rec' : ''}" title="${esc(tip)}" aria-label="${esc(tip)}"${data({ act: 'send-choice', id: question.id, letter: option.letter })}${
-        busy ? ' disabled aria-busy="true"' : ''
+        busy ? ' disabled aria-busy="true"' : pending ? ' disabled' : ''
       }><b>${esc(option.letter)}</b><span class="qa-label">${esc(option.label)}</span>${busy ? spinner() : svg('send')}</button>`
     })
     .join('')}</div>`
@@ -1012,6 +1018,7 @@ export function renderQuestion(model: Model, id: string): Part[] {
   if (!question) return [{ key: 'sub', html: subhead(back) }, sec('gone', `<p class="note">${tr('{0} больше нет.', esc(id))}</p>`)]
   const now = model.now
   const answer = question.answer
+  const pending = model.busy.get(answerKey(model, question))
   const asked = joinDots([tr('задан {0}', esc(ago(question.askedAt, now))), question.raisedBy && tr('задал {0}', esc(question.raisedBy))])
   const parts: Part[] = [
     { key: 'sub', html: subhead(back, esc(joinDots([question.id, question.ticketId]))) },
@@ -1055,7 +1062,7 @@ export function renderQuestion(model: Model, id: string): Part[] {
         `${row({ icon: glyph, name: label, line: text, extraClass: 'wrap-lines' })}${
           given.state === 'sent'
             ? ''
-            : `<div class="btns">${btn(tr('Отправить сейчас'), { act: 'send-now', id: question.id }, { icon: 'send', busy: model.busy.has(`${question.id}:now`) })}${btn(tr('Отменить'), { act: 'discard', id: question.id }, { icon: 'close' })}</div>`
+            : `<div class="btns">${btn(tr('Отправить сейчас'), { act: 'send-now', id: question.id }, { icon: 'send', busy: pending === 'now', disabled: !!pending })}${btn(tr('Отменить'), { act: 'discard', id: question.id }, { icon: 'close' })}</div>`
         }`
       )
     )
@@ -1068,7 +1075,7 @@ export function renderQuestion(model: Model, id: string): Part[] {
         const picked = answer?.choice === option.letter
         const given = question.given && sameAnswer(question.given.answer, { choice: option.letter }) ? question.given.state : undefined
         const sendable = !answer && answerMessage(question, { choice: option.letter }) !== null
-        const busy = model.busy.has(`${question.id}:${option.letter}`)
+        const busy = pending === option.letter
         let tail = ''
         if (!answer) {
           if (sendable) {
@@ -1079,7 +1086,7 @@ export function renderQuestion(model: Model, id: string): Part[] {
                 act: 'send-choice',
                 id: question.id,
                 letter: option.letter
-              })}${busy ? ' disabled aria-busy="true"' : ''}>${busy ? spinner() : svg('send')}</button>`
+              })}${busy ? ' disabled aria-busy="true"' : pending ? ' disabled' : ''}>${busy ? spinner() : svg('send')}</button>`
           }
           tail = iconBtn('copy', tr('Скопировать {0} {1} для агента', question.id, option.letter), { act: 'copy-choice', id: question.id, letter: option.letter }) + tail
         }
@@ -1104,7 +1111,7 @@ export function renderQuestion(model: Model, id: string): Part[] {
         'own',
         `<div class="own">${groupHeader(tr('Свой ответ'), { right: linkBtn(tr('Скопировать {0}', question.id), { act: 'copy-question', id: question.id }, svg('copy')) })}
         <textarea class="field" rows="3" placeholder="${tr('Напишите ответ…')}"${data({ draft: `${reply.sessionId}:${question.id}:${question.askedAt}` })} aria-label="${tr('Свой ответ на {0}', esc(question.id))}"></textarea>
-        <div class="btns">${btn(tr('Отправить'), { act: 'send-own', id: question.id }, { icon: 'send', kind: 'primary', busy: model.busy.has(`${question.id}:own`) })}${btn(tr('Копировать'), { act: 'copy-own', id: question.id }, { icon: 'copy' })}</div></div>`
+        <div class="btns">${btn(tr('Отправить'), { act: 'send-own', id: question.id }, { icon: 'send', kind: 'primary', busy: pending === 'own', disabled: !!pending })}${btn(tr('Копировать'), { act: 'copy-own', id: question.id }, { icon: 'copy' })}</div></div>`
       )
     )
 

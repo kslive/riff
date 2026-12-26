@@ -83,11 +83,13 @@ function outgoingBubbles(room) {
   return (room.outgoing || [])
     .filter((item) => !item.queued)
     .map((item) => {
-      const status = item.failed ? tr("Отправка не подтверждена") : tr("Отправляю…")
+      const status = item.failed ? tr("Отправка не подтверждена") :
+        item.accepted ? tr("Отправлено") : tr("Отправляю…")
+      const pending = !item.failed && !item.accepted
       const retry = item.failed
         ? `<div class="outgoing-recover">${status}${act('recover-draft:' + item.nonce, tr("В черновик"))}</div>`
         : ''
-      return `<div class="bubble outgoing" data-keep="sending-${esc(item.nonce)}" role="status" title="${esc(status)}">${userContent(room, item, item.label)}${retry}</div>`
+      return `<div class="bubble outgoing" data-keep="sending-${esc(item.nonce)}" role="status"${pending ? ' aria-busy="true"' : ''} title="${esc(status)}">${userContent(room, item, item.label)}${retry}</div>`
     }).join('')
 }
 // Preserve an independent next draft. A failed message can be brought back

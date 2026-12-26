@@ -20,7 +20,7 @@ function streamTarget() {
   } else {
     const c = current(),
       p = c && hostOf(c)
-    if (p && !p.offline && c?.working && c.agentChat && !c.local && !c.permission && $('.real-thread'))
+    if (p && !p.offline && c?.working && c.agentChat && (!c.local || c.lastSession) && !c.permission && $('.real-thread'))
       return { p, c }
   }
 }
