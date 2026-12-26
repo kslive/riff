@@ -94,6 +94,14 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      70: [
+        'Stable interface scale on Android',
+        [
+          'Pinching with two fingers keeps the chat, toolbar and message field at their normal size, even after you rotate the phone.',
+          'You can still enlarge a photo in the viewer or change the chat text size in Settings.',
+          'Install the Android update over your current version. The Mac app includes the same signed APK for paired phones.',
+        ],
+      ],
       69: [
         'Expandable summaries and stable subagent lists',
         [
@@ -483,6 +491,14 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      70: [
+        'Масштаб интерфейса на Android',
+        [
+          'При сведении и разведении пальцев чат, кнопки и поле ввода сохраняют обычный размер. Это работает и после поворота телефона.',
+          'Фотографии по-прежнему можно увеличивать в просмотрщике, а размер текста в чате менять в настройках.',
+          'Установи обновление Android поверх текущей версии. Приложение для Мака содержит тот же подписанный APK для подключённых телефонов.',
+        ],
+      ],
       69: [
         'Раскрываемые сводки и прокрутка списка субагентов',
         [
