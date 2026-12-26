@@ -350,6 +350,8 @@
 }
 .mac-mode .real-thread {
   padding-top: clamp(18px, 2.5cqh, 28px);
+  /* Match the scroller's whole-pixel end position in narrow Mac panes. */
+  padding-top: round(nearest, clamp(18px, 2.5cqh, 28px), 1px);
 }
 .real-thread .bubble {
   margin: 0 0 0 auto;

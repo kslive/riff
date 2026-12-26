@@ -423,7 +423,7 @@
     transform: scale(0.95);
   }
 }
-/* Reserve space for the floating command button only while it is visible. */
+/* Keep the same reading anchor whether or not a command is running. */
 .real-thread:has(> .working-note:last-child),
 .mac-mode .real-thread:has(> [data-msg]) {
   padding-bottom: 4px;
@@ -437,23 +437,37 @@
 .mac-mode .real-thread:has(> [data-msg]) > .working-note:not(:first-child) {
   margin-top: 0;
 }
-.transcript:has(+ .compose-wrap #jobs .job-list) > .real-thread {
-  padding-bottom: 47px;
-}
+/* Float beside Stop. Neither the transcript nor Jump to latest moves. */
 #jobs {
   position: absolute;
-  bottom: calc(100% + 6px);
-  left: 50%;
-  transform: translateX(-50%);
+  bottom: calc(100% + 8px);
+  right: calc(var(--gutter) + 46px);
   z-index: 3;
-  max-width: calc(100% - 88px);
+  max-width: calc(100% - 2 * var(--gutter) - 148px);
 }
 #jobs:empty {
   display: none;
 }
-.compose-wrap:has(.job-list) .jump-latest {
-  left: auto;
-  right: var(--gutter);
+@container (max-width: 560px) {
+  .jump-latest:not([hidden]) + #jobs summary > span {
+    display: none;
+  }
+  .jump-latest:not([hidden]) + #jobs summary::after {
+    content: attr(data-count);
+    order: 1;
+  }
+}
+@container (max-width: 370px) {
+  #jobs summary > span {
+    display: none;
+  }
+  #jobs summary::after {
+    content: attr(data-count);
+    order: 1;
+  }
+  #jobs summary > .icon:last-child {
+    display: none;
+  }
 }
 .job-list > summary {
   display: flex;
@@ -493,8 +507,7 @@
 .job-pop {
   position: absolute;
   bottom: calc(100% + 7px);
-  left: 50%;
-  translate: -50%;
+  right: -46px;
   width: min(390px, 85cqw);
   max-height: 28vh;
   overflow: auto;

@@ -3,7 +3,7 @@ import { pilot } from './pilot.mjs'
 
 const engine = process.argv[2] || 'webkit'
 await pilot(engine, async ({ page, goto }) => {
-  for (const width of [1240, 390]) {
+  for (const width of [1240, 390, 320]) {
     await page.setViewportSize({ width, height: 800 })
     await goto('dark')
     const result = await page.evaluate(async () => {
@@ -37,6 +37,13 @@ await pilot(engine, async ({ page, goto }) => {
             $('.working-note').getBoundingClientRect().bottom,
         )
       const normal = gap()
+      const position = () => [
+        view.scrollTop, view.scrollHeight, view.clientHeight,
+        $('.real-thread > [data-msg]:has(+ .working-note)').getBoundingClientRect().top,
+        $('.working-note').getBoundingClientRect().top,
+        $('#draft').getBoundingClientRect().top,
+      ]
+      const before = position()
       let flashes = 0,
         jumps = 0
       for (let i = 1; i <= 12; i++) {
@@ -47,8 +54,11 @@ await pilot(engine, async ({ page, goto }) => {
       }
       const long = row(15, 7000)
       set(long)
+      const shown = position()
       const dock = $('.job-list')
       dock.open = true
+      const pop = $('.job-pop').getBoundingClientRect()
+      const fits = pop.left >= 0 && pop.right <= innerWidth && pop.bottom < $('#draft').getBoundingClientRect().top
       const summary = dock.querySelector('summary').innerText
       let changes = 0
       for (let i = 20; i < 32; i++) {
@@ -59,6 +69,19 @@ await pilot(engine, async ({ page, goto }) => {
       }
       const stable = dock === $('.job-list') && dock.open && endDistance(view) < 3
       set()
+      const removed = position()
+      view.scrollTop = Math.floor(view.scrollTop / 2)
+      updateJump(view)
+      const reading = position()
+      const jump = () => $('[data-a="latest"]').getBoundingClientRect()
+      const left = jump().left
+      set(long)
+      const overlay = $('.job-list summary').getBoundingClientRect()
+      const anchor = jump().left === left && jump().right < overlay.left &&
+        reading.every((v, i) => position()[i] === v)
+      set()
+      view.scrollTop = view.scrollHeight
+      updateJump(view)
       const finished = !$('.job-list') && gap() === normal
       const rpcBefore = rpc
       const t = {
@@ -103,6 +126,9 @@ await pilot(engine, async ({ page, goto }) => {
         await checkJobs()
         const confirmed = !!$('.job-interrupt')
         return {
+          fixed: [shown, removed].every((sample) => sample.every((v, i) => v === before[i])),
+          fits,
+          anchor,
           flashes,
           jumps,
           changes,
@@ -125,6 +151,9 @@ await pilot(engine, async ({ page, goto }) => {
     console.log(engine, width, result)
     assert.ok(Math.abs(result.normal - 12) <= 1)
     assert.deepEqual(result, {
+      fixed: true,
+      fits: true,
+      anchor: true,
       flashes: 0,
       jumps: 0,
       changes: 0,

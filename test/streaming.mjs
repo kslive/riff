@@ -110,7 +110,10 @@ await pilot(engine, async ({ page, goto, click }) => {
       const empty = gap()
       c.activeCommands = active
       updateJobs(c)
-      const clear = $('.job-list').getBoundingClientRect().top >= $('.working-note').getBoundingClientRect().bottom
+      const dock = $('.job-list').getBoundingClientRect()
+      const space = $('.working-note .spacer').getBoundingClientRect()
+      const clear = dock.left >= space.left && dock.right <= space.right &&
+        dock.bottom < $('.composer').getBoundingClientRect().top && gap() === empty
       const atEnd = endDistance(view) < 2
       c.activeCommands = []
       updateJobs(c)

@@ -44,7 +44,11 @@ await pilot(engine, async ({ page, goto }) => {
         c.activeCommands = [{ id: 22, title: 'Build', started: Date.now() - 15000 }]
         updateJobs(c)
         const dock = rect('.job-list summary')
-        const clear = dock.top > rect('.working-note').bottom && dock.bottom < rect('.composer').top
+        // The dock floats in the existing gap between the status and Stop.
+        const space = rect('.working-note .spacer')
+        const clear = dock.left >= space.left && dock.right <= space.right &&
+          dock.top > rect('.agent-text:has(+ .working-note)').bottom &&
+          dock.bottom < rect('.composer').top && gap() === working
         c.activeCommands = []
         updateJobs(c)
         const restored = gap()

@@ -78,8 +78,9 @@ function backgroundJobs(dock, c) {
 }
 function jobDock(c, jobs) {
   if (!jobs.length) return ''
+  const label = jobSummary(jobs.length)
   return `<details data-keep="jobs-${esc(c.id)}" class="job-list">
-    <summary>${icon('square-terminal', 14)}<span>${jobSummary(jobs.length)}</span>${icon('chevron-up', 13)}</summary>
+    <summary aria-label="${esc(label)}" title="${esc(label)}" data-count="${jobs.length}">${icon('square-terminal', 14)}<span>${esc(label)}</span>${icon('chevron-up', 13)}</summary>
     <div class="job-pop" aria-label="${tr("Выполняющиеся команды")}">
       ${jobs
         .map(
@@ -96,11 +97,7 @@ function updateJobs(c) {
   if (!c || c !== current() || s.assistant || s.terminal) return
   const dock = $('#jobs')
   if (!dock) return
-  const html = jobDock(c, backgroundJobs(dock, c))
-  const view = !!html !== !!dock.firstElementChild ? $('.transcript') : null
-  const follow = view && endDistance(view) <= 3 && window.getSelection()?.isCollapsed
-  uiTree.patch(dock, html)
-  if (follow) view.scrollTop = view.scrollHeight
+  uiTree.patch(dock, jobDock(c, backgroundJobs(dock, c)))
 }
 function inspectJob(t, interrupt) {
   return rpc(t.p, {
