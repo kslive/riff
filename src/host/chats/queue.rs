@@ -152,7 +152,7 @@ impl Chats {
             }
             Some("edit") => {
                 let text = req["text"].as_str().context("Нет сообщения")?.trim();
-                ensure!(text.len() <= 16_384, "Слишком длинное сообщение");
+                Turn::check_text(text)?;
                 ensure!(
                     !text.is_empty() || !turn.files.paths.is_empty(),
                     "Пустое сообщение"

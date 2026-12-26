@@ -5,6 +5,8 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::VecDeque;
 
+pub(super) const MAX_TEXT_BYTES: usize = 128 * 1024;
+
 #[derive(Clone, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Receipt {
@@ -38,6 +40,20 @@ pub(super) struct Turn {
     pub import: Option<(super::import::Branch, String)>,
 }
 impl Turn {
+    pub(super) fn check_text(text: &str) -> Result<()> {
+        ensure!(
+            text.len() <= MAX_TEXT_BYTES,
+            "Сообщение длиннее 128 КБ в UTF-8. Прикрепи текст файлом .txt и оставь короткую инструкцию"
+        );
+        // A chat reply can include seven queued drafts plus the recent transcript
+        // and a history page. Bound JSON expansion of escaped control characters.
+        ensure!(
+            serde_json::to_vec(text)?.len() <= 2 * MAX_TEXT_BYTES + 2,
+            "Слишком много управляющих символов. Прикрепи текст файлом .txt"
+        );
+        Ok(())
+    }
+
     pub(super) fn parse(
         opt: &Options,
         p: &Profile,
@@ -48,7 +64,8 @@ impl Turn {
         let string = |key: &str| v[key].as_str().unwrap_or_default();
         let text = string("text").trim();
         let nonce = string("nonce");
-        ensure!(journal::id(nonce) && text.len() <= 16_384, "invalid turn");
+        ensure!(journal::id(nonce), "invalid turn");
+        Self::check_text(text)?;
         let files = Attachments::prepare(opt, v, uploaded)?;
         ensure!(
             !text.is_empty() || !files.paths.is_empty(),

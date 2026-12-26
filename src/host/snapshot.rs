@@ -117,7 +117,10 @@ fn pause_working_steps(runs: &mut Value, stops: &Interruptions) {
             "workspaceRouting" => "Пауза · нет связи с рабочим пространством Codex",
             "stopped" => "Пауза · запрос остановлен",
             "usageLimit" => "Пауза · исчерпан лимит запросов",
-            _ => "Пауза · агент не завершил ход",
+            _ => why
+                .strip_prefix("kimi.")
+                .and_then(super::chats::kimi::reason)
+                .unwrap_or("Пауза · агент не завершил ход"),
         };
         for id in active {
             events.push(
@@ -149,6 +152,15 @@ fn interruption_only_pauses_active_steps_of_the_affected_plan() {
     assert_eq!(events[9]["id"], "d");
     assert_eq!(events[10]["interruption"], "stopped");
     assert_eq!(rows[0]["rev"], 20);
+    let mut kimi = json!([active]);
+    let cause = "kimi.provider.api_error";
+    let stops_kimi = interruptions(&[json!({"id":"one","updated":3,"interruption":cause})]);
+    pause_working_steps(&mut kimi, &stops_kimi);
+    assert_eq!(kimi[0]["events"][8]["interruption"], cause);
+    assert!(kimi[0]["events"][10]["text"]
+        .as_str()
+        .unwrap()
+        .contains("provider.api_error"));
     for (field, value) in [
         ("status", json!("waiting")),
         ("status", json!("done")),

@@ -16,7 +16,9 @@ function progressEvent(event) {
             ? 'Paused · request stopped'
             : event.interruption === 'usageLimit'
               ? 'Paused · usage limit reached'
-              : 'Paused · incomplete turn'
+              : /^kimi\.[a-z0-9._-]{1,48}$/.test(event.interruption)
+                ? 'Paused · Kimi · ' + event.interruption.slice(5)
+                : 'Paused · incomplete turn'
     if (event.type === 'ticket.update') out.note = text
     if (event.type === 'ticker.set') out.text = text
   }

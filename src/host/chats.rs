@@ -14,6 +14,7 @@ mod deletion;
 mod directory;
 mod handoff;
 mod import;
+pub(super) mod kimi;
 pub(super) mod limit;
 mod native_workers;
 mod photos;
@@ -60,6 +61,7 @@ fn agent_capacity() -> usize {
 enum Piece<'a> {
     New,
     Chunk,
+    Background,
     Item(&'a mut Option<u64>),
 }
 
@@ -188,7 +190,7 @@ impl Session {
     fn record(&mut self, role: &'static str, text: &str, part: Piece<'_>) -> Option<u64> {
         let (item, mut extend) = match part {
             Piece::New => (None, false),
-            Piece::Chunk => (
+            Piece::Chunk | Piece::Background => (
                 None,
                 !self
                     .pending_thinking
@@ -222,7 +224,14 @@ impl Session {
                 }
             }
             extend = false;
-            let end = rest.floor_char_boundary(64 * 1024);
+            // A submitted message has one nonce and one set of attachments.
+            // Keep it in one row, allowing room for six 240-byte file names.
+            let row_limit = if role == "user" {
+                turn::MAX_TEXT_BYTES + 2 * 1024
+            } else {
+                64 * 1024
+            };
+            let end = rest.floor_char_boundary(row_limit);
             self.history.push_back(Message {
                 role,
                 item,
@@ -351,13 +360,20 @@ impl Chats {
                         .back()
                         .filter(|m| m.role == "notice")
                         .map(|m| m.text.as_str());
-                    row["interruption"] = json!(match notice {
+                    let why = match notice {
                         _ if t.limit.is_some() => "usageLimit",
                         Some(codex::POLICY_NOTICE) => "cyberPolicy",
                         Some(codex::ROUTING_NOTICE) => "workspaceRouting",
                         Some("Остановлено") => "stopped",
                         _ => "failed",
-                    });
+                    };
+                    row["interruption"] = if why == "failed" {
+                        notice
+                            .and_then(kimi::interruption)
+                            .map_or_else(|| json!(why), Value::String)
+                    } else {
+                        json!(why)
+                    };
                 }
                 // Older clients read composer defaults directly from the list.
                 // The chat endpoint still describes the actual, steerable turn.
@@ -756,6 +772,13 @@ impl Chats {
         drop(retiring);
         Ok(json!({"id":id}))
     }
+    fn interrupt_pending(&self, id: &str) -> bool {
+        self.0
+            .lock()
+            .unwrap()
+            .get(id)
+            .is_some_and(|t| t.dispatch.priority == queue::Priority::Interrupt)
+    }
     fn work(&self, mut launch: Launch) {
         let _awake = wake::Working::start();
         let mut stopped_at = None;
@@ -814,6 +837,7 @@ impl Chats {
                 )
             };
             let mut reply = String::new();
+            let mut visible_answer = false;
             let mut latest = None;
             launch.profile.model = turn.model.clone();
             let started = now();
@@ -840,6 +864,7 @@ impl Chats {
                         return;
                     }
                     let first = matches!(part, Piece::New | Piece::Item(None));
+                    let background = matches!(part, Piece::Background);
                     let origin = {
                         let mut all = self.0.lock().unwrap();
                         let Some(task) = all.get_mut(&launch.id) else {
@@ -849,7 +874,8 @@ impl Chats {
                         self.save_pages(&mut task.session);
                         origin
                     };
-                    if role == "assistant" {
+                    visible_answer |= role == "assistant" && !body.trim().is_empty();
+                    if role == "assistant" && !background {
                         // A late fragment of an earlier answer isn't part of the task receipt.
                         if first {
                             latest = origin;
@@ -862,7 +888,15 @@ impl Chats {
                     }
                 },
             );
-            if result.is_err() || stop.load(Ordering::Relaxed) {
+            // Kimi acknowledged session/cancel (or completed before it) and
+            // restored the default permission mode. Keep that session only
+            // for an explicit interrupt, never for a standalone stop.
+            let keep_kimi = result.is_ok()
+                && stop.load(Ordering::Relaxed)
+                && launch.profile.adapter() == Some("kimi")
+                && external.is_some()
+                && self.interrupt_pending(&launch.id);
+            if result.is_err() || (stop.load(Ordering::Relaxed) && !keep_kimi) {
                 // Reap the cancelled service before exposing an idle chat. Never
                 // wait for its process while holding the whole chat map.
                 drop(acp.take());
@@ -925,6 +959,9 @@ impl Chats {
             let interrupted = t.dispatch.priority == queue::Priority::Interrupt;
             t.dispatch = Default::default();
             if interrupted {
+                if keep_kimi {
+                    t.acp = acp;
+                }
                 t.set_receipt(&turn.nonce, "error", "Прервано новым сообщением");
                 t.session
                     .push("notice", "Ответ прерван новым сообщением", false);
@@ -981,6 +1018,13 @@ impl Chats {
                 self.checkpoint(t);
                 return;
             } else {
+                if launch.profile.adapter() == Some("kimi") && !visible_answer {
+                    t.session.push(
+                        "notice",
+                        "Kimi завершил ход без текстового ответа. Проверь последние действия.",
+                        false,
+                    );
+                }
                 t.session.last_public = reply.chars().take(350).collect();
                 t.set_receipt(&turn.nonce, "done", &reply);
                 t.acp = acp;
@@ -1041,29 +1085,65 @@ impl Launch {
             .env("COVE_CLI", std::env::current_exe()?);
         Ok(cmd)
     }
-    fn acp(&self, catalog: &Catalog, external: &mut Option<String>) -> Result<Acp> {
+    fn acp(
+        &self,
+        catalog: &Catalog,
+        external: &mut Option<String>,
+        stop: &AtomicBool,
+    ) -> Result<Acp> {
         let mut cmd = self.command(&self.profile.command_line())?;
         cmd.arg("acp");
         let mut acp = StdioClient::spawn(&mut cmd)?;
-        let init=acp.call("initialize",json!({"protocolVersion":1,"clientCapabilities":{},"clientInfo":{"name":"Riff","version":env!("CARGO_PKG_VERSION")}}),Duration::from_secs(30))?;
+        let is_kimi = self.profile.adapter() == Some("kimi");
+        // On a busy Mac, starting Kimi and its tools can take over 30 s.
+        // Wait on the same request, keeping Stop responsive throughout.
+        let capabilities = if is_kimi {
+            // Kimi Code expects an object here. A boolean falls back to printing
+            // raw retry diagnostics (including provider errors) as assistant text.
+            json!({"session":{"notices":{}}})
+        } else {
+            json!({})
+        };
+        let init = acp.call_until("initialize", json!({"protocolVersion":1,"clientCapabilities":capabilities,"clientInfo":{"name":"Riff","version":env!("CARGO_PKG_VERSION")}}),
+            Duration::from_secs(if is_kimi { 90 } else { 30 }), stop)?;
         ensure!(init["protocolVersion"] == 1, "unsupported ACP version");
+        acp.kimi_background_updates = is_kimi
+            && init["agentInfo"]["name"] == "Kimi Code CLI"
+            && init["agentInfo"]["version"] == "2.11.0";
         let servers = catalog.acp(&self.state, &self.id)?;
-        let loadable = init["agentCapabilities"]["loadSession"] == true;
+        let caps = &init["agentCapabilities"];
+        // Riff already has the transcript. session/resume restores the same
+        // session without requesting a second copy of every old image/tool.
+        let resume = is_kimi && caps["sessionCapabilities"]["resume"].is_object();
+        let loadable = resume || caps["loadSession"] == true;
+        let timeout = Duration::from_secs(if is_kimi { 120 } else { 60 });
         let (start, id) = if let Some(id) = external.as_ref() {
             ensure!(loadable, "ACP host no longer supports resuming its session");
             // Ignore the replayed session/update events, since this chat
             // already has the visible transcript in the encrypted store.
-            let loaded = acp.call(
-                "session/load",
+            let loaded = acp.call_until(
+                if resume {
+                    "session/resume"
+                } else {
+                    "session/load"
+                },
                 json!({"cwd":self.root,"mcpServers":servers,"sessionId":id}),
-                Duration::from_secs(60),
+                timeout,
+                stop,
             )?;
+            if is_kimi {
+                ensure!(
+                    loaded.get("sessionId").is_none_or(|value| value == id),
+                    "unexpected resumed session"
+                );
+            }
             (loaded, id.clone())
         } else {
-            let created = acp.call(
+            let created = acp.call_until(
                 "session/new",
                 json!({"cwd":self.root,"mcpServers":servers}),
-                Duration::from_secs(60),
+                timeout,
+                stop,
             )?;
             let id = created["sessionId"]
                 .as_str()
@@ -1139,6 +1219,56 @@ impl Launch {
         s.model = self.profile.model.clone();
         Ok(())
     }
+    fn prepare_acp(&self, s: &mut Acp, turn: &Turn, text: &str, first: bool) -> Result<Vec<Value>> {
+        self.configure_acp(s)?;
+        // Changing the model can replace its thinking options. Validate
+        // against the reply for this session, even on a reused ACP pipe.
+        if !turn.effort.is_empty() {
+            let setting = s.config["configOptions"]
+                .as_array()
+                .and_then(|list| {
+                    list.iter()
+                        .find(|c| c["id"] == "thinking" || c["category"] == "thought_level")
+                })
+                .context("Агент не поддерживает выбор усилия для этой модели")?;
+            if setting["currentValue"] != turn.effort {
+                let key = setting["id"]
+                    .as_str()
+                    .context("Отсутствует параметр усилия")?;
+                ensure!(
+                    setting["options"]
+                        .as_array()
+                        .is_some_and(|options| options.iter().any(|e| e["value"] == turn.effort)),
+                    "Этот уровень усилия недоступен для текущей модели"
+                );
+                let result = s.client.call(
+                    "session/set_config_option",
+                    json!({"sessionId":s.id,"configId":key,"value":turn.effort}),
+                    Duration::from_secs(30),
+                )?;
+                ensure!(
+                    result["configOptions"]
+                        .as_array()
+                        .is_some_and(|options| options
+                            .iter()
+                            .any(|e| e["id"] == key && e["currentValue"] == turn.effort)),
+                    "Агент не подтвердил смену усилия"
+                );
+                s.config["configOptions"] = result["configOptions"].clone();
+            }
+        }
+        let prompt = if first {
+            format!("{}\n\n{}", include_str!("../../agents/guide.md"), text)
+        } else {
+            text.to_owned()
+        };
+        let blocks = acp::content(prompt, &turn.files, s.image_input)?;
+        if self.profile.adapter() == Some("kimi") {
+            s.kimi_mode(&turn.permission_mode)?;
+        }
+        Ok(blocks)
+    }
+
     fn usage(&self, used: Option<u64>, window: Option<u64>) {
         let (Some(used), Some(total)) = (used, window) else {
             return;
@@ -1225,62 +1355,57 @@ impl Launch {
                     .clone_from(&turn.permission_mode);
                 task.session.rev += 1;
             }
-            let first = acp.is_none();
-            if first {
-                *acp = Some(self.acp(&catalog, external)?)
+            // This check precedes all writes for the new prompt. Never
+            // reconnect and replay a prompt after a delivery of unknown status.
+            if adapter == "kimi"
+                && external.is_some()
+                && acp.as_mut().is_some_and(|s| !s.client.alive())
+            {
+                drop(acp.take());
             }
-            let s = acp.as_mut().unwrap();
-            self.configure_acp(s)?;
-            // Changing the model can replace its thinking options. Validate
-            // against the reply for this session, even on a reused ACP pipe.
-            if !turn.effort.is_empty() {
-                let setting = s.config["configOptions"]
-                    .as_array()
-                    .and_then(|list| {
-                        list.iter()
-                            .find(|c| c["id"] == "thinking" || c["category"] == "thought_level")
-                    })
-                    .context("Агент не поддерживает выбор усилия для этой модели")?;
-                if setting["currentValue"] != turn.effort {
-                    let key = setting["id"]
-                        .as_str()
-                        .context("Отсутствует параметр усилия")?;
-                    ensure!(
-                        setting["options"].as_array().is_some_and(|options| options
-                            .iter()
-                            .any(|e| e["value"] == turn.effort)),
-                        "Этот уровень усилия недоступен для текущей модели"
-                    );
-                    let result = s.client.call(
-                        "session/set_config_option",
-                        json!({"sessionId":s.id,"configId":key,"value":turn.effort}),
-                        Duration::from_secs(30),
-                    )?;
-                    ensure!(
-                        result["configOptions"]
-                            .as_array()
-                            .is_some_and(|options| options
-                                .iter()
-                                .any(|e| e["id"] == key && e["currentValue"] == turn.effort)),
-                        "Агент не подтвердил смену усилия"
-                    );
-                    s.config["configOptions"] = result["configOptions"].clone();
+            let mut reopened = false;
+            loop {
+                ensure!(!stop.load(Ordering::Relaxed), "cancelled");
+                let first = acp.is_none();
+                if first {
+                    *acp = Some(self.acp(&catalog, external, stop).map_err(|error| {
+                        if reopened {
+                            error.context(codex::UserFailure(
+                                "Kimi не смог восстановить сеанс. Сообщение не отправлено.",
+                            ))
+                        } else if adapter == "kimi" {
+                            kimi::startup(error)
+                        } else {
+                            error
+                        }
+                    })?)
                 }
-            }
-            let prompt = if first {
-                format!("{}\n\n{}", include_str!("../../agents/guide.md"), text)
-            } else {
-                text
-            };
-            let blocks = acp::content(prompt, &turn.files, s.image_input)?;
-            let full = turn.permission_mode == "full-access";
-            if adapter == "kimi" {
-                s.kimi_mode(&turn.permission_mode)?;
-            }
-            let result = s.client.prompt(
-                &s.id,
-                blocks,
-                |chunk| {
+                let s = acp.as_mut().unwrap();
+                let blocks = match self.prepare_acp(s, turn, &text, first) {
+                    Ok(blocks) => blocks,
+                    Err(error)
+                        if adapter == "kimi"
+                            && !reopened
+                            && external.as_ref() == Some(&s.id)
+                            && kimi::transport_lost(&error)
+                            && !stop.load(Ordering::Relaxed) =>
+                    {
+                        // Only the configuration request has been written.
+                        reopened = true;
+                        push(
+                            "notice",
+                            "Kimi не принял сообщение. Восстанавливаю тот же сеанс.",
+                            Piece::New,
+                        );
+                        drop(acp.take());
+                        continue;
+                    }
+                    Err(error) => return Err(error),
+                };
+                let full = turn.permission_mode == "full-access";
+                let mut background_text = false;
+                let mut next_background = false;
+                let mut event = |chunk: &Value, in_flight: bool| {
                     self.observe_thinking(thinking::acp(chunk));
                     if let Some(id) = chunk["toolCallId"].as_str() {
                         if chunk["sessionUpdate"] == "tool_call"
@@ -1301,11 +1426,47 @@ impl Launch {
                         }
                     }
                     match chunk["sessionUpdate"].as_str() {
-                        Some("agent_message_chunk") if chunk["content"]["type"] == "text" => push(
-                            "assistant",
-                            chunk["content"]["text"].as_str().unwrap_or_default(),
-                            Piece::Chunk,
+                        Some("agent_message_chunk") if chunk["content"]["type"] == "text" => {
+                            let text = chunk["content"]["text"].as_str().unwrap_or_default();
+                            if text.is_empty() {
+                                return Ok(());
+                            }
+                            if let Some(note) = (adapter == "kimi")
+                                .then(|| kimi::compaction(text))
+                                .flatten()
+                            {
+                                push("notice", note, Piece::New)
+                            } else if !in_flight {
+                                if !background_text || next_background {
+                                    push("notice", "Фоновый ответ Kimi", Piece::New);
+                                    background_text = true;
+                                    next_background = false;
+                                }
+                                push("assistant", text, Piece::Background)
+                            } else if std::mem::take(&mut background_text) {
+                                push("assistant", text, Piece::New)
+                            } else {
+                                push("assistant", text, Piece::Chunk)
+                            }
+                        }
+                        Some("riff_kimi_waiting") if adapter == "kimi" => push(
+                            "notice",
+                            "Kimi завершает фоновую работу. Сообщение ждёт отправки.",
+                            Piece::New,
                         ),
+                        Some("riff_kimi_occupied") if adapter == "kimi" => push(
+                            "notice",
+                            "Сеанс Kimi занят. Жду освобождения сеанса.",
+                            Piece::New,
+                        ),
+                        Some("notice") if adapter == "kimi" => {
+                            let title = chunk["title"].as_str().unwrap_or_default();
+                            if title.starts_with("Model request failed; retrying (attempt ") {
+                                push("notice", "Kimi повторяет запрос к модели. Сообщение заново не отправляется.", Piece::New);
+                            } else if title == "Tool approval review unavailable" {
+                                push("notice", "Kimi не смог проверить доступ к инструменту. Проверь запрос разрешения.", Piece::New);
+                            }
+                        }
                         Some("permission_unavailable") => push(
                             "notice",
                             "Агент не предложил разовое разрешение. Запрос отклонён.",
@@ -1334,25 +1495,69 @@ impl Launch {
                             Piece::New,
                         ),
                         Some("usage_update") => {
+                            next_background = !in_flight;
                             self.usage(chunk["used"].as_u64(), chunk["size"].as_u64())
                         }
                         _ => {}
                     }
                     Ok(())
-                },
-                |name, input, kind| {
+                };
+                let mut allow = |name: &str, input: &Value, kind: &str| {
                     if stop.load(Ordering::Relaxed) {
                         return false;
                     }
                     (adapter == "omp" && full && acp::workspace_action(kind))
                         || confirm(name, input)
-                },
-                stop,
-            );
-            if adapter == "kimi" && turn.permission_mode != "ask" && result.is_ok() {
-                s.kimi_mode("ask")?;
+                };
+                let result = s.client.prompt(
+                    &s.id,
+                    blocks,
+                    (adapter == "kimi").then_some(|| self.chats.interrupt_pending(&self.id)),
+                    &mut event,
+                    &mut allow,
+                    stop,
+                );
+                // Reopen only this same resumable session, once. No new user turn,
+                // no replay on EOF after a send, no bypass of model or permission setup.
+                if !reopened
+                    && adapter == "kimi"
+                    && external.as_ref() == Some(&s.id)
+                    && result.as_ref().is_err_and(|e| e.is::<kimi::Unaccepted>())
+                    && !stop.load(Ordering::Relaxed)
+                {
+                    reopened = true;
+                    push(
+                        "notice",
+                        "Kimi не принял сообщение. Восстанавливаю тот же сеанс.",
+                        Piece::New,
+                    );
+                    drop(acp.take());
+                    continue;
+                }
+                if adapter == "kimi" && result.is_ok() {
+                    // A reset failure must retire the service, never lend a
+                    // previous grant to a later prompt. A confirmed answer is
+                    // still valid; the queue can resume the same session.
+                    if turn.permission_mode != "ask" {
+                        if let Err(error) = s.kimi_mode("ask") {
+                            let pending = s.client.kimi_pending();
+                            let resumable = external.as_ref() == Some(&s.id);
+                            drop(acp.take());
+                            return if pending {
+                                Err(kimi::Background::lost())
+                            } else if resumable {
+                                Ok(())
+                            } else {
+                                Err(error)
+                            };
+                        }
+                    }
+                    if s.client.kimi_pending() {
+                        return s.client.kimi_followups(&s.id, event, allow, stop);
+                    }
+                }
+                return result;
             }
-            return result;
         }
         if self.profile.codex_server() {
             return self.codex_turn(&catalog, turn, stop, acp, external, push);

@@ -116,6 +116,8 @@ Open the model menu to see which speeds Codex offers for the selected account an
 
 ### Interrupted turns
 
+With Kimi Code 2.11.0, Riff waits for the follow-up to a background command. The reply appears under **Kimi background response** without another message from you. You can stop the wait. If Kimi explicitly reports that it is busy before accepting your message, Riff briefly waits and tries again. If delivery is uncertain, check the last actions before sending anything again.
+
 When a turn fails, Riff shows the reason if the provider supplies a recognized error. Progress pauses the active step. Open saved results from the conversation and check the last actions before sending a new message. Riff never replays the interrupted request automatically.
 
 ### When a usage limit is reached

@@ -97,7 +97,8 @@ def run():
         sent = until(owner, photo_id, "done")[0]
         assert sent["text"] == "gallery\nsample.png · workspace.png · bad.jpg"
         uploaded, project, bad = sent["attachments"]
-        assert project == {"name": "workspace.png"} and bad == {"name": "bad.jpg"}
+        assert project == {"name": "workspace.png", "size": len(picture())}
+        assert bad == {"name": "bad.jpg", "size": 1}
         link_ref = uploaded["photo"]
         assert (link_ref["width"], link_ref["height"]) == (800, 600)
         token = link_ref["key"]
