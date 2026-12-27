@@ -68,11 +68,13 @@ async function screen(page, lang, hash, width, height, mac = false, feature = ''
     s.rightSize = 320
     // Keep the focus on one coding project and its conversations.
     demoMacs.splice(1)
-    demoMacs[0].name = 'Studio'
+    demoMacs[0].name = 'Mac'
     for (const c of demos) {
       c.hostId = demoMacs[0].host
-      c.hostLabel = 'Studio'
+      c.hostLabel = demoMacs[0].name
     }
+    if (s.live || edition !== 'demo' || macs().length !== 1 || !chats().every((chat) => chat.hostId === demoMacs[0].host))
+      throw new Error('Public captures require the single-Mac demo')
     draw()
   }, mac)
   if (feature) await scenario(page, feature)
@@ -81,7 +83,14 @@ async function screen(page, lang, hash, width, height, mac = false, feature = ''
   assert.equal(await page.locator('html').getAttribute('lang'), lang)
   for (const frame of page.frames()) {
     if (frame.parentFrame() && !(await (await frame.frameElement()).isVisible())) continue
-    await frame.evaluate(() => document.fonts.ready)
+    await frame.evaluate(async () => {
+      await document.fonts.ready
+      // The public demo is a single local workspace. Omit multi-host controls and regional labels.
+      for (const el of document.querySelectorAll('.macs-title,.usage-entry,.foot .link,[data-to="allmacs"],.c-meta .host,.c-meta .host + .msep'))
+        el.style.setProperty('display', 'none', 'important')
+      for (const el of document.querySelectorAll('footer small'))
+        if (/москва|moscow/i.test(el.textContent)) el.textContent = 'UTC'
+    })
     const words = await frame.evaluate(
       () =>
         document.body.innerText +
@@ -99,6 +108,7 @@ async function screen(page, lang, hash, width, height, mac = false, feature = ''
           .filter((t) => /[а-яё]/i.test(t))
           .join('\n'),
       )
+    assert.doesNotMatch(words, /Macs\b|Маки|MacBook|Mac mini|Mac Studio|Москв|Moscow/i)
     assert.doesNotMatch(words, /\/Users\/|cove1\/|https?:\/\/|[\w.-]+@[\w.-]+\.\w+/i)
   }
   return png(await (selector ? page.locator(selector) : page).screenshot({ animations: 'disabled' }))
@@ -249,7 +259,7 @@ try {
       layout,
       'hero.' + lang,
       `<main class="stage hero">${waves()}${mark}
-      <div class="title" style="top:209px;left:61px">${ru ? 'Лёгкий клон<br>Orca с ядром<br><em>на Rust.</em>' : 'A lightweight<br>Orca clone<br><em>built in Rust.</em>'}</div>
+      <div class="title" style="top:209px;left:61px">${ru ? 'Агенты для<br>разработки<br><em>в одном окне.</em>' : 'Coding agents<br>in one<br><em>workspace.</em>'}</div>
       <div class="caption">${ru ? 'Чаты, терминал и задачи.' : 'Chats, terminal and tasks.'}</div>
       <div class="systems"><span>macOS</span><span>Android</span></div>
       <figure class="mac" style="top:62px;right:47px;width:818px"><img src="${desk}"><i class="lights"></i></figure>

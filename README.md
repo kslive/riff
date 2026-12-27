@@ -1,27 +1,23 @@
 <div align="center">
 
-**English** · [Русский](README.ru.md)
+# <img src="docs/release/mark.png" width="40" align="top" alt=""> Riff
 
-<img src="docs/release/mark.png" width="82" alt="Riff">
-
-# Riff
-
-**A lightweight Orca clone with a Rust core.**
+**Run coding agents on your Mac. Review their work on Android.**
 
 [![Release 0.1.62](docs/release/en.svg)](https://github.com/kslive/riff/releases/tag/v0.1.62)
 [![macOS 14+ · Apple Silicon](docs/release/mac.svg)](https://github.com/kslive/riff/releases/download/v0.1.62/Riff-macOS.zip)
 [![Android 9+ · ARM64](docs/release/android.svg)](https://github.com/kslive/riff/releases/download/v0.1.62/Riff-arm64.apk)
 [![MIT](docs/release/mit.svg)](LICENSE)
 
-[**Download for Mac**](https://github.com/kslive/riff/releases/download/v0.1.62/Riff-macOS.zip) · [**Get the APK**](https://github.com/kslive/riff/releases/download/v0.1.62/Riff-arm64.apk) · [Releases](https://github.com/kslive/riff/releases) · [User guide](docs/guide.md)
+[**Download for Mac**](https://github.com/kslive/riff/releases/download/v0.1.62/Riff-macOS.zip) · [**Get the APK**](https://github.com/kslive/riff/releases/download/v0.1.62/Riff-arm64.apk) · [Releases](https://github.com/kslive/riff/releases) · [User guide](docs/guide.md) · [Русский](README.ru.md)
 
 </div>
 
-![Riff running a coding agent, a terminal and a live task in one workspace](docs/release/hero.en.png)
+![Riff on macOS with a music player preview and a question about the cover screen](docs/readme/hero.en.png)
 
-Ask an agent to fix a player, watch the tests in a terminal and open the resulting build report beside the chat. Riff keeps the conversation, decisions and files together. It uses your existing command-line tools and provider accounts.
+Riff brings **Codex, Claude Code, Kimi and OMP** into one workspace. Use the tools and accounts you already have on your Mac. Each chat keeps its terminal, task progress and files together.
 
-Rust runs agent sessions, terminal processes and device connections. The interface uses the system WebKit on Mac and WebView on Android. **The Mac download is 46.9 MB** and **the Android APK is 38.7 MB.** Both include offline speech recognition. Riff follows your device language and supports English and Russian. The screenshots show fictional projects.
+*The screenshots follow a fictional music player project, from the first prompt to the playback tests.*
 
 [Assistant](#assistant) · [Agents](#agents) · [Results and terminal](#results-and-terminal) · [Tasks](#tasks) · [Android](#android) · [Build from source](#build-from-source)
 
@@ -38,63 +34,59 @@ Choose **Settings → Appearance → Language** to switch between English and Ru
 
 ## Assistant
 
-> “Which chats need my input?”
->
-> “Ask @Track export to save the tracks as WAV and attach the report.”
+Ask **“Which chats need my input?”** Assistant finds two open questions in this example. You can decide how the player should look, then use **@** to ask the track export chat for WAV files.
 
-![Assistant finding two conversations, a pending choice and a completed assignment](docs/release/assistant.en.png)
+![Assistant finds two pending questions on Mac. The Android screen offers voice input.](docs/readme/assistant.en.png)
 
-A status question looks up existing work without starting another run. Choose a chat with **@** or describe it by project, title or agent. If several chats match, Assistant asks which one you mean.
+A status check reads existing work without starting a new run. To send a task, name the chat, project or agent. If several chats match, Assistant asks which one you mean. Each assignment links back to the original conversation, where the agent keeps its history. You stay in control of approvals.
 
-Assistant has its own profile, account, model and reasoning settings. A Claude assistant can hand a task to an existing Codex chat. Codex continues with that chat’s history. The assignment card shows whether it is running, waiting for you, disconnected or finished. Open the card to see the source conversation. Permission requests stay with you.
-
-**Voice input.** Dictate a task in English or Russian. TinyASR transcribes speech locally on Mac and Android. Read the live transcript as you speak. Riff sends it automatically after a pause. Tap the pencil to keep a draft or the cross to cancel. You can turn off automatic sending in Voice settings.
-
-**Android notifications.** See which Mac and chat need attention. Open a result or question with a tap, turn on short previews and check how many Macs are online. Approval requests still require a decision inside Riff. [Set up notifications](docs/guide.md#agent-notifications).
+**Voice input.** Dictate in English or Russian. TinyASR transcribes speech locally on Mac and Android. Watch the transcript as you speak. Tap the pencil to keep a draft or the cross to cancel. You can turn off automatic sending after a pause in Voice settings.
 
 ## Agents
 
-![The model and reasoning selector next to two parallel checks by Kimi and GLM](docs/release/agents.en.png)
+Choose a model and reasoning level for the chat. Ask Kimi to check screen rotation and GLM to review the cover screen in parallel. Both report back to the same conversation.
 
-- **Profiles.** Riff looks for Codex, Claude Code, Kimi and OMP, including configured OMP providers such as GLM and DeepSeek. The model picker uses the selected profile’s catalog. With OMP groups, switch members between turns.
-- **Chat settings.** Select a model, reasoning level or Fast mode in an existing chat. The host shares the selection with your other devices before you send a message. Running and queued requests keep their original settings. Chat settings sync when the host and both clients run 0.1.13 or later.
-- **Subagents.** Ask Kimi to check rotation and GLM to check the cover screen. Use `/orchestration` or ask in plain language. Inspect each worker’s activity, answer its questions and review results in the parent chat. Chats share the available agent slots on their Mac. The number of free slots depends on CPU capacity and the agents already running. When one finishes, fails or stops, the coordinator can start another in the same turn. Planning mode keeps workers idle.
-- **Tools.** Type `/mcp` to inspect available MCP servers and tools. Use the sidebar to check provider quotas and CLI updates. Provider authentication and billing stay with each provider.
+![Model picker, two subagents and a choice between player controls and artwork](docs/readme/agents.en.png)
+
+- **Profiles.** Use the models available through each provider, including GLM and DeepSeek through OMP. Switch members of an OMP group between turns. Assistant can use its own profile, account and model.
+- **Chat settings.** Change the model, reasoning level or Fast mode where supported. Running and queued requests keep their original settings.
+- **Subagents.** Ask in plain language or use `/orchestration`. Check each agent’s activity, answer questions and review results in the parent chat. Available slots depend on the Mac’s CPU and current workload. Planning mode keeps workers idle.
+- **Tools.** Type `/mcp` to inspect available servers and tools. The sidebar shows provider quotas and CLI updates. Each provider handles sign-in and billing.
 
 ## Results and terminal
 
-![An HTML preview in its own tab beside a test report, video and terminal](docs/release/tabs.en.png)
+Open the HTML player from **Progress**, watch a recording of the screen transition and check the test output in the terminal. Each has its own tab in the chat.
 
-Open a report from **Progress**. Switch between the HTML preview, a recording, a screenshot and a terminal without losing your place in the conversation. The attached file is a snapshot. Save a copy or open it externally if needed. Embedded HTML previews keep scripts disabled.
+![HTML preview of the player and a terminal showing 18 passing tests](docs/readme/tabs.en.png)
 
-The terminal is a live shell in the chat’s working directory. Background commands have separate status and output. Conversation history opens together, with command details loaded on demand.
+Attachments are snapshots. You can download a copy or open it externally. Embedded HTML previews keep scripts disabled. The terminal runs in the chat’s working directory. Background commands have separate status and output.
 
 **Interactive panels.** Ask an agent to build a release checklist for phone, foldable and tablet. Pin the panel and keep its state between sessions. Start from the [review plugin example](examples/review-plugin.json). Agents can also add interactive diagrams and comparisons directly to a conversation. Choose readings under **Usage → Plugin metrics** to keep them in the sidebar. [Add metrics to a panel](docs/plugin-metrics.md).
 
 ## Tasks
 
-![Tasks sorted into waiting for input, running, in review and done](docs/release/board.en.png)
-
 The **Tasks** board separates jobs waiting for a decision from running work and finished results. Open a card to return to its chat. In Progress you can follow the plan, inspect recent activity and answer the exact question holding up the next step.
+
+![Tasks grouped by what needs input, what is running, what needs review and what is done](docs/readme/board.en.png)
 
 - Find conversations by title, project or profile. Pin an active chat and keep its tabs when you switch projects.
 - Expand or collapse a folder on Mac or Android. Riff automatically remembers the choice on your other devices. Collapsed folders still show active chats and pending questions.
 - Use the **cup** in the sidebar to keep the Mac awake while an agent is working, always, or according to normal system settings.
 - Open **Myness** to inspect a running simulator or app window. You can interact with an Android emulator. Mac windows, screens and the iOS Simulator are view-only.
 
-## Compute
-
-[Compute](docs/compute.md) appears in the plugin drawer when at least two Macs are connected to Riff. On a Mac that can help, press **⌘I** and enable **Share while idle**. Sharing is off by default.
-
-Open a project chat on any connected Mac. Keep the primary Mac awake to relay work between Macs. Ask Riff to “Build the site on a spare Mac” or “Distribute tests across idle Macs.” Riff checks the load and selects helpers. Builds, tests and custom tools require a trusted checkout of the same commit with `riff.compute.json`. Dependency setup has a separate permission. Review caches, tools and outputs under **Compute → Storage**. Prepared C/C++ files and PNG thumbnails work without a checkout.
-
 ## Android
-
-![The chat list, a player preview and an agent question on Android](docs/release/mobile.en.png)
 
 Install the [ARM64 APK](https://github.com/kslive/riff/releases/download/v0.1.62/Riff-arm64.apk) and scan an invitation from **⌘I** on your Mac. Answer a question from your phone or compare the chat and its output side by side on a foldable or tablet. Agents keep working on the Mac when you close the Android app.
 
+![Three views of one Android chat showing the player, a pending decision and the test report](docs/readme/mobile.en.png)
+
+**Notifications.** Jump straight to a result or question. You can enable short previews and keep approval decisions inside Riff. [Set up notifications](docs/guide.md#agent-notifications).
+
+## Compute
+
 **Optional second Mac.** One Mac is enough for the desktop app. To work with another machine, install [Riff Server](docs/guide.md#another-mac) there and pair it. Each host uses its own files and agent profiles. Pair only devices you trust.
+
+[Compute](docs/compute.md) can distribute builds and tests to idle Macs. Sharing is off by default. To offer a Mac, press **⌘I** and enable **Share while idle**. Project tasks require a trusted checkout of the same commit with `riff.compute.json`. Dependency setup has a separate permission.
 
 ## Releases and updates
 
@@ -103,6 +95,8 @@ Install the [ARM64 APK](https://github.com/kslive/riff/releases/download/v0.1.62
 Open **Settings → Management → Riff** and choose **Check**. From 0.1.9 the Mac can fetch public releases without a GitHub login. Android receives signed updates from the paired Mac and asks before installation. Keep your existing installation to preserve pairing.
 
 ## Build from source
+
+The Rust core manages agent sessions, terminal processes and device connections. Riff uses the system WebKit on Mac and WebView on Android.
 
 With Node.js, npm and stable Rust installed, run the tests and open the local demo.
 

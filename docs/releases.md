@@ -8,7 +8,7 @@ Open source · MIT · Apple Silicon and ARM64
 
 **27 December 2026** · Build 73 · Release
 
-**A lightweight Orca clone with a Rust core.** Chat with coding agents, run commands and review the result in one window.
+**Coding agents in one workspace.** Run tasks on your Mac. Follow progress, answer questions and review results on Android.
 
 ![A chat, a radio player preview, terminal test results and a Progress panel.](release/hero.en.png)
 

@@ -39,8 +39,8 @@ const text = {
     release: 'Release',
     prerelease: 'Preview',
     build: 'Build',
-    headline: 'A lightweight Orca clone with a Rust core.',
-    summary: 'Chat with coding agents, run commands and review the result in one window.',
+    headline: 'Coding agents in one workspace.',
+    summary: 'Run tasks on your Mac. Follow progress, answer questions and review results on Android.',
     footprint:
       'Riff uses the system WebKit and Android WebView. Both downloads include offline speech recognition.',
     language: 'Language',
@@ -462,8 +462,8 @@ const text = {
     release: 'Релиз',
     prerelease: 'Превью',
     build: 'Сборка',
-    headline: 'Лёгкий клон Orca с ядром на Rust.',
-    summary: 'Общайся с агентами, запускай команды и проверяй результат в одном окне.',
+    headline: 'Агенты для разработки в одном окне.',
+    summary: 'Запускай задачи на Mac. Следи за ходом работы, отвечай на вопросы и проверяй результат на Android.',
     footprint:
       'Riff использует системные WebKit и Android WebView. В обеих сборках есть офлайн-диктовка.',
     language: 'Язык',

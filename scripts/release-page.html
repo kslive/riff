@@ -1176,7 +1176,7 @@
         $('#build').textContent = t.release + ' ' + latest.version
         $('time').dateTime = latest.date
         $('time').textContent = date(latest)
-        $('h1').innerHTML = t.headline.replace(/(Rust(?: core)?\.)/, '<span>$1</span>')
+        $('h1').innerHTML = t.headline.replace(/(?:workspace|одном окне)\.$/, '<span>$&</span>')
         $('.cta').innerHTML = buildLink('mac', true) + buildLink('android', false)
         gallery(t)
         $('#assistant-label').textContent = t.tabs[1]

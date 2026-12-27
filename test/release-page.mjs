@@ -7,6 +7,11 @@ import { chromium, webkit } from 'playwright'
 import { marked } from 'marked'
 
 const read = (f) => readFileSync(f, 'utf8')
+const headlines = {
+  en: 'Coding agents in one workspace.',
+  ru: 'Агенты для разработки в одном окне.',
+}
+const oldDescription = /Orca\s+clone|клон\s+Orca/i
 const releases = JSON.parse(read('docs/release/versions.json'))
 const github = 'https://github.com/kslive/riff'
 const filename = process.env.RIFF_RELEASE_PAGE || 'out/releases/Riff-Releases.html'
@@ -42,11 +47,16 @@ for (const l of ['en', 'ru']) {
       if (!href.startsWith('http') && !href.startsWith('#'))
         assert.ok(existsSync(resolve(dirname(file), href.split('#')[0])), file + ' → ' + href)
     }
+    assert.doesNotMatch(md, oldDescription, file)
     if (stem === 'README') {
-      assert.match(md, /Orca.*Rust/)
+      assert.match(md, l === 'ru' ? /Запускай агентов на Mac\..*Android\./ : /Run coding agents on your Mac\..*Android\./)
+      assert.match(md, /\bRust\b/)
+      assert.doesNotMatch(md, /\bOrca\b/i)
       assert.doesNotMatch(md, /\/Users\/|(?:^|\s)\w+@\w+[.]|across your Macs|все маки/i)
-      for (const img of ['hero', 'assistant', 'agents', 'tabs', 'board', 'mobile'])
-        assert.ok(md.includes(img + '.' + l + '.png'))
+      const screenshots = [...md.matchAll(/^!\[([^\]]+)\]\(([^)]+)\)$/gm)]
+      const expected = ['hero', 'assistant', 'agents', 'tabs', 'board', 'mobile']
+      assert.deepEqual(screenshots.map((m) => m[2]), expected.map((name) => `docs/readme/${name}.${l}.png`))
+      for (const [, alt] of screenshots) assert.ok(alt.trim(), file + ' needs descriptive alt text')
     }
     if (stem === 'docs/releases')
       for (const href of fileLinks)
@@ -65,6 +75,8 @@ if (releases[0].build === 42) {
   }
 }
 assert.match(notes, /MIT/)
+assert.doesNotMatch(notes, oldDescription)
+for (const headline of Object.values(headlines)) assert.ok(notes.includes(headline))
 assert.doesNotMatch(
   notes,
   /private repository|приватному репозиторию|All rights reserved|Все права защищены/i,
@@ -115,7 +127,7 @@ for (const engine of [chromium, webkit]) {
       await p.goto(url)
       const lang = locale.slice(0, 2)
       assert.equal(await el('html').getAttribute('lang'), lang)
-      assert.match(await el('h1').innerText(), /Orca[\s\S]+Rust/)
+      assert.equal(await el('h1').textContent(), headlines[lang])
       assert.equal(await el('.cta .get').count(), 2)
       const checkWidth = async () => {
         const overflow = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)
@@ -137,7 +149,8 @@ for (const engine of [chromium, webkit]) {
         await checkWidth()
         const text = await el('body').innerText()
         if (l === 'en') assert.doesNotMatch(text, /[а-яё]/i)
-        else assert.match(text, /Лёгкий клон Orca/)
+        assert.equal(await el('h1').textContent(), headlines[l])
+        assert.doesNotMatch(text, oldDescription)
         assert.equal(await el('figure [data-index]').count(), 6)
         assert.match(text, /MIT/)
         const captions = new Set()
