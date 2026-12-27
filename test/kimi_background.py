@@ -1,5 +1,6 @@
 """Kimi 2.11 ACP can deliver the actual answer AFTER the prompt's end_turn."""
 import json
+import select
 import sys
 import time
 from contextlib import ExitStack
@@ -29,6 +30,57 @@ def fixture():
 
     mode = "default"
     case = Path("case").read_text()
+
+    def configure(r):
+        nonlocal mode
+        if r["method"] == "session/set_config_option":
+            mode = r["params"]["value"]
+            if mode == "default":
+                Path("reset").touch()
+        send(id=r["id"], result={"sessionId":"test","configOptions":[
+             {"id":"mode","category":"mode","currentValue":mode,
+              "options":[{"value":v} for v in ("default","auto","yolo")]}]})
+
+    def wait_for_signal(marker):
+        # A notification follows the command, independently of any mode RPC.
+        # Keep accepting configuration while it runs, as Kimi Code does.
+        while not Path(marker).exists():
+            if not select.select([sys.stdin], [], [], .02)[0]:
+                continue
+            line = sys.stdin.readline()
+            if not line:
+                return False
+            msg = json.loads(line)
+            if msg["method"] == "session/cancel":
+                return False
+            assert msg["method"] == "session/set_config_option", msg["method"]
+            configure(msg)
+        return True
+
+    def notification():
+        Path("waiting").touch()
+        if case == "disconnect" or (case != "fast" and not wait_for_signal("release")):
+            return False
+        with Path("background").open("a") as out:
+            print(mode, file=out)
+        if case == "permission":
+            # Provider restrictions still require a real decision, even in auto.
+            send(method="session/request_permission", id=800, params={"sessionId":"test",
+                 "toolCall":{"title":"isolated test","kind":"execute"},
+                 "options":[{"optionId":"yes","kind":"allow_once"}]})
+            declined = json.loads(sys.stdin.readline())
+            assert declined["id"] == 800 and declined["result"]["outcome"]["outcome"] == "cancelled"
+        notify()
+        if case == "two":
+            Path("second").touch()
+            if not wait_for_signal("finish"):
+                return False
+            with Path("background").open("a") as out:
+                print(mode, file=out)
+            text("second result")
+            usage()
+        return True
+
     for line in sys.stdin:
         r = json.loads(line)
         name, seq = r["method"], r.get("id")
@@ -36,33 +88,7 @@ def fixture():
             send(id=seq, result={"protocolVersion":1, "agentInfo":{
                 "name":"Kimi Code CLI","version":"2.11.0" if case != "foreign" else "0.0.0"}})
         elif name in ("session/new", "session/set_config_option"):
-            if name != "session/new":
-                mode = r["params"]["value"]
-                if mode == "default":
-                    Path("reset").touch()
-                    if case == "fast":
-                        notify()  # interrupts the reset RPC itself
-            send(id=seq, result={"sessionId":"test","configOptions":[
-                 {"id":"mode","category":"mode","currentValue":mode,
-                  "options":[{"value":v} for v in ("default","auto","yolo")]}]})
-            if mode != "default" or name == "session/new" or case in ("fast","foreign","ordinary","failed","denied"):
-                continue
-            if case == "disconnect":
-                return
-            if case == "cancel":
-                continue
-            while not Path("release").exists():
-                time.sleep(.02)
-            if case == "permission":
-                send(method="session/request_permission", id=800, params={"sessionId":"test",
-                     "toolCall":{"title":"isolated test","kind":"execute"},
-                     "options":[{"optionId":"yes","kind":"allow_once"}]})
-                declined = json.loads(sys.stdin.readline())
-                assert declined["id"] == 800 and declined["result"]["outcome"]["outcome"] == "cancelled"
-            notify()
-            if case == "two":
-                text("second result")
-                usage()
+            configure(r)
         elif name == "session/prompt":
             key = r["params"]["prompt"][0]["text"].splitlines()[-1]
             with Path("received").open("a") as out:
@@ -97,6 +123,9 @@ def fixture():
             text(key + " reply")
             send(id=seq, result={"stopReason":"end_turn"})
             usage()  # completion of the prompt, not of its background follow-up
+            if key == "start" and case not in ("foreign","ordinary","failed","denied"):
+                if not notification():
+                    return
         elif name == "session/cancel":
             return
         else:
@@ -135,15 +164,20 @@ def run(case):
 
         send("seed")
         until(b, sid, "done")
-        send("start", permissionMode="full-access")
+        permission = {"ask":"ask","review":"auto"}.get(case, "full-access")
+        provider_mode = {"ask":"default","auto":"yolo","full-access":"auto"}[permission]
+        send("start", permissionMode=permission)
         if case == "denied":
             s = wait_for(lambda s: s.get("permission"))
             request(a, type="decision", id=sid, request=s["permission"]["id"], approve=False)
-        wait_for(lambda _: (root / "reset").exists())
-        pending = case in ("delayed","queue","cancel","permission","two","nonzero")
+        pending = case in ("delayed","queue","cancel","permission","two","nonzero","ask","review")
+        if pending or case in ("fast","disconnect"):
+            wait_for(lambda _: (root / "waiting").exists())
         if pending:
             time.sleep(.14)
-            assert request(b, type="chat", id=sid)["session"]["status"] == "working", case
+            active = request(b, type="chat", id=sid)["session"]
+            assert active["status"] == "working" and active["permissionMode"] == permission, case
+            assert not (root / "reset").exists(), (case, "permission reset during background command")
         if case == "cancel":
             request(a, type="stop", id=sid)
             wait_for(lambda s: s["status"] == "error")
@@ -158,7 +192,15 @@ def run(case):
             if case == "permission":
                 s = wait_for(lambda s: s.get("permission"))
                 request(a, type="decision", id=sid, request=s["permission"]["id"], approve=False)
+            if case == "two":
+                wait_for(lambda _: (root / "second").exists())
+                time.sleep(.1)
+                assert not (root / "reset").exists(), "permission reset before second result"
+                (root / "finish").touch()
             rows = until(b, sid, "done")
+            if pending or case == "fast":
+                assert (root / "background").read_text().splitlines() == [provider_mode] * (2 if case == "two" else 1)
+            assert (root / "reset").exists() == (permission != "ask"), case
             wanted = ["seed reply", "start reply"]
             if pending or case == "fast":
                 wanted.append("result received")
@@ -173,12 +215,12 @@ def run(case):
             assert rows[-1]["text"] == "tail reply"
             assert request(b, type="chat", id=sid)["session"]["lastPublic"] == "tail reply"
         delivered = (root / "received").read_text().splitlines()
-        assert delivered == ["seed default","start auto"] + (
+        assert delivered == ["seed default","start " + provider_mode] + (
             [] if case in ("cancel","disconnect") else ["tail default"])
         print("PASS Kimi background", case, flush=True)
 
 
 if __name__ == "__main__":
     for name in sys.argv[2:] or ("delayed","fast","queue","permission","cancel",
-                                "disconnect","ordinary","failed","foreign","two","nonzero","denied"):
+                                "disconnect","ordinary","failed","foreign","two","nonzero","denied","ask","review"):
         run(name)

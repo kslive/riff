@@ -1535,25 +1535,21 @@ impl Launch {
                     continue;
                 }
                 if adapter == "kimi" && result.is_ok() {
-                    // A reset failure must retire the service, never lend a
-                    // previous grant to a later prompt. A confirmed answer is
-                    // still valid; the queue can resume the same session.
+                    // end_turn only completes the initiating prompt. Keep its
+                    // mode for the tracked follow-ups, including their tool
+                    // calls. A failed or cancelled wait retires this client.
+                    if s.client.kimi_pending() {
+                        s.client.kimi_followups(&s.id, event, allow, stop)?;
+                    }
+                    // Never lend the grant to the next prompt. On reset
+                    // failure retain the completed reply only if the next
+                    // turn can resume this session on a fresh client.
                     if turn.permission_mode != "ask" {
                         if let Err(error) = s.kimi_mode("ask") {
-                            let pending = s.client.kimi_pending();
                             let resumable = external.as_ref() == Some(&s.id);
                             drop(acp.take());
-                            return if pending {
-                                Err(kimi::Background::lost())
-                            } else if resumable {
-                                Ok(())
-                            } else {
-                                Err(error)
-                            };
+                            return if resumable { Ok(()) } else { Err(error) };
                         }
-                    }
-                    if s.client.kimi_pending() {
-                        return s.client.kimi_followups(&s.id, event, allow, stop);
                     }
                 }
                 return result;
