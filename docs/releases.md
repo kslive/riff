@@ -4,24 +4,23 @@
 
 Open source · MIT · Apple Silicon and ARM64
 
-## [0.1.61 · Kimi background replies and longer messages](https://github.com/kslive/riff/releases/tag/v0.1.61)
+## [0.1.62 · Kimi keeps the selected access mode during background work](https://github.com/kslive/riff/releases/tag/v0.1.62)
 
-**26 December 2026** · Build 72 · Release
+**27 December 2026** · Build 73 · Release
 
 **A lightweight Orca clone with a Rust core.** Chat with coding agents, run commands and review the result in one window.
 
 ![A chat, a radio player preview, terminal test results and a Progress panel.](release/hero.en.png)
 
-- With Kimi Code 2.11.0, a background command can finish after the first reply. Riff now shows the follow-up in the same chat without waiting for another message.
-- If Kimi says it is busy before accepting a message, Riff waits and tries again. If delivery is uncertain, Riff shows the problem and leaves the decision to you.
-- You can send or edit up to 128 KiB of UTF-8 text in a message. For longer text, attach a file.
-- Update Riff or Riff Server on the Mac that runs Kimi. Updating the Android client alone leaves the Mac unchanged.
+- With Kimi Code 2.11.0, Full access now stays in effect through the last background reply. Riff no longer switches to Ask while Kimi is still working.
+- Each queued message keeps its own access mode. Profile restrictions and explicit approval requests still apply.
+- Update Riff or Riff Server on the Mac that runs Kimi. Updating Android alone leaves the Mac unchanged.
 
 | Package | Download | Size |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.61/Riff-macOS.zip) | 50.6 MB |
-| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.61/Riff-arm64.apk) | 38.8 MB |
-| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.61/Riff-Server.zip) | 3.8 MB |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.62/Riff-macOS.zip) | 50.6 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.62/Riff-arm64.apk) | 38.8 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.62/Riff-Server.zip) | 3.8 MB |
 
 ### Assistant · What needs my input?
 
@@ -48,7 +47,24 @@ Check for updates in Settings → Management → Riff. The Mac can fetch public 
 
 These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.
 
-[Checksums](https://github.com/kslive/riff/releases/download/v0.1.61/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.61/Riff-Releases.html) · [Explore Riff](../README.md)
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.62/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.62/Riff-Releases.html) · [Explore Riff](../README.md)
+
+## [0.1.61 · Kimi background replies and longer messages](https://github.com/kslive/riff/releases/tag/v0.1.61)
+
+**26 December 2026** · Build 72 · Release
+
+- With Kimi Code 2.11.0, a background command can finish after the first reply. Riff now shows the follow-up in the same chat without waiting for another message.
+- If Kimi says it is busy before accepting a message, Riff waits and tries again. If delivery is uncertain, Riff shows the problem and leaves the decision to you.
+- You can send or edit up to 128 KiB of UTF-8 text in a message. For longer text, attach a file.
+- Update Riff or Riff Server on the Mac that runs Kimi. Updating the Android client alone leaves the Mac unchanged.
+
+| Package | Download | Size |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.61/Riff-macOS.zip) | 50.6 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.61/Riff-arm64.apk) | 38.8 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.61/Riff-Server.zip) | 3.8 MB |
+
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.61/SHA256SUMS)
 
 ## [0.1.60 · Faster chat and Progress replies, stable scrolling and subagent access](https://github.com/kslive/riff/releases/tag/v0.1.60)
 

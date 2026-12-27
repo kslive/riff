@@ -4,24 +4,23 @@
 
 Открытый код · MIT · Apple Silicon и ARM64
 
-## [0.1.61 · Фоновые ответы Kimi и длинные сообщения](https://github.com/kslive/riff/releases/tag/v0.1.61)
+## [0.1.62 · Kimi сохраняет выбранный режим доступа в фоне](https://github.com/kslive/riff/releases/tag/v0.1.62)
 
-**26 декабря 2026 г.** · Сборка 72 · Релиз
+**27 декабря 2026 г.** · Сборка 73 · Релиз
 
 **Лёгкий клон Orca с ядром на Rust.** Общайся с агентами, запускай команды и проверяй результат в одном окне.
 
 ![Чат, макет плеера, результаты тестов в терминале и панель прогресса.](release/hero.ru.png)
 
-- В Kimi Code 2.11.0 фоновая команда может закончиться после первого ответа. Теперь продолжение появляется в том же чате, даже если ты больше ничего не пишешь.
-- Если Kimi сообщил, что занят и не принял сообщение, Riff подождёт и повторит отправку. Если неизвестно, дошло ли сообщение, Riff покажет ошибку и оставит решение за тобой.
-- В сообщениях и при правке очереди можно использовать до 128 КиБ текста в UTF-8. Более длинный текст можно прикрепить файлом.
-- Обнови Riff или Riff Server на том Маке, где работает Kimi. Обновление Android само по себе не меняет версию на Маке.
+- В Kimi Code 2.11.0 «Полный доступ» теперь действует до последнего фонового ответа. Riff больше не переключает Kimi в режим «Спрашивать» посреди работы.
+- У каждого сообщения в очереди остаётся свой режим. Ограничения профиля и отдельные запросы подтверждения сохраняются.
+- Обнови Riff или Riff Server на том Маке, где работает Kimi. Одного обновления Android для этого исправления недостаточно.
 
 | Пакет | Скачать | Размер |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.61/Riff-macOS.zip) | 50,6 МБ |
-| Android · Телефон или планшет · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.61/Riff-arm64.apk) | 38,8 МБ |
-| Riff Server · Фоновый сервер · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.61/Riff-Server.zip) | 3,8 МБ |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.62/Riff-macOS.zip) | 50,6 МБ |
+| Android · Телефон или планшет · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.62/Riff-arm64.apk) | 38,8 МБ |
+| Riff Server · Фоновый сервер · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.62/Riff-Server.zip) | 3,8 МБ |
 
 ### Ассистент · Где нужен мой ответ?
 
@@ -48,7 +47,24 @@ Riff использует системные WebKit и Android WebView. В об�
 
 На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».
 
-[Контрольные суммы](https://github.com/kslive/riff/releases/download/v0.1.61/SHA256SUMS) · [Руководство](guide.ru.md) · [Обновление и OTA](updates.ru.md) · [Страница релизов для скачивания](https://github.com/kslive/riff/releases/download/v0.1.61/Riff-Releases.html) · [Знакомство с Riff](../README.ru.md)
+[Контрольные суммы](https://github.com/kslive/riff/releases/download/v0.1.62/SHA256SUMS) · [Руководство](guide.ru.md) · [Обновление и OTA](updates.ru.md) · [Страница релизов для скачивания](https://github.com/kslive/riff/releases/download/v0.1.62/Riff-Releases.html) · [Знакомство с Riff](../README.ru.md)
+
+## [0.1.61 · Фоновые ответы Kimi и длинные сообщения](https://github.com/kslive/riff/releases/tag/v0.1.61)
+
+**26 декабря 2026 г.** · Сборка 72 · Релиз
+
+- В Kimi Code 2.11.0 фоновая команда может закончиться после первого ответа. Теперь продолжение появляется в том же чате, даже если ты больше ничего не пишешь.
+- Если Kimi сообщил, что занят и не принял сообщение, Riff подождёт и повторит отправку. Если неизвестно, дошло ли сообщение, Riff покажет ошибку и оставит решение за тобой.
+- В сообщениях и при правке очереди можно использовать до 128 КиБ текста в UTF-8. Более длинный текст можно прикрепить файлом.
+- Обнови Riff или Riff Server на том Маке, где работает Kimi. Обновление Android само по себе не меняет версию на Маке.
+
+| Пакет | Скачать | Размер |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.61/Riff-macOS.zip) | 50,6 МБ |
+| Android · Телефон или планшет · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.61/Riff-arm64.apk) | 38,8 МБ |
+| Riff Server · Фоновый сервер · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.61/Riff-Server.zip) | 3,8 МБ |
+
+[Контрольные суммы](https://github.com/kslive/riff/releases/download/v0.1.61/SHA256SUMS)
 
 ## [0.1.60 · Быстрая отправка в чате и «Прогрессе», плавная прокрутка и права субагентов](https://github.com/kslive/riff/releases/tag/v0.1.60)
 

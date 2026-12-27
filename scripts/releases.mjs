@@ -94,6 +94,14 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      73: [
+        'Kimi keeps the selected access mode during background work',
+        [
+          'With Kimi Code 2.11.0, Full access now stays in effect through the last background reply. Riff no longer switches to Ask while Kimi is still working.',
+          'Each queued message keeps its own access mode. Profile restrictions and explicit approval requests still apply.',
+          'Update Riff or Riff Server on the Mac that runs Kimi. Updating Android alone leaves the Mac unchanged.',
+        ],
+      ],
       72: [
         'Kimi background replies and longer messages',
         [
@@ -509,6 +517,14 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      73: [
+        'Kimi сохраняет выбранный режим доступа в фоне',
+        [
+          'В Kimi Code 2.11.0 «Полный доступ» теперь действует до последнего фонового ответа. Riff больше не переключает Kimi в режим «Спрашивать» посреди работы.',
+          'У каждого сообщения в очереди остаётся свой режим. Ограничения профиля и отдельные запросы подтверждения сохраняются.',
+          'Обнови Riff или Riff Server на том Маке, где работает Kimi. Одного обновления Android для этого исправления недостаточно.',
+        ],
+      ],
       72: [
         'Фоновые ответы Kimi и длинные сообщения',
         [
