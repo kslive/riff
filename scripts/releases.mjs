@@ -94,6 +94,14 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      74: [
+        'Custom skills for any agent on this Mac',
+        [
+          'Ask an agent to turn a routine into a skill. Review the draft in the chat, then save it for one folder or all chats on the Mac running the agent.',
+          'Type /skill to choose an instruction or let Riff suggest one from its description. Edit, disable or delete it in Settings → Skills. Existing chats pick up changes on the next turn.',
+          'Update the Mac running Riff or Riff Server and the client you use to review drafts. Each Mac keeps its own catalog. Skills leave agent permissions unchanged.',
+        ],
+      ],
       73: [
         'Kimi keeps the selected access mode during background work',
         [
@@ -517,6 +525,14 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      74: [
+        'Свои скиллы для любого агента на Маке',
+        [
+          'Попроси агента оформить твои правила в виде скилла. Проверь черновик в чате и сохрани для одной папки или всех чатов на Маке, где работает агент.',
+          'Введи /skill для выбора вручную или доверь Riff подбор по описанию. Изменить, выключить или удалить скилл можно в «Настройки → Скиллы». Открытые чаты подхватят изменения со следующего хода.',
+          'Обнови Riff или Riff Server на Маке с агентом и приложение, где проверяешь черновики. У каждого Мака свой каталог. Права агентов остаются прежними.',
+        ],
+      ],
       73: [
         'Kimi сохраняет выбранный режим доступа в фоне',
         [

@@ -4,12 +4,12 @@
 
 **Запускай агентов на Mac. Проверяй результат на Android.**
 
-[![Релиз 0.1.62](docs/release/ru.svg)](https://github.com/kslive/riff/releases/tag/v0.1.62)
-[![macOS 14+ · Apple Silicon](docs/release/mac.svg)](https://github.com/kslive/riff/releases/download/v0.1.62/Riff-macOS.zip)
-[![Android 9+ · ARM64](docs/release/android.svg)](https://github.com/kslive/riff/releases/download/v0.1.62/Riff-arm64.apk)
+[![Релиз 0.1.63](docs/release/ru.svg)](https://github.com/kslive/riff/releases/tag/v0.1.63)
+[![macOS 14+ · Apple Silicon](docs/release/mac.svg)](https://github.com/kslive/riff/releases/download/v0.1.63/Riff-macOS.zip)
+[![Android 9+ · ARM64](docs/release/android.svg)](https://github.com/kslive/riff/releases/download/v0.1.63/Riff-arm64.apk)
 [![MIT](docs/release/mit.svg)](LICENSE.ru.md)
 
-[**Скачать для Mac**](https://github.com/kslive/riff/releases/download/v0.1.62/Riff-macOS.zip) · [**Скачать APK**](https://github.com/kslive/riff/releases/download/v0.1.62/Riff-arm64.apk) · [Релизы](https://github.com/kslive/riff/releases) · [Руководство](docs/guide.ru.md) · [English](README.md)
+[**Скачать для Mac**](https://github.com/kslive/riff/releases/download/v0.1.63/Riff-macOS.zip) · [**Скачать APK**](https://github.com/kslive/riff/releases/download/v0.1.63/Riff-arm64.apk) · [Релизы](https://github.com/kslive/riff/releases) · [Руководство](docs/guide.ru.md) · [English](README.md)
 
 </div>
 
@@ -23,7 +23,7 @@ Riff объединяет **Codex, Claude Code, Kimi и OMP** в одном пр
 
 ## Первый чат
 
-1. Распакуй [архив для Mac](https://github.com/kslive/riff/releases/download/v0.1.62/Riff-macOS.zip), перенеси `Riff.app` в «Программы» и открой. У сборки локальная подпись, она не проходила нотариальную проверку Apple. Подробнее в [руководстве](docs/guide.ru.md).
+1. Распакуй [архив для Mac](https://github.com/kslive/riff/releases/download/v0.1.63/Riff-macOS.zip), перенеси `Riff.app` в «Программы» и открой. У сборки локальная подпись, она не проходила нотариальную проверку Apple. Подробнее в [руководстве](docs/guide.ru.md).
 2. Нажми **⌘I**, выбери папку проекта и нажми **+** рядом с именем Мака. Выбери агента, которым уже пользуешься в терминале, модель и доступную глубину рассуждения.
 3. Отправь задание. Пока агент занят, **Enter** ставит сообщение в очередь. **⌘Enter** сразу отправляет первое сообщение из очереди и сохраняет черновик. Если очередь пуста, отправится черновик.
 
@@ -50,6 +50,7 @@ Riff объединяет **Codex, Claude Code, Kimi и OMP** в одном пр
 
 - **Профили.** Выбирай модели из каталога провайдера, в том числе GLM и DeepSeek через OMP. Между сообщениями можно переключать участников группы OMP. У Ассистента могут быть свои профиль, учётная запись и модель.
 - **Настройки чата.** Меняй модель, глубину рассуждения или режим Fast, если он доступен. Текущий запрос и сообщения в очереди сохраняют прежние настройки.
+- **[Свои скиллы](docs/guide.ru.md#свои-скиллы).** Попроси агента оформить правила проверки релиза в виде скилла. Проверь текст в чате и сохрани для текущей папки или всех чатов на этом Маке. Для выбора введи `/skill`.
 - **Субагенты.** Опиши поручение своими словами или введи `/orchestration`. В основном чате видны действия, вопросы и результаты каждого агента. Число свободных мест зависит от процессора и нагрузки на Mac. В режиме планирования субагенты не запускаются.
 - **Инструменты.** Введи `/mcp`, чтобы посмотреть доступные серверы и инструменты. В боковой панели видны лимиты провайдеров и обновления CLI. Вход и оплата остаются у провайдера.
 
@@ -76,7 +77,7 @@ Riff объединяет **Codex, Claude Code, Kimi и OMP** в одном пр
 
 ## Android
 
-Установи [APK для ARM64](https://github.com/kslive/riff/releases/download/v0.1.62/Riff-arm64.apk) и отсканируй QR-код приглашения из меню **⌘I** на Маке. Ответь на вопрос с телефона или сравни переписку с результатом на широком экране Fold или планшета. Если закрыть приложение на телефоне, агент продолжит работу на Маке.
+Установи [APK для ARM64](https://github.com/kslive/riff/releases/download/v0.1.63/Riff-arm64.apk) и отсканируй QR-код приглашения из меню **⌘I** на Маке. Ответь на вопрос с телефона или сравни переписку с результатом на широком экране Fold или планшета. Если закрыть приложение на телефоне, агент продолжит работу на Маке.
 
 ![Три экрана одного чата на Android с плеером, вопросом и отчётом о тестах](docs/readme/mobile.ru.png)
 
@@ -90,7 +91,7 @@ Riff объединяет **Codex, Claude Code, Kimi и OMP** в одном пр
 
 ## Релизы и обновления
 
-[История версий и контрольные суммы](docs/releases.ru.md) · [Галерея и описание релизов для просмотра офлайн](https://github.com/kslive/riff/releases/download/v0.1.62/Riff-Releases.html) · [Как работают обновления](docs/updates.ru.md)
+[История версий и контрольные суммы](docs/releases.ru.md) · [Галерея и описание релизов для просмотра офлайн](https://github.com/kslive/riff/releases/download/v0.1.63/Riff-Releases.html) · [Как работают обновления](docs/updates.ru.md)
 
 Открой **Настройки → Управление → Riff** и нажми **Проверить**. Начиная с 0.1.9 Mac может получать открытые релизы без входа в GitHub. Android получает подписанные обновления от связанного Мака и запрашивает подтверждение установки. Ставь обновления поверх приложения, чтобы сохранить привязку.
 
@@ -111,4 +112,4 @@ open out/design.html
 
 ## Лицензия
 
-Собственный код, документация и графика Riff доступны по [лицензии MIT](LICENSE). Есть [русский перевод](LICENSE.ru.md). У [сторонних компонентов](docs/notices.ru.md) свои лицензии, включая отдельную утилиту TinyASR и её [исходники](https://github.com/kslive/riff/releases/download/v0.1.62/tinyasr-cli-source.tar.gz). Riff — независимый проект.
+Собственный код, документация и графика Riff доступны по [лицензии MIT](LICENSE). Есть [русский перевод](LICENSE.ru.md). У [сторонних компонентов](docs/notices.ru.md) свои лицензии, включая отдельную утилиту TinyASR и её [исходники](https://github.com/kslive/riff/releases/download/v0.1.63/tinyasr-cli-source.tar.gz). Riff — независимый проект.
