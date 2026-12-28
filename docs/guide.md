@@ -90,6 +90,18 @@ If an agent starts a multi-step task without a plan, the host can create a provi
 
 Open **Subagents** to see active helpers. Once they finish, open **Recent subagents** for their source, model, time and status. An interrupted task may have no confirmed outcome.
 
+#### Custom skills
+
+From Riff 0.1.63 (build 74), you can keep reusable instructions on the Mac that runs the chat. Update Riff or Riff Server there and update the client you use to review drafts.
+
+1. In a regular chat, ask any supported agent to create a skill. Try “Create a skill called `release-check` for all chats on this Mac. When I ask you to check release readiness, compare the version, tests and changelog. List any missing checks.”
+2. Select **Review skill** in the reply. Check the instructions and choose **All chats on this Mac** or only the chat’s current folder. Select **Save and enable**. You can also write a skill in **Settings → Skills** for the selected Mac.
+3. In a new or existing chat, enter `/skill` to pick a skill, or send `/skill release-check Check version 2.0`. Riff can also suggest a skill when distinctive words in the message match its description. Use the command when several descriptions overlap.
+
+To revise a skill, ask the agent to edit it by name. The saved version stays active until you review the draft. Settings also lets you edit, disable or delete the skill. Changes take effect on subsequent turns without restarting. Previously sent instructions can remain in a provider’s conversation history.
+
+Skills stay in the local Riff workspace. A folder rule applies to that exact folder, including chats started from a paired phone, and excludes its subfolders. Other Macs keep their own catalogs. Subagents can read enabled guidance. Only you can save a draft. The selected provider receives the instructions, so leave out passwords and keys. Skill text never grants permissions.
+
 Select **Thinking** in chat to open a summary shared by the provider. Select it again to collapse the text. A running task may show only **Thinking…**. If an older entry saved only a duration, its text cannot be recovered. Riff does not save private reasoning.
 
 **Progress → Activity** shows the agent’s notes. Expand **Agent actions** in chat to inspect commands and output. If Progress or Tasks takes more than eight seconds to load, select **Reload** to try again.

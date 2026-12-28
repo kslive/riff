@@ -423,6 +423,15 @@ impl Host {
                 "appearance" | "folder_save" | "folder_remove" | "folder_fold" | "rename_chat"
                 | "file_chat" | "profile_save" | "profile_remove" | "group_save" | "group_remove",
             ) => Preferences::update(&self.options, req),
+            Some("skill_settings") => {
+                let vault = self
+                    .vault
+                    .as_deref()
+                    .context("Хранилище скиллов недоступно")?;
+                let cwd = req["cwd"].as_str().context("Нет папки чата")?;
+                workspace::directory(&self.options, cwd)?;
+                skills::local::settings(vault, cwd, req)
+            }
             Some("power_status") => Ok(self.compute_panel(!indirect && device == "cove-owner0")),
             Some("power_stop") => self.chats.power().stop(None, req),
             Some("power_peer") if !indirect => {

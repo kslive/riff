@@ -680,7 +680,7 @@ async function refreshOne(p, scan = false) {
     if (
       (!s.popup ||
         (['usage', 'plugins', 'settings'].includes(s.popup) &&
-          !['edit', 'mac'].includes(s.prefPage))) &&
+          !['edit', 'mac', 'skills'].includes(s.prefPage))) &&
       !s.preview &&
       !(peer() && myState(peer()).opening) &&
       !s.assistant &&

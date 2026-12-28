@@ -9,6 +9,7 @@ const commands = () => [
   ['model', '', tr("Выбрать модель этого агента")],
   ['effort', '', tr("Изменить глубину рассуждения")],
   ['permissions', '', tr("Посмотреть разрешения чата")],
+  ['skill', tr("[имя]"), tr("Выбрать скилл этого Мака")],
   ['mcp', '', tr("Посмотреть инструменты этого Мака")],
   ['new', '', tr("Начать чат с тем же агентом")],
   ['clear', '', tr("Начать с чистого контекста и сохранить старый чат")],
@@ -39,6 +40,7 @@ function availableCommands(c) {
   const driver = driverFor(agent)
   const caps = hostOf(c)
   return commands().filter(([k]) => {
+    if (k === 'skill') return !!caps?.snapshot?.localSkills
     if (k === 'effort') return !!modelCaps(c).efforts.length
     if (k === 'plan')
       return !s.live || ['codex', 'claude'].includes(driver) || c.modes?.includes('plan')
@@ -234,6 +236,8 @@ function submitCommand(c) {
     toast(tr("Эта команда сейчас недоступна"))
     return true
   }
+  // A named skill is sent with the message and resolved again by the host.
+  if (name === 'skill' && match[2]?.trim()) return false
   executeCommand(name, match[2]?.trim() || '')
   return true
 }
@@ -241,6 +245,10 @@ function executeCommand(name, body = '') {
   const c = current()
   if (!c || !availableCommands(c).some(([k]) => k === name)) return
   clearSlash()
+  if (name === 'skill') {
+    editDraft(c, '', false)
+    return openSkills(hostOf(c), true)
+  }
   if ((name === 'side' || name === 'btw') && !body) return editDraft(c, '/' + name + ' ')
   if (name === 'side' || name === 'btw' || name === 'fork') return branchChat(c, name, body)
   if (name === 'orchestration') {

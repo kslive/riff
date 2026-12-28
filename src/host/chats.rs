@@ -85,6 +85,8 @@ struct Message {
     attachments: Vec<photos::Attached>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     profile_offer: Option<super::preferences::ProfileOffer>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    skill_offer: Option<super::skills::local::Offer>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     nonce: String,
     #[serde(skip)]
@@ -247,6 +249,7 @@ impl Session {
                 visual: None,
                 attachments: Vec::new(),
                 profile_offer: None,
+                skill_offer: None,
                 nonce: String::new(),
                 target: Value::Null,
                 text: rest[..end].to_owned(),
@@ -330,8 +333,10 @@ struct Launch {
     slot: usize,
     id: String,
     root: PathBuf,
+    cwd: String,
     state: PathBuf,
     control: Option<PathBuf>,
+    skill_control: Option<PathBuf>,
     chats: Chats,
 }
 impl Chats {
@@ -637,6 +642,7 @@ impl Chats {
             all.get(id).is_some_and(|t| t.running) || worker_slots(&all, agent_capacity()) > 0,
             "all agent slots busy"
         );
+        super::skills::local::validate(self.2.get().map(AsRef::as_ref), &cwd, &turn.text)?;
         let history = if !source.is_empty() {
             ensure!(
                 !all.contains_key(id) && parent.is_none() && !source.starts_with("chat-hub-"),
@@ -708,7 +714,7 @@ impl Chats {
                 .push("notice", &format!("Продолжает {}", profile.label), false);
             task.rebase = true;
         }
-        if task.session.parent.is_none() && task.control.is_none() {
+        if (task.session.parent.is_none() || self.2.get().is_some()) && task.control.is_none() {
             task.control = Some(control::Control::spawn(
                 id.to_string(),
                 self,
@@ -760,9 +766,19 @@ impl Chats {
                 profile: profile.clone(),
                 id: id.into(),
                 root: opt.root.clone(),
+                cwd: task.session.cwd.clone(),
                 state: opt.state.clone(),
                 slot: profile.slot(&opt.profiles),
-                control: task.control.as_ref().map(|c| c.path.clone()),
+                control: task
+                    .control
+                    .as_ref()
+                    .filter(|_| task.session.parent.is_none())
+                    .map(|c| c.path.clone()),
+                skill_control: task
+                    .control
+                    .as_ref()
+                    .filter(|_| task.session.parent.is_some())
+                    .map(|c| c.path.clone()),
                 chats: self.clone(),
             };
             let handle = self.clone();
@@ -1079,6 +1095,10 @@ impl Launch {
         } else {
             cmd.env_remove("COVE_CONTROL");
         }
+        cmd.env_remove("COVE_SKILL_CONTROL");
+        if let Some(path) = &self.skill_control {
+            cmd.env("COVE_SKILL_CONTROL", path);
+        }
         cmd.env("COVE_PROJECT", &self.root);
         cmd.env("COVE_RUN", &self.id)
             .env("COVE_STATE", &self.state)
@@ -1298,6 +1318,7 @@ impl Launch {
         ensure!(!stop.load(Ordering::Relaxed), "cancelled");
         let mut catalog = Catalog::for_project(&self.root);
         catalog.control = self.control.clone();
+        catalog.skill_control = self.skill_control.clone();
         catalog.power_actions = self.control.is_some()
             && !assistant::reserved(&self.id)
             && turn.power_intent().allowed(false)
@@ -1315,7 +1336,7 @@ impl Launch {
             }
         }
         ensure!(!stop.load(Ordering::Relaxed), "cancelled");
-        let (delivery, hint) = super::skills::prepare(
+        let (mut delivery, mut hint) = super::skills::prepare(
             &self.state,
             &self.id,
             &turn.text,
@@ -1326,6 +1347,17 @@ impl Launch {
             ),
         );
         {
+            hint.push_str(
+                &super::skills::local::hint(
+                    self.chats.2.get().map(AsRef::as_ref),
+                    &self.cwd,
+                    &turn.text,
+                    &mut delivery,
+                )
+                .context(codex::UserFailure(
+                    "Скилл недоступен. Проверь его в настройках.",
+                ))?,
+            );
             let mut all = self.chats.0.lock().unwrap();
             let t = all.get_mut(&self.id).context("missing chat")?;
             ensure!(!stop.load(Ordering::Relaxed), "cancelled");

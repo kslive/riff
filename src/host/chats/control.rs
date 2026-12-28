@@ -114,7 +114,15 @@ fn receive(stream: &UnixStream, timeout: u64) -> Result<Value> {
     Ok(serde_json::from_str(&data)?)
 }
 pub(crate) fn call(key: &str, name: &str, args: &Value) -> Result<Value> {
-    let path = std::env::var_os("COVE_CONTROL").context("requires an active coordinating chat")?;
+    let path = std::env::var_os("COVE_CONTROL")
+        .or_else(|| {
+            if name == "skill_read" {
+                std::env::var_os("COVE_SKILL_CONTROL")
+            } else {
+                None
+            }
+        })
+        .context("requires an active coordinating chat")?;
     let mut stream = UnixStream::connect(path)?;
     stream.set_write_timeout(Some(Duration::from_secs(2)))?;
     let request = json!({"name":name,"key":key,"args":args});
@@ -195,19 +203,62 @@ impl Chats {
         ensure!(
             owner.running
                 && owner.control.as_ref().is_some_and(|c| c.path == origin)
-                && owner.session.parent.is_none()
+                && (owner.session.parent.is_none() || name == "skill_read")
                 && !owner.stop.load(std::sync::atomic::Ordering::Relaxed),
             "coordinator is inactive"
         );
-        if name == "skill_observed" {
-            let t = all.get_mut(parent).context("missing chat")?;
-            t.session
-                .skills
-                .as_mut()
-                .context("missing skills context")?
-                .observed(arg["name"].as_str())?;
-            t.session.rev += 1;
-            return Ok(json!(true));
+        if matches!(name, "skill_read" | "skill_propose") {
+            use crate::host::skills::local;
+            let cwd = owner.session.cwd.clone();
+            let turn = owner.dispatch.active.clone();
+            let vault = self.2.get().map(AsRef::as_ref);
+            if name == "skill_read" {
+                drop(all);
+                let result = local::read(vault, &cwd, arg)?;
+                let mut all = self.0.lock().unwrap();
+                let t = all
+                    .get_mut(parent)
+                    .filter(|t| t.dispatch.active == turn && t.running)
+                    .context("conversation changed")?;
+                let delivery = t
+                    .session
+                    .skills
+                    .as_mut()
+                    .context("missing skills context")?;
+                if result["custom"] == true {
+                    delivery.record(result["name"].as_str().context("missing skill name")?);
+                } else {
+                    delivery.observed(result["name"].as_str())?;
+                }
+                t.session.rev += 1;
+                return Ok(result);
+            }
+            ensure!(
+                !owner.session.plan && !turn.starts_with("job-"),
+                "requires a user turn outside plan mode"
+            );
+            drop(all);
+            let offer =
+                local::propose(vault.context("Riff local storage unavailable")?, &cwd, arg)?;
+            let mut all = self.0.lock().unwrap();
+            let t = all
+                .get_mut(parent)
+                .filter(|t| {
+                    t.running && t.dispatch.active == turn && !t.stop.load(Ordering::Relaxed)
+                })
+                .context("conversation changed")?;
+            if !t
+                .session
+                .history
+                .iter()
+                .any(|m| m.skill_offer.as_ref() == Some(&offer))
+            {
+                t.session.push("notice", &offer.name, false);
+                t.session.history.back_mut().unwrap().skill_offer = Some(offer);
+                self.checkpoint(t);
+            }
+            return Ok(json!({"proposed":true,"active":false,
+                "note":"Pending user review in this chat or Settings → Skills on this Mac. The saved version has not changed. Do not approve the draft for the user."}));
         }
         // Private timing metadata for this turn's own journal process.
         if name == "progress_clock" {

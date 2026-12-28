@@ -1,0 +1,222 @@
+.skill-content {
+  gap: 24px;
+  padding-top: clamp(20px, 3.2vh, 38px);
+}
+.skill-place,
+.skill-row,
+.skill-pending {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.skill-place {
+  margin-inline: 4px;
+  color: var(--soft);
+  font-size: 13px;
+}
+.skill-place span,
+.skill-detail b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.skill-place span:first-of-type {
+  max-width: 45%;
+  flex: none;
+}
+.skill-pending,
+.skill-error {
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: color-mix(in srgb, var(--blue) 9%, var(--background));
+  font-size: 13px;
+  line-height: 1.5;
+}
+.skill-error {
+  background: color-mix(in srgb, var(--amber) 12%, var(--background));
+  margin: 0;
+}
+.skill-row {
+  position: relative;
+  padding: 4px 0 4px 10px;
+}
+.skill-detail {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 3px;
+  padding: 10px 0;
+}
+.skill-detail:hover {
+  background: none;
+  color: var(--blue);
+}
+.skill-detail span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+.skill-detail b {
+  font: 520 13px/1.6 var(--mono);
+}
+.skill-detail small {
+  color: var(--soft);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.skill-insert {
+  color: var(--blue);
+  padding: 9px;
+  line-height: 1.4;
+  font-size: 13px;
+}
+.skill-toggle {
+  padding: 10px 3px;
+  flex: none;
+}
+.skill-toggle i {
+  background: var(--quiet);
+  border-radius: 20px;
+  width: 36px;
+  padding: 3px;
+}
+.skill-toggle i::after {
+  content: "";
+  display: block;
+  background: white;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  box-shadow: var(--shadow);
+}
+.skill-toggle[aria-checked="true"] i {
+  background: var(--blue);
+}
+.skill-toggle[aria-checked="true"] i::after {
+  transform: translateX(14px);
+}
+.skill-empty {
+  padding: clamp(20px, 5vw, 46px);
+  text-align: center;
+  border: 1px solid var(--hair);
+  border-radius: 17px;
+}
+.skill-empty .icon {
+  color: var(--blue);
+  margin-block: 0 16px;
+}
+.skill-empty p {
+  margin: 10px auto 0;
+  color: var(--soft);
+  max-width: 390px;
+  line-height: 1.55;
+}
+.skill-editor,
+.skill-editor label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 17px;
+}
+.skill-editor label {
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 525;
+}
+.skill-editor :is(input, select, textarea) {
+  font-family: inherit;
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink);
+  color-scheme: light;
+  background: var(--tint);
+  border: 1px solid var(--hair);
+  padding: 11px 13px;
+  border-radius: 12px;
+  width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.dark .skill-editor select {
+  color-scheme: dark;
+}
+.skill-content h2 {
+  overflow-wrap: anywhere;
+}
+.skill-scope {
+  position: relative;
+  min-width: 0;
+}
+.skill-scope select {
+  appearance: none;
+  padding-right: 40px;
+}
+.skill-scope .icon {
+  position: absolute;
+  top: calc(50% - 8px);
+  right: 12px;
+  pointer-events: none;
+}
+.skill-editor input[readonly] {
+  color: var(--soft);
+}
+.skill-editor textarea {
+  height: clamp(142px, 22vh, 380px);
+  resize: vertical;
+  min-height: 105px;
+  text-overflow: clip;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.skill-editor :is(input, textarea, select):focus {
+  outline: 2px solid color-mix(in srgb, var(--blue) 55%, transparent);
+  outline-offset: 1px;
+}
+.skill-editor .pref-note {
+  margin: -4px 0 0;
+}
+.skill-editor summary {
+  cursor: pointer;
+  color: var(--blue);
+}
+.skill-editor pre,
+.skill-editor details p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  user-select: text;
+}
+.skill-content[aria-busy="true"] :is(button, input, textarea, select) {
+  pointer-events: none;
+  opacity: 0.6;
+}
+.phone .skill-content {
+  gap: 19px;
+}
+.phone .skill-row {
+  padding-inline-start: 4px;
+  gap: 3px;
+}
+.phone .skill-detail span {
+  display: grid;
+  gap: 2px;
+}
+.phone .skill-insert {
+  padding: 10px 5px;
+}
+.phone .skill-detail {
+  min-height: 48px;
+}
+.phone .skill-row .btn {
+  display: none;
+}
+.phone .skill-editor :is(input, textarea, select) {
+  font-size: 16px;
+}
+.phone .skill-editor .pref-commit {
+  padding-bottom: env(safe-area-inset-bottom);
+}

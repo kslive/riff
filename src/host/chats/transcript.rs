@@ -30,6 +30,7 @@ fn prefix(id: &str, messages: &VecDeque<Message>, count: usize, bytes: usize) ->
         m.visual.hash(&mut hash);
         m.attachments.hash(&mut hash);
         m.profile_offer.hash(&mut hash);
+        m.skill_offer.hash(&mut hash);
         if i + 1 == count {
             tail.hash(&mut hash)
         } else {
@@ -197,6 +198,7 @@ mod tests {
             visual: None,
             attachments: Vec::new(),
             profile_offer: None,
+            skill_offer: None,
             text: text.into(),
             nonce: String::new(),
             target: Value::Null,

@@ -153,6 +153,11 @@ impl Chats {
             Some("edit") => {
                 let text = req["text"].as_str().context("Нет сообщения")?.trim();
                 Turn::check_text(text)?;
+                crate::host::skills::local::validate(
+                    self.2.get().map(AsRef::as_ref),
+                    &task.session.cwd,
+                    text,
+                )?;
                 ensure!(
                     !text.is_empty() || !turn.files.paths.is_empty(),
                     "Пустое сообщение"

@@ -42,6 +42,7 @@ pub struct Catalog {
     watch: Vec<PathBuf>,
     pub unavailable: usize,
     pub(crate) control: Option<PathBuf>,
+    pub(crate) skill_control: Option<PathBuf>,
     pub(crate) worker_actions: bool,
     pub(crate) power_actions: bool,
     pub(crate) claude_progress: bool,
@@ -225,6 +226,11 @@ impl Catalog {
                 .as_array_mut()
                 .unwrap()
                 .extend([json!("--control"), json!(path)]);
+        } else if let Some(path) = &self.skill_control {
+            servers.get_mut("cove").unwrap()["args"]
+                .as_array_mut()
+                .unwrap()
+                .extend([json!("--skill-control"), json!(path)]);
         }
         for (name, entry) in &self.servers {
             if entry.filter.inventory_only {

@@ -255,6 +255,9 @@ fn main() -> Result<()> {
         );
         if let Some(path) = parse(&mut args, "--control")? {
             std::env::set_var("COVE_CONTROL", path)
+        } else if let Some(path) = parse(&mut args, "--skill-control")? {
+            std::env::remove_var("COVE_CONTROL");
+            std::env::set_var("COVE_SKILL_CONTROL", path)
         }
         if op == "mcp" {
             return journal::serve(&dir, &key);

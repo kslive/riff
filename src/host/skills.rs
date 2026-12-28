@@ -74,24 +74,33 @@ pub(super) struct Delivery {
     count: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     offered: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    custom: Option<String>,
     discovered: bool,
     reads: Vec<String>,
 }
 impl Delivery {
     pub(super) fn observed(&mut self, name: Option<&str>) -> Result<()> {
         if let Some(name) = name {
-            let item = get(name).context("unknown Riff skill")?;
-            if !self.reads.iter().any(|v| v == item.name) {
-                self.reads.push(item.name.to_owned());
-            }
+            get(name).context("unknown Riff skill")?;
+            self.record(name);
         } else {
             self.discovered = true;
         }
         Ok(())
     }
+    // Called only after a successful scoped lookup, never with raw MCP input.
+    pub(super) fn record(&mut self, name: &str) {
+        if self.reads.len() < 96 && !self.reads.iter().any(|v| v == name) {
+            self.reads.push(name.to_owned());
+        }
+    }
 }
 
 mod intent;
+pub(super) mod local;
+#[cfg(test)]
+mod local_tests;
 use intent::suggest;
 pub(super) use intent::{cancel, quick};
 

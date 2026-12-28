@@ -41,13 +41,14 @@ export function hostStrip(d, now, ru, esc) {
   if (workers.length > 4) add(uiLabel('Ещё субагентов','More workers') + ' · ' + (workers.length-4))
   const s = x.skills
   if (s?.channel === 'unavailable') add(uiLabel('Навыки недоступны','Skills unavailable'),'',true)
-  else if (s?.reads?.length || s?.offered || s?.discovered) {
+  else if (s?.reads?.length || s?.offered || s?.discovered || s?.custom) {
     const read = s.reads?.at(-1)
     const phase = read || s.offered
     const action = read ? uiLabel('запрошен','requested') : phase ? uiLabel('предложен','offered') : uiLabel('каталог','catalog')
     const channel = s.channel === 'mcp' ? 'MCP' : uiLabel('текст','text')
     const detail = ['Riff ' + (s.build || ''),channel, uiLabel('Навыки','Skills') + ' · ' + s.count, phase].filter(Boolean).join(' · ')
     add('Skills v' + s.version + ' · ' + action, phase || String(s.count),false,detail)
+    if (s.custom && read !== s.custom) add(uiLabel('Скилл на Маке','Local skill'), s.custom)
   }
   if (!lines.length) return ''
   return '<section class="riff-host-status" aria-label="' + uiLabel('События хоста','Host events') + '">' + lines.join('') + '</section>'

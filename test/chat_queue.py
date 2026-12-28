@@ -59,6 +59,9 @@ def serve():
                 p = steer["params"]
                 assert p["threadId"] == thread and p["expectedTurnId"] == tid
                 body = p["input"][0]["text"].splitlines()[-1]
+                if body == "/skill poster-proof steer":
+                    from local_skills import RULE
+                    assert RULE in p["input"][0]["text"]
                 if text == "screen-hold":
                     # Let the browser inspect the priority row before replying.
                     gate = Path(sys.argv[2])

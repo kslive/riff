@@ -306,6 +306,10 @@ function assistantTimeline(p, r, h) {
   let content = ''
   for (const m of h.messages || []) {
     if (!m.text) continue
+    if (m.role === 'notice' && m.skill_offer) {
+      content += skillOffer(p, m.skill_offer, esc(h.id + '-skill-' + h.messages.indexOf(m)))
+      continue
+    }
     if (m.role === 'notice' && m.profile_offer) {
       content += showProfileOffer(p, m, esc(h.id + '-offer-' + h.messages.indexOf(m)))
       continue

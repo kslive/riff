@@ -36,9 +36,9 @@ fn policy(turn: &Turn) -> (&'static str, &'static str, &'static str, Value) {
         json!({"type":"workspaceWrite","networkAccess":false}),
     )
 }
-fn user_input(turn: &Turn, steering: bool) -> Vec<Value> {
-    let text = if steering {
-        turn.files.prompt(&turn.text)
+fn user_input(turn: &Turn, steering: Option<&str>) -> Vec<Value> {
+    let text = if let Some(hint) = steering {
+        format!("{hint}{}", turn.files.prompt(&turn.text))
     } else {
         turn.prompt()
     };
@@ -144,13 +144,30 @@ enum Delivery {
 
 impl Launch {
     fn steer_input(&self) -> Option<(String, Vec<Value>)> {
-        let all = self.chats.0.lock().unwrap();
-        let task = all.get(&self.id)?;
+        let mut all = self.chats.0.lock().unwrap();
+        let task = all.get_mut(&self.id)?;
         if task.dispatch.priority != Priority::Steer {
             return None;
         }
         let message = task.queue.front()?;
-        Some((message.nonce.clone(), user_input(message, true)))
+        // A steer skips Launch::turn. Resolve its current rule just like a
+        // normal turn. A removed rule leaves the message queued for review.
+        let Ok(hint) = crate::host::skills::local::hint(
+            self.chats.2.get().map(AsRef::as_ref),
+            &self.cwd,
+            &message.text,
+            task.session.skills.as_mut()?,
+        ) else {
+            task.dispatch.priority = Priority::Normal;
+            task.session.push(
+                "notice",
+                "Скилл недоступен. Проверь его в настройках.",
+                false,
+            );
+            task.queue_changed();
+            return None;
+        };
+        Some((message.nonce.clone(), user_input(message, Some(&hint))))
     }
 
     fn finish_steer(&self, nonce: &str, outcome: Delivery) -> Option<Turn> {
@@ -438,7 +455,7 @@ impl Launch {
         let client = &mut link.client;
         ensure!(!stop.load(Ordering::Relaxed), "stopped before submission");
         let (approval, reviewer, _, sandbox) = policy(turn);
-        let items = user_input(turn, false);
+        let items = user_input(turn, None);
         let mut params = json!({"threadId":thread,"input":items,"approvalPolicy":approval,"approvalsReviewer":reviewer,"sandboxPolicy":sandbox});
         let caps = super::super::preferences::capabilities(&self.profile, turn.model.as_deref());
         // The server carries effort into later turns. Restore the advertised

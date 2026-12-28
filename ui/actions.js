@@ -105,6 +105,7 @@ function action(a, anchor) {
   if (k.startsWith('queue-')) return changeQueue(c, k.slice(6), v)
   if (k === 'wake-mode') return setWakeMode(v)
   if (k === 'agent-offer') return editProposedProfile(anchor)
+  if (k.startsWith('skill-')) return skillAction(k.slice(6), v, anchor)
   if (k === 'photo-open') return openPhoto(anchor)
   if (k.startsWith('figure-')) return visualAction(k, anchor)
   if (k.startsWith('job-')) return jobAction(a)
@@ -560,6 +561,10 @@ function start() {
       $$(el.id === 'find-project' ? '.project-item' : '.branch-row').forEach(
         (v) => (v.hidden = !v.textContent.toLowerCase().includes(el.value.toLowerCase())),
       )
+      return
+    }
+    if (el.dataset.skillField && s.skillsUI?.form) {
+      s.skillsUI.form[el.dataset.skillField] = el.value
       return
     }
     if (el.dataset.profileField && s.profileEdit) {

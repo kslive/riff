@@ -451,7 +451,9 @@ function messageHistory(c, groups, viewport) {
     const m = all[i]
     const key = esc(c.id) + '-' + (start + i)
     if (m.thinking) html += thinkingNote(m.thinking, key)
-    if (m.role === 'notice' && m.profile_offer) {
+    if (m.role === 'notice' && m.skill_offer) {
+      html += skillOffer(hostOf(c), m.skill_offer, key)
+    } else if (m.role === 'notice' && m.profile_offer) {
       html += showProfileOffer(hostOf(c), m, key)
     } else if (m.role === 'notice' && m.visual) {
       html += visualMarkup(c.hostId, c.remote, m)

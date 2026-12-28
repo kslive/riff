@@ -16,6 +16,8 @@ use std::sync::Arc;
 use zeroize::Zeroizing;
 
 pub(super) struct Vault {
+    // Serialize local skill edits across paired clients and agent proposals.
+    pub(super) skill_edits: std::sync::Mutex<()>,
     root: PathBuf,
     key: Zeroizing<Secret>,
     scope: Vec<u8>,
@@ -149,6 +151,7 @@ impl Host {
             self.updates.is_some(),
         ))?;
         let vault = Arc::new(Vault {
+            skill_edits: Default::default(),
             root,
             key: Zeroizing::new(secret),
             scope,

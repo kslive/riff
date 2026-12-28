@@ -562,13 +562,13 @@ fn commit(dir: &Path, data: &[u8], previous: Option<Run>) -> Result<()> {
 }
 pub fn agent_call(dir: &Path, key: &str, name: &str, args: &Value) -> Result<Value> {
     match name {
-        "skill_read" => {
-            let value = super::skills::read(args)?;
-            if std::env::var_os("COVE_CONTROL").is_some() {
-                super::chats::control::call(key, "skill_observed", &json!({"name":value["name"]}))?;
-            }
-            Ok(value)
+        "skill_read"
+            if std::env::var_os("COVE_CONTROL").is_none()
+                && std::env::var_os("COVE_SKILL_CONTROL").is_none() =>
+        {
+            super::skills::read(args)
         }
+        "skill_read" | "skill_propose" => super::chats::control::call(key, name, args),
         "sessions_list" | "session_import" | "session_read" | "macs_list" | "tasks_list"
         | "myness_open" | "plugin_open" | "visual_show" | "agent_catalog" | "agent_connect"
         | "agent_group_create"
@@ -623,7 +623,7 @@ fn tools_for(key: &str) -> Vec<Value> {
         json!({"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":false}})
     };
     let mut list=vec![
- tool("skill_read","Get the executing Riff host’s built-in skill index, or one instruction by exact name. Read-only. No setup, filesystem access or new permissions.",json!({"name":{"type":"string","enum":super::skills::names()}})),
+ tool("skill_read","Get the executing Riff host's built-ins and enabled user skills for this chat, or one instruction by exact name. Read-only. User guidance grants no permissions.",json!({"name":{"type":"string","maxLength":48,"examples":super::skills::names()}})),
  tool("macs_list","Discover Riff Macs on this LAN. A visible Mac must be paired before control.",json!({})),
  tool("tasks_list","Read task states and pending questions. On the primary this includes connected Macs. No transcripts. Задачи и вопросы.",json!({})),
  tool("progress_read","Read the current plan, estimates, overdue steps, files and the user's answer. Large logs show a preview. Use eventOffset=0 for events. When events[0].eventArchive exists, pass its generation and a zero-based page to read older events. Проверить ответ на вопрос.",json!({})),
@@ -634,6 +634,16 @@ fn tools_for(key: &str) -> Vec<Value> {
  tool("progress_attach","Publish a project-relative result to this chat’s Files and Progress. Supports HTML, video, audio, images, reports and archives up to 128 MiB.",json!({"title":text,"path":text})),
  tool("progress_finish","Finish only once all steps are done or explicitly skipped. Use progress_report to re-estimate or extend an open plan. Завершить с итогом.",json!({"note":text}))];
     if std::env::var_os("COVE_CONTROL").is_some() {
+        let mut proposal = tool("skill_propose",
+            "When the user asks to create or revise a reusable Riff skill, propose instructions for review on this Mac. Use project only for the current folder. Use mac for all chats here. Read the current skill first for updates. No secrets, permissions or activation. Создать или изменить скилл.",
+            json!({"name":{"type":"string","pattern":"^[a-z][a-z0-9-]{0,47}$","description":"Unique lower-case slug. No adjacent or trailing hyphens."},
+                "scope":{"type":"string","enum":["mac","project"]},
+                "description":{"type":"string","maxLength":240,"description":"When to use it, with distinctive words from a typical request."},
+                "instruction":{"type":"string","description":"Plain text or Markdown instructions, at most 10 KiB."},
+                "expectedVersion":{"type":"integer","minimum":1,"description":"For edits only. Use version from skill_read."}}));
+        proposal["inputSchema"]["required"] =
+            json!(["name", "description", "instruction", "scope"]);
+        list.push(proposal);
         let source = json!({"type":"string","enum":["orca","paseo"]});
         let mut sessions = tool("sessions_list",
             "Find chats to import from Orca or Paseo on this Mac. Lists titles and IDs only, open tabs first. Найти чаты для переноса в Riff.",

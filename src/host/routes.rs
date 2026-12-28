@@ -122,6 +122,7 @@ pub fn allow(v: &Value) -> Result<()> {
             | "delete_chat"
             | "file_chat"
             | "profile_save"
+            | "skill_settings"
             | "profile_remove"
             | "profile_scan"
             | "group_save"

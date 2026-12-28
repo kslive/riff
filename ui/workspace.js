@@ -61,6 +61,7 @@ function themeSample(dark) {
 }
 function settingsScreen() {
   const p = popupMac()
+  if (s.prefPage === 'skills') return skillScreen()
   if (s.prefPage === 'mac') return macForm(p)
   if (s.prefPage) return preferenceDetail(p, s.prefPage)
   const preview = (list) => `<span class="preview-icons">${list.slice(0, 5).join('')}</span>`
@@ -93,6 +94,7 @@ function settingsScreen() {
            tr("Агенты"),
            preview(pickerFamilies(orderedProfiles(p)).map((m) => agentIcon(m.name, 14))),
          ) +
+         (p.snapshot?.localSkills ? entry('skill-open', 'book-open', tr("Скиллы")) : '') +
          entry(
            'menu:plugins',
            'panels-top-left',
@@ -322,6 +324,7 @@ function visitMac(p) {
   }
 }
 function hidePopup() {
+  if (s.popup === 'settings' && s.prefPage === 'skills') return leaveSkillScreen()
   if (s.popup === 'disconnect') s.popup = 'host'
   else if (s.popup === 'settings' && s.prefPage === 'edit' && s.profileEdit?.proposed) {
     s.profileEdit = null

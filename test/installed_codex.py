@@ -134,7 +134,9 @@ def main():
             assert panel and "progress_read" in panel["tools"], (
                 "Riff not available as an MCP server"
             )
-            assert len(panel["tools"]["skill_read"]["inputSchema"]["properties"]["name"]["enum"]) == 24
+            schema = panel["tools"]["skill_read"]["inputSchema"]["properties"]["name"]
+            assert len(set(schema["examples"])) == 24 and "enum" not in schema
+            assert "skill_propose" in panel["tools"] and "skill_propose" not in preset
             print("PASS executing host exposes all 24 skill names to installed Codex")
             assert {"myness_status", "myness_open", "myness_request_access"} <= set(panel["tools"])
             print("PASS installed Codex discovered all three Myness tools via stdio. "

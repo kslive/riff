@@ -61,16 +61,7 @@ pub(in crate::host) fn cancel(text: &str) -> bool {
     )
 }
 
-// A compact hint, not an intent/authorization engine. Let the model compare
-// descriptions for ambiguous cases or switch phases after a tool result.
-pub(super) fn suggest(text: &str, plan: bool, resumed: bool) -> Option<&'static str> {
-    if quick(text) || cancel(text) {
-        return None;
-    }
-    let lower = text.trim().to_lowercase();
-    if plan {
-        return Some("plan-work");
-    }
+pub(super) fn direct(lower: &str) -> Option<&str> {
     let v = lower
         .trim_start_matches("please ")
         .trim_start_matches("пожалуйста, ");
@@ -115,6 +106,20 @@ pub(super) fn suggest(text: &str, plan: bool, resumed: bool) -> Option<&'static 
             v = head
         }
     }
+    Some(v)
+}
+
+// A compact hint, not an intent/authorization engine. Let the model compare
+// descriptions for ambiguous cases or switch phases after a tool result.
+pub(super) fn suggest(text: &str, plan: bool, resumed: bool) -> Option<&'static str> {
+    if quick(text) || cancel(text) {
+        return None;
+    }
+    let lower = text.trim().to_lowercase();
+    if plan {
+        return Some("plan-work");
+    }
+    let v = direct(&lower)?;
     let has = |alternatives: &str| alternatives.split('|').any(|p| v.contains(p));
     if has("разовый статус|только статус|just the status|status snapshot|status only")
     {

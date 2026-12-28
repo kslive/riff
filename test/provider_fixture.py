@@ -98,6 +98,10 @@ def progress(text):
     result = send(messages)
     assert "macs_list" in {t["name"] for t in result[1]["tools"]}
     allowed = {t["name"] for t in result[1]["tools"]}
+    if text.startswith(("local-check-", "/skill poster-proof", "Review concert poster")):
+        from local_skills import inspect_prompt
+
+        return inspect_prompt(text, full_input, send, allowed)
     if text == "unpublished":
         return "ok-" + text
     if text == "notify-queue":
@@ -760,7 +764,8 @@ if adapter in ("kimi", "omp"):
             ):
                 assert not prior_prompts
             prior_prompts += 1
-            text = item["params"]["prompt"][0]["text"].splitlines()[-1]
+            full_input = item["params"]["prompt"][0]["text"]
+            text = full_input.splitlines()[-1]
             if text == "quota-cut":
                 emit(jsonrpc="2.0", id=item["id"], error={
                     "code": -32603, "message": "Provider request failed: private-fixture",

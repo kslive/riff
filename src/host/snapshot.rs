@@ -518,6 +518,7 @@ impl Host {
             "remotes":self.primary.as_ref().filter(|_|!indirect).map(|p|p.list()),
             "assistant":if indirect{Value::Null}else{self.chats.dashboard(&self.options,req["assistant"]==true)},
             "riffSkills":super::skills::manifest(),
+            "localSkills":self.vault.is_some(),
             "organization":prefs.organization,"groups":prefs.groups,"profiles":prefs.public(&effective),"agentScan":self.options.scanner.is_some(),
             "git":self.checkout.snapshot(&effective,busy),"mcp":inventory.names,"mcpProjects":inventory.projects,"mcpRestricted":inventory.restricted,
             "desktop":self.options.desktop.as_ref().map(|d|d.snapshot(req)),

@@ -80,6 +80,10 @@ try {
     await chat('chat-shared').click()
     await reply(process.env.RIFF_UNREAD_CHECK ? 'ok-unpublished' : 'ok-first')
     await wait(() => peer().via && current()?.remote === 'chat-shared' && current().loaded != null)
+    if (process.env.RIFF_SKILLS_CHECK) {
+      const { verifySkills } = await import('./skills-ui.mjs')
+      return verifySkills({ page, a, click })
+    }
     if (process.env.RIFF_LIMIT_CHECK) {
       const { verifyLimit } = await import('./limit-ui.mjs')
       return verifyLimit({ page, click })
