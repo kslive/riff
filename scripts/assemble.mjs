@@ -124,6 +124,7 @@ const style =
     'assistant',
     'voice',
     'read',
+    'replies',
   ]
     .map((k) => read('ui/' + k + '.css'))
     .join('\n') +
@@ -170,6 +171,7 @@ const source = [
   'host-form',
   'wake',
   'timeline',
+  'replies',
   'outgoing',
   'unread',
   'history',

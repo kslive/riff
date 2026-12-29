@@ -318,10 +318,11 @@ function assistantTimeline(p, r, h) {
       content += visualMarkup(p.host, h.id, m)
       continue
     }
-    content +=
-      m.role === 'assistant'
-        ? agentText(answers.visibleAnswer(m.text))
-        : `<div class="${m.role === 'user' ? 'bubble' : 'agent-text'}">${esc(m.text)}</div>`
+    const key = h.id + '-' + (m.index ?? h.messages.indexOf(m))
+    if (m.role === 'assistant') content += assistantMessage(answers.visibleAnswer(m.text), key, null, m.index)
+    else if (m.role === 'user')
+      content += `<div class="bubble" data-msg="${esc(key)}">${replyButton(m.index)}${messageQuote(m.replyTo)}${esc(m.text)}</div>`
+    else content += `<div class="agent-text">${esc(m.text)}</div>`
     if (m.role === 'user' && m.nonce)
       jobs.forEach((v, i) => {
         if (v.nonce === m.nonce) {
@@ -336,7 +337,7 @@ function assistantTimeline(p, r, h) {
   })
   if (r.ambiguous)
     content +=
-      (s.live ? '<div class="bubble">' + esc(r.ambiguous.text) + '</div>' : '') +
+      (s.live ? '<div class="bubble">' + messageQuote(r.ambiguous.replyTo) + esc(r.ambiguous.text) + '</div>' : '') +
       `<section class="hub-choices"><header><b>${tr("Какой чат выбрать?")}</b>${btn('hub-dismiss', 'x', tr("Отменить поручение"), '', 16)}</header>${r.ambiguous.matches.map((t, i) => hubTargetButton(t, i, 'hub-pick')).join('')}</section>`
   if (h.permission) content += permissionCard(assistantPermission())
   else if (h.status === 'working' || r.pending)
@@ -398,7 +399,7 @@ function assistantScreen(layout) {
  ${btn('hub-listen', 'audio-lines', tr("Продиктовать поручение"), 'hub-mic', 18)}${assistantButton(room, h)}</div>`
   return (
     title +
-    `<div class="transcript assistant-feed">${assistantTimeline(p, room, h)}</div><div class="compose-wrap assistant-entry">${jumpButton()}<div class="composer">${caption}${input}</div></div>`
+    `<div class="transcript assistant-feed">${assistantTimeline(p, room, h)}</div><div class="compose-wrap assistant-entry">${jumpButton()}<div class="composer">${replyBanner(room)}${caption}${input}</div></div>`
   )
 }
 function updateAssistant() {
@@ -488,10 +489,12 @@ async function sendAssistant() {
   const draft = r.text,
     text = draft.trim(),
     target = r.target
+  const replyTo = r.replyTo
+  if (replyTo && !supportsReplies(p)) return
   r.pending = true
   r.ambiguous = null
   const settings = turnSettings(model)
-  const key = JSON.stringify([text, r.profile, r.model, settings, target?.host, target?.chat])
+  const key = JSON.stringify([text, r.profile, r.model, settings, target?.host, target?.chat, replyTo?.index])
   const nonce = key === r.retry?.key ? r.retry.nonce : randomId()
   r.retry = { key, nonce }
   const item = s.live && startOutgoing(r, nonce, text)
@@ -505,12 +508,13 @@ async function sendAssistant() {
         growDraft(input)
         if (!small()) input.focus({ preventScroll: true })
       }
-      if (target) draw()
+      if (target || replyTo) draw()
       else updateAssistant()
       restorePosition($('.assistant-feed'), null)
       const response = await sendWithChoice(p, assistantHistory(p, r), model, {
         type: 'assistant_turn',
         text,
+        replyTo: replyReference(assistantHistory(p, r).id, replyTo),
         profile: r.profile,
         model: r.model || undefined,
         ...settings,
@@ -520,7 +524,7 @@ async function sendAssistant() {
       r.retry = null
       if (response?.choose?.length) {
         r.outgoing = r.outgoing.filter((v) => v !== item)
-        r.ambiguous = { text, matches: response.choose }
+        r.ambiguous = { text, replyTo, matches: response.choose }
       } else item.accepted = true
       void refreshAfterWrite(p)
     } else {
@@ -624,7 +628,7 @@ async function hubAction(k, v, anchor) {
   if (k === 'hub-pick') {
     const target = r.ambiguous?.matches[i]
     if (!target) return
-    if (r.text.trim()) {
+    if (r.text.trim() || r.replyTo) {
       r.target = target
       r.ambiguous = null
       draw()
@@ -632,6 +636,7 @@ async function hubAction(k, v, anchor) {
       return
     }
     const text = r.ambiguous.text
+    r.replyTo = r.ambiguous.replyTo
     r.ambiguous = null
     const h = assistantHistory()
     if (!s.live) h.messages.pop()

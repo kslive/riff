@@ -73,10 +73,11 @@ function photoGroup(c, row, label) {
 }
 function userContent(c, row, label) {
   const group = photoGroup(c, row, label)
-  if (!group) return esc(label)
+  const quote = messageQuote(row.replyTo)
+  if (!group) return quote + esc(label)
   const files = group.files.map(chatFileCard).join('')
   const caption = group.caption ? `<div class="photo-caption">${esc(group.caption)}</div>` : ''
-  return group.html + files + caption
+  return quote + group.html + files + caption
 }
 
 async function fetchPhoto({ host, chat, photo }, full) {

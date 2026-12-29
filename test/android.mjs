@@ -84,6 +84,10 @@ export async function verifyAndroid({ page, a, click, goto }) {
   await click('left')
   await page.locator('[data-a^="chat:"][data-a$=".chat-shared"]:visible').click()
   await wait(() => peer().via && current()?.remote === 'chat-shared')
+  if (process.env.RIFF_REPLY_CHECK) {
+    const { verifyReplies } = await import('./replies.mjs')
+    return verifyReplies({ page, click, engine: 'android' })
+  }
   if (process.env.RIFF_SKILLS_CHECK) {
     const { verifySkills } = await import('./skills-ui.mjs')
     return verifySkills({ page, a, click, mobile: true })

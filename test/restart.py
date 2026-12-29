@@ -119,6 +119,7 @@ def run():
             text="a private message",
             id=sid,
             nonce="n2",
+            replyTo={"chat": sid, "role": "assistant", "index": 1},
         )
         until(client, sid, "done")
         for agent in ("kimi", "omp"):
@@ -217,6 +218,10 @@ def run():
         assert restored["rev"] == row["rev"] and restored["effort"] == "high"
         actual = request(client, type="chat", id=sid)["session"]
         assert actual["effort"] == row["effort"] and actual["choice"] == selected
+        restored_rows = request(client, type="chat", id=sid)["messages"]
+        assert restored_rows[2]["text"] == "a private message"
+        assert restored_rows[2]["replyTo"] == {"role": "assistant", "index": 1, "text": restored_rows[1]["text"]}
+        print("PASS reply link and preview survive an encrypted host restart")
         print("PASS next effort survives an encrypted host restart without a new turn")
         assert "error" in recover(owner)
         restored_photo = request(client, type="chat", id=photo_id)
@@ -291,6 +296,22 @@ def run():
         assert rows[0]["text"] == "deep-history" and rows[-1]["text"] == "ok-deep-history"
         assert [int(r["text"].split()[0]) for r in rows[1:-1]] == list(range(3200))
         print("PASS 3,202 rows after restart, ordered without gaps or duplicates")
+        # This row is far outside the recent window and identical source
+        # indices on a different chat must never grant access to that chat.
+        original = {"chat": "chat-deep", "index": 0, "role": "user"}
+        follow = dict(type="turn", id="chat-deep", profile="codex", text="again", nonce="deep-reply")
+        for invalid in (
+            {**original, "chat": sid}, {**original, "text": "supplied by the client"},
+            {**original, "role": "assistant"}, {**original, "index": -1},
+            {**original, "index": 3202}, {**original, "index": 1, "role": "tool"},
+        ):
+            rejected(client, **follow, replyTo=invalid)
+        request(client, **follow, replyTo=original)
+        replied = until(client, "chat-deep", "done")
+        assert replied[-2]["text"] == "again"
+        assert replied[-2]["replyTo"] == {"role": "user", "index": 0, "text": "deep-history"}
+        assert request(client, **follow, replyTo=original)["duplicate"]
+        print("PASS old reply, source validation and duplicate acknowledgement")
         seq = [v["text"] for v in old + recent["messages"]]
         assert seq[0] == "long-history" and seq[1:91] == [
             f"item-{i}" for i in range(90)

@@ -62,6 +62,7 @@ When first enabled, only pending requests appear. After a connection loss Riff c
 | --- | --- |
 | Delegate to a conversation | **Assistant** above the device list. Choose a target with `@` or name a chat by voice. |
 | Add a second Codex account | On the Mac that runs the chat, open **Settings → Agents → Add Codex account**. Give the login a name, choose **Add and sign in** and finish signing in with ChatGPT. Choose an account under **Codex** for a new chat or the Assistant. The same numbers appear in chats and **Usage**, where you can pin each account’s limits separately. Repeat on each Mac you want to use. |
+| Reply to a message | Hover over your message or an answer from the agent and click **Reply**. On Android, tap the arrow or swipe left. Select the quote to jump back to that message. Use **×** or **Esc** to remove the quote and keep the draft. |
 | Steer a busy agent | **Enter** queues a message. **⌘Enter** sends the first queued message and keeps your draft. If the queue is empty, it sends the draft immediately. |
 | Check background commands | A command that runs for at least 1.5 seconds appears above the message box. Open the list to see running commands. Quick agent commands stay in the activity log. |
 | Review a question or file | Open **Progress**. Files and terminals open in their own tabs next to the chat. |
@@ -79,6 +80,8 @@ When first enabled, only pending requests appear. After a connection loss Riff c
 | Keep the Mac awake | Choose the cup in the sidebar, then always, while an agent works, or off. |
 | Change text size | Use **⌘−** or **⌘+** on Mac, or **Settings → Appearance**. |
 | Update Riff itself | Open **Settings → Management → Riff** and choose **Check**. If the update is already installed on the Mac, choose **Restart**. [About updates](updates.md) |
+
+The agent receives the selected text and its author with your reply. For messages longer than 24 KiB, Riff includes the beginning and the end. A quote includes the caption and file names. Attach a file again if you want to send its contents. Update both the client and the Mac running the chat to 0.1.66 or later.
 
 Provider accounts and prices belong to each provider. Riff has no shared sign-in. Stopping a host ends its terminal sessions.
 

@@ -20,6 +20,7 @@ mod native_workers;
 mod photos;
 mod queue;
 mod reference;
+mod reply;
 mod thinking;
 mod transcript;
 mod turn;
@@ -89,12 +90,16 @@ struct Message {
     skill_offer: Option<super::skills::local::Offer>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     nonce: String,
+    #[serde(default, rename = "replyTo", skip_serializing_if = "Option::is_none")]
+    reply_to: Option<reply::Quote>,
     #[serde(skip)]
     target: Value,
 }
 impl Message {
     fn body_bytes(&self) -> usize {
-        self.text.len() + self.thinking.as_ref().map_or(0, thinking::Phase::len)
+        self.text.len()
+            + self.thinking.as_ref().map_or(0, thinking::Phase::len)
+            + self.reply_to.as_ref().map_or(0, |q| q.text.len())
     }
 }
 #[derive(Clone, Default, Serialize, serde::Deserialize)]
@@ -178,6 +183,7 @@ impl Session {
         self.push("user", &turn.label(), false);
         if let Some(msg) = self.history.back_mut() {
             msg.nonce.clone_from(&turn.nonce);
+            msg.reply_to = turn.reply_to.as_ref().map(reply::Quote::preview);
             msg.attachments = turn.attachments();
             if assistant::reserved(&self.id) {
                 msg.target = turn.target.clone();
@@ -251,6 +257,7 @@ impl Session {
                 profile_offer: None,
                 skill_offer: None,
                 nonce: String::new(),
+                reply_to: None,
                 target: Value::Null,
                 text: rest[..end].to_owned(),
             });
@@ -282,6 +289,8 @@ impl Session {
 }
 #[derive(Default)]
 struct Task {
+    // Archive pages have variable row counts. Remember lengths, never old bodies.
+    page_rows: BTreeMap<u64, u64>,
     limit: Option<limit::Pause>,
     // Encrypted with the checkpoint and never exposed to paired clients.
     import_branch: Option<import::Branch>,
@@ -503,6 +512,13 @@ impl Chats {
             .find(|p| p.id == get("profile") && p.adapter().is_some())
             .context("profile unavailable")?;
         let mut turn = Turn::parse(opt, profile, v, parent.is_none(), uploaded)?;
+        if !v["replyTo"].is_null() {
+            ensure!(
+                parent.is_none() && !nonce.starts_with("job-") && get("fork").is_empty(),
+                "Invalid reply"
+            );
+            turn.reply_to = self.reply_to(id, nonce, &v["replyTo"])?;
+        }
         turn.power_source = source.to_owned();
         // Only a paired client's original message can share another chat.
         // Worker tasks, assistant jobs and reconstructed history cannot.
@@ -581,6 +597,10 @@ impl Chats {
             );
         }
         let mut priority = queue::Priority::Normal;
+        ensure!(
+            turn.reply_to.is_none() || all.contains_key(id),
+            "Chat was deleted"
+        );
         if let Some(t) = all.get(id) {
             ensure!(t.session.parent == parent, "profile mismatch");
             let switching = t.session.profile != profile.id;

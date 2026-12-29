@@ -110,6 +110,9 @@ function action(a, anchor) {
   if (k.startsWith('figure-')) return visualAction(k, anchor)
   if (k.startsWith('job-')) return jobAction(a)
   if (k === 'latest') return jumpLatest()
+  if (k === 'message-reply') return selectReply(n)
+  if (k === 'cancel-reply') return selectReply(null)
+  if (k === 'quote-jump') return jumpToReply(n)
   if (k === 'recover-draft') return recoverDraft(v)
   if (k === 'paused-results' && c?.failed && resultList(c).length) return showResults()
   if (k === 'limit-continue') return saveLimitControl(anchor, c)
@@ -625,6 +628,8 @@ function start() {
     }
     if (e.key === 'Escape' && (s.popup || s.nav || !e.target.closest('#tty'))) {
       e.preventDefault()
+      if (!s.popup && !s.nav && !s.voice && $('.reply-banner') &&
+          e.target.closest('.composer')) return selectReply(null)
       return back()
     }
     if (e.key === 'Enter' && e.target.id === 'assistant-note' && !e.shiftKey) {
@@ -739,6 +744,7 @@ function start() {
         drag = null
       }
     })
+  installReplySwipe()
   let swipe
   document.addEventListener(
     'touchstart',

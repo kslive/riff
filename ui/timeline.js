@@ -346,8 +346,9 @@ function stepLine(list, key, groups) {
   <div class="step-list" data-keep="steps-${key}" data-independent></div>
   </details>`
 }
-function assistantMessage(text, key, c = current()) {
-  return agentText(text, c).replace('<div class=', () => `<div data-msg="${esc(key)}" class=`)
+function assistantMessage(text, key, c, index) {
+  return agentText(text, c).replace('<div class="agent-text formatted">', () =>
+    `<div data-msg="${esc(key)}" class="agent-text formatted">${replyButton(index)}`)
 }
 // Leave the wire messages and their positions intact for the next cursor,
 // older pages, panel links and open command details. Before build 16, an
@@ -372,7 +373,7 @@ function transcriptRows(messages) {
           /^(?:[а-яё]{2}|[a-z]{2})$/.test(a.text.slice(-1) + m.text[0]))
     if (joined) {
       if (rows === messages) rows = messages.slice()
-      rows[previous] = { ...a, text: a.text + m.text }
+      rows[previous] = { ...a, text: a.text + m.text, through: i }
       rows[i] = null
     } else previous = i
   }
@@ -468,11 +469,11 @@ function messageHistory(c, groups, viewport) {
       const anchor = esc(c.id) + '-' + (start + last)
       html += `<div data-msg="${anchor}" class="action-note image-actions">${icon('images', 14)}<span>${esc(tr("Просмотр изображений"))}</span><span class="step-count">${last - i + 1}</span></div>`
     } else if (m.role === 'assistant') {
-      html += assistantMessage(m.text, c.id + '-' + (start + i), c)
+      html += assistantMessage(m.text, c.id + '-' + (start + i), c, c.parent ? null : start + i)
     } else if (m.role === 'user') {
       // Reuse the outgoing node when the host assigns the transcript offset.
       const keep = m.nonce ? ` data-keep="sending-${esc(m.nonce)}"` : ''
-      html += `<div data-msg="${key}"${keep} class="bubble">${userContent(c, m, m.text)}</div>`
+      html += `<div data-msg="${key}"${keep} class="bubble">${replyButton(c.parent ? null : start + i)}${userContent(c, m, m.text)}</div>`
     } else if (m.role === 'notice' && i === all.length - 1 && c.failed && (c.limitPause || c.progressStatus === 2)) {
       html += stoppedTurn(c, m.text, key)
     } else html += `<div data-msg="${key}" class="action-note">${icon('info', 14)}${esc(m.role === 'notice' ? hostNotice(m.text) : m.text)}</div>`
@@ -503,7 +504,7 @@ function paintAppend(body, c, delta) {
   let last = body.lastElementChild
   if (last?.classList.contains('working-note')) last = last.previousElementSibling
   if (last?.dataset.msg !== key || !last.classList.contains('agent-text')) return false
-  paintTextDelta(last, body.__tail, m.text, delta, key)
+  paintTextDelta(last, body.__tail, m.text, delta, key, c, c.parent ? null : (c.archived || 0) + c.messages.length - 1)
   body.__tail = m.text
   return true
 }

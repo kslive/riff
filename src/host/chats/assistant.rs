@@ -537,7 +537,7 @@ impl Chats {
                 }
             }
         }
-        let request = json!({"id":id,"profile":profile,"text":v["text"],"model":v["model"],"effort":v["effort"],"serviceTier":v["serviceTier"],"choiceRev":v["choiceRev"],"nonce":v["nonce"],"target":target});
+        let request = json!({"id":id,"profile":profile,"text":v["text"],"replyTo":v["replyTo"],"model":v["model"],"effort":v["effort"],"serviceTier":v["serviceTier"],"choiceRev":v["choiceRev"],"nonce":v["nonce"],"target":target});
         self.submit(opt, &request, None, None)
     }
     pub fn assistant_decide(&self, opt: &Options, v: &Value) -> Result<Value> {
@@ -636,7 +636,11 @@ impl Chats {
         let rooms=all.values().filter(|t|reserved(&t.session.id)).map(|t|{
             let s=&t.session;
             let jobs=l.jobs.iter().filter(|j|j["room"]==s.id).filter(|j|visible||active(&j["status"])||j["status"]=="proposal").collect::<Vec<_>>();
-            let messages=if visible{s.history.iter().filter(|v|matches!(v.role,"user"|"assistant"|"notice")).rev().take(24).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>()}else{vec![]};
+            let messages=if visible{s.history.iter().enumerate().filter(|(_,v)|matches!(v.role,"user"|"assistant"|"notice")).rev().take(24).map(|(i,m)|{
+                let mut row=json!(m);
+                row["index"]=json!(s.archived+i as u64);
+                row
+            }).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>()}else{vec![]};
             json!({"id":s.id,"rev":s.rev,"profile":s.profile,"model":s.model,"effort":s.effort,"serviceTier":s.service_tier,"choice":s.choice,"messages":messages,"status":s.status,"permission":s.permission,"jobs":jobs})
         }).collect::<Vec<_>>();
         json!({"sessions":sessions,"rooms":rooms})

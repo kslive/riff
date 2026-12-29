@@ -177,11 +177,11 @@ function voiceDestination() {
   if (s.assistant) {
     const room = assistantRoom()
     if (!room || room.pending) return null
-    return JSON.stringify([room.key, room.target?.host, room.target?.chat, room.text || ''])
+    return JSON.stringify([room.key, room.target?.host, room.target?.chat, room.replyTo?.index, room.text || ''])
   }
   if (!c || (c.live && !c.agentChat) || c.submitting || readingFiles(c) || c.permission?.question)
     return null
-  return JSON.stringify([c.hostId, c.id, c.draft || '', (c.files || []).map((f) => f.name)])
+  return JSON.stringify([c.hostId, c.id, c.replyTo?.index, c.draft || '', (c.files || []).map((f) => f.name)])
 }
 async function nativeVoice(request = null) {
   if (localSpeech() && recording) return
@@ -1084,6 +1084,7 @@ function liveChats(p, previous) {
       delegate: !t.parent && old?.delegate,
       submitting: old?.submitting,
       retry: old?.retry,
+      replyTo: old?.replyTo,
       outgoing: old?.outgoing,
       queued: t.queued || 0,
       delivery: old?.delivery,
@@ -1316,8 +1317,11 @@ async function sendTurn(c, immediate = {}) {
   const text = draft.trim()
   const files = [...(c.files || [])]
   const retry = c.retry
+  const replyTo = c.replyTo
+  if (replyTo && !supportsReplies(p)) return
   const same =
     retry?.text === text &&
+    retry.replyTo?.index === replyTo?.index &&
     retry.files.length === files.length &&
     files.every((file, i) => file === retry.files[i])
   const nonce = same ? retry.nonce : randomId()
@@ -1326,7 +1330,7 @@ async function sendTurn(c, immediate = {}) {
   // Only the first turn may include a fork source.
   const creating = c.local && !c.lastSession && !c.outgoing?.some((item) => item.accepted)
   c.submitting = true
-  c.retry = { text, files, nonce }
+  c.retry = { text, files, nonce, replyTo }
   rememberPanelIntent(c, nonce, text)
   let item
   try {
@@ -1340,6 +1344,7 @@ async function sendTurn(c, immediate = {}) {
       fromProfile: c.group && !creating ? c.profile : undefined,
       nonce,
       text,
+      replyTo: replyReference(c.remote, replyTo),
       model: c.modelChoice ?? (c.model || undefined),
       permissionMode: activeMode(c),
       explicitAcpMode: true,
@@ -1358,7 +1363,7 @@ async function sendTurn(c, immediate = {}) {
     c.files = []
     editDraft(c, '', !s.popup && !s.assistant)
     if (current() === c && !s.assistant) {
-      if (files.length) draw()
+      if (files.length || replyTo) draw()
       else liveMessages(c)
       // liveMessages already follows a pinned tail. Do not discard a
       // reading position in the archive when steering a running turn.

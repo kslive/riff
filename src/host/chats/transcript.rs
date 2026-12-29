@@ -23,6 +23,7 @@ fn prefix(id: &str, messages: &VecDeque<Message>, count: usize, bytes: usize) ->
     for (i, m) in messages.iter().take(count).enumerate() {
         m.role.hash(&mut hash);
         m.nonce.hash(&mut hash);
+        m.reply_to.hash(&mut hash);
         m.item.hash(&mut hash);
         m.command.hash(&mut hash);
         m.thinking.hash(&mut hash);
@@ -100,11 +101,16 @@ impl Chats {
             }
             s.page_key(number)
         };
-        self.2
+        let rows: Vec<Message> = self
+            .2
             .get()
             .context("history not available")?
             .read(&key)?
-            .context("missing history")
+            .context("missing history")?;
+        if let Some(task) = self.0.lock().unwrap().get_mut(id) {
+            task.page_rows.insert(number, rows.len() as u64);
+        }
+        Ok(rows)
     }
 
     pub fn read(&self, id: &str, req: &Value) -> Result<Value> {
@@ -201,6 +207,7 @@ mod tests {
             skill_offer: None,
             text: text.into(),
             nonce: String::new(),
+            reply_to: None,
             target: Value::Null,
         }
     }

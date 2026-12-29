@@ -94,6 +94,14 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      77: [
+        'Reply to a specific message',
+        [
+          'Hover over one of your messages or an answer from the agent and click Reply. On Android you can also swipe left on the message.',
+          'Check the quote above the draft. The agent receives the original message alongside your reply, even if it waits in the queue. Select the quote in the chat to jump back to the original.',
+          'Update the app on your device and Riff or Riff Server on the Mac that runs the chat.',
+        ],
+      ],
       76: [
         'Send messages while subagents are busy',
         [
@@ -541,6 +549,14 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      77: [
+        'Ответ на конкретное сообщение',
+        [
+          'Наведи курсор на своё сообщение или реплику агента и нажми стрелку «Ответить». На Android можно также смахнуть сообщение влево.',
+          'Над черновиком появится цитата. Агент получит исходный текст вместе с ответом, даже если он попадёт в очередь. Нажми на цитату в чате, чтобы вернуться к оригиналу.',
+          'Обнови приложение на своём устройстве и Riff или Riff Server на Маке, где работает чат.',
+        ],
+      ],
       76: [
         'Отправка сообщений при полной загрузке субагентов',
         [

@@ -1,0 +1,135 @@
+/* Keep the action out of the text flow, including while a reply streams. */
+.thread :is(.agent-text, .bubble):has(> .reply-action) {
+  position: relative;
+}
+.thread .btn.reply-action {
+  position: absolute;
+  right: 100%;
+  top: -4px;
+  width: 32px;
+  height: 30px;
+  color: var(--quiet);
+  border-radius: 50%;
+  user-select: none;
+  opacity: 0;
+  transition: opacity 120ms, background 120ms, color 120ms;
+}
+.thread .bubble > .reply-action {
+  top: max(0px, min(5px, 50% - 15px));
+}
+.thread :is(.agent-text, .bubble):is(:hover, :focus-within) > .reply-action,
+.thread .reply-action:focus-visible,
+.phone .thread .reply-action {
+  opacity: 1;
+}
+.thread .btn.reply-action:is(:hover, :focus-visible),
+.queue-quote:hover {
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 10%, transparent);
+}
+.formatted > .reply-action + :is(h3, h4) {
+  margin-top: 0;
+}
+@container (max-width: 800px) {
+  .thread .agent-text > .btn.reply-action {
+    width: clamp(20px, var(--gutter), 32px);
+  }
+}
+@container (max-width: 580px) {
+  .thread .agent-text > .btn.reply-action {
+    position: relative;
+    float: right;
+    top: auto;
+    right: auto;
+    width: 34px;
+    margin: -4px -7px 0 6px;
+  }
+}
+@media (hover: none) {
+  .thread .btn.reply-action {
+    opacity: 1;
+  }
+}
+.thread .reply-drag > .btn.reply-action {
+  position: absolute;
+  inset: 0 -38px auto auto;
+  margin: 0;
+  opacity: 1;
+  background: var(--tint);
+}
+@container (max-width: 580px) {
+  .thread .agent-text.reply-drag > .btn.reply-action {
+    position: relative;
+    inset: auto;
+    margin: -4px -7px 0 6px;
+    translate: 34px 0;
+  }
+}
+.thread .reply-ready > .btn.reply-action {
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 15%, var(--background));
+}
+.reply-banner {
+  display: flex;
+  min-width: 0;
+  gap: 10px;
+  align-items: center;
+  margin: -2px -3px 9px 3px;
+}
+.reply-banner > .icon,
+.queue-quote {
+  color: var(--blue);
+}
+.queue-quote {
+  padding: 5px;
+}
+.message-quote {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1px;
+  min-width: 0;
+  padding: 5px 9px;
+  border-radius: 3px 8px 8px 3px;
+  border-inline-start: 3px solid var(--blue);
+  background: color-mix(in srgb, var(--blue) 9%, transparent);
+  text-align: start;
+  white-space: nowrap;
+  font-size: 0.94em;
+  line-height: 1.36;
+  letter-spacing: -0.01em;
+  user-select: none;
+}
+button.message-quote:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--blue) 16%, transparent);
+}
+.message-quote b,
+.message-quote span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.message-quote b {
+  font-size: 0.94em;
+  color: var(--blue);
+}
+.message-quote span {
+  color: var(--ink);
+  text-align: left;
+}
+.reply-banner .message-quote {
+  flex: 1;
+  font-size: var(--chat-size, 13px);
+}
+.bubble .message-quote {
+  width: 100%;
+  max-width: 30rem;
+  margin: 0 0 6px;
+}
+.bubble:has(.message-photos, .sent-file) .message-quote {
+  margin: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .thread .btn.reply-action {
+    transition: none;
+  }
+}

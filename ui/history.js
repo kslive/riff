@@ -32,7 +32,7 @@ function historyRange(viewport, c, base, starts) {
       const anchor = Number.isSafeInteger(number) ? indexOf(number) : prior
       if (previous.after) from = prior
       if (base < previous.base && !previous.before) from = Math.min(from, prior - historyStep)
-      if (anchor < from || anchor >= from + historyRows) from = anchor - historyStep
+      if (position.jump || anchor < from || anchor >= from + historyRows) from = anchor - historyStep
     }
     from = Math.min(last, Math.max(0, from))
   }
@@ -182,16 +182,24 @@ function needsHistory(c) {
   // when loadBody is invoked repeatedly by an active provider.
   return !c.older?.length || c.archived <= 240 || nearHistoryStart(body.parentElement)
 }
-async function loadHistory(c, retry = false) {
+async function loadHistory(c, retry = false, jumping = false) {
   if (!hasHistoryGap(c) || (c.historyError && !retry) || !s.live || s.assistant) return
   if (!retry && !needsHistory(c)) return
   const host = ls.peers.find((p) => p.host === c.hostId)
   if (!host || host.offline || current()?.id !== c.id || $('.real-thread')?.__chat !== c.id) return
+  const pending = (host.pendingHistory ??= new Map())
+  if (pending.has(c.id)) return pending.get(c.id)
+  const read = readEarlier(host, c, retry, jumping)
+  pending.set(c.id, read)
+  try {
+    await read
+  } finally {
+    pending.delete(c.id)
+  }
+}
+async function readEarlier(host, c, retry, jumping) {
   const epoch = host.chatEpoch
-  const pending = (host.pendingHistory ??= new Set())
-  if (pending.has(c.id)) return
-  pending.add(c.id)
-  if (retry) {
+  if (retry && !jumping) {
     c.historyError = false
     showHistory(c)
   }
@@ -216,7 +224,7 @@ async function loadHistory(c, retry = false) {
       let page = start
       const chunks = []
       const began = performance.now()
-      const maxPages = active.archived <= 240 ? 12 : 6
+      const maxPages = jumping ? 128 : active.archived <= 240 ? 12 : 6
       // On older servers collect several pages before painting, rather
       // than moving the viewport once for every handful of tool events.
       let failed = false
@@ -247,14 +255,13 @@ async function loadHistory(c, retry = false) {
       active.page = page
       active.historyError = failed && !host.offline
       reconcileOutgoing(active)
-      showHistory(active)
+      if (!jumping || failed) showHistory(active)
       if (failed) return
     }
   } finally {
-    pending.delete(c.id)
     // An unusually large burst may have rotated the entire recent window.
     const active = visible()
-    if (active && hasHistoryGap(active) && !active.historyError && !host.offline && needsHistory(active))
+    if (!jumping && active && hasHistoryGap(active) && !active.historyError && !host.offline && needsHistory(active))
       requestAnimationFrame(() => {
         const latest = visible()
         if (latest) loadHistory(latest)

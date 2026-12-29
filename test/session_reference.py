@@ -36,6 +36,11 @@ def test():
         assert route(desktop, host, type="snapshot")["sessionIds"]
         assert send(desktop, target, "wrong", "reference-deny " + ref, "claude") == "denied"
         assert send(monitor, target, "valid", "reference-read " + ref, "claude") == "reviewed"
+        request(monitor, type="turn", id=target, profile="claude", nonce="quoted",
+                text="reference-deny " + ref[5:], replyTo={"chat": target, "index": 0, "role": "user"})
+        history = until(monitor, target, "done")
+        assert ref in history[-2]["replyTo"]["text"] and history[-1]["text"] == "denied"
+        print("PASS quoted references do not grant access to another conversation")
         assert send(monitor, target, "repeat", "reference-deny " + ref[5:], "claude") == "denied"
         assert send(monitor, target, "self", "reference-deny riff:" + host + "." + target, "claude") == "denied"
         assert request(monitor, type="chat", id=target, sessionId=True)["provider"] == "Claude"

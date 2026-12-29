@@ -4,23 +4,23 @@
 
 Open source · MIT · Apple Silicon and ARM64
 
-## [0.1.65 · Send messages while subagents are busy](https://github.com/kslive/riff/releases/tag/v0.1.65)
+## [0.1.66 · Reply to a specific message](https://github.com/kslive/riff/releases/tag/v0.1.66)
 
-**29 December 2026** · Build 76 · Release
+**29 December 2026** · Build 77 · Release
 
 **Coding agents in one workspace.** Run tasks on your Mac. Follow progress, answer questions and review results on Android.
 
 ![A chat, a radio player preview, terminal test results and a Progress panel.](release/hero.en.png)
 
-- Start a new chat or continue an existing one even when all slots for subagents on the Mac are in use.
-- Follow-ups in a running chat still use that chat’s queue. Riff checks available capacity when an agent requests another subagent.
-- Update Riff or Riff Server on the Mac that runs the chat. The fix also applies to messages sent from Android.
+- Hover over one of your messages or an answer from the agent and click Reply. On Android you can also swipe left on the message.
+- Check the quote above the draft. The agent receives the original message alongside your reply, even if it waits in the queue. Select the quote in the chat to jump back to the original.
+- Update the app on your device and Riff or Riff Server on the Mac that runs the chat.
 
 | Package | Download | Size |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.65/Riff-macOS.zip) | 50.6 MB |
-| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.65/Riff-arm64.apk) | 38.8 MB |
-| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.65/Riff-Server.zip) | 3.9 MB |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.66/Riff-macOS.zip) | 50.7 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.66/Riff-arm64.apk) | 38.8 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.66/Riff-Server.zip) | 3.9 MB |
 
 ### Assistant · What needs my input?
 
@@ -47,7 +47,23 @@ Check for updates in Settings → Management → Riff. The Mac can fetch public 
 
 These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.
 
-[Checksums](https://github.com/kslive/riff/releases/download/v0.1.65/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.65/Riff-Releases.html) · [Explore Riff](../README.md)
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.66/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.66/Riff-Releases.html) · [Explore Riff](../README.md)
+
+## [0.1.65 · Send messages while subagents are busy](https://github.com/kslive/riff/releases/tag/v0.1.65)
+
+**29 December 2026** · Build 76 · Release
+
+- Start a new chat or continue an existing one even when all slots for subagents on the Mac are in use.
+- Follow-ups in a running chat still use that chat’s queue. Riff checks available capacity when an agent requests another subagent.
+- Update Riff or Riff Server on the Mac that runs the chat. The fix also applies to messages sent from Android.
+
+| Package | Download | Size |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.65/Riff-macOS.zip) | 50.6 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.65/Riff-arm64.apk) | 38.8 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.65/Riff-Server.zip) | 3.9 MB |
+
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.65/SHA256SUMS)
 
 ## [0.1.64 · Android notifications recover after a temporary interruption](https://github.com/kslive/riff/releases/tag/v0.1.64)
 

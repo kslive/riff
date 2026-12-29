@@ -44,7 +44,7 @@ function queueList(c) {
   const echo = immediateEcho(c)
   const pending = (c.outgoing || []).filter((item) => item.queued)
   const rows = (echo ? c.queueItems.slice(1) : c.queueItems || []).concat(
-    pending.map((item) => ({ nonce: item.nonce, text: item.label, pending: !item.accepted, source: item })),
+    pending.map((item) => ({ nonce: item.nonce, text: item.label, replyTo: item.replyTo, pending: !item.accepted, source: item })),
   ),
     edit = c.queueEdit
   const busy = busySending(c)
@@ -64,6 +64,7 @@ function queueList(c) {
       return `<div class="queue-row" data-keep="queued-${esc(c.id)}-${esc(id)}">
       <span class="queue-state">${icon('list-end', 14)}<span>${sending ? tr("Отправляю…") : tr("В очереди")}</span>${rows.length > 1 ? `<b>${i + 1}</b>` : ''}</span>
       ${gallery?.html || ''}
+      ${item.replyTo ? act('quote-jump:' + item.replyTo.index, icon('corner-up-left', 14), 'queue-quote', quoteLabel(item.replyTo)) : ''}
       ${caption || labels.length ? `<button class="queue-preview" title="${esc(title)}" aria-expanded="${c.queueExpanded === id}" data-a="queue-expand:${esc(id)}">${esc(caption)}${labels.length ? `<span>${icon('paperclip', 11)} ${esc(labels.join(' · '))}</span>` : ''}</button>` : '<span class="grow"></span>'}
       ${
         sending || item.managed || item.source
@@ -177,8 +178,12 @@ async function changeQueue(c, action, nonce) {
   }
   const row = c.queueItems?.find((item) => item.nonce === nonce)
   if (action === 'save' && (!row || row.text !== edit.original)) {
+    if (edit.replyTo && (c.draft || c.files?.length || c.replyTo))
+      return toast(tr("Сначала отправь или очисти текущий черновик"))
     c.queueEdit = null
+    if (edit.replyTo) c.replyTo = edit.replyTo
     editDraft(c, [c.draft, edit.text].filter(Boolean).join('\n'))
+    if (edit.replyTo) draw()
     return
   }
   if (!row) return
@@ -189,7 +194,7 @@ async function changeQueue(c, action, nonce) {
   if (row.managed) return toast(tr("Это поручение ассистента"))
   if (action === 'edit') {
     if (edit) return $('#queue-text')?.focus()
-    c.queueEdit = { nonce, original: row.text, text: row.text }
+    c.queueEdit = { nonce, original: row.text, text: row.text, replyTo: row.replyTo }
     syncQueue(c)
     return $('#queue-text')?.focus()
   }

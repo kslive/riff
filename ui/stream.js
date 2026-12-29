@@ -76,6 +76,8 @@ async function readAssistantStream(p, room) {
   }
   pending.stream = { id: room.id, messages: all, cursor: res.cursor }
   const messages = transcriptRows(all)
+    .map((m, i) => m && { ...m, index: (res.session.archived || 0) + i,
+      through: m.through == null ? undefined : (res.session.archived || 0) + m.through })
     .filter((m) => m && ['assistant', 'user', 'notice'].includes(m.role))
     .slice(-24)
   const last = latest.messages?.at(-1)
@@ -96,7 +98,7 @@ async function readAssistantStream(p, room) {
   const block = feed?.querySelector('.hub-thread .agent-text:has(+ .hub-busy)')
   if (append && block) {
     const pos = savePosition(feed)
-    paintTextDelta(block, last.text, tail.text, res.append)
+    paintTextDelta(block, last.text, tail.text, res.append, room.id + '-' + tail.index, null, tail.index)
     restorePosition(feed, pos)
   } else updateAssistant()
   if (latest.status !== 'working') pending.stream = null
@@ -149,7 +151,7 @@ function highlightTail(block, delta) {
   pulses.push({ range, born: performance.now() })
   if (!pulseFrame) pulseFrame = requestAnimationFrame(shadeDeltas)
 }
-function paintTextDelta(block, before, text, delta, key) {
+function paintTextDelta(block, before, text, delta, key, c, index) {
   const paragraph = block.lastElementChild,
     node = paragraph?.lastChild
   // Plain prose is extremely common and cannot close a Markdown construct.
@@ -168,6 +170,6 @@ function paintTextDelta(block, before, text, delta, key) {
   ) {
     node.appendData(delta)
     uiTree.dirty(block)
-  } else uiTree.replace(block, key ? assistantMessage(text, key) : agentText(text))
+  } else uiTree.replace(block, assistantMessage(text, key, c, index))
   highlightTail(block, delta)
 }

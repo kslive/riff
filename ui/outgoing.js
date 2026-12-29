@@ -4,12 +4,14 @@ function startOutgoing(room, nonce, text, files = [], queued = false) {
   const names = files.map((f) => f.name).join(' · ')
   const item = {
     nonce,
+    replyTo: room.replyTo,
     label: [text, names].filter(Boolean).join('\n'),
     queued,
     after: (room.archived || 0) + (room.messages?.length || 0),
     rev: room.loaded ?? room.turnRev ?? 0,
   }
   rememberPhotos(item, files)
+  room.replyTo = null
   ;(room.outgoing ??= []).push(item)
   return item
 }
@@ -62,9 +64,11 @@ function reconcileOutgoing(room, history = room) {
   if (restored?.seen) {
     const { files } = room.retry
     room.retry = null
+    const clearQuote = !restored.edited && restored.replyTo && room.replyTo === restored.replyTo
+    if (clearQuote) room.replyTo = null
     if (room.agentChat) {
       if (!restored.edited && room.draft === restored.draft) editDraft(room, '', false)
-      if (files.length) {
+      if (files.length || clearQuote) {
         room.files = room.files.filter((file) => !files.includes(file))
         if (current() === room && !s.assistant) draw()
       }
@@ -75,6 +79,7 @@ function reconcileOutgoing(room, history = room) {
       if (el && room === assistantRoom()) {
         el.value = ''
         growDraft(el)
+        if (clearQuote) $('.reply-banner')?.remove()
       }
     }
   }
@@ -96,6 +101,7 @@ function outgoingBubbles(room) {
 // with its original files and request ID, without sending it a second time.
 function restoreOutgoing(room, item) {
   const { draft, files, retry, target } = item.failed
+  if (room.replyTo) return false
   if (room.agentChat) {
     if (room.draft || room.files?.length || readingFiles(room)) return false
     room.files = [...files]
@@ -105,8 +111,9 @@ function restoreOutgoing(room, item) {
     room.text = draft
     room.target = target
   }
-  const { nonce, label, after, rev } = item
-  room.retry = { ...retry, restored: { nonce, label, after, rev, draft, target } }
+  const { nonce, label, after, rev, replyTo } = item
+  room.replyTo = replyTo
+  room.retry = { ...retry, restored: { nonce, label, after, rev, draft, target, replyTo } }
   room.outgoing = room.outgoing.filter((v) => v !== item)
   return true
 }

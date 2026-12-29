@@ -38,7 +38,7 @@ fn policy(turn: &Turn) -> (&'static str, &'static str, &'static str, Value) {
 }
 fn user_input(turn: &Turn, steering: Option<&str>) -> Vec<Value> {
     let text = if let Some(hint) = steering {
-        format!("{hint}{}", turn.files.prompt(&turn.text))
+        format!("{hint}{}", turn.message_prompt())
     } else {
         turn.prompt()
     };
