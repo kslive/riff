@@ -41,6 +41,10 @@
     <string name="alerts_stopped">Остановлено</string>
     <string name="alerts_assistant">Ассистент</string>
     <string name="alerts_start_error">Не удалось включить уведомления. Проверь настройки Android.</string>
+    <string name="alerts_os_blocked">Android заблокировал уведомления Riff. Разреши их в настройках уведомлений Android.</string>
+    <string name="alerts_channels_blocked">В настройках уведомлений Android отключены категории «%1$s». Там их можно включить.</string>
+    <string name="alerts_test">Пробное уведомление Riff</string>
+    <string name="alerts_test_body">Телефон показывает уведомления о результатах. Связь с Mac проверяется отдельно.</string>
     <string name="alerts_title">Уведомления агентов</string>
     <string name="alerts_about">Получай результаты и вопросы основных чатов. Субагенты не присылают отдельных уведомлений. Основной Mac должен оставаться на связи. Android покажет тихое уведомление о подключении.</string>
     <string name="alerts_allow">Включить</string>

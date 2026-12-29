@@ -6,6 +6,10 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.ResultReceiver;
 import android.provider.Settings;
 
 /** Only a visible, paired Activity may opt in or request notification access. */
@@ -13,12 +17,18 @@ final class AlertControls {
     static final int REQUEST = 6;
     private final MainActivity activity;
     private boolean paired, visible, requesting, pendingEnable;
+    private volatile boolean startFailed;
+    private int attempt;
     private String pendingTarget;
 
     AlertControls(MainActivity activity) { this.activity = activity; }
     private String text(int id) { return RiffLanguage.text(activity, id); }
     private SharedPreferences prefs() { return AgentAlerts.prefs(activity); }
     private void changed() { activity.evaluate("window.riffAlertsChanged?.()"); }
+    String issue() {
+        if (startFailed && AgentAlerts.enabled(activity)) return text(R.string.alerts_start_error);
+        return AgentAlerts.issue(activity);
+    }
     synchronized void receive(Intent i) {
         String target = AgentAlerts.target(activity, i);
         if (target == null) return;
@@ -33,7 +43,7 @@ final class AlertControls {
     void visible(boolean shown) {
         visible = shown;
         if (paired && shown) {
-            if (pendingEnable && allowed()) start();
+            if (pendingEnable && allowed()) start(AgentAlerts.Start.ENABLE);
             else ready();
             pendingEnable = false;
             changed();
@@ -44,11 +54,11 @@ final class AlertControls {
                 == PackageManager.PERMISSION_GRANTED;
     }
     void refreshLanguage() {
-        if (paired && visible && AgentAlerts.enabled(activity)) start();
+        if (paired && visible && AgentAlerts.enabled(activity)) start(AgentAlerts.Start.RESUME);
     }
     private void ready() {
         if (!visible || requesting || activity.isFinishing() || activity.isDestroyed()) return;
-        if (AgentAlerts.enabled(activity)) { start(); return; }
+        if (AgentAlerts.enabled(activity)) { start(AgentAlerts.Start.RESUME); return; }
         if (prefs().getBoolean("offered", false)) return;
         prefs().edit().putBoolean("offered", true).apply();
         new AlertDialog.Builder(activity).setTitle(text(R.string.alerts_title))
@@ -67,14 +77,18 @@ final class AlertControls {
                 paired = false;
                 prefs().edit().remove("previews").apply();
                 take();
+                // Fall through and stop with the same explicit opt-out as Off.
+            case "off":
+                attempt++;
+                startFailed = pendingEnable = false;
                 AgentAlerts.disable(activity);
+                changed();
                 break;
             case "on":
                 if (paired && visible) optIn();
                 break;
-            case "off":
-                AgentAlerts.disable(activity);
-                changed();
+            case "test":
+                if (paired && visible && AgentAlerts.enabled(activity)) start(AgentAlerts.Start.TEST);
                 break;
             case "preview":
             case "private":
@@ -106,19 +120,28 @@ final class AlertControls {
         } else if (!activity.getSystemService(android.app.NotificationManager.class).areNotificationsEnabled()) {
             pendingEnable = true;
             settings();
-        } else start();
+        } else start(AgentAlerts.Start.ENABLE);
     }
     void result() {
         requesting = false;
         if (paired && allowed()) {
-            if (visible) start();
+            if (visible) start(AgentAlerts.Start.ENABLE);
             else pendingEnable = true;
         }
         changed();
     }
-    private void start() {
-        try { AgentAlerts.enable(activity); }
-        catch (RuntimeException denied) { activity.notice(text(R.string.alerts_start_error)); }
+    private void start(AgentAlerts.Start mode) {
+        int id = ++attempt;
+        ResultReceiver result = new ResultReceiver(new Handler(Looper.getMainLooper())) {
+            @Override protected void onReceiveResult(int code, Bundle data) {
+                if (id != attempt || activity.isDestroyed() || !paired) return;
+                startFailed = code == 0;
+                if (visible && startFailed) activity.notice(text(R.string.alerts_start_error));
+                changed();
+            }
+        };
+        try { AgentAlerts.start(activity, mode, result); }
+        catch (RuntimeException denied) { result.send(0, null); }
         changed();
     }
 }

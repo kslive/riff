@@ -104,9 +104,17 @@ impl Chats {
                     })
             {
                 "idle"
-            } else if current.is_some_and(|r| r["status"] == "working") {
+            } else if let Some(r) = current.filter(|r| r["status"] == "working") {
                 if blocked {
                     "error"
+                } else if r["hostFallback"] == true
+                    && r["hostProgress"]["state"] == "ended"
+                    && task.completed_receipt().is_some()
+                {
+                    // The provisional checklist records activity, not an
+                    // agent-authored plan. A public reply can be ready even
+                    // though the checklist must remain open for review.
+                    "done"
                 } else {
                     "idle"
                 }
@@ -148,8 +156,11 @@ impl Chats {
         let mut body = None;
         let mut labels = None;
         let permission = task.session.permission.as_ref();
+        // Clients suppress partial plan results. Never attach synthetic
+        // step counts or a placeholder title to a completed reply.
         let current = run.filter(|r| {
-            row.status == "question" && permission.is_none() || belongs_to_turn(task, r)
+            (row.status == "question" && permission.is_none() || belongs_to_turn(task, r))
+                && !(row.status == "done" && r["hostFallback"] == true)
         });
         match row.status.as_str() {
             "question" => {

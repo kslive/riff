@@ -220,11 +220,12 @@ function preferenceDetail(p, page) {
     )
   } else if (page === 'alerts' && android()) {
     const on = alertsEnabled()
+    const issue = window.CoveAndroid.alertsIssue?.(nativeTicket)
     const preview = window.CoveAndroid.alertPreviews?.(nativeTicket)
     body = group(
       tr("Все чаты"),
       pick('alerts:on', tr("Включено"), on) + pick('alerts:off', tr("Выключено"), !on),
-      tr("Основной Mac передаёт вопросы, запросы разрешения и результаты со всех подключённых Маков. В фоне Android показывает тихое уведомление о связи."),
+      issue || tr("Основной Mac передаёт вопросы, запросы разрешения и результаты со всех подключённых Маков. В фоне Android показывает тихое уведомление о связи."),
     ) + group(
       tr("Содержание"),
       pick('alerts:private', tr("Только статус"), !preview) +
@@ -232,7 +233,8 @@ function preferenceDetail(p, page) {
       tr("Включи короткие отрывки из чатов. На экране блокировки их видимость зависит от настроек Android."),
     ) + group(
       tr("Звук и показ"),
-      pick('alerts:system', tr("Настройки уведомлений Android"), false),
+      (on ? pick('alerts:test', tr("Отправить пробное уведомление"), false) : '') +
+        pick('alerts:system', tr("Настройки уведомлений Android"), false),
       tr("Для вопросов и результатов можно выбрать разные звуки."),
     )
   } else if (page === 'voice') {

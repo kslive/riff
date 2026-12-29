@@ -171,6 +171,9 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public boolean alertsEnabled(String auth) {
             return ticket.equals(auth) && AgentAlerts.enabled(MainActivity.this);
         }
+        @JavascriptInterface public String alertsIssue(String auth) {
+            return ticket.equals(auth) ? alerts.issue() : "";
+        }
         @JavascriptInterface public boolean alertPreviews(String auth) {
             return ticket.equals(auth) && AgentAlerts.previews(MainActivity.this);
         }

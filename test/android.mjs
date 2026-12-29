@@ -21,6 +21,7 @@ export async function verifyAndroid({ page, a, click, goto }) {
       appearance() {},
       alerts(ticket, action) {
         if (ticket !== 'phone') return
+        if (action === 'test' && this.enabled) this.tests = (this.tests || 0) + 1
         if (action === 'preview' || action === 'private') {
           this.preview = action === 'preview'
           queueMicrotask(() => window.riffAlertsChanged())
@@ -35,6 +36,9 @@ export async function verifyAndroid({ page, a, click, goto }) {
       },
       alertsEnabled: function (ticket) {
         return ticket === 'phone' && !!this.enabled
+      },
+      alertsIssue(ticket) {
+        return ticket === 'phone' ? this.issue || '' : ''
       },
       takeAlert(ticket) {
         if (ticket !== 'phone' || !this.pending) return ''
@@ -121,8 +125,17 @@ export async function verifyAndroid({ page, a, click, goto }) {
   assert.equal(await draft.inputValue(), 'Draft Voice note')
   await page.evaluate(() => action('menu:settings'))
   await click('prefs:alerts')
+  assert.equal(await a('alerts:test').count(), 0)
   await click('alerts:on')
   await wait(() => alertsEnabled())
+  await click('alerts:test')
+  assert.equal(await page.evaluate(() => CoveAndroid.tests), 1)
+  await page.evaluate(() => {
+    CoveAndroid.issue = 'Android <test> blocked'
+    window.riffAlertsChanged()
+  })
+  await page.getByText('Android <test> blocked', { exact: true }).waitFor()
+  assert.equal(await page.locator('.preferences test').count(), 0)
   assert.equal(await page.evaluate(() => CoveAndroid.alertPreviews(nativeTicket)), false)
   await click('alerts:preview')
   await wait(() => CoveAndroid.alertPreviews(nativeTicket))
@@ -136,6 +149,7 @@ export async function verifyAndroid({ page, a, click, goto }) {
   await wait(() => s.popup === 'settings' && s.prefPage === 'alerts')
   await click('alerts:off')
   await wait(() => !alertsEnabled())
+  assert.equal(await a('alerts:test').count(), 0)
   await page.evaluate(() => { back(); back() })
 
   // An alert must address the routed chat and open the thread. Keep the

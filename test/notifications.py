@@ -179,6 +179,15 @@ def check():
         assert len(children) == 1
         expect(lambda: status(studio, coordinator) == "done")
         assert children[0] not in rows[studio]
+        run = next(r for r in request(tablet, type="snapshot")["runs"] if r["id"] == coordinator)
+        assert run["hostFallback"] and run["hostProgress"]["state"] == "ended"
+        assert run["status"] == "working" and run["step"] < run["total"]
+        parent = rows[studio][coordinator]
+        for preview in (False, True):
+            reply = detail(studio, preview=preview, row=parent)
+            assert not {"topic", "step", "total", "stale"}.intersection(reply)
+            assert reply.get("preview") == ("ok-kimiAsk" if preview else None)
+        assert not watch(0)["nodes"]
         assert detail(studio, row=rows[studio][coordinator], id=children[0]) == {"stale": True}
         print("PASS child results and child plans do not produce separate alerts")
 

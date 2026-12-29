@@ -41,6 +41,10 @@
     <string name="alerts_stopped">Stopped</string>
     <string name="alerts_assistant">Assistant</string>
     <string name="alerts_start_error">Couldn’t start notifications. Check Android settings.</string>
+    <string name="alerts_os_blocked">Android has blocked notifications for Riff. Allow them in Android notification settings.</string>
+    <string name="alerts_channels_blocked">Android has disabled these notification categories — %1$s. You can enable them in Android settings.</string>
+    <string name="alerts_test">Riff test notification</string>
+    <string name="alerts_test_body">This phone can display agent results. The Mac connection is checked separately.</string>
     <string name="alerts_title">Agent notifications</string>
     <string name="alerts_about">Receive results and questions from main chats. Subagents do not send separate alerts. Your primary Mac must stay connected. Android will show a silent connection notification.</string>
     <string name="alerts_allow">Enable</string>

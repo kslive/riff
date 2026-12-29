@@ -12,6 +12,7 @@ import android.content.SharedPreferences;
 import android.os.IBinder;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.ResultReceiver;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Locale;
@@ -43,7 +44,8 @@ public final class AgentAlerts extends Service implements AlertLedger.Sink {
 
     private static final String LINK = "mac-link", RESULTS = "agent-results", QUESTIONS = "agent-questions";
     private static final String STOP = "app.cove.workspace.STOP_ALERTS";
-    private static final int SERVICE_ID = 101, RESULT_ID = 102, QUESTION_ID = 103;
+    private static final String TEST = "app.cove.workspace.TEST_ALERTS";
+    private static final int SERVICE_ID = 101, RESULT_ID = 102, QUESTION_ID = 103, TEST_ID = 104;
     private static final int FLAGS = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
     private NotificationManager manager;
     private Thread reader;
@@ -75,20 +77,40 @@ public final class AgentAlerts extends Service implements AlertLedger.Sink {
         return prefs(c).getBoolean("enabled", false)
                 && c.getSystemService(NotificationManager.class).areNotificationsEnabled();
     }
-    static void enable(Context c) {
-        SharedPreferences store = prefs(c);
-        SharedPreferences.Editor edit = store.edit().putBoolean("enabled", true);
-        if (!store.contains("proof")) edit.putString("proof", UUID.randomUUID().toString());
-        edit.apply();
-        try { c.startForegroundService(new Intent(c, AgentAlerts.class)); }
-        catch (RuntimeException error) {
-            store.edit().putBoolean("enabled", false).apply();
-            throw error;
+    static String issue(Context c) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        if (!nm.areNotificationsEnabled()) return RiffLanguage.text(c, R.string.alerts_os_blocked);
+        if (!prefs(c).getBoolean("enabled", false)) return "";
+        StringBuilder disabled = new StringBuilder();
+        for (String id : new String[]{RESULTS, QUESTIONS, LINK}) {
+            NotificationChannel channel = nm.getNotificationChannel(id);
+            if (channel != null && channel.getImportance() == NotificationManager.IMPORTANCE_NONE) {
+                if (disabled.length() > 0) disabled.append(", ");
+                disabled.append(channel.getName());
+            }
         }
+        return disabled.length() == 0 ? "" : String.format(Locale.ROOT,
+                RiffLanguage.text(c, R.string.alerts_channels_blocked), disabled);
+    }
+    enum Start { RESUME, ENABLE, TEST }
+    static void start(Context c, Start mode, ResultReceiver started) {
+        if (mode == Start.ENABLE) {
+            SharedPreferences store = prefs(c);
+            SharedPreferences.Editor edit = store.edit().putBoolean("enabled", true);
+            if (!store.contains("proof")) edit.putString("proof", UUID.randomUUID().toString());
+            edit.apply();
+        }
+        // A temporary start restriction is not an opt-out. The next visible
+        // activity can retry with the same proof and delivery cursor.
+        Intent intent = new Intent(c, AgentAlerts.class).putExtra("started", started);
+        if (mode != Start.RESUME) intent.putExtra("refresh", true);
+        if (mode == Start.TEST) intent.setAction(TEST);
+        c.startForegroundService(intent);
     }
     static void disable(Context c) {
         prefs(c).edit().remove("cursor").remove("proof").putBoolean("enabled", false).apply();
         c.stopService(new Intent(c, AgentAlerts.class));
+        c.getSystemService(NotificationManager.class).cancel(TEST_ID);
         clearResults(c);
     }
     private static void clearResults(Context c) {
@@ -159,6 +181,13 @@ public final class AgentAlerts extends Service implements AlertLedger.Sink {
             lastMessage = fingerprint;
         }
     }
+    private synchronized void refreshStatus(boolean requested) {
+        // Android can dismiss a foreground notification without stopping its
+        // service. Restore it on an explicit On or Test, never on every poll.
+        if (requested) lastMessage = null;
+        status(lastStatus);
+    }
+    @SuppressWarnings("deprecation")
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && STOP.equals(intent.getAction())) {
             disable(this);
@@ -169,26 +198,41 @@ public final class AgentAlerts extends Service implements AlertLedger.Sink {
             stopSelf();
             return START_NOT_STICKY;
         }
-        channel(LINK, R.string.alerts_link, NotificationManager.IMPORTANCE_LOW);
-        channel(RESULTS, R.string.alerts_results, NotificationManager.IMPORTANCE_DEFAULT);
-        channel(QUESTIONS, R.string.alerts_questions, NotificationManager.IMPORTANCE_HIGH);
-        if (reader != null) {
-            status(lastStatus);
-            return START_STICKY;
+        ResultReceiver callback = intent == null ? null : intent.getParcelableExtra("started");
+        try {
+            channel(LINK, R.string.alerts_link, NotificationManager.IMPORTANCE_LOW);
+            channel(RESULTS, R.string.alerts_results, NotificationManager.IMPORTANCE_DEFAULT);
+            channel(QUESTIONS, R.string.alerts_questions, NotificationManager.IMPORTANCE_HIGH);
+            if (reader == null) startReader();
+            else refreshStatus(intent != null && intent.getBooleanExtra("refresh", false));
+        } catch (RuntimeException denied) {
+            // Only an explicit stop or unpair may clear the saved opt-in.
+            stopSelf(startId);
+            if (callback != null) callback.send(0, null);
+            return START_NOT_STICKY;
         }
+        if (intent != null && TEST.equals(intent.getAction())) {
+            try {
+                manager.notify(TEST_ID, base(RESULTS).setContentTitle(text(R.string.alerts_test))
+                        .setContentText(text(R.string.alerts_test_body))
+                        .setTimeoutAfter(30000).setAutoCancel(true).build());
+            } catch (RuntimeException restricted) {
+                if (callback != null) callback.send(0, null);
+                return START_STICKY;
+            }
+        }
+        if (callback != null) callback.send(1, null);
+        return START_STICKY;
+    }
+    private void startReader() {
         proof = prefs(this).getString("proof", "");
         lastMessage = text(R.string.alerts_connect);
         details.allowCoreThreadTimeOut(true);
-        try { startForeground(SERVICE_ID, ongoing(text(R.string.alerts_link), lastMessage)); }
-        catch (RuntimeException denied) {
-            disable(this);
-            return START_NOT_STICKY;
-        }
+        startForeground(SERVICE_ID, ongoing(text(R.string.alerts_link), lastMessage));
         nearby = Nearby.shared(this);
         nearby.acquire(this);
         reader = new Thread(this::watch, "Riff agent alerts");
         reader.start();
-        return START_STICKY;
     }
     @Override public IBinder onBind(Intent intent) { return null; }
     @Override public synchronized void onDestroy() {
