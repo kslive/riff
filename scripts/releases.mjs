@@ -94,6 +94,14 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      75: [
+        'Android notifications recover after a temporary interruption',
+        [
+          'If Android prevents the notification service from starting, Riff keeps your choice and tries again the next time you open the app. If you turned notifications off, they stay off.',
+          'Open Settings → Agent notifications. Tap On to restore a dismissed connection indicator, then Send a test notification to check the results channel. Riff lists any categories disabled in Android settings.',
+          'Update the Mac running the agent as well. Riff now sends the main reply even when its automatic checklist stays open. Subagents stay quiet.',
+        ],
+      ],
       74: [
         'Custom skills for any agent on this Mac',
         [
@@ -525,6 +533,14 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      75: [
+        'Восстановление уведомлений на Android',
+        [
+          'Если Android временно запрещает запуск службы уведомлений, Riff сохраняет настройку и повторяет попытку при следующем открытии приложения. Если ты сам выключил уведомления, они останутся выключенными.',
+          'Открой «Настройки → Уведомления агентов». Нажми «Включено», чтобы вернуть смахнутое уведомление о связи, затем «Отправить пробное уведомление», чтобы проверить показ результатов. Riff подскажет, какие категории отключены в Android.',
+          'Обнови также Riff или Riff Server на Маке с агентом. Теперь уведомление об ответе основного агента приходит, даже если Riff оставил открытым автоматически созданный план. Субагенты по-прежнему не присылают отдельных уведомлений.',
+        ],
+      ],
       74: [
         'Свои скиллы для любого агента на Маке',
         [
