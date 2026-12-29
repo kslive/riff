@@ -670,6 +670,13 @@ Riff.onState((choice,theme)=>{
                 }
             ]
         )
+    if text == "Проверь музыкальный плеер":
+        return "Начну с главного экрана и очереди треков."
+    if text == "Собери варианты оформления и навигации":
+        from progress_questions import decisions
+        send([dict(id=6, method="tools/call", params=dict(
+            name="progress_question", arguments=dict(questions=decisions())))])
+        return "Проверяю переходы между экранами."
     if text == "question":
         send(
             [

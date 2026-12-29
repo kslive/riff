@@ -324,7 +324,7 @@ window.coveVoice = (t) => {
 }
 function dictate(t, auto = false) {
   const c = current()
-  if (c && (!s.terminal || s.terminal.chatId) && (!c.live || c.agentChat || c.status === 0)) {
+  if (c && (!s.terminal || s.terminal.chatId) && (!c.live || c.agentChat)) {
     const field = $('#draft')
     const value = c.draft || ''
     const insert = t.trim()
@@ -555,6 +555,7 @@ function rebuildRuns() {
     (r) => r.local && ls.peers.some((p) => r.hostId === p.host) && !rows.some((a) => a.id === r.id),
   )
   ls.runs = drafts.concat(rows)
+  pruneDecisionDrafts()
   for (const c of rows) acceptPresentations(c)
 }
 // Large live indexes travel in bounded snapshot parts. Never mix revisions,
@@ -686,7 +687,6 @@ async function refreshOne(p, scan = false) {
       !s.assistant &&
       document.activeElement?.id !== 'app-filter' &&
       document.activeElement?.id !== 'provider-reply' &&
-      document.activeElement?.id !== 'worker-answer' &&
       !editingDraft() &&
       !s.terminal
     )
@@ -695,6 +695,7 @@ async function refreshOne(p, scan = false) {
       if (s.assistant) updateAssistant()
       if (s.popup === 'usage' && p === usageHost()) overlay()
       refreshChoiceControls(p)
+      if (!s.assistant && !s.terminal && activeMac() === p) refreshProgressControls()
       if ($('.real-thread') && current()?.agentChat && $('#shell').dataset.current === s.id)
         liveMessages(current())
       loadBody(current())
@@ -724,32 +725,43 @@ async function refreshAfterWrite(p) {
   if (ls.peers.includes(p)) await refreshOne(p)
 }
 function liveResult(c) {
-  return `${(c.questionPending || c.status === 0) && !c.permission && s.panel !== 'progress' ? act('question', icon('circle-help', 16) + esc(c.question) + icon('chevron-right', 16), 'question-link') : ''}
- ${c.answer ? `<div class="bubble">${esc(c.answer)}</div>` : ''}
- ${c.view === 'myness' ? line('toggle:myness', 'smartphone', tr("Открыть Myness")) : ''}
+  return `${c.view === 'myness' ? line('toggle:myness', 'smartphone', tr("Открыть Myness")) : ''}
  ${s.panel === 'progress' ? '' : line('toggle:progress', 'gauge', tr("Прогресс"), hint(c.step + ' / ' + c.total))}`
 }
-async function liveAnswer(c, answer, rev) {
+async function liveAnswer(c, answer, rev, question) {
   const p = ls.peers.find((m) => m.host === c.hostId)
   if (!p || p.offline) throw Error(tr("Мак не в сети"))
   const pending = (p.answering ??= new Set())
-  const key = JSON.stringify([c.remote, c.qid, c.asked])
+  const key = JSON.stringify([c.remote, question.id, question.asked])
   if (pending.has(key)) throw Error(tr("Отправляю…"))
   pending.add(key)
   let receipt
   try {
-    receipt = await rpc(p, { type: 'answer', id: c.remote, rev, answer })
+    receipt = await rpc(p, {
+      type: 'answer', id: c.remote, rev, answer,
+      questionId: question.id, askedAt: question.asked,
+    })
   } finally {
     pending.delete(key)
   }
   if (!ls.peers.includes(p)) return
-  const event = receipt?.events?.findLast((e) => e.type === 'question.answer' && e.id === c.qid)
-  if (receipt?.id === c.remote && receipt.rev > rev && receipt.answer === answer.trim() && event) {
-    // The full journal reply and a projected snapshot differ (pause markers,
-    // archive offsets, host activity). Apply only the committed answer event.
+  const event = receipt?.events?.findLast((e) => e.type === 'question.answer' && e.id === question.id)
+  const confirmed = event?.words ?? question.options[event?.choice?.charCodeAt(0) - 65]
+  if (receipt?.id === c.remote && receipt.rev > rev && confirmed === answer.trim()) {
+    // A newer receipt includes decisions committed by other clients too.
+    // Keep only the decision projection, never unfiltered host activity.
     const saved = (p.answers ??= new Map())
-    if (!(saved.get(c.remote)?.rev >= receipt.rev))
-      saved.set(c.remote, { rev: receipt.rev, answer: receipt.answer, event })
+    if (!(saved.get(c.remote)?.rev >= receipt.rev)) {
+      const { rev, started, updated, qid, asked, questionRev, pendingQuestions, options } = receipt
+      saved.set(c.remote, {
+        started,
+        rev,
+        fields: { rev, updated, qid, asked, questionRev, pendingQuestions, options,
+          question: receipt.question, answer: receipt.answer },
+        events: receipt.events.filter((e) =>
+          ['question.ask', 'question.answer', 'question.remove'].includes(e.type)),
+      })
+    }
     rebuildRuns()
     sendState()
     if (s.live && (s.id === c.id || s.id === c.parent)) draw()
@@ -758,7 +770,6 @@ async function liveAnswer(c, answer, rev) {
     // Older servers can acknowledge a write without returning a journal row.
     await refreshAfterWrite(p)
   }
-  toast(tr("Ответ сохранён на ") + p.name)
 }
 function syncMyness() {
   const p = peer()
@@ -1005,14 +1016,16 @@ function liveChats(p, previous) {
     const r = reports.get(id)
     if (!r || r.rev >= saved.rev) {
       p.answers.delete(id)
-    } else if (saved.event.id === 'Q' + r.qid && (r.questionRev || r.status === 'waiting')) {
+    } else if (saved.started === r.started) {
+      // Preserve the host archive offset and the snapshot's other fields.
+      // An acknowledgement can overtake an earlier reply or an old poll.
+      const existing = new Set((r.events || []).filter((e) => e.type?.startsWith('question.'))
+        .map((e) => e.type + ':' + e.id))
       reports.set(id, {
         ...r,
-        status: r.status === 'waiting' ? 'working' : r.status,
-        questionRev: null,
-        answer: saved.answer,
-        updated: saved.event.at,
-        events: [...(r.events || []), saved.event],
+        ...saved.fields,
+        status: saved.fields.questionRev ? 'waiting' : r.status === 'waiting' ? 'working' : r.status,
+        events: [...(r.events || []), ...saved.events.filter((e) => !existing.has(e.type + ':' + e.id))],
       })
     }
   }
@@ -1101,6 +1114,7 @@ function liveChats(p, previous) {
       progressTitle: r?.title,
       questionPending,
       questionRev: r?.questionRev,
+      pendingQuestions: r?.pendingQuestions,
       progressStatus: progressLane(r, t, waiting),
       lastWorkAt: r?.lastWorkAt,
       progressClockEnd: progressClockEnd(r?.lastWorkAt, t),
@@ -1127,7 +1141,6 @@ function liveChats(p, previous) {
       thinkingSince: t.thinkingSince,
       thinkingPreview: t.status === 'working' ? old?.thinkingPreview : undefined,
       files: old?.files || [],
-      replyDraft: questionPending && old?.qid === 'Q' + r.qid && old.asked === askedAt ? old.replyDraft || '' : '',
       draft: hasProfile || !changed ? old?.draft || '' : '',
       messages: old?.messages || [],
       cursor: old?.cursor,
@@ -1159,15 +1172,6 @@ function typedMessages(c, groups, viewport) {
     (c.view === 'myness'
       ? panelLink(c, { panel: { key: 'myness' }, text: 'Myness' }, 'legacy', 'legacy')
       : '') +
-    (c.permission
-      ? ''
-      : c.questionPending && s.panel !== 'progress'
-        ? act(
-            'question',
-            icon('circle-help', 15) + esc(c.question) + icon('chevron-right', 15),
-            'question-link',
-          )
-        : '') +
     (c.status === 1 && c.thinkingPreview
       ? thinkingNote(c.thinkingPreview, esc(c.id) + '-' + ((c.archived || 0) + c.messages.length))
       : '') +

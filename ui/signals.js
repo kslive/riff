@@ -14,6 +14,8 @@ function runSignal(p = activeMac()) {
     } catch {}
   const pct = summary?.progress?.segments?.length ? summary.progress.percent : null
   const value = pct === null ? '' : pct + '%'
+  const questions = progressQuestions(c).length +
+    workersOf(c).reduce((sum, worker) => sum + progressQuestions(worker).length, 0)
   const ask = c.status === 0 || !!c.permission
   const stuck = summary?.stuck?.length > 0
   const done = !!summary?.run?.finished || pct === 100 || (!hasPlan && c.status === 3)
@@ -36,8 +38,9 @@ function runSignal(p = activeMac()) {
     paused: tr("Приостановлено"),
     empty: tr("Нет активного плана"),
   }[state]
-  const text = [value, word, ...(c.questionPending && !ask ? [tr("Ждёт ответа")] : []), ...(ask && stuck ? [tr("Застряло")] : [])].filter(Boolean).join(' · ')
-  return { state, pct, value, text, stuck }
+  const text = [value, word, questions ? tr("Вопросы · {0}", questions) : '', ask && stuck ? tr("Застряло") : '']
+    .filter(Boolean).join(' · ')
+  return { state, pct, value, text, stuck, questions }
 }
 // Review is a board lane. Keep the completed chat and its progress intact.
 function taskLane(c) {
@@ -88,7 +91,7 @@ const signalHint = (k, p = activeMac()) =>
 const signalTitle = (k, p = activeMac()) =>
   [pluginTitle(k, p), signalHint(k, p)].filter(Boolean).join('. ')
 function runGlyph(svg, p) {
-  const { state, pct } = runSignal(p)
+  const { state, pct, questions } = runSignal(p)
   const alert = state === 'ask' || state === 'error'
   const color =
     state === 'ask' ? 'var(--amber)' : alert ? '#f05755' : state === 'check' ? '#22bd84' : '#347dfa'
@@ -99,7 +102,7 @@ function runGlyph(svg, p) {
       ? '<path class="resolved" pathLength="1" d="m8 12.5 2.7 2.6 5.5-6"/>'
       : '<circle class="run-tip" cx="12" cy="12" r="2.35" fill="currentColor" stroke="none"/>'
   // Only the inner arc shows measured progress. Keep the outside orbit alive even before a plan exists.
-  return svg(
+  const glyph = svg(
     'live-progress state-' + state,
     `
     <g class="run-orbit" stroke-width="2.75">
@@ -112,6 +115,10 @@ function runGlyph(svg, p) {
       ${center}
     </g>`,
   )
+  return questions ? `<span class="progress-glyph">${glyph}${questionBadge(questions)}</span>` : glyph
+}
+function questionBadge(n) {
+  return `<span class="decision-count" data-count="${n}" aria-hidden="true">${n > 99 ? '99+' : n}</span>`
 }
 function boardGlyph(svg) {
   const {
@@ -182,15 +189,28 @@ function signalTail(k, p = activeMac()) {
 }
 function panelButton() {
   const v = runSignal()
-  const text = tr("Плагины") + (!s.panel && v.state !== 'empty' ? tr(". Прогресс · ") + v.text : '')
+  const text = tr("Плагины") + ((!s.panel || v.questions) && v.state !== 'empty' ? tr(". Прогресс · ") + v.text : '')
   const pip =
     s.panel !== 'progress' && ['ask', 'busy', 'error'].includes(v.state)
       ? `<i class="panel-light state-${v.state}"></i>`
       : ''
   return act(
     'menu:plugins',
-    icon('panels-top-left', 18) + pip,
+    icon('panels-top-left', 18) + (v.questions && s.panel !== 'progress' ? questionBadge(v.questions) : pip),
     'btn plugin-trigger' + (s.panel ? ' lit' : ''),
     text,
   )
+}
+// A focused editor deliberately skips the full draw during a poll. Refresh
+// the counters without moving the caret, scrolling or dismissing the keyboard.
+function refreshProgressControls() {
+  const trigger = $('.plugin-trigger')
+  if (trigger) uiTree.replace(trigger, panelButton())
+  for (const place of ['left', 'top', 'bottom', 'right']) {
+    const node = place === 'left' ? $('.rail') : $('.shelf-' + place)
+    if (node?.querySelector('[data-a="toggle:progress"]'))
+      uiTree.replace(node, place === 'left' ? focusRail() : shelf(place))
+  }
+  const header = $('.panel-top')
+  if (header && s.panel === 'progress') uiTree.replace(header, panelHead(getLayout()))
 }

@@ -622,36 +622,6 @@ input[type='search']::-webkit-search-cancel-button {
   margin: 0 0 15px;
   overflow-wrap: anywhere;
 }
-.question-link {
-  padding: 10px 0;
-  gap: 9px;
-  text-align: left;
-  font-size: 14px;
-  max-width: 100%;
-  font-weight: 475;
-}
-.question-link .grow {
-  white-space: normal;
-}
-.question-link:hover {
-  background: none;
-  color: var(--soft);
-}
-.question-link > .icon {
-  color: var(--quiet);
-}
-.ask-dot {
-  width: 19px;
-  height: 19px;
-  border-radius: 50%;
-  color: var(--amber);
-  background: color-mix(in srgb, var(--amber) 13%, transparent);
-  display: inline-grid;
-  place-items: center;
-  font-size: 12.5px;
-  font-weight: 700;
-  flex: none;
-}
 .compose-wrap {
   position: relative;
   flex: none;

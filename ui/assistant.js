@@ -266,8 +266,8 @@ function assistantJob(j, index) {
     }[j.status] || 'loader-circle'
   const target =
     agentIcon(j.provider, 18) + '<span class="grow">' + esc(j.title) + '</span>' + hint(j.mac)
-  const canOpen = chats().some((c) => c.hostId === j.host && localKey(c) === j.chat)
-  const lead = canOpen
+  const room = chats().find((c) => c.hostId === j.host && localKey(c) === j.chat)
+  const lead = room
     ? act(
         'hub-visit:' + index,
         target + icon('arrow-up-right', 14),
@@ -279,7 +279,9 @@ function assistantJob(j, index) {
     j.status === 'proposal'
       ? `<aside>${act('hub-decline:' + index, tr("Отменить"), 'cancel-agent')}${act('hub-approve:' + index, tr("Отправить"), 'save-agent')}</aside>`
       : ''
-  const note = j.status === 'proposal' ? j.prompt : j.result || (j.status === "done" ? j.note : hostLabel(j.note))
+  const pending = j.status === 'waiting' && progressQuestions(room).length
+  const note = pending ? tr("Вопросы · {0}", pending)
+    : j.status === 'proposal' ? j.prompt : j.result || (j.status === "done" ? j.note : hostLabel(j.note))
   return `<article class="hub-job">${lead}<div class="route-state ${esc(j.status)}">${icon(symbol, 15)}<span>${label}</span></div>${note ? '<p>' + esc(note) + '</p>' : ''}${actions}</article>`
 }
 function assistantPermission() {

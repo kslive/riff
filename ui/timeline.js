@@ -77,7 +77,7 @@ function savePosition(view = $('.transcript'), reflow = false) {
   const typing =
     !!editing?.value &&
     (editingDraft(editing) ||
-      ['assistant-note', 'provider-reply', 'worker-answer', 'queue-text'].includes(editing.id))
+      ['assistant-note', 'provider-reply', 'queue-text'].includes(editing.id))
   const bottom = !typing && atThreadEnd(view)
   const pos = { room: view.__room, top: Math.max(0, view.scrollTop), bottom }
   if (!bottom) {
@@ -381,6 +381,14 @@ function transcriptRows(messages) {
   // tool calls share a disclosure when a marker was the only text.
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i]
+    // The decision lives in Progress. Preserve failures, command details
+    // and ordinary messages that happen to name the same tool.
+    if (row?.role === 'tool' && !row.command && !row.thinking?.summary && !row.error &&
+        /^(?:mcp__cove__|cove[.:/])?progress_question$/.test(row.text)) {
+      if (rows === messages) rows = messages.slice()
+      rows[i] = null
+      continue
+    }
     if (row?.role !== 'assistant') continue
     const text = answers.visibleAnswer(row.text)
     if (text === row.text) continue

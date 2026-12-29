@@ -3,6 +3,15 @@ let frameKind = '',
   frameLoaded = false,
   panelSignature = '',
   retirePanel = null
+// The panel iframe is disposable. Keep private drafts in this window only,
+// scoped to the host-qualified session, exact Q id and creation time.
+const decisionDrafts = new Map()
+const decisionDraftKey = (c, q) => c.id + ':' + q.id + ':' + new Date(q.asked).toISOString()
+function pruneDecisionDrafts() {
+  if (!decisionDrafts.size) return
+  const keys = new Set(chats().flatMap((c) => progressQuestions(c).map((q) => decisionDraftKey(c, q))))
+  for (const key of decisionDrafts.keys()) if (!keys.has(key)) decisionDrafts.delete(key)
+}
 const panelFields =
   'id remote hostId hostLabel live title provider model project branch parent status failed terminal prompt rev questionRev questionPending began updated hasProgress events progressStatus progressClockEnd progressTitle subtitle ticket tickets activities results note total step asked qid question subject options consequences recommend background answer'.split(
     ' ',
@@ -15,6 +24,7 @@ const panelSettingKeys = new Set(
 function panelRow(c) {
   const row = { permission: !!c.permission }
   for (const field of panelFields) if (c[field] !== undefined) row[field] = c[field]
+  if (s.panel === 'progress') row.pendingQuestions = progressQuestions(c)
   if (s.panel === 'progress' && c.id === current()?.id) {
     row.hostProgress = c.hostProgress
     row.skills = c.skills
@@ -205,7 +215,8 @@ function sendState(force = false) {
       frame.title = panelName(frameKind)
       prepareFrame(frame, frameKind === 'progress' ? state.active : undefined)
     }
-    postToPanel({ state: { ...state, version: ++panelVersion, paintTicket:frame?.paintTicket } })
+    postToPanel({ state: { ...state, version: ++panelVersion, paintTicket:frame?.paintTicket },
+      drafts: force && frameKind === 'progress' ? [...decisionDrafts] : undefined })
     s.openResults = false
   }
 }
@@ -277,6 +288,14 @@ window.addEventListener('message', async (event) => {
     return
   }
   if (s.panel !== frameKind) return
+  if (op === 'decision-draft' && frameKind === 'progress') {
+    const { key, text } = event.data
+    if (typeof text !== 'string' || typeof key !== 'string') return
+    if (!chats().some((c) => progressQuestions(c).some((q) => decisionDraftKey(c, q) === key))) return
+    if (text) decisionDrafts.set(key, text)
+    else decisionDrafts.delete(key)
+    return
+  }
   if (op === 'board-setting' && frameKind === 'tasks') {
     const { key, value } = event.data
     if (
@@ -335,24 +354,31 @@ window.addEventListener('message', async (event) => {
   }
   if (op !== 'answer' || typeof answer !== 'string' || frameKind !== 'progress') return
   try {
-    await giveAnswer(r, rev, answer)
+    await giveAnswer(r, rev, answer, event.data.questionId, event.data.askedAt)
     if (event.source === $('#plugslot iframe')?.contentWindow)
       postToPanel({ seq, result: { result: 'sent' } })
   } catch (e) {
     if (event.source === $('#plugslot iframe')?.contentWindow) postToPanel({ seq, error: e.message })
   }
 })
-async function giveAnswer(r, rev, answer) {
-  const currentQuestion = Number.isSafeInteger(rev) && rev >= (r.questionRev ?? r.rev) && rev <= r.rev
-  if (!answer.trim() || !currentQuestion || (!r.questionPending && r.status !== 0))
+function progressQuestions(r) {
+  if (!r || (!r.questionPending && r.status !== 0)) return []
+  if (r.pendingQuestions) return r.pendingQuestions
+  // An older host (or the demo) has just one open decision.
+  return r.question ? [{ id: r.qid || 'Q1', asked: r.asked || r.updated, question: r.question,
+    questionRev: r.questionRev ?? r.rev, options: r.options }] : []
+}
+async function giveAnswer(r, rev, answer, questionId, askedAt) {
+  const q = progressQuestions(r).find((q) => q.id === questionId && q.asked === askedAt)
+  if (!q || !answer.trim() || !Number.isSafeInteger(rev) || rev < q.questionRev || rev > r.rev)
     throw Error(tr("Вопрос уже изменился"))
-  if (s.live) return liveAnswer(r, answer, rev)
+  if (s.live) return liveAnswer(r, answer, rev, q)
   r.rev++
   r.status = 1
   r.answer = answer
   r.updated = Date.now()
   r.note = tr("Применяю ответ и проверяю переход.")
-  r.draft = ''
+  pruneDecisionDrafts()
   draw()
 }
 const demoDevices = [

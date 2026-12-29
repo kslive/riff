@@ -67,7 +67,10 @@ impl Chats {
             row.event = stamp(&q.id);
         } else if let Some(r) = run.filter(|r| r["status"] == "waiting") {
             row.status = "question".into();
-            row.event = stamp(&(&r["started"], &r["qid"]));
+            // Answering or withdrawing the newest question may reveal an
+            // earlier one in the legacy header. Only new asks should notify.
+            let latest = r.get("questionCounter").unwrap_or(&r["qid"]);
+            row.event = stamp(&(&r["started"], latest));
         } else if let Some(t) = s.terminal.as_ref().filter(|o| o.status == "offered") {
             row.status = "terminal".into();
             row.event = stamp(&t.id);
@@ -167,6 +170,10 @@ impl Chats {
                 let (q, choices) = if let Some(ask) = permission.and_then(|p| p.question.as_ref()) {
                     (&ask["text"], &ask["choices"])
                 } else if let Some(r) = run {
+                    if r.get("questionCounter").is_some_and(|id| id != &r["qid"]) {
+                        // The question that triggered this preview has closed.
+                        return json!({"stale":true});
+                    }
                     (&r["question"], &r["options"])
                 } else {
                     return json!({"stale":true});

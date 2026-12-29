@@ -22,6 +22,11 @@ const start = new Promise((resolve) => {
   ready = resolve
 })
 const post = (body) => parent.postMessage({ covePanel: 1, ...body }, '*')
+export const progressDrafts = new Map()
+document.addEventListener('input', ({ target }) => {
+  const key = target.dataset?.draft
+  if (key) post({ op: 'decision-draft', key, text: target.value })
+})
 const on = (key, fn) => {
   if (!signals.has(key)) signals.set(key, new Set())
   signals.get(key).add(fn)
@@ -30,7 +35,7 @@ const on = (key, fn) => {
 const emit = (key, payload) => {
   for (const fn of signals.get(key) || []) fn(payload)
 }
-function ask(op, entry, answer) {
+function ask(op, entry, answer, question) {
   return new Promise((ok, fail) => {
     const seq = ++serial
     const timeout = setTimeout(() => {
@@ -38,7 +43,8 @@ function ask(op, entry, answer) {
       fail(Error(uiLabel('Нет ответа Мака', 'The Mac did not respond')))
     }, 22000)
     awaiting.set(seq, { ok, fail, timeout })
-    post({ op, seq, id: entry.id, rev: entry.rev, answer })
+    post({ op, seq, id: entry.id, rev: entry.rev, answer,
+      ...(question && { questionId: question.id, askedAt: question.asked }) })
   })
 }
 const date = (n) => new Date(n).toISOString()
@@ -98,6 +104,15 @@ window.addEventListener('message', (e) => {
   if (!msg.state) return
   const old = data
   data = msg.state
+  if (!old && msg.drafts) {
+    for (const [key, text] of msg.drafts) progressDrafts.set(key, text)
+  }
+  if (progressDrafts.size) {
+    const keys = new Set(data.runs.flatMap((r) =>
+      (r.pendingQuestions || []).map((q) => r.id + ':' + q.id + ':' + date(q.asked))))
+    for (const key of progressDrafts.keys())
+      if (key !== 'save-runs' && !keys.has(key)) progressDrafts.delete(key)
+  }
   if (data.locale && old?.locale !== data.locale) {
     window.orca.locale = data.locale
     // Reuse the panel's own preference handler so explicit overrides survive.
@@ -117,7 +132,8 @@ window.addEventListener('message', (e) => {
           values.filter((v) => LANE_ORDER.includes(v)),
         )
     }
-    if (data.ask && focused()?.question) goto = { ...followed(), questionId: focused().qid || 'Q1' }
+    if (data.ask && focused()?.question && !(focused().pendingQuestions?.length > 1))
+      goto = { ...followed(), questionId: focused().qid || 'Q1' }
     if (data.results) {
       view = { stack: [{ kind: 'home' }], historyTab: 'deliverables', target: null, scroll: 0 }
       const reveal = () => {
@@ -140,7 +156,7 @@ window.addEventListener('message', (e) => {
       followed: followed(),
     })
     emit('tasks.changed', {})
-    if (data.ask && !old.ask && focused()?.question)
+    if (data.ask && !old.ask && focused()?.question && !(focused().pendingQuestions?.length > 1))
       emit('progress.goto', { ...followed(), questionId: focused().qid || 'Q1' })
   }
 })
@@ -270,6 +286,12 @@ async function request(method, arg = {}) {
     }
     case 'dashboard.get': {
       if (!r) return { none: true, followed: followed() }
+      // Separate runs can both be waiting for Q1. Link to the owning
+      // dashboard so the panel never sends a worker's answer to its parent.
+      const workerDecisions = data.runs
+        .filter((child) => child.hostId === r.hostId && child.parent === r.id && child.pendingQuestions?.length)
+        .map((child) => ({ session: child.id, host: remoteId(child),
+          title: child.title, provider: child.provider, count: child.pendingQuestions.length }))
       const key = JSON.stringify([
         r.id,
         r.rev,
@@ -285,6 +307,8 @@ async function request(method, arg = {}) {
         r.events?.length,
         r.events?.at(-1)?.at,
         r.questionPending,
+        r.pendingQuestions?.length,
+        workerDecisions,
         r.answer,
         preferences,
       ])
@@ -303,6 +327,7 @@ async function request(method, arg = {}) {
         hostId: remoteId(r),
         chat: chat(r),
         dashboard: result,
+        workerDecisions,
         configured: r.hasProgress !== false,
         panelOpened: true,
         file: 'progress.jsonl',
@@ -323,16 +348,15 @@ async function request(method, arg = {}) {
         at: Date.now(),
       }
     case 'answer.send': {
-      if (
-        !r ||
-        arg.questionId !== (r.qid || 'Q1') ||
-        arg.askedAt !== date(r.asked || r.updated) ||
-        (!r.questionPending && r.status !== 0)
-      )
-        return { result: 'closed' }
-      const answer = arg.answer.words || r.options[arg.answer.choice?.charCodeAt(0) - 65]
+      if (!r || (!r.questionPending && r.status !== 0)) return { result: 'closed' }
+      const questions = r.pendingQuestions ?? [
+        { id: r.qid || 'Q1', asked: r.asked || r.updated, options: r.options },
+      ]
+      const question = questions.find((q) => q.id === arg.questionId && date(q.asked) === arg.askedAt)
+      if (!question) return { result: 'closed' }
+      const answer = arg.answer.words || question.options[arg.answer.choice?.charCodeAt(0) - 65]
       if (!answer) throw Error(uiLabel('Выбери вариант или напиши ответ', 'Select an option or enter a reply'))
-      return ask('answer', r, answer)
+      return ask('answer', r, answer, question)
     }
     case 'attachment.open': {
       if (!arg.sessionId || !r || arg.href || arg.reveal)

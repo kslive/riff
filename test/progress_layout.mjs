@@ -449,6 +449,75 @@ await pilot(engine, async ({ page, goto }) => {
   assert.equal(await option.locator('[data-act="send-choice"][data-letter="B"]').count(), 1)
   await frame.locator('[data-act="send-own"]').scrollIntoViewIfNeeded()
   assert.ok(await pane.evaluate(() => document.scrollingElement.scrollWidth <= innerWidth))
+
+  // The badge abbreviates large counts, but every decision must remain reachable.
+  await frame.locator('[data-act="back"]').first().click()
+  await page.evaluate(() => {
+    const c = current()
+    const asked = Date.now()
+    c.rev++
+    c.updated = asked
+    c.pendingQuestions = Array.from({ length: 101 }, (_, i) => ({
+      id: 'Q' + (i + 26), asked, questionRev: c.rev, question: 'Экран ' + (i + 1) + '?',
+      options: i === 100 ? ['A', 'B', 'C', 'D', 'E'] : ['A', 'B'],
+    }))
+    const last = c.pendingQuestions.at(-1)
+    Object.assign(c, { qid: last.id, asked, question: last.question, options: last.options })
+    c.events = [c.events[0], ...c.pendingQuestions.map((q) => ({
+      type: 'question.ask', id: q.id, at: q.asked, title: 'Проверка', question: q.question,
+      options: q.options.map((label) => ({ letter: label, label })),
+    }))]
+    draw()
+    sendState(true)
+  })
+  const links = frame.locator('[data-key="questions"] [data-to="question"]')
+  await links.nth(100).waitFor()
+  assert.equal(await links.count(), 101)
+  assert.equal(await page.locator('.decision-count[data-count="101"]:visible').first().textContent(), '99+')
+  await links.nth(100).click()
+  await frame.locator('[data-act="send-choice"][data-id="Q126"][data-letter="E"]').waitFor()
+  assert.ok(await pane.evaluate(() => document.scrollingElement.scrollWidth <= innerWidth))
+
+  // The coordinator and a worker can both have Q1, even in the same millisecond.
+  await goto('team&folded')
+  await page.evaluate(() => {
+    const parent = current()
+    const child = workersOf(parent).find((c) => c.status === 0 && c.question)
+    Object.assign(parent, {
+      status: 0, question: 'Какой экран проверить?', options: ['Первый', 'Второй'],
+      asked: child.asked || child.updated,
+    })
+    draw()
+  })
+  assert.equal(await page.locator('.worker-question:not(.permission-request),.question-link').count(), 0)
+  assert.equal(await page.evaluate(() => runSignal().questions), 2)
+  await page.evaluate(() => { openPanel('progress'); draw() })
+  const childLink = frame.locator('[data-key="worker-questions"] [data-act="open-run"]')
+  await childLink.click()
+  await frame.getByText('Только обложка', { exact: true }).first().waitFor()
+  await frame.locator('.quick [data-act="send-choice"][data-id="Q1"][data-letter="B"]').click()
+  await page.waitForFunction(() => workersOf(current()).some((c) => c.answer === 'Только обложка'))
+  assert.equal(await page.evaluate(() => runSignal().questions), 1)
+  await frame.locator('[data-act="follow"]').click()
+  await frame.getByText('Какой экран проверить?', { exact: true }).first().waitFor()
+  assert.equal(await childLink.count(), 0)
+  assert.equal(await page.evaluate(() => !!current().answer), false)
+  assert.deepEqual(await page.evaluate(() => {
+    const text = 'mcp__cove__progress_question'
+    return transcriptRows([
+      {role: 'tool', text}, {role: 'tool', text: 'Ошибка · ' + text},
+      {role: 'user', text}, {role: 'tool', text, command: 4}, {role: 'assistant', text},
+    ]).map(Boolean)
+  }), [false, true, true, true, true])
+  await page.evaluate(() => {
+    const child = workersOf(current()).find((c) => c.answer === 'Только обложка')
+    Object.assign(child, { status: 0, answer: '', rev: child.rev + 1 })
+    Object.assign(current(), { status: 1, hasProgress: false, question: '', tickets: [] })
+    draw()
+    sendState(true)
+  })
+  await childLink.click()
+  await frame.getByText('Только обложка', { exact: true }).first().waitFor()
   console.log(
     'PASS',
     engine,

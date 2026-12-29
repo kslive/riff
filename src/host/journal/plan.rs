@@ -183,7 +183,7 @@ pub(super) fn view(run: &Run, now: u64) -> Value {
     }
     if run.question_rev.is_some() {
         value["pendingQuestion"] = json!(format!("Q{}", run.qid));
-        value["questionGuidance"] = json!("Continue independent steps now. Check progress_read before acting on the decision. Only the user can answer.");
+        value["questionGuidance"] = json!("Check pendingQuestions and recentAnswers by id. Continue independent steps. Only the user can answer.");
     }
     value
 }
@@ -349,16 +349,7 @@ pub(super) fn report(r: &mut Run, arg: &Value, now: u64) -> Result<()> {
     let mut list = tickets(r);
     let mut changed = BTreeSet::new();
     if let Some(qid) = arg.get("dismissQuestion") {
-        ensure!(
-            r.question_rev.is_some() && qid == &format!("Q{}", r.qid),
-            "only the exact current question can be withdrawn"
-        );
-        r.events
-            .push(json!({"type":"question.remove","at":now,"id":qid}));
-        r.question_rev = None;
-        r.question.clear();
-        r.options.clear();
-        r.asked = 0;
+        r.dismiss_question(qid, now)?;
     }
     if arg.get("minutes").is_some() {
         let minutes = entries(arg, "minutes")?;

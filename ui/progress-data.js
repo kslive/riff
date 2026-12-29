@@ -121,7 +121,7 @@ export function dashboard(r, preferences = {}) {
     })
   if (r.question) {
     push('question.ask', r.asked || r.updated, {
-      id: 'Q1',
+      id: r.qid || 'Q1',
       question: r.question,
       title: r.subject || r.title,
       options: r.options.map((label, i) => ({
@@ -134,7 +134,12 @@ export function dashboard(r, preferences = {}) {
       background: r.background,
       ticket: r.ticket,
     })
-    if (r.answer) push('question.answer', r.updated, { id: 'Q1', choice: r.answer })
+    if (r.answer) {
+      const index = r.options.indexOf(r.answer)
+      push('question.answer', r.updated, { id: r.qid || 'Q1',
+        choice: index < 0 ? 'other' : String.fromCharCode(65 + index),
+        words: index < 0 ? r.answer : undefined })
+    }
   }
   if (r.status === 3)
     push('run.finish', r.updated, {

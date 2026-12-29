@@ -65,7 +65,8 @@ When first enabled, only pending requests appear. After a connection loss Riff c
 | Reply to a message | Hover over your message or an answer from the agent and click **Reply**. On Android, tap the arrow or swipe left. Select the quote to jump back to that message. Use **×** or **Esc** to remove the quote and keep the draft. |
 | Steer a busy agent | **Enter** queues a message. **⌘Enter** sends the first queued message and keeps your draft. If the queue is empty, it sends the draft immediately. |
 | Check background commands | A command that runs for at least 1.5 seconds appears above the message box. Open the list to see running commands. Quick agent commands stay in the activity log. |
-| Review a question or file | Open **Progress**. Files and terminals open in their own tabs next to the chat. |
+| Answer questions | Open **Progress → Questions**. You can review previous decisions under **Answers**. |
+| Review a file | Open **Progress → Results**. Files and terminals open in their own tabs next to the chat. |
 | Review work across Macs | Choose **Tasks**. On a phone, swipe in from the left to open the sidebar. |
 | See activity in a collapsed folder or Mac | A blue ring shows running chats and an orange dot marks pending input. Counts appear for multiple chats and include nested folders. Workers in one chat count together. |
 | Find unread results | A chat with a green dot stays in Tasks → Review. Opening the board keeps it unread. Open the chat and scroll to the latest reply to clear the dot and move the card to Done across paired devices. If the connection drops, Riff syncs the read when you reconnect. Update both clients, the primary Mac and the Mac that owns the chat. |
@@ -123,7 +124,9 @@ In **Progress → Results**, even large HTML reports with embedded pictures open
 
 In a long conversation, **Progress** shows the current steps while earlier activity loads from the Mac running the chat. If an earlier version rejected an update with `journal is full`, update Riff on that Mac and ask the agent to verify the results and record the missing changes in the same plan. Saved reports and file numbers stay in place.
 
-You can answer a question later while independent work continues. Steps that need your decision or an explicit permission can still wait.
+An agent can ask several questions at once. The number on **Progress** counts open questions for this chat and its subagents. Questions and answers stay in the panel. Permission requests still appear in the chat.
+
+Answer in any order. Pick an option below a question or open it to write your own answer. Each question keeps a separate draft in the current window. Answering on another device closes just that question. Under **Subagent questions**, select a task to see that agent’s questions. Work on independent steps can continue while you decide.
 
 New Riff subagents in this project inherit the main agent’s current access mode, including **Full access** if the Mac and the selected profile support it. An unsupported mode falls back to **Ask**. Check the shield menu before delegating. The same profile also inherits the model, reasoning effort and speed. Other profiles keep their own model settings.
 

@@ -2,6 +2,7 @@
 pub(super) mod observe;
 pub(super) mod pages;
 mod plan;
+mod questions;
 mod replies;
 
 use anyhow::{bail, ensure, Context, Result};
@@ -23,6 +24,12 @@ pub struct Run {
     // reading this question. Only revisions from its own lifetime may reply.
     #[serde(rename = "questionRev", skip_serializing_if = "Option::is_none")]
     pub question_rev: Option<u64>,
+    // The fields above project one question for pre-list clients. The
+    // counter never goes backwards when an older question becomes visible.
+    #[serde(rename = "questionCounter", skip_serializing_if = "Option::is_none")]
+    question_counter: Option<u64>,
+    #[serde(rename = "pendingQuestions", skip_serializing_if = "Vec::is_empty")]
+    pending_questions: Vec<questions::Question>,
     pub results: u64,
     pub carried: u64,
     pub detailed: bool,
@@ -123,6 +130,8 @@ fn current_view(r: &Run, now: u64, stopped: Option<u64>) -> Value {
     let end = r.clock_end(stopped).filter(|at| *at <= now);
     let mut value = plan::view(r, end.unwrap_or(now));
     value.as_object_mut().unwrap().remove("writeReceipts");
+    value["pendingQuestionCount"] = json!(r.pending_questions.len());
+    replies::recent_answers(r, &mut value);
     if r.host_fallback {
         value["updateGuidance"]=json!("Host receipts created a provisional plan. Refine it once in place with progress_start and realistic estimates, preserving the task, files and decisions. Reconcile results by ID before finishing.");
     }
@@ -178,6 +187,7 @@ pub fn load(dir: &Path) -> Result<Vec<Run>> {
             r.question_rev = Some(r.rev);
             r.status = "working".into();
         }
+        r.restore_question();
     }
     Ok(runs)
 }
@@ -372,7 +382,7 @@ fn change_with_clock(
                     .as_ref()
                     .map(|p| p.write_receipts.clone())
                     .unwrap_or_default(),
-                qid: previous.as_ref().map_or(0, |p| p.qid),
+                qid: previous.as_ref().map_or(0, Run::last_qid),
                 results: previous.as_ref().map_or(0, |p| p.results),
                 carried: previous.as_ref().map_or(0, |p| p.results),
                 started: now,
@@ -389,20 +399,7 @@ fn change_with_clock(
         .context("run not found")?;
     ensure!(r.status != "done", "run finished");
     if op == "answer" {
-        ensure!(
-            r.question_rev.is_some_and(|start| arg["rev"]
-                .as_u64()
-                .is_some_and(|rev| (start..=r.rev).contains(&rev))),
-            "question changed or already answered"
-        );
-        r.answer = field(arg, "answer")?;
-        let letter = r
-            .options
-            .iter()
-            .position(|v| v == &r.answer)
-            .map(|i| ((b'A' + i as u8) as char).to_string());
-        r.events.push(json!({"type":"question.answer","at":now,"id":format!("Q{}",r.qid),"choice":letter.as_deref().unwrap_or("other"),"words":if letter.is_none(){Some(&r.answer)}else{None}}));
-        r.question_rev = None;
+        r.record_answer(arg, now)?;
     } else {
         match op {
             "progress_start" if refine => {
@@ -483,31 +480,7 @@ fn change_with_clock(
                     r.host_fallback = false;
                 }
             }
-            "progress_question" => {
-                ensure!(
-                    r.question_rev.is_none(),
-                    "a question is already open. Continue independent work and read progress_read"
-                );
-                r.question = field(arg, "question")?;
-                r.options = serde_json::from_value(arg["options"].clone())?;
-                ensure!(
-                    (2..=5).contains(&r.options.len())
-                        && r.options
-                            .iter()
-                            .all(|s| !s.trim().is_empty() && s.chars().count() <= 160),
-                    "invalid options. Supply 2..5 labels of 1..160 characters"
-                );
-                r.qid += 1;
-                r.asked = now;
-                let options:Vec<_>=r.options.iter().enumerate().map(|(i,name)|json!({"letter":((b'A'+i as u8) as char).to_string(),"label":name})).collect();
-                let mut event = json!({"type":"question.ask","at":now,"id":format!("Q{}",r.qid),"question":r.question,"title":r.title,"options":options,"mode":"work-around"});
-                if let Some(value) = arg.get("recommend") {
-                    event["recommend"] = json!(recommendation(value, &r.options)?);
-                }
-                r.events.push(event);
-                r.answer.clear();
-                r.question_rev = Some(r.rev + 1)
-            }
+            "progress_question" => r.ask_questions(arg, now)?,
             "myness_open" => {
                 r.view = "myness".into();
                 r.note = field(arg, "note")?;
@@ -629,7 +602,7 @@ fn tools_for(key: &str) -> Vec<Value> {
  tool("progress_read","Read the current plan, estimates, overdue steps, files and the user's answer. Large logs show a preview. Use eventOffset=0 for events. When events[0].eventArchive exists, pass its generation and a zero-based page to read older events. Проверить ответ на вопрос.",json!({})),
  tool("progress_start","Start once with named steps and realistic minutes per step. Reuse an active plan with progress_report. Начать прогресс.",json!({"title":text,"total":num})),
  tool("progress_report","Track real changes as they happen. Re-estimate minutes in the current plan. Use updates for individual or parallel steps. Works with an open question. Обновить шаги.",json!({"step":num,"note":text})),
- tool("progress_question","Ask a decision without stopping independent work. Continue progress_report and attachments. Read progress_read before dependent work. Задать вопрос.",json!({"question":text,"options":{"type":"array","items":text,"minItems":2,"maxItems":5}})),
+ tool("progress_question","Ask one decision (question + options) or several at once (questions array) in Progress only. Multiple calls can remain open. Read pendingQuestions and recentAnswers by Q id with progress_read. Continue independent work. Задать вопросы.",json!({"question":text,"options":{"type":"array","items":text,"minItems":2,"maxItems":5}})),
  tool("myness_open","Offer the active emulator gallery of the build host when asked to show or try a build. Предложить открыть симулятор на этом Маке. Does not grant control or launch a device.",json!({"note":text})),
  tool("progress_attach","Publish a project-relative result to this chat’s Files and Progress. Supports HTML, video, audio, images, reports and archives up to 128 MiB.",json!({"title":text,"path":text})),
  tool("progress_finish","Finish only once all steps are done or explicitly skipped. Use progress_report to re-estimate or extend an open plan. Завершить с итогом.",json!({"note":text}))];
@@ -752,6 +725,8 @@ fn tools_for(key: &str) -> Vec<Value> {
             "skill_read" => t["inputSchema"]["required"] = json!([]),
             "progress_read" => {
                 t["inputSchema"]["properties"] = json!({"page":num,"generation":num,
+                    "questionOffset":{"type":"integer","minimum":0,"description":"Open decisions from this zero-based position. Continue with nextQuestionOffset and questionsRev."},
+                    "questionsRev":{"type":"integer","minimum":0,"description":"Copy from the preceding decision window to detect updates."},
                     "planOffset":{"type":"integer","minimum":0,"description":"Full step details only, starting at this zero-based position. Continue with nextPlanOffset and planRev."},
                     "planRev":{"type":"integer","minimum":0,"description":"Copy from the preceding plan window to detect updates."},
                     "eventOffset":{"type":"integer","minimum":0,"description":"Return a bounded window of events only. Start at 0. Continue with nextOffset and eventCursor."},
@@ -759,11 +734,7 @@ fn tools_for(key: &str) -> Vec<Value> {
                     "includeEvents":{"type":"boolean","description":"Return the full live log with the plan. Use eventOffset for long histories."}});
             }
             "progress_start" | "progress_report" => plan::schema(t),
-            "progress_question" => {
-                t["inputSchema"]["properties"]["options"]["items"] =
-                    json!({"type":"string","minLength":1,"maxLength":160});
-                t["inputSchema"]["properties"]["recommend"] = json!({"type":"string","minLength":1,"maxLength":160,"description":"Optional option letter (A is first, B is second) or an exact unique option label. The user decides."})
-            }
+            "progress_question" => questions::schema(t),
             _ => (),
         }
     }

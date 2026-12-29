@@ -27,6 +27,11 @@ export function localPanel(path) {
   if (path.endsWith('/progress/src/view/main.ts')) {
     code = replace(
       code,
+      /const drafts = new Map<string, string>\(\)/,
+      "import { progressDrafts as drafts } from '../../../../ui/panel-runtime.js'",
+    )
+    code = replace(
+      code,
       /if \(data\.act === 'open-file' && data\.source !== undefined && current\.hostId\) \{[\s\S]*?\n      \}/,
       '',
     )
@@ -36,6 +41,28 @@ export function localPanel(path) {
     // renderer pinned and fail the build if a replacement no longer fits.
     code = "import { forecast, elapsed } from '../../../../ui/progress-timing.js'\n" + code
     code = "import { hostStrip } from '../../../../ui/progress-observations.js'\n" + code
+    // Keep decisions in Progress even when the coordinator has no plan.
+    // The pinned panel already knows how to open a child's own run.
+    code = replace(
+      code,
+      /function emptyNoRun\(model: Model, reply: DashboardOk\): Part\[\] \{\n  return \[\n    \.\.\.headParts\(model, reply\),/,
+      `function workerQuestions(reply) {
+  const list = reply.workerDecisions
+  if (!list?.length) return []
+  const label = language() === 'ru' ? 'Вопросы субагентов' : 'Subagent questions'
+  const heading = groupHeader(label, { count: list.reduce((n, r) => n + r.count, 0), countTone: 'warning' })
+  return [sec('worker-questions', heading + list.map(r => keyed('child:' + r.session, row({
+    icon: P('question', 'accent'), name: r.title, line: r.provider, val: String(r.count),
+    act: { act: 'open-run', session: r.session, host: r.host }
+  }))).join(''), 'attn')]
+}
+function emptyNoRun(model: Model, reply: DashboardOk): Part[] {
+  return [
+    ...headParts(model, reply),
+    ...workerQuestions(reply),`,
+    )
+    code = replace(code, /  parts\.push\(sec\('tickets', ticketsSection\(model, d, liveness\)\)\)/,
+      "  parts.push(...workerQuestions(reply))\n  parts.push(sec('tickets', ticketsSection(model, d, liveness)))")
     code = replace(code, /  return html \+ \(rows\.length \? \x60<div class="hero-status">/,
       "  return html + hostStrip(d, now, language() === 'ru', esc) + (rows.length ? \x60<div class=\"hero-status\">")
     // A settled plan can have only skipped tickets. No denominator remains.

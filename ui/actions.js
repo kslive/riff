@@ -377,7 +377,7 @@ function action(a, anchor) {
     if (c && submitCommand(c)) return
     if (!c?.draft.trim() && !c?.files?.length) return
     if (c.agentChat) return sendTurn(c)
-    if (c.live) return giveAnswer(c, c.rev, c.draft.trim()).catch((e) => toast(e.message))
+    if (c.live) return action('toggle:progress')
     if (requestsWorkers(c)) teamExample(c, requestedProfiles(c), false)
     c.delegate = false
     const files = c.files?.map((f) => f.name).join(' · ')
@@ -548,11 +548,6 @@ function start() {
       providerDrafts.set(el.dataset.request, el.value)
       return
     }
-    if (el.id === 'worker-answer') {
-      const m = workersOf(current()).find((m) => (m.questionPending || m.status === 0) && m.question && !m.permission)
-      if (m) m.replyDraft = el.value
-      return
-    }
     if (el.id === 'find-directory') {
       $$('.cwd-line').forEach(
         (v) => (v.hidden = !v.textContent.toLowerCase().includes(el.value.toLowerCase().trim())),
@@ -639,10 +634,6 @@ function start() {
     if (e.key === 'Enter' && e.target.id === 'provider-reply') {
       e.preventDefault()
       return action('respond:own:' + e.target.dataset.request)
-    }
-    if (e.key === 'Enter' && e.target.id === 'worker-answer') {
-      e.preventDefault()
-      return action('team-answer:own')
     }
     if (e.key === 'Enter' && !e.isComposing && e.target.id === 'chat-name') {
       e.preventDefault()

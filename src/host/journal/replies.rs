@@ -6,6 +6,48 @@ use serde_json::{json, Value};
 const EVENT_BYTES: usize = 12 * 1024;
 const PLAN_BYTES: usize = 18 * 1024;
 
+// Keep answers attributable after a new ask or a compact read. All
+// decisions are retained by pages::projection, including older formats.
+pub(super) fn recent_answers(run: &super::Run, value: &mut Value) {
+    let mut answers = vec![];
+    let mut bytes = 0;
+    let mut asks = std::collections::HashMap::new();
+    for event in &run.events {
+        if event["type"] == "question.ask" {
+            if let Some(id) = event["id"].as_str() {
+                asks.insert(id, event);
+            }
+        }
+    }
+    for e in run
+        .events
+        .iter()
+        .rev()
+        .filter(|e| e["type"] == "question.answer")
+    {
+        let Some(id) = e["id"].as_str() else { continue };
+        let ask = asks.get(id).copied().unwrap_or(&Value::Null);
+        let text = e["words"].as_str().or_else(|| {
+            ask["options"]
+                .as_array()?
+                .iter()
+                .find(|o| o["letter"] == e["choice"])?["label"]
+                .as_str()
+        });
+        let row = json!({"id":id,"question":ask["question"],"choice":e["choice"],"answer":text,"at":e["at"]});
+        bytes += row.to_string().len() + 1;
+        if bytes > EVENT_BYTES && !answers.is_empty() {
+            value["answerGuidance"] = json!("Older answers remain available with progress_read eventOffset=0. Match question.ask and question.answer by id.");
+            break;
+        }
+        answers.push(row);
+    }
+    if !answers.is_empty() {
+        answers.reverse();
+        value["recentAnswers"] = Value::Array(answers);
+    }
+}
+
 // Only the stdio agent receives this preview. The CLI, native clients and
 // explicitly requested archive pages continue to receive the original events.
 pub(super) fn for_agent(name: &str, args: &Value, mut value: Value) -> Result<Value> {
@@ -21,6 +63,33 @@ pub(super) fn for_agent(name: &str, args: &Value, mut value: Value) -> Result<Va
         return Ok(value);
     }
     if name == "progress_read" {
+        if let Some(offset) = args.get("questionOffset") {
+            ensure!(
+                args.get("planOffset").is_none()
+                    && args.get("eventOffset").is_none()
+                    && args.get("page").is_none(),
+                "read decisions, plan and history separately"
+            );
+            let rows = value["pendingQuestions"]
+                .as_array()
+                .context("no pending questions")?;
+            let start = offset
+                .as_u64()
+                .and_then(|n| usize::try_from(n).ok())
+                .filter(|&n| n < rows.len())
+                .context("invalid question offset")?;
+            ensure!(
+                args.get("questionsRev")
+                    .is_none_or(|rev| rev == &value["rev"]),
+                "decisions changed. Read progress_read again"
+            );
+            let end = bounded_end(rows, start)?;
+            let mut reply = json!({"questionsRev":value["rev"],"pendingQuestionCount":rows.len(),"questionOffset":start,"pendingQuestions":&rows[start..end]});
+            if end < rows.len() {
+                reply["nextQuestionOffset"] = json!(end);
+            }
+            return Ok(reply);
+        }
         if let Some(offset) = args.get("planOffset") {
             ensure!(
                 args.get("eventOffset").is_none() && args.get("page").is_none(),
@@ -35,7 +104,20 @@ pub(super) fn for_agent(name: &str, args: &Value, mut value: Value) -> Result<Va
             return Ok(value);
         }
     }
+    if let Some(rows) = value
+        .get_mut("pendingQuestions")
+        .and_then(Value::as_array_mut)
+    {
+        let end = bounded_end(rows, 0)?;
+        if end < rows.len() {
+            rows.truncate(end);
+            value["nextQuestionOffset"] = json!(end);
+            value["questionsRev"] = value["rev"].clone();
+            value["questionGuidance"] = json!("More decisions are open. Use progress_read with questionOffset=nextQuestionOffset and questionsRev. Only the user can answer. Match recentAnswers by id.");
+        }
+    }
     let compact = compact_plan(&mut value)?;
+    let pending = value["pendingQuestion"].clone();
     let Some(events) = value.get_mut("events").and_then(Value::as_array_mut) else {
         return Ok(value);
     };
@@ -54,7 +136,7 @@ pub(super) fn for_agent(name: &str, args: &Value, mut value: Value) -> Result<Va
     let question = events
         .iter()
         .rev()
-        .find(|e| e["type"] == "question.ask")
+        .find(|e| e["type"] == "question.ask" && e["id"] == pending)
         .and_then(|e| e.get("recommend"))
         .cloned();
     // Keep run.start and its archive pointer in the documented location.

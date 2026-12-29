@@ -156,9 +156,6 @@
     gap: 3px;
     margin-top: 3px;
   }
-  .question-link {
-    font-size: 13px;
-  }
 }
 @container (max-width:423px) {
   .record {

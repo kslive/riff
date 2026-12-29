@@ -337,7 +337,7 @@ fn provisional(key: &str, at: u64, old: Option<&Run>, ru: bool) -> Run {
         }
         .into(),
         rev: old.map_or(0, |p| p.rev),
-        qid: old.map_or(0, |p| p.qid),
+        qid: old.map_or(0, Run::last_qid),
         results: old.map_or(0, |p| p.results),
         carried: old.map_or(0, |p| p.results),
         write_receipts: old.map(|r| r.write_receipts.clone()).unwrap_or_default(),

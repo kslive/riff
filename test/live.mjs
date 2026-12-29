@@ -78,8 +78,13 @@ try {
       return verifyCompute({ page, a, click, chat, engine })
     }
     await chat('chat-shared').click()
-    await reply(process.env.RIFF_UNREAD_CHECK ? 'ok-unpublished' : 'ok-first')
+    if (process.env.RIFF_QUESTIONS_CHECK) await reply('Начну с главного экрана и очереди треков.')
+    else await reply(process.env.RIFF_UNREAD_CHECK ? 'ok-unpublished' : 'ok-first')
     await wait(() => peer().via && current()?.remote === 'chat-shared' && current().loaded != null)
+    if (process.env.RIFF_QUESTIONS_CHECK) {
+      const { verifyQuestions } = await import('./progress-questions.mjs')
+      return verifyQuestions({ page, click, engine })
+    }
     if (process.env.RIFF_REPLY_CHECK) {
       const { verifyReplies } = await import('./replies.mjs')
       return verifyReplies({ page, click, engine })

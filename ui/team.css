@@ -210,8 +210,7 @@
   flex-wrap: wrap;
   margin-top: 11px;
 }
-.worker-choice,
-.worker-write {
+.worker-choice {
   min-height: 31px;
   line-height: 1.36;
   white-space: normal;
@@ -228,9 +227,6 @@
 }
 .worker-choice:hover {
   border-color: var(--quiet);
-}
-.worker-write {
-  color: var(--soft);
 }
 .worker-reply {
   background: var(--background);

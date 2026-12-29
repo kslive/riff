@@ -76,23 +76,10 @@ function workerGlyph(list) {
   return `<span class="worker-grid" aria-hidden="true">${Array.from({ length: 9 }, (_, i) => '<i style="--ix:' + ((i * 3 + Math.floor(i / 3)) % 9) + '"></i>').join('')}</span>`
 }
 function workerDock(c) {
-  const list = workersOf(c)
+  // Provider permissions and interactive prompts stay bound to the chat.
+  // Progress decisions, including child runs, belong to the panel.
   const card = permissionCard(c) || terminalProposal(c)
-  if (!list.length) return card
-  const waiting = list.filter((m) => (m.questionPending || m.status === 0) && !m.permission && m.question)
-  const m = waiting[0]
-  let ask = ''
-  if (m) {
-    const options = (m.options || [])
-      .map((text, i) => act('team-answer:' + i, esc(text), 'worker-choice'))
-      .join('')
-    const own = s.workerReply === m.id || !options
-    const other = own
-      ? `<div class="worker-reply"><input id="worker-answer" type="text" autocomplete="off" placeholder="${tr("Ответить")}" aria-label="${tr("Свой ответ")}" value="${esc(m.replyDraft || '')}">${btn('team-answer:own', 'arrow-up', tr("Отправить ответ"), 'send', 16)}</div>`
-      : act('team-write', tr("Свой ответ"), 'worker-write')
-    ask = `<div class="worker-question"><header>${agentIcon(m.provider, 15)}<span>${esc(m.provider)} · ${esc(m.title)}</span>${waiting.length > 1 ? hint('1 / ' + waiting.length) : ''}</header><div>${esc(m.question)}</div><footer>${options}${other}</footer></div>`
-  }
-  return card || ask ? `<div class="worker-dock">${card || ask}</div>` : ''
+  return card && workersOf(c).length ? `<div class="worker-dock">${card}</div>` : card
 }
 function workerRow(c, m) {
   const summary = answers.preview(m.lastPublic)
@@ -164,7 +151,7 @@ function workerScroll() {
 }
 function refreshWorkers(c) {
   const dock = $('#worker-area')
-  if (!dock || document.activeElement?.id === 'worker-answer') return
+  if (!dock) return
   if (
     document.activeElement?.id === 'provider-reply' &&
     [c, ...workersOf(c)].some((v) => v?.permission?.id === document.activeElement.dataset.request)
@@ -186,29 +173,6 @@ function teamChange(k, v, c, anchor) {
     m.failed = true
     m.status = 2
     m.note = tr("Остановлен вручную")
-  } else if (k === 'team-answer' || k === 'team-write') {
-    const m = workersOf(c).find((m) => (m.questionPending || m.status === 0) && m.question && !m.permission)
-    if (!m) return
-    if (k === 'team-write') {
-      s.workerReply = m.id
-      refreshWorkers(c)
-      $('#worker-answer')?.focus()
-      return
-    }
-    const text = v === 'own' ? $('#worker-answer')?.value?.trim() : m.options[Number(v)]
-    if (!text) return $('#worker-answer')?.focus()
-    if (m.sending) return
-    s.workerReply = null
-    m.sending = true
-    return giveAnswer(m, m.rev, text)
-      .then(() => {
-        m.replyDraft = ''
-        refreshWorkers(current())
-      })
-      .catch((e) => toast(e.message))
-      .finally(() => {
-        m.sending = false
-      })
   } else return
   draw()
 }

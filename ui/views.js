@@ -85,7 +85,7 @@ function composer(c) {
   const f = profileOf(c), p = hostOf(c)
   const transcript = s.voice
     ? voiceStage()
-    : `<textarea id="draft" rows="1" autocapitalize="off" autocomplete="off" placeholder="${c.live && !c.agentChat ? tr("Ответить на вопрос…") : tr("Написать сообщение…")}" aria-label="${tr("Сообщение")}">${textareaText(c.draft)}</textarea>
+    : `<textarea id="draft" rows="1" autocapitalize="off" autocomplete="off" placeholder="${tr("Написать сообщение…")}" aria-label="${tr("Сообщение")}">${textareaText(c.draft)}</textarea>
  <div class="compose-tools">${!c.live || c.agentChat ? btn('file-choose', 'plus', tr("Прикрепить файл"), '', 19) : ''}
  ${!c.live || c.agentChat ? permissionButton(c) : ''}
  ${c.agentChat ? '<span id="queue-shortcut" data-independent></span>' : ''}
@@ -110,14 +110,12 @@ function workItem(ic, t, meta, a) {
 function sampleResult(c) {
   if (c.formatted) return exampleAnswer()
   if (c.teamExample) return `<p>${tr("Звук в фоне проверен. Идёт проверка поворота и внешнего экрана.")}</p>`
-  if (c !== demos[0])
-    return `<p>${esc(c.note)}</p>${c.status === 0 && s.panel !== 'progress' ? act('question', icon('circle-help', 16) + esc(c.question) + icon('chevron-right', 16), 'question-link') : ''}`
+  if (c !== demos[0]) return `<p>${esc(c.note)}</p>`
   return `<p>${tr("Собрал плеер. Обложка движется в ритм эфира, а при сгибе звук продолжает играть.")}</p>
  <div class="artifact">
  ${recordArt()}
  <div class="asset-caption">${icon('smartphone', 15)}<span class="grow">Pixel Fold </span>${act('viewer', tr("Открыть в Myness") + icon('arrow-up-right', 14), 'inline')}</div>
- </div>
- ${s.panel === 'progress' || c.answer ? '' : act('question', `<span class="ask-dot">?</span><span class="grow">${esc(c.question)}</span>${icon('chevron-right', 15)}`, 'question-link')}`
+ </div>`
 }
 function conversation(c) {
   if (!c) return welcome()
@@ -139,7 +137,7 @@ function conversation(c) {
  ${c.live ? liveResult(c) : sampleResult(c)}
  </div>${branchNote(c)}${extra}
  </div></div>
- ${c.live && c.status !== 0 ? `<div class="compose-wrap">${line('menu:profiles', 'square-pen', tr("Новый чат на ") + c.hostLabel, icon('chevron-right', 15), 'open-live')}</div>` : composer(c)}`
+ ${c.live ? `<div class="compose-wrap">${line('menu:profiles', 'square-pen', tr("Новый чат на ") + c.hostLabel, icon('chevron-right', 15), 'open-live')}</div>` : composer(c)}`
 }
 function panelHead(layout) {
   if (s.panel === 'myness' && s.preview) {

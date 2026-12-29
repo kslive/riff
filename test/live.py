@@ -63,6 +63,8 @@ def main():
         # "first" opens an unfinished plan. Start the unread check instead
         # with two plain, successful replies that predate the first launch.
         first = "unpublished" if os.environ.get("RIFF_UNREAD_CHECK") else "first"
+        if os.environ.get("RIFF_QUESTIONS_CHECK"):
+            first = "Проверь музыкальный плеер"
         request(
             session,
             type="turn",
@@ -94,6 +96,11 @@ def main():
                 payload = {"data": meta}
             elif op == "peers":
                 payload = {"data": []}
+            elif op == "decision-elsewhere" and os.environ.get("RIFF_QUESTIONS_CHECK"):
+                from progress_questions import send
+                run = next(r for r in request(monitor, type="snapshot")["runs"] if r["id"] == "chat-shared")
+                request(monitor, **send(run, 12))
+                payload = {"data": True}
             elif op == "release-steer":
                 (root / "release-steer").touch()
                 payload = {"data": True}

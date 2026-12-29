@@ -50,6 +50,36 @@
 .plugin-trigger {
   position: relative;
 }
+.progress-glyph {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+.panel-picker .progress-glyph {
+  margin-right: 6px;
+}
+.decision-count {
+  position: absolute;
+  pointer-events: none;
+  top: -5px;
+  right: -6px;
+  min-width: 15px;
+  padding: 0 3px;
+  line-height: 15px;
+  font-size: 10px;
+  font-weight: 680;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  text-align: center;
+  color: #261800;
+  background: #ffbc49;
+  border-radius: 9px;
+  box-shadow: 0 0 0 1.5px var(--background);
+}
+.plugin-trigger .decision-count {
+  top: 0;
+  right: 0;
+}
 .panel-light {
   background: currentColor;
   position: absolute;

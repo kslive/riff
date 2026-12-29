@@ -144,6 +144,26 @@ def check():
         assert detail(studio, row=proposal, profile="") == {"stale": True}
         print("PASS identical chat IDs, remote question and answer, instant second turn, Assistant, private fields")
 
+        # Closing the newest decision reveals an older one in the legacy
+        # header, but is not a new ask. Never retarget a held preview.
+        batch = "chat-decisions"
+        turn(tablet, "Собери варианты оформления и навигации", "batch", batch)
+        until(tablet, batch, "done")
+        expect(lambda: status(studio, batch) == "question")
+        original = rows[studio][batch]
+        assert detail(studio, row=original)["preview"] == "На чём завершить проверку?"
+        run = next(r for r in request(tablet, type="snapshot")["runs"] if r["id"] == batch)
+        assert len(run["pendingQuestions"]) == 12
+        for q in reversed(run["pendingQuestions"]):
+            request(tablet, type="answer", id=batch, rev=run["rev"], questionId=q["id"],
+                    askedAt=q["asked"], answer=q["options"][0])
+            watch(0)
+            if q["id"] != "Q1":
+                assert rows[studio][batch] == original, "older question produced another notification"
+            assert detail(studio, row=original) == {"stale": True}
+        expect(lambda: status(studio, batch) == "idle")
+        print("PASS one alert for a batch, no repeated notifications or mismatched preview")
+
         plan = "chat-progress"
         for i, (action, outcome) in enumerate([
             ("partial", "idle"), ("parallel", "idle"), ("blocked", "error"), ("finish", "done")
