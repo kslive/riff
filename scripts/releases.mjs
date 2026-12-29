@@ -94,6 +94,14 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      78: [
+        'Answer several questions in Progress',
+        [
+          'An agent can ask several questions at once. Open Progress to see them and answer in any order. The badge counts open questions, including those from subagents.',
+          'Each question keeps its own draft in the current window. Answering on another device closes just that question. Review past decisions under Answers. Permission requests still appear in chat.',
+          'Update the app on your device and Riff or Riff Server on the Mac that runs the chat. Older servers support one open question at a time.',
+        ],
+      ],
       77: [
         'Reply to a specific message',
         [
@@ -549,6 +557,14 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      78: [
+        'Несколько вопросов в «Прогрессе»',
+        [
+          'Агент может задать сразу несколько вопросов. Открой «Прогресс» и отвечай в любом порядке. Счётчик на значке учитывает и вопросы субагентов.',
+          'У каждого вопроса свой черновик в текущем окне. Ответ с другого устройства закрывает только выбранный вопрос. История решений хранится во вкладке «Ответы». Запросы разрешений по-прежнему появляются в чате.',
+          'Обнови приложение на своём устройстве и Riff или Riff Server на Маке, где работает чат. Старый сервер позволяет держать открытым только один вопрос.',
+        ],
+      ],
       77: [
         'Ответ на конкретное сообщение',
         [

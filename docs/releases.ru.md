@@ -4,23 +4,23 @@
 
 Открытый код · MIT · Apple Silicon и ARM64
 
-## [0.1.66 · Ответ на конкретное сообщение](https://github.com/kslive/riff/releases/tag/v0.1.66)
+## [0.1.67 · Несколько вопросов в «Прогрессе»](https://github.com/kslive/riff/releases/tag/v0.1.67)
 
-**29 декабря 2026 г.** · Сборка 77 · Релиз
+**29 декабря 2026 г.** · Сборка 78 · Релиз
 
 **Агенты для разработки в одном окне.** Запускай задачи на Mac. Следи за ходом работы, отвечай на вопросы и проверяй результат на Android.
 
 ![Чат, макет плеера, результаты тестов в терминале и панель прогресса.](release/hero.ru.png)
 
-- Наведи курсор на своё сообщение или реплику агента и нажми стрелку «Ответить». На Android можно также смахнуть сообщение влево.
-- Над черновиком появится цитата. Агент получит исходный текст вместе с ответом, даже если он попадёт в очередь. Нажми на цитату в чате, чтобы вернуться к оригиналу.
-- Обнови приложение на своём устройстве и Riff или Riff Server на Маке, где работает чат.
+- Агент может задать сразу несколько вопросов. Открой «Прогресс» и отвечай в любом порядке. Счётчик на значке учитывает и вопросы субагентов.
+- У каждого вопроса свой черновик в текущем окне. Ответ с другого устройства закрывает только выбранный вопрос. История решений хранится во вкладке «Ответы». Запросы разрешений по-прежнему появляются в чате.
+- Обнови приложение на своём устройстве и Riff или Riff Server на Маке, где работает чат. Старый сервер позволяет держать открытым только один вопрос.
 
 | Пакет | Скачать | Размер |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.66/Riff-macOS.zip) | 50,7 МБ |
-| Android · Телефон или планшет · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.66/Riff-arm64.apk) | 38,8 МБ |
-| Riff Server · Фоновый сервер · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.66/Riff-Server.zip) | 3,9 МБ |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.67/Riff-macOS.zip) | 50,7 МБ |
+| Android · Телефон или планшет · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.67/Riff-arm64.apk) | 38,8 МБ |
+| Riff Server · Фоновый сервер · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.67/Riff-Server.zip) | 3,9 МБ |
 
 ### Ассистент · Где нужен мой ответ?
 
@@ -47,7 +47,23 @@ Riff использует системные WebKit и Android WebView. В об�
 
 На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».
 
-[Контрольные суммы](https://github.com/kslive/riff/releases/download/v0.1.66/SHA256SUMS) · [Руководство](guide.ru.md) · [Обновление и OTA](updates.ru.md) · [Страница релизов для скачивания](https://github.com/kslive/riff/releases/download/v0.1.66/Riff-Releases.html) · [Знакомство с Riff](../README.ru.md)
+[Контрольные суммы](https://github.com/kslive/riff/releases/download/v0.1.67/SHA256SUMS) · [Руководство](guide.ru.md) · [Обновление и OTA](updates.ru.md) · [Страница релизов для скачивания](https://github.com/kslive/riff/releases/download/v0.1.67/Riff-Releases.html) · [Знакомство с Riff](../README.ru.md)
+
+## [0.1.66 · Ответ на конкретное сообщение](https://github.com/kslive/riff/releases/tag/v0.1.66)
+
+**29 декабря 2026 г.** · Сборка 77 · Релиз
+
+- Наведи курсор на своё сообщение или реплику агента и нажми стрелку «Ответить». На Android можно также смахнуть сообщение влево.
+- Над черновиком появится цитата. Агент получит исходный текст вместе с ответом, даже если он попадёт в очередь. Нажми на цитату в чате, чтобы вернуться к оригиналу.
+- Обнови приложение на своём устройстве и Riff или Riff Server на Маке, где работает чат.
+
+| Пакет | Скачать | Размер |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.66/Riff-macOS.zip) | 50,7 МБ |
+| Android · Телефон или планшет · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.66/Riff-arm64.apk) | 38,8 МБ |
+| Riff Server · Фоновый сервер · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.66/Riff-Server.zip) | 3,9 МБ |
+
+[Контрольные суммы](https://github.com/kslive/riff/releases/download/v0.1.66/SHA256SUMS)
 
 ## [0.1.65 · Отправка сообщений при полной загрузке субагентов](https://github.com/kslive/riff/releases/tag/v0.1.65)
 

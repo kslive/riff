@@ -56,6 +56,10 @@ async function scenario(page, shot) {
       presentDoc(demos[0], 'D3')
       presentDoc(demos[0], 'D1')
     }
+    if (variant === 'worker-decisions') {
+      openPanel('progress')
+      draw()
+    }
   }, shot)
 }
 async function screen(page, lang, hash, width, height, mac = false, feature = '', selector = '') {
@@ -111,7 +115,8 @@ async function screen(page, lang, hash, width, height, mac = false, feature = ''
     assert.doesNotMatch(words, /Macs\b|Маки|MacBook|Mac mini|Mac Studio|Москв|Moscow/i)
     assert.doesNotMatch(words, /\/Users\/|cove1\/|https?:\/\/|[\w.-]+@[\w.-]+\.\w+/i)
   }
-  return png(await (selector ? page.locator(selector) : page).screenshot({ animations: 'disabled' }))
+  const capture = typeof selector === 'function' ? selector(page) : selector ? page.locator(selector) : page
+  return png(await capture.screenshot({ animations: 'disabled' }))
 }
 // The four rising strokes repeat the app mark in the contour lines.
 function waves(light = false) {
@@ -198,13 +203,16 @@ try {
   for (const lang of ['en', 'ru']) {
     const ru = lang === 'ru'
     const c = await context.newPage()
-    await c.addInitScript((value) => localStorage.setItem('cove.language', JSON.stringify(value)), lang)
+    await c.addInitScript((value) => {
+      if (window === window.top) localStorage.setItem('cove.language', JSON.stringify(value))
+    }, lang)
     const chat = await screen(c, lang, 'assistant&dark', 1000, 790, true, 'conversation')
     const home = await screen(c, lang, 'assistant&dark', 372, 790)
     const tabs = await screen(c, lang, 'tabs&files', 1320, 890, true, 'tabs')
     const picker = await screen(c, lang, 'accounts&dark', 1150, 898, true, '', '.agent-picker')
     const workers = await screen(c, lang, 'team&dark', 1120, 790, true, '', '.menu-workers')
-    const question = await screen(c, lang, 'team&folded&dark', 1120, 790, true, '', '.worker-question')
+    const question = await screen(c, lang, 'team&folded&dark', 1120, 790, true, 'worker-decisions',
+      (page) => page.frameLocator('#plugslot iframe').locator('[data-key="worker-questions"]'))
     await art(
       layout,
       'assistant.' + lang,
@@ -232,7 +240,7 @@ try {
       <figure class="mac" style="left:95px;top:138px;width:549px"><img src="${picker}"></figure>
       <div class="art-label" style="left:737px;top:83px">${ru ? 'Параллельные проверки' : 'Parallel checks'}</div>
       <figure class="mac" style="left:737px;top:138px;width:483px"><img src="${workers}"></figure>
-      <figure class="mac" style="left:284px;top:544px;width:904px"><img src="${question}"></figure>
+      <figure class="mac" style="left:95px;top:544px;width:549px"><img src="${question}"></figure>
     </main>`,
       1320,
       760,
