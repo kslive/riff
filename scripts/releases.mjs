@@ -94,6 +94,14 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      76: [
+        'Send messages while subagents are busy',
+        [
+          'Start a new chat or continue an existing one even when all slots for subagents on the Mac are in use.',
+          'Follow-ups in a running chat still use that chat’s queue. Riff checks available capacity when an agent requests another subagent.',
+          'Update Riff or Riff Server on the Mac that runs the chat. The fix also applies to messages sent from Android.',
+        ],
+      ],
       75: [
         'Android notifications recover after a temporary interruption',
         [
@@ -533,6 +541,14 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      76: [
+        'Отправка сообщений при полной загрузке субагентов',
+        [
+          'Теперь можно начать новый чат или продолжить существующий, даже если на Маке заняты все места для субагентов.',
+          'Если агент уже отвечает, следующее сообщение по-прежнему попадает в очередь этого чата. При запуске нового субагента Riff проверяет нагрузку на Мак.',
+          'Обнови Riff или Riff Server на Маке, где работает чат. Исправление действует и для сообщений с Android.',
+        ],
+      ],
       75: [
         'Восстановление уведомлений на Android',
         [

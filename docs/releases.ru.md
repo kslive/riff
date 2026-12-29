@@ -4,23 +4,23 @@
 
 Открытый код · MIT · Apple Silicon и ARM64
 
-## [0.1.64 · Восстановление уведомлений на Android](https://github.com/kslive/riff/releases/tag/v0.1.64)
+## [0.1.65 · Отправка сообщений при полной загрузке субагентов](https://github.com/kslive/riff/releases/tag/v0.1.65)
 
-**29 декабря 2026 г.** · Сборка 75 · Релиз
+**29 декабря 2026 г.** · Сборка 76 · Релиз
 
 **Агенты для разработки в одном окне.** Запускай задачи на Mac. Следи за ходом работы, отвечай на вопросы и проверяй результат на Android.
 
 ![Чат, макет плеера, результаты тестов в терминале и панель прогресса.](release/hero.ru.png)
 
-- Если Android временно запрещает запуск службы уведомлений, Riff сохраняет настройку и повторяет попытку при следующем открытии приложения. Если ты сам выключил уведомления, они останутся выключенными.
-- Открой «Настройки → Уведомления агентов». Нажми «Включено», чтобы вернуть смахнутое уведомление о связи, затем «Отправить пробное уведомление», чтобы проверить показ результатов. Riff подскажет, какие категории отключены в Android.
-- Обнови также Riff или Riff Server на Маке с агентом. Теперь уведомление об ответе основного агента приходит, даже если Riff оставил открытым автоматически созданный план. Субагенты по-прежнему не присылают отдельных уведомлений.
+- Теперь можно начать новый чат или продолжить существующий, даже если на Маке заняты все места для субагентов.
+- Если агент уже отвечает, следующее сообщение по-прежнему попадает в очередь этого чата. При запуске нового субагента Riff проверяет нагрузку на Мак.
+- Обнови Riff или Riff Server на Маке, где работает чат. Исправление действует и для сообщений с Android.
 
 | Пакет | Скачать | Размер |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.64/Riff-macOS.zip) | 50,6 МБ |
-| Android · Телефон или планшет · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.64/Riff-arm64.apk) | 38,8 МБ |
-| Riff Server · Фоновый сервер · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.64/Riff-Server.zip) | 3,9 МБ |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.65/Riff-macOS.zip) | 50,6 МБ |
+| Android · Телефон или планшет · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.65/Riff-arm64.apk) | 38,8 МБ |
+| Riff Server · Фоновый сервер · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.65/Riff-Server.zip) | 3,9 МБ |
 
 ### Ассистент · Где нужен мой ответ?
 
@@ -47,7 +47,23 @@ Riff использует системные WebKit и Android WebView. В об�
 
 На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».
 
-[Контрольные суммы](https://github.com/kslive/riff/releases/download/v0.1.64/SHA256SUMS) · [Руководство](guide.ru.md) · [Обновление и OTA](updates.ru.md) · [Страница релизов для скачивания](https://github.com/kslive/riff/releases/download/v0.1.64/Riff-Releases.html) · [Знакомство с Riff](../README.ru.md)
+[Контрольные суммы](https://github.com/kslive/riff/releases/download/v0.1.65/SHA256SUMS) · [Руководство](guide.ru.md) · [Обновление и OTA](updates.ru.md) · [Страница релизов для скачивания](https://github.com/kslive/riff/releases/download/v0.1.65/Riff-Releases.html) · [Знакомство с Riff](../README.ru.md)
+
+## [0.1.64 · Восстановление уведомлений на Android](https://github.com/kslive/riff/releases/tag/v0.1.64)
+
+**29 декабря 2026 г.** · Сборка 75 · Релиз
+
+- Если Android временно запрещает запуск службы уведомлений, Riff сохраняет настройку и повторяет попытку при следующем открытии приложения. Если ты сам выключил уведомления, они останутся выключенными.
+- Открой «Настройки → Уведомления агентов». Нажми «Включено», чтобы вернуть смахнутое уведомление о связи, затем «Отправить пробное уведомление», чтобы проверить показ результатов. Riff подскажет, какие категории отключены в Android.
+- Обнови также Riff или Riff Server на Маке с агентом. Теперь уведомление об ответе основного агента приходит, даже если Riff оставил открытым автоматически созданный план. Субагенты по-прежнему не присылают отдельных уведомлений.
+
+| Пакет | Скачать | Размер |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.64/Riff-macOS.zip) | 50,6 МБ |
+| Android · Телефон или планшет · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.64/Riff-arm64.apk) | 38,8 МБ |
+| Riff Server · Фоновый сервер · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.64/Riff-Server.zip) | 3,9 МБ |
+
+[Контрольные суммы](https://github.com/kslive/riff/releases/download/v0.1.64/SHA256SUMS)
 
 ## [0.1.63 · Свои скиллы для любого агента на Маке](https://github.com/kslive/riff/releases/tag/v0.1.63)
 

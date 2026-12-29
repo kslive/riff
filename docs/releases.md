@@ -4,23 +4,23 @@
 
 Open source · MIT · Apple Silicon and ARM64
 
-## [0.1.64 · Android notifications recover after a temporary interruption](https://github.com/kslive/riff/releases/tag/v0.1.64)
+## [0.1.65 · Send messages while subagents are busy](https://github.com/kslive/riff/releases/tag/v0.1.65)
 
-**29 December 2026** · Build 75 · Release
+**29 December 2026** · Build 76 · Release
 
 **Coding agents in one workspace.** Run tasks on your Mac. Follow progress, answer questions and review results on Android.
 
 ![A chat, a radio player preview, terminal test results and a Progress panel.](release/hero.en.png)
 
-- If Android prevents the notification service from starting, Riff keeps your choice and tries again the next time you open the app. If you turned notifications off, they stay off.
-- Open Settings → Agent notifications. Tap On to restore a dismissed connection indicator, then Send a test notification to check the results channel. Riff lists any categories disabled in Android settings.
-- Update the Mac running the agent as well. Riff now sends the main reply even when its automatic checklist stays open. Subagents stay quiet.
+- Start a new chat or continue an existing one even when all slots for subagents on the Mac are in use.
+- Follow-ups in a running chat still use that chat’s queue. Riff checks available capacity when an agent requests another subagent.
+- Update Riff or Riff Server on the Mac that runs the chat. The fix also applies to messages sent from Android.
 
 | Package | Download | Size |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.64/Riff-macOS.zip) | 50.6 MB |
-| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.64/Riff-arm64.apk) | 38.8 MB |
-| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.64/Riff-Server.zip) | 3.9 MB |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.65/Riff-macOS.zip) | 50.6 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.65/Riff-arm64.apk) | 38.8 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.65/Riff-Server.zip) | 3.9 MB |
 
 ### Assistant · What needs my input?
 
@@ -47,7 +47,23 @@ Check for updates in Settings → Management → Riff. The Mac can fetch public 
 
 These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.
 
-[Checksums](https://github.com/kslive/riff/releases/download/v0.1.64/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.64/Riff-Releases.html) · [Explore Riff](../README.md)
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.65/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.65/Riff-Releases.html) · [Explore Riff](../README.md)
+
+## [0.1.64 · Android notifications recover after a temporary interruption](https://github.com/kslive/riff/releases/tag/v0.1.64)
+
+**29 December 2026** · Build 75 · Release
+
+- If Android prevents the notification service from starting, Riff keeps your choice and tries again the next time you open the app. If you turned notifications off, they stay off.
+- Open Settings → Agent notifications. Tap On to restore a dismissed connection indicator, then Send a test notification to check the results channel. Riff lists any categories disabled in Android settings.
+- Update the Mac running the agent as well. Riff now sends the main reply even when its automatic checklist stays open. Subagents stay quiet.
+
+| Package | Download | Size |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.64/Riff-macOS.zip) | 50.6 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.64/Riff-arm64.apk) | 38.8 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.64/Riff-Server.zip) | 3.9 MB |
+
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.64/SHA256SUMS)
 
 ## [0.1.63 · Custom skills for any agent on this Mac](https://github.com/kslive/riff/releases/tag/v0.1.63)
 

@@ -703,10 +703,8 @@ mod tests {
         assert_eq!(route("power_read", json!({})).unwrap()["paired"], 0);
     }
 
-    #[test]
-    fn a_full_legacy_archive_does_not_block_either_kind_of_turn() {
-        let temp = tempfile::tempdir().unwrap();
-        let options = Options {
+    fn capacity_options(temp: &tempfile::TempDir) -> Options {
+        Options {
             root: temp.path().into(),
             state: temp.path().into(),
             panels: None,
@@ -722,7 +720,77 @@ mod tests {
             }))
             .unwrap()],
             scanner: None,
+        }
+    }
+
+    #[test]
+    fn full_worker_pool_allows_new_and_idle_chats_but_not_more_workers() {
+        let temp = tempfile::tempdir().unwrap();
+        let options = capacity_options(&temp);
+        let chats = Chats::default();
+        let key = "chat-source";
+        {
+            let mut all = chats.0.lock().unwrap();
+            for i in 0..agent_capacity() {
+                let mut task = Task {
+                    running: true,
+                    delegating: i == 0,
+                    ..Task::default()
+                };
+                task.session.id = if i == 0 {
+                    key.into()
+                } else {
+                    format!("chat-busy-{i}")
+                };
+                task.session.profile = "stub".into();
+                task.dispatch.active = "active".into();
+                all.insert(task.session.id.clone(), task);
+            }
+        }
+        let send = |id: &str, nonce: &str| {
+            chats
+                .submit(
+                    &options,
+                    &json!({
+                        "id":id, "nonce":nonce, "profile":"stub", "text":"test"
+                    }),
+                    None,
+                    None,
+                )
+                .unwrap()
         };
+        // A queued follow-up in an active chat must still be idempotent.
+        assert_eq!(send(key, "followup")["id"], key);
+        assert_eq!(send(key, "followup")["duplicate"], true);
+        assert_eq!(chats.0.lock().unwrap()[key].queue.len(), 1);
+        for nonce in ["new", "again"] {
+            assert_eq!(send("chat-direct", nonce)["id"], "chat-direct");
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(8);
+            while chats.0.lock().unwrap()["chat-direct"].running {
+                assert!(std::time::Instant::now() < deadline, "stub did not exit");
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            assert_eq!(send("chat-direct", nonce)["duplicate"], true);
+        }
+        let err = chats
+            .submit(
+                &options,
+                &json!({
+                    "id":"chat-child", "nonce":"worker", "profile":"stub",
+                    "text":"test", "coordinatorTurn":"active"
+                }),
+                Some(key.into()),
+                None,
+            )
+            .unwrap_err();
+        assert!(err.to_string().contains("No free slots"), "{err}");
+        assert!(!chats.0.lock().unwrap().contains_key("chat-child"));
+    }
+
+    #[test]
+    fn a_full_legacy_archive_does_not_block_either_kind_of_turn() {
+        let temp = tempfile::tempdir().unwrap();
+        let options = capacity_options(&temp);
         let chats = Chats::default();
         let key = "chat-source";
         let control = Control::spawn(key.into(), &chats, options.clone()).unwrap();

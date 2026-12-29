@@ -45,15 +45,15 @@ use std::time::Duration;
 use turn::{Receipt, Turn};
 type StaticLabel = &'static str;
 
-const MAX_CONCURRENT_AGENTS: usize = 256;
+const MAX_AUTO_CONCURRENCY: usize = 256;
 
-// All conversations, including coordinators, draw from the same host budget.
-// Preserve the previous eight host slots on smaller Macs and scale with the
-// CPU parallelism the OS makes available. There is no per-chat quota.
+// Bound automatic launches (delegation and limit recovery) by host load.
+// All active turns count towards that budget. A user can always start
+// another chat even when there is no capacity for additional workers.
 fn agent_capacity() -> usize {
     std::thread::available_parallelism()
         .map_or(8, usize::from)
-        .clamp(8, MAX_CONCURRENT_AGENTS)
+        .clamp(8, MAX_AUTO_CONCURRENCY)
 }
 
 /// Text without item IDs can only extend an adjacent chunk. Codex also
@@ -638,10 +638,6 @@ impl Chats {
                 "Агент останавливается"
             );
         }
-        ensure!(
-            all.get(id).is_some_and(|t| t.running) || worker_slots(&all, agent_capacity()) > 0,
-            "all agent slots busy"
-        );
         super::skills::local::validate(self.2.get().map(AsRef::as_ref), &cwd, &turn.text)?;
         let history = if !source.is_empty() {
             ensure!(
