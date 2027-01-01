@@ -84,11 +84,20 @@ function queueList(c) {
   }
   return `<section aria-label="${tr("Очередь сообщений")}" class="queue-list">${orphan ? queueEditor(edit, true, busy) : ''}${items}</section>`
 }
+function queueMode(c) {
+  return c.working && !c.parent && !c.local
+}
+function draftHint(working) {
+  return working ? tr("Написать в очередь…") : tr("Написать сообщение…")
+}
+function sendLabel(working, help = '') {
+  return working ? (android() ? tr("В очередь") : tr("В очередь · Enter") + help) : tr("Отправить")
+}
 function syncQueue(c) {
   const box = $('#chat-queue')
   if (!box || !c || c.id !== s.id || s.assistant) return
   const draft = !!(c.draft?.trim() || c.files?.length)
-  const working = c.working && !c.parent && !c.local
+  const working = queueMode(c)
   const input = $('#draft'),
     send = $('.composer [data-a="send"]')
   const now =
@@ -105,14 +114,15 @@ function syncQueue(c) {
   const steer = now && draftCanSteer(c)
   const hint = steer ? tr("Без очереди") : tr("С прерыванием")
   const help = now ? ` · ${queueShortcut()} — ${steer ? tr("сразу") : tr("прервать и отправить")}` : ''
-  const label = working ? (android() ? tr("В очередь") : tr("В очередь · Enter") + help) : tr("Отправить")
+  const label = sendLabel(working, help)
   if (send && send.title !== label) {
     send.title = label
     send.setAttribute('aria-label', label)
-    send.innerHTML = icon(working ? 'list-end' : 'arrow-up', 18)
+    const glyph = working ? 'list-end' : 'arrow-up'
+    if (send.querySelector('use')?.getAttribute('href') !== '#i-' + glyph) send.innerHTML = icon(glyph, 18)
   }
   if (input) {
-    const placeholder = working ? tr("Написать в очередь…") : tr("Написать сообщение…")
+    const placeholder = draftHint(working)
     if (input.placeholder !== placeholder) input.placeholder = placeholder
   }
   const key = [

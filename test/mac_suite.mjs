@@ -3,6 +3,7 @@
 import { spawnSync } from 'node:child_process'
 const suites = [
   'welcome',
+  'workspace-flow',
   'language',
   'sharing',
   'mac_layout',

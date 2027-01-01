@@ -123,9 +123,9 @@ function initNative() {
   }
   if (edition === 'native') {
     ls.starting = true
+    if (!desktop()) restoreMacs()
     watchUpdates()
     discover()
-    if (!desktop()) restoreMacs()
     const checkNearby = () => {
       if (s.live && (!ls.peers.length || s.popup === 'pair' || s.popup === 'connections')) discover()
     }
@@ -398,9 +398,10 @@ function noMac() {
 }
 function welcome() {
   const p = hostOf()
+  if ((ls.restoreTarget && !p?.offline) || openingPeer(p)) return openingWorkspace()
   if (p)
     return `<div class="welcome"><div class="connect-card">${macGlyph(p, 54)}<h2>${esc(p.name)}</h2><p>${p.offline ? tr("Потеряна связь. Проверь Mac и сеть.") : p.profiles.length ? tr("Запусти агента или открой терминал.") : tr("Когда агент начнёт работу, здесь появятся его задачи.")}</p>
- ${p.profiles.length ? act('create', tr("Новая сессия") + icon('plus', 17), 'cta primary') : ''}
+ ${p.offline ? act('retry-index', icon('refresh-cw', 15) + tr('Повторить'), 'cta primary') : p.profiles.length ? act('create', tr("Новая сессия") + icon('plus', 17), 'cta primary') : ''}
  ${act('toggle:tasks', toolMark('tasks') + tr("Задачи"), 'cta flat')}
  ${act('toggle:myness', toolMark('myness') + 'Myness', 'cta flat')}</div></div>`
   return welcomeStart()
@@ -411,8 +412,8 @@ function welcomeStart(notice = '') {
   const local = desktop() || (edition !== 'native' && (s.device === 'mac' || width() >= 1080)),
     scan = android() || edition !== 'native'
   const symbol = `<div class="welcome-art" aria-hidden="true"><div class="waves"></div><span class="logo"></span></div>`
-  if (ls.starting && !ls.peers.length)
-    return `<div class="welcome restoring" aria-label="${tr("Подключение")}">${symbol}</div>`
+  if (ls.starting) return openingWorkspace()
+  if (ls.restoreFailed && !ls.peers.length) return restoreProblem()
   const details = local
     ? tr("Выбери рабочую папку, чтобы начать на этом Маке и подключить другие устройства.")
     : `${tr("На основном Маке открой Riff и нажми")} <kbd>⌘I</kbd>${tr(". Один QR подключит все твои Маки.")}`
@@ -471,10 +472,11 @@ async function pairHost(server = null, button = null) {
       throw new Error(tr("Несовместимый хост"))
     const old = ls.peers.find((x) => x.host === entry.host)
     if (old) dropPeer(old)
-    entry.local = entry.host === window.coveOwner
+    ls.restoreFailed = false
+    ls.restoreTarget = null
     s.popup = ''
     s.prefs = false
-    ls.peers.push(entry)
+    registerPeer(entry)
     if (android() && entry.primary) window.CoveAndroid.alerts?.(nativeTicket, "ready")
     s.live = true
     s.terminal = null
@@ -486,6 +488,7 @@ async function pairHost(server = null, button = null) {
     const first = ls.runs.find((a) => a.hostId === entry.host)
     if (first) {
       switchChat(first.id)
+      if (!desktop()) s.enterChat = ''
       if (!compact()) openPanel('progress')
     }
     draw()
@@ -617,6 +620,7 @@ async function refreshOne(p, scan = false) {
         runsRevision: scan || p.retrying || p.offline ? null : p.snapshot?.runsRevision,
       })
       if (!ls.peers.includes(p) || p.chatEpoch !== chatEpoch) return
+      if (p.awaitingIndex && fresh.same) throw Error('Missing initial snapshot')
       if (fresh.same && p.snapshot) fresh = p.snapshot
       else {
         if (!(await completeChats(p, fresh, chatEpoch)) || !ls.peers.includes(p) || p.chatEpoch !== chatEpoch) return
@@ -639,9 +643,11 @@ async function refreshOne(p, scan = false) {
       }
       if (!surfaces || fresh.desktop?.unavailable) p.desktop = null
       else if (fresh.desktop === null || fresh.desktop?.apps) p.desktop = fresh.desktop
-      changed = !p.snapshot || p.snapshot.revision !== fresh.revision || p.offline || p.retrying
+      changed = p.awaitingIndex || !p.snapshot || p.snapshot.revision !== fresh.revision || p.offline || p.retrying
       p.snapshot = fresh
       if (fresh.organization) applyOrg(p, fresh.organization)
+      else if (p.awaitingIndex) p.name = p.defaultName
+      p.awaitingIndex = false
       if (Array.isArray(fresh.profiles)) p.profiles = fresh.profiles
       p.offline = p.retrying = false
       if (!changed) flushResultReads(p)
@@ -676,7 +682,7 @@ async function refreshOne(p, scan = false) {
       draw()
       return
     }
-    if (!s.assistant && !s.terminal && !current() && !s.popup)
+    if (!resumeWorkspace() && !s.assistant && !s.terminal && !current() && !s.popup)
       s.id = ls.runs.find((r) => r.hostId === s.hostId && !r.parent)?.id || ls.runs.find((r) => !r.parent)?.id || ''
     if (
       (!s.popup ||
@@ -701,7 +707,9 @@ async function refreshOne(p, scan = false) {
       loadBody(current())
       refreshWorkers(current())
       sendState()
+      const scroll = treePosition()
       uiTree.patch($('#tree'), macs().map(macList).join(''))
+      restoreTree(scroll)
       uiTree.patch($('.nav-tools'), leftShortcuts())
       if (s.popup === 'updates' || $('.cli-badge')) refreshCliMenu()
       if ($('.usage-entry')) uiTree.replace($('.usage-entry'), usageSidebar())
@@ -1155,10 +1163,12 @@ function liveChats(p, previous) {
 }
 function typedMessages(c, groups, viewport) {
   const outgoing = outgoingBubbles(c)
-  if (c.local && !c.lastSession)
-    return c.fromChat
-      ? branchNote(c) + '<div class="agent-text">' + esc(c.inherited) + '</div>' + outgoing
-      : outgoing || `<div class="new-agent">${agentIcon(c.provider, 36)}<h2>${esc(c.provider)}</h2><p>${esc(c.hostLabel)}${c.project ? ' · ' + esc(c.project) : ''}</p></div>`
+  if (c.local && !c.lastSession) {
+    const intro = c.fromChat
+      ? branchNote(c) + '<div class="agent-text">' + esc(c.inherited) + '</div>'
+      : outgoing ? '' : `<div class="new-agent">${agentIcon(c.provider, 36)}<h2>${esc(c.provider)}</h2><p>${esc(c.hostLabel)}${c.project ? ' · ' + esc(c.project) : ''}</p></div>`
+    return intro + outgoing + turnActivity(c)
+  }
   const opening = !outgoing && c.loaded == null && !c.messages.length && !c.older?.length && !hasHistoryGap(c)
   const messages = opening ? openingHistory(c) : messageHistory(c, groups, viewport)
   const content = (viewport?.range?.before ? '' : historyNotice(c)) + messages
@@ -1175,9 +1185,7 @@ function typedMessages(c, groups, viewport) {
     (c.status === 1 && c.thinkingPreview
       ? thinkingNote(c.thinkingPreview, esc(c.id) + '-' + ((c.archived || 0) + c.messages.length))
       : '') +
-    (!c.permission && c.status === 1
-          ? `<div class="working-note">${mark(1)} ${c.resumeWaiting ? tr("Чат Codex занят в другом окне. Жду освобождения…") : c.thinkingSince ? tr("Думает…") : tr("В работе")}<div class="spacer"></div>${btn('agent-stop', 'circle-stop', tr("Остановить"), '', 18)}</div>`
-          : '')
+    turnActivity(c)
   )
 }
 function realConversation(c) {
@@ -1372,6 +1380,7 @@ async function sendTurn(c, immediate = {}) {
       // liveMessages already follows a pinned tail. Do not discard a
       // reading position in the archive when steering a running turn.
       if (!item.queued && !immediate.now) restorePosition($('.transcript'), null, c)
+      presentOutgoing(item)
     }
     await sendDraftFiles(p, c, files, request)
     item.accepted = true
@@ -1436,54 +1445,6 @@ window.coveWindowChanged = () => {
     }),
   )
 }
-async function restoreMacs() {
-  try {
-    const hosts = await bridge({ op: 'hosts' })
-    if (!Array.isArray(hosts) || !hosts.length) return
-    for (const entry of hosts) {
-      entry.local = entry.host === window.coveOwner
-      if (entry.host && Array.isArray(entry.profiles) && !ls.peers.some((p) => p.host === entry.host))
-        ls.peers.push(entry)
-    }
-    if (!s.live) return
-    const saved = fromStore('recent', {})
-    const canRestore = !s.assistant && !current() && !s.terminal && !s.popup
-    if (canRestore) {
-      ls.restoring = true
-      s.hostId = saved.host || ls.peers[0].host
-      s.id = ''
-    }
-    // A sleeping secondary must not hold up the last active chat on another Mac.
-    const all = Promise.allSettled(ls.peers.map((p) => refreshOne(p)))
-    const first = ls.peers.find((p) => p.host === saved.host) || ls.peers.find((p) => p.primary) || ls.peers[0]
-    const deadline = new Promise((ok) => setTimeout(ok, 2200))
-    await Promise.race([first.loading, deadline])
-    const routed = ls.peers.find((p) => p.host === saved.host && p.via)
-    if (routed?.loading) await Promise.race([routed.loading, deadline])
-    if (!ls.runs.length && !saved.host) await Promise.race([all, deadline])
-    if (!s.live || !canRestore || s.assistant || s.popup || s.terminal || current()) return
-    const savedMac = ls.peers.find((p) => p.host === saved.host)
-    s.hostId = savedMac?.host || ls.peers[0]?.host || ''
-    const next =
-      ls.runs.find((c) => c.id === saved.chat && c.hostId === s.hostId) ||
-      ls.runs.find((c) => !c.parent && c.hostId === s.hostId) ||
-      ls.runs.find((c) => !c.parent)
-    if (next) switchChat(next.id)
-  } catch {
-  } finally {
-    if (ls.restoring || ls.starting) {
-      ls.starting = false
-      ls.restoring = false
-      if (s.live && !s.popup && !s.assistant) draw()
-    }
-    if (android() && mobilePrimary()) {
-      window.CoveAndroid.alerts?.(nativeTicket, 'ready')
-      window.riffOpenAlert()
-    }
-    if (desktop() && ls.macDestination) await window.riffMacOpenAlert(ls.macDestination)
-  }
-}
-
 function alertsEnabled() {
   if (desktop()) return !!ls.macAlerts?.enabled
   return android() && window.CoveAndroid.alertsEnabled?.(nativeTicket)

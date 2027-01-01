@@ -55,7 +55,10 @@ function readingLine(node, top, scroll) {
   const at = firstVisible(target.length, top, (i) => {
     range.setStart(target, i)
     range.collapse(true)
-    return range.getBoundingClientRect()
+    const box = range.getBoundingClientRect()
+    // A clipped sliver of the previous line can rewrap into several
+    // lines in a narrow pane. Anchor the first mostly visible line.
+    return { bottom: box.top + box.height / 2 }
   })
   range.setStart(target, at)
   range.collapse(true)
@@ -199,7 +202,7 @@ function jumpLatest() {
   if (!view) return
   if (view.__moreRecent) showNewest(view, current())
   // On long jumps WebKit can outrun its painted tiles for several frames.
-  const animate = endDistance(view) <= view.clientHeight && !matchMedia('(prefers-reduced-motion: reduce)').matches
+  const animate = endDistance(view) <= view.clientHeight && motionAllowed()
   view.scrollTo({
     top: view.scrollHeight,
     behavior: animate ? 'smooth' : 'auto',
@@ -480,7 +483,8 @@ function messageHistory(c, groups, viewport) {
       html += assistantMessage(m.text, c.id + '-' + (start + i), c, c.parent ? null : start + i)
     } else if (m.role === 'user') {
       // Reuse the outgoing node when the host assigns the transcript offset.
-      const keep = m.nonce ? ` data-keep="sending-${esc(m.nonce)}"` : ''
+      const nonce = m.nonce || legacyEchoes.get(m)
+      const keep = nonce ? ` data-keep="sending-${esc(nonce)}"` : ''
       html += `<div data-msg="${key}"${keep} class="bubble">${replyButton(c.parent ? null : start + i)}${userContent(c, m, m.text)}</div>`
     } else if (m.role === 'notice' && i === all.length - 1 && c.failed && (c.limitPause || c.progressStatus === 2)) {
       html += stoppedTurn(c, m.text, key)
@@ -493,8 +497,11 @@ function paintMessages(el, c, position, shift = 0) {
   // with identical text must not share open details or command handlers.
   const groups = new Map()
   const same = el.__chat === c.id
+  const opening = !same || el.firstElementChild?.classList.contains('chat-opening')
   const viewport = { previous: same ? el.__range : null, position, shift }
   uiTree.patch(el, typedMessages(c, groups, viewport), !same)
+  if (opening && !c.outgoing?.length && !el.firstElementChild?.classList.contains('chat-opening'))
+    arrive(el, { opacity: 0.62 })
   syncPhotos()
   el.__range = viewport.range
   el.parentElement.__moreRecent = !!viewport.range?.after

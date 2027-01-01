@@ -97,6 +97,13 @@ function action(a, anchor) {
   let bottom = false
   if (['menu', 'usage', 'create', 'pair', 'host-chats', 'quality', 'terminal', 'machine'].includes(k))
     popupOrigin(a, anchor)
+  if (k === 'retry-index' && p?.offline) return refreshOne(p)
+  if (k === 'retry-hosts' && ls.restoreFailed && !ls.starting) {
+    ls.restoreFailed = false
+    ls.starting = true
+    draw()
+    return restoreMacs()
+  }
   if (k === 'send-now') {
     // The touch button is only for the draft, even if a queue arrived during the tap.
     if (!c?.queued && !c?.queueItems?.length) return sendImmediate(c)

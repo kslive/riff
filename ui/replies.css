@@ -5,7 +5,9 @@
 .thread .btn.reply-action {
   position: absolute;
   right: 100%;
-  top: -4px;
+  /* Keep the 30px target within the last line and its 4px bottom inset.
+     An extra scrolling pixel here shifts the final reply when Stop appears. */
+  top: min(-4px, 100% - 26px);
   width: 32px;
   height: 30px;
   color: var(--quiet);

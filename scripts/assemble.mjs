@@ -125,6 +125,7 @@ const style =
     'voice',
     'read',
     'replies',
+    'flow',
   ]
     .map((k) => read('ui/' + k + '.css'))
     .join('\n') +
@@ -170,6 +171,7 @@ const source = [
   'read',
   'host-form',
   'wake',
+  'flow',
   'timeline',
   'replies',
   'outgoing',
@@ -214,6 +216,7 @@ const source = [
   'tools',
   'actions',
   'connections',
+  'restore',
   'native',
   'terminal',
 ]
@@ -235,8 +238,11 @@ for (const d of ['progress', 'tasks', 'oled']) {
       licenses.push(f + '\n' + read(dir + '/licenses/' + f))
 }
 const license = [read('LICENSE').trim(), ...licenses].join('\n\n')
+// Keep the same mark and animated dots while WebKit/WebView parses the bundle
+// and while the native store is opening. No extra spinner before startup.
+const restoreMark = '<div class="restore-mark" data-keep="opening-mark" aria-hidden="true"><span class="logo"></span><span class="restore-trail"><i></i><i></i><i></i></span></div>'
 function render(kind) {
-  const js = `'use strict';\nconst powerStyles=${json(powerStyles)}, englishStrings=${json(englishStrings)}, hostStrings=${json(hostStrings)}; const sampleClip=${json(kind === 'native' ? '' : fs.readFileSync('ui/demo-transition.mp4').toString('base64'))}; const edition='${kind}', originalPanels=${json(panels)}, extensionFrame=${json(extensionFrame)}, extensionApi=${json(extensionApi)}, termThemes=${json(termThemes)};\n${reconcile}\n${panelMetrics}\n${markdown}\n${source}\nstart();`
+  const js = `'use strict';\nconst restoreMark=${json(restoreMark)}, powerStyles=${json(powerStyles)}, englishStrings=${json(englishStrings)}, hostStrings=${json(hostStrings)}; const sampleClip=${json(kind === 'native' ? '' : fs.readFileSync('ui/demo-transition.mp4').toString('base64'))}; const edition='${kind}', originalPanels=${json(panels)}, extensionFrame=${json(extensionFrame)}, extensionApi=${json(extensionApi)}, termThemes=${json(termThemes)};\n${reconcile}\n${panelMetrics}\n${markdown}\n${source}\nstart();`
   new Script(js)
   const term = ['xterm/lib/xterm', 'addon-fit/lib/addon-fit'].map((n) =>
     read('node_modules/@xterm/' + n + '.js').replace(/^\/\/# sourceMappingURL=.*/gm, ''),
@@ -249,7 +255,7 @@ function render(kind) {
 
   const csp = `default-src 'none'; script-src ${[...scripts.map(hash), ...hashes, ...(boot ? [hash(boot)] : [])].join(' ')}; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'; worker-src blob:; frame-src 'self' about:; object-src 'none'`
   return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta http-equiv="Content-Security-Policy" content="${csp}">${boot ? '<style>html{background:#fff}html.dark{background:#000}</style><script>' + boot + '</script>' : ''}<title>Riff</title><link rel="icon" href="${uri(read('ui/mark.svg'))}"><style>${style}</style></head>
-<body><svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>${body}</defs></svg><div id="lab"></div><div id="surface"><main id="app"><div id="shell">${boot ? '<div class="loading-view" role="status"><span><span class="mark run" aria-hidden="true"></span>Riff</span></div>' : ''}</div><div id="plugslot" hidden></div><div id="docslot" hidden></div><div id="tty" hidden></div><div id="overlay"></div><div id="toast" role="status"></div></main></div>
+<body><svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>${body}</defs></svg><div id="lab"></div><div id="surface"><main id="app"><div id="shell">${boot ? '<div class="restoring" role="status" aria-label="Riff">' + restoreMark + '<div class="restore-label"></div></div>' : ''}</div><div id="plugslot" hidden></div><div id="docslot" hidden></div><div id="tty" hidden></div><div id="overlay"></div><div id="toast" role="status"></div></main></div>
 <template id="licenses">${license.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</template>
 ${scripts.map((code) => '<script>' + code + '</script>').join('')}</body></html>`
 }

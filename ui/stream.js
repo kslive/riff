@@ -138,8 +138,7 @@ function highlightTail(block, delta) {
     !delta ||
     !globalThis.Highlight ||
     !globalThis.CSS?.highlights ||
-    document.hidden ||
-    matchMedia('(prefers-reduced-motion: reduce)').matches ||
+    !motionAllowed() ||
     !window.getSelection()?.isCollapsed
   )
     return

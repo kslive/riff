@@ -356,23 +356,6 @@
 .real-thread .bubble {
   margin: 0 0 0 auto;
 }
-.bubble.outgoing[aria-busy] {
-  position: relative;
-}
-.bubble.outgoing[aria-busy]::after {
-  content: '';
-  position: absolute;
-  right: 4px;
-  bottom: 4px;
-  width: 5px;
-  height: 5px;
-  border: 1px solid var(--soft);
-  border-radius: 50%;
-  animation: pending-send 0s 350ms backwards;
-}
-@keyframes pending-send {
-  from { opacity: 0 }
-}
 .outgoing-recover {
   display: flex;
   align-items: center;
@@ -508,8 +491,7 @@ button.history-status:hover {
   background: var(--active);
   color: var(--ink);
 }
-.intro,
-.restoring {
+.intro {
   position: relative;
   min-height: 0;
   display: flex;
@@ -627,10 +609,6 @@ button.history-status:hover {
     transform: scale(1.05);
     opacity: 0.89;
   }
-}
-.restoring {
-  padding: 0;
-  justify-content: center;
 }
 @media (max-height: 550px) {
   .welcome-art {

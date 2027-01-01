@@ -4,6 +4,7 @@ function mobilePrimary() {
   return s.live && !desktop() && ls.peers.find((p) => p.primary && !p.via)
 }
 function dropPeer(p) {
+  if (ls.restoreTarget?.host === p.host) ls.restoreTarget = null
   releaseDocuments(p.host)
   mynessStates.delete(p.host)
   for (const [key, t] of ls.sessions)
@@ -51,7 +52,7 @@ function syncPeers(p, remotes) {
       via: p.host,
       local: false,
     }
-    ls.peers.push(target)
+    registerPeer(target)
     queueMicrotask(() => refreshOne(target))
   }
   for (const old of ls.peers.filter((m) => m.via === p.host && !seen.has(m.host))) dropPeer(old)

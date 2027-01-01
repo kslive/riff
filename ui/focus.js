@@ -13,7 +13,7 @@ function focusRail() {
    .join('')}
  <div class="rule"></div>
  <div class="rail-hosts">${macs()
-   .map((p, i) => act('host-chats:' + i, macGlyph(p, 25), 'btn ' + (p === active ? 'lit' : ''), p.name))
+   .map((p, i) => openingPeer(p) ? '<span class="rail-loading" aria-hidden="true"></span>' : act('host-chats:' + i, macGlyph(p, 25), 'btn ' + (p === active ? 'lit' : ''), p.name))
    .join('')}</div>
  ${btn('pair', 'plus', tr("Подключить Mac"))}
  <span class="spacer"></span>

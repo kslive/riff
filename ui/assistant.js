@@ -323,7 +323,7 @@ function assistantTimeline(p, r, h) {
     const key = h.id + '-' + (m.index ?? h.messages.indexOf(m))
     if (m.role === 'assistant') content += assistantMessage(answers.visibleAnswer(m.text), key, null, m.index)
     else if (m.role === 'user')
-      content += `<div class="bubble" data-msg="${esc(key)}">${replyButton(m.index)}${messageQuote(m.replyTo)}${esc(m.text)}</div>`
+      content += `<div class="bubble" data-msg="${esc(key)}"${m.nonce ? ` data-keep="sending-${esc(m.nonce)}"` : ''}>${replyButton(m.index)}${messageQuote(m.replyTo)}${esc(m.text)}</div>`
     else content += `<div class="agent-text">${esc(m.text)}</div>`
     if (m.role === 'user' && m.nonce)
       jobs.forEach((v, i) => {
@@ -341,9 +341,10 @@ function assistantTimeline(p, r, h) {
     content +=
       (s.live ? '<div class="bubble">' + messageQuote(r.ambiguous.replyTo) + esc(r.ambiguous.text) + '</div>' : '') +
       `<section class="hub-choices"><header><b>${tr("Какой чат выбрать?")}</b>${btn('hub-dismiss', 'x', tr("Отменить поручение"), '', 16)}</header>${r.ambiguous.matches.map((t, i) => hubTargetButton(t, i, 'hub-pick')).join('')}</section>`
+  const sending = h.status !== 'working' && delivering(r)
   if (h.permission) content += permissionCard(assistantPermission())
-  else if (h.status === 'working' || r.pending)
-    content += '<div class="working-note hub-busy" role="status">' + assistantMark(17) + `${tr("Работаю")}</div>`
+  else if (h.status === 'working' || sending || r.pending)
+    content += '<div class="working-note hub-busy" data-keep="hub-status" role="status">' + assistantMark(17) + `${sending ? deliveryLabel(sending) : tr("Работаю")}</div>`
   if (!content) return hubWelcome(p, r)
   return '<div class="thread hub-thread">' + content + '</div>'
 }
@@ -513,6 +514,7 @@ async function sendAssistant() {
       if (target || replyTo) draw()
       else updateAssistant()
       restorePosition($('.assistant-feed'), null)
+      presentOutgoing(item)
       const response = await sendWithChoice(p, assistantHistory(p, r), model, {
         type: 'assistant_turn',
         text,

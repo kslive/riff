@@ -39,7 +39,13 @@ function row(c) {
       (unread ? ' · ' + tr("Новый результат") : ''),
   )
 }
+function pendingMac(p) {
+  return `<section class="mac-group mac-loading" data-mac="${esc(p.host)}" aria-busy="true" aria-label="${tr('Открываю чаты…')}">
+    <div class="mac-row"></div><div class="load-chat"></div><div class="load-chat"></div>
+  </section>`
+}
 function macList(p, i) {
+  if (openingPeer(p)) return pendingMac(p)
   const match = (row) => !s.search || row.toLowerCase().includes(s.search.toLowerCase())
   const matches = chats().filter(
     (c) => c.hostId === p.host && match([p.name, c.provider, c.project, c.title].join(' ')),
@@ -57,6 +63,24 @@ function macList(p, i) {
  ${hide ? '' : entries + terminals.map((t) => act('resume:' + t.sid, icon('square-terminal', 16) + `<span class="grow">${esc(t.profile.label)}</span>` + (t.closed ? hint(tr("выход")) : ' '), 'chat-row ' + (t === s.terminal ? 'active' : ''))).join('') + (!entries.length && !terminals.length ? act('create:' + i, p.offline ? tr("Нет связи") : tr("Новая сессия"), 'empty-row') : '')}
  </section>`
 }
+// Hold the visible Mac in place if a still-loading group above it grows.
+// There is no layout read on the ordinary snapshot path.
+function treePosition() {
+  const tree = $('#tree')
+  const top = tree?.scrollTop || 0
+  if (!top || !tree.querySelector('.mac-loading')) return { top }
+  const edge = tree.getBoundingClientRect().top
+  const group = tree.children[firstVisibleRow(tree.children, edge)]
+  return { top, group, offset: group?.getBoundingClientRect().top - edge }
+}
+function restoreTree({ top, group, offset }) {
+  const tree = $('#tree')
+  if (!tree) return
+  if (group && group.parentElement === tree) {
+    const delta = group.getBoundingClientRect().top - tree.getBoundingClientRect().top - offset
+    if (Math.abs(delta) >= 1) tree.scrollTop += delta
+  } else if (tree.scrollTop !== top) tree.scrollTop = top
+}
 function sidebar() {
   const tree = macs().map(macList).join('')
   return `<aside class="sidebar">
@@ -71,7 +95,7 @@ function sidebar() {
 }
 function head(c, layout) {
   const t = s.terminal,
-    p = t?.p || hostOf(c)
+    p = t?.p || (!c && ls.restoreTarget ? null : hostOf(c))
   return `<header class="topbar">
  ${compactTabs(layout) && c && (t || selectedDoc(c)) ? btn('doc-focus:chat', 'arrow-left', tr("К чату"), '', 19) : layout.left || layout.rail ? '' : btn('left', 'panel-left', tr("Маки"), '', 19)}
  ${headContent(c, p, t, layout)}
@@ -83,16 +107,17 @@ function head(c, layout) {
 }
 function composer(c) {
   const f = profileOf(c), p = hostOf(c)
+  const queue = c.agentChat && queueMode(c)
   const transcript = s.voice
     ? voiceStage()
-    : `<textarea id="draft" rows="1" autocapitalize="off" autocomplete="off" placeholder="${tr("Написать сообщение…")}" aria-label="${tr("Сообщение")}">${textareaText(c.draft)}</textarea>
+    : `<textarea id="draft" rows="1" autocapitalize="off" autocomplete="off" placeholder="${draftHint(queue)}" aria-label="${tr("Сообщение")}">${textareaText(c.draft)}</textarea>
  <div class="compose-tools">${!c.live || c.agentChat ? btn('file-choose', 'plus', tr("Прикрепить файл"), '', 19) : ''}
  ${!c.live || c.agentChat ? permissionButton(c) : ''}
  ${c.agentChat ? '<span id="queue-shortcut" data-independent></span>' : ''}
  <span class="spacer"></span>
  ${!c.live || c.agentChat ? act('menu:models', agentIcon(f ? profileLogo(f) : c.provider, 16) + accountMark(p, f) + `<span>${esc(composerModel(c, f))}${c.account ? ' · ' + (c.account + 1) : ''}</span>` + icon('chevron-down', 13), 'model-choice', codexNumber(p, f) ? accountLabel(p, f) : '') : ''}
  ${contextMeter(c)}${btn('voice', 'mic', voiceMode() ? tr("Команда или диктовка") : tr("Диктовка"), '', 18)}
- ${btn('send', 'arrow-up', tr("Отправить"), 'send', 18)}</div>`
+ ${btn('send', queue ? 'list-end' : 'arrow-up', sendLabel(queue), 'send', 18)}</div>`
   return `<div class="compose-wrap">${c.live ? jumpButton() : ''}<div id="jobs" data-independent></div><div id="worker-area">${workerDock(c)}</div>${c.agentChat ? '<div id="chat-queue" data-independent></div>' : ''}<div class="composer">${replyBanner(c)}${attachments(c)}${c.plan ? act('mode:default', icon('list-checks', 14) + tr("Планирование") + icon('x', 13), 'delegate-chip plan-active', tr("Выйти из планирования")) : ''}${transcript}</div>
  <div class="context-bar">${!c.live || c.agentChat ? checkoutControls(c) : ''}<span class="spacer"></span><span id="worker-active">${teamControl(c)}</span></div></div>`
 }
@@ -245,6 +270,7 @@ function geometry() {
   }
 }
 function draw(resizing = false) {
+  if (ls.restoreTarget && !ls.restoring && !ls.starting) resumeWorkspace()
   syncPowerVisibility()
   if (edition === 'design') {
     document.body.classList.toggle('mac-mode', macLayout())
@@ -256,7 +282,7 @@ function draw(resizing = false) {
     const p = macs().find((v) => v.host === $('.myness').dataset.host)
     if (p) myState(p).scroll = $('.myness').scrollTop
   }
-  const scroll = $('#tree')?.scrollTop || 0
+  const scroll = treePosition()
   const editing =
     document.activeElement?.id === 'draft' && $('#shell').dataset.current === s.id && !s.popup && !s.nav
       ? [document.activeElement.selectionStart, document.activeElement.selectionEnd]
@@ -300,7 +326,7 @@ function draw(resizing = false) {
   shell.dataset.current = s.id
   uiTree.patch(
     shell,
-    s.live && !ls.peers.length && !s.assistant && !s.terminal && !s.panel
+    s.live && (ls.starting || !ls.peers.length) && !s.assistant && !s.terminal && !s.panel
       ? welcomeStart(updateSlot)
       : `${l.left ? sidebar() + '<div class="resize l-grip" data-drag="left" role="separator"></div>' : l.rail ? focusRail() : ''}
  ${!l.full ? `<section class="main">${s.assistant ? assistantScreen(l) : head(c, l) + updateSlot + workArea(c) + shelf('bottom')}</section>` : ''}
@@ -324,7 +350,7 @@ function draw(resizing = false) {
     updateJobs(c)
   }
   overlay()
-  if ($('#tree')) $('#tree').scrollTop = scroll
+  restoreTree(scroll)
   if ($('.myness') && peer()) $('.myness').scrollTop = myState(peer()).scroll
   if ($('.transcript')) {
     const view = $('.transcript')

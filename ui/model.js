@@ -249,6 +249,7 @@ function switchChat(id) {
   const c = chats().find((c) => c.id === id)
   if (!c) return
   if (c.parent) return switchChat(c.parent)
+  ls.restoreTarget = null
   if (recording && localSpeech()) endDictation(false)
   if (id !== s.id) panelIntents.delete(s.id)
   s.assistant = false

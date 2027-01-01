@@ -425,16 +425,16 @@
 }
 /* Keep the same reading anchor whether or not a command is running. */
 .real-thread:has(> .working-note:last-child),
-.mac-mode .real-thread:has(> [data-msg]) {
+.mac-mode .real-thread:has(> :is([data-msg], .outgoing)) {
   padding-bottom: 4px;
 }
-/* Keep a short Mac conversation together at the input. Auto margins collapse
-   on overflow, so the first message stays reachable in a long conversation. */
-.mac-mode .real-thread:has(> [data-msg]) > :first-child,
+/* Treat the local echo like the row it will become, even for the first
+   message in a new Mac chat. Keep the oldest row reachable on overflow. */
+.mac-mode .real-thread:has(> :is([data-msg], .outgoing)) > :first-child,
 .real-thread > .working-note:last-child {
   margin-top: auto;
 }
-.mac-mode .real-thread:has(> [data-msg]) > .working-note:not(:first-child) {
+.mac-mode .real-thread:has(> :is([data-msg], .outgoing)) > .working-note:not(:first-child) {
   margin-top: 0;
 }
 /* Float beside Stop. Neither the transcript nor Jump to latest moves. */

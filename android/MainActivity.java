@@ -52,12 +52,16 @@ public final class MainActivity extends Activity {
             root=new FrameLayout(this);
             root.addView(web);
         }
-        // The local WebView can take several frames to parse the bundled page.
-        // Match the theme and keep an Android indicator until the first UI draw.
-        ProgressBar opening=new ProgressBar(this);
-        opening.setContentDescription(localized(R.string.opening_riff));
-        int size=Math.round(32*getResources().getDisplayMetrics().density);
-        root.addView(opening,new FrameLayout.LayoutParams(size,size,Gravity.CENTER));
+        // Cover the WebView until its first committed frame. Keep the same
+        // Riff mark as the system splash instead of layering a second spinner.
+        FrameLayout opening=new FrameLayout(this);
+        opening.setBackgroundColor(initialDark?0xff000000:0xffffffff);
+        ImageView mark=new ImageView(this);
+        mark.setImageResource(R.mipmap.riff);
+        mark.setContentDescription(localized(R.string.opening_riff));
+        int size=Math.round(48*getResources().getDisplayMetrics().density);
+        opening.addView(mark,new FrameLayout.LayoutParams(size,size,Gravity.CENTER));
+        root.addView(opening);
         setContentView(root);
         root.requestApplyInsets();
         applyColors(initialDark);
@@ -201,7 +205,10 @@ public final class MainActivity extends Activity {
                     }catch(org.json.JSONException e){notice(localized(R.string.file_receive_error));}
                     return;
                 }
-                if(!PairingStore.restore(MainActivity.this)) notice(localized(R.string.pairing_qr));
+                if("{\"op\":\"peers\"}".equals(message)){
+                    evaluate("window.coveReply("+id+","+JSONObject.quote(nearby.result())+")");
+                    return;
+                }
                 if(message.startsWith("{\"op\":\"ota_")){
                     try {
                         String reply=updateNative(message,AppUpdate.folder(MainActivity.this).getAbsolutePath());
@@ -212,10 +219,16 @@ public final class MainActivity extends Activity {
                             return;
                         }
                         evaluate("window.coveReply("+id+","+JSONObject.quote(reply)+")");
-                    }catch(Exception e){updateError(id,localized(R.string.update_verify_error));}
+                    }catch(Exception e){bridgeError(id,localized(R.string.update_verify_error));}
                     return;
                 }
-                String res="{\"op\":\"peers\"}".equals(message)?nearby.result():call(message);
+                // A transient Keystore failure is not an empty pairing list.
+                // Discovery and update checks do not read the store.
+                if(!PairingStore.restore(MainActivity.this) && message.startsWith("{\"op\":\"hosts\"")){
+                    bridgeError(id,"pairing unavailable");
+                    return;
+                }
+                String res=call(message);
                 try {
                     String op=new JSONObject(message).optString("op");
                     if(("join".equals(op)||"forget".equals(op)) && res!=null && new JSONObject(res).has("data")
@@ -260,25 +273,25 @@ public final class MainActivity extends Activity {
             });
         }
     }
-    private void updateError(int id,String message){
+    private void bridgeError(int id,String message){
         String error="{\"error\":"+JSONObject.quote(message)+"}";
         evaluate("window.coveReply("+id+","+JSONObject.quote(error)+")");
     }
     private void installPackage(int id,JSONObject info){
-        if(isFinishing()||isDestroyed()||pendingPackage!=null){updateError(id,localized(R.string.update_foreground));return;}
+        if(isFinishing()||isDestroyed()||pendingPackage!=null){bridgeError(id,localized(R.string.update_foreground));return;}
         if(!getPackageManager().canRequestPackageInstalls()){
             Intent settings=new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,android.net.Uri.parse("package:"+getPackageName()));
             pendingPackage=info;
             installReply=id;
             try{startActivityForResult(settings,INSTALL_ACCESS);}
-            catch(RuntimeException e){pendingPackage=null;updateError(id,localized(R.string.install_permission));}
+            catch(RuntimeException e){pendingPackage=null;bridgeError(id,localized(R.string.install_permission));}
             return;
         }
         calls.background.submit(()->{
             try{
                 AppUpdate.submit(this,info);
                 evaluate("window.coveReply("+id+",'{\"data\":true}')");
-            }catch(Exception error){updateError(id,localized(R.string.install_error));}
+            }catch(Exception error){bridgeError(id,localized(R.string.install_error));}
         });
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
@@ -287,7 +300,7 @@ public final class MainActivity extends Activity {
             JSONObject meta=pendingPackage;
             pendingPackage=null;
             if(meta!=null && getPackageManager().canRequestPackageInstalls())installPackage(installReply,meta);
-            else updateError(installReply,localized(R.string.install_denied));
+            else bridgeError(installReply,localized(R.string.install_denied));
             return;
         }
         if(request==SAVE_FILE){exports.complete(result==RESULT_OK&&data!=null?data.getData():null);return;}

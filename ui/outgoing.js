@@ -23,6 +23,9 @@ function immediateEcho(room) {
   if (head) return room.outgoing?.find((item) =>
     item.nonce === head.nonce && !item.queued && !item.failed)
 }
+// Preserve the DOM identity of a matched legacy echo without changing
+// transcript data, or keeping old messages alive after history eviction.
+const legacyEchoes = new WeakMap()
 function reconcileOutgoing(room, history = room) {
   const restored = room.retry?.restored
   if (!room.outgoing?.length && !restored) return
@@ -49,8 +52,10 @@ function reconcileOutgoing(room, history = room) {
       item = items.find((v) =>
         !v.seen && i >= v.after && room.loaded > v.rev && m.text === v.label,
       )
-      if (item)
+      if (item) {
+        legacyEchoes.set(m, item.nonce)
         for (const v of items) if (v.label === m.text) v.after = Math.max(v.after, i + 1)
+      }
     }
     if (item) {
       item.seen = true
@@ -84,12 +89,33 @@ function reconcileOutgoing(room, history = room) {
     }
   }
 }
+// Reserve the activity line on the same paint as the local echo. Delivery
+// is not execution: only a live host state can expose the stop action.
+function delivering(room) {
+  return room.outgoing?.findLast(item => !item.failed && !item.queued)
+}
+function deliveryLabel(item) {
+  return item.accepted ? tr("Отправлено") : tr("Отправляю…")
+}
+function turnActivity(c) {
+  if (c.permission) return ''
+  const running = c.status === 1
+  const item = !running && delivering(c)
+  if (!running && !item) return ''
+  const label = item ? deliveryLabel(item)
+    : c.resumeWaiting ? tr("Чат Codex занят в другом окне. Жду освобождения…")
+    : c.thinkingSince ? tr("Думает…") : tr("В работе")
+  const stop = running
+    ? btn('agent-stop', 'circle-stop', tr("Остановить"), '', 18)
+    : '<span class="btn" aria-hidden="true"></span>'
+  return `<div class="working-note" data-keep="activity-${esc(c.id)}" role="status"><span class="turn-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="${item ? 'delivery-label' : 'activity-label'}">${esc(label)}</span><div class="spacer"></div>${stop}</div>`
+}
 function outgoingBubbles(room) {
   return (room.outgoing || [])
     .filter((item) => !item.queued)
     .map((item) => {
       const status = item.failed ? tr("Отправка не подтверждена") :
-        item.accepted ? tr("Отправлено") : tr("Отправляю…")
+        deliveryLabel(item)
       const pending = !item.failed && !item.accepted
       const retry = item.failed
         ? `<div class="outgoing-recover">${status}${act('recover-draft:' + item.nonce, tr("В черновик"))}</div>`

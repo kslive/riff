@@ -8,7 +8,6 @@
     <string name="install_permission">Разреши установку приложений из Riff в настройках Android</string>
     <string name="link_error">Не удалось открыть ссылку</string>
     <string name="open_failed">Не нашлось приложения для файла. Можно сохранить его в Загрузки.</string>
-    <string name="pairing_qr">Подключи Mac заново по QR</string>
     <string name="pairing_save_error">Не удалось сохранить доступ на этом устройстве</string>
     <string name="picker_missing">Нет приложения для выбора файлов</string>
     <string name="picker_unreadable">Не удалось открыть выбранные файлы. Попробуй через «Файлы».</string>

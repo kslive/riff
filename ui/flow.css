@@ -1,0 +1,254 @@
+/* Recovery is distinct from onboarding. No code prompt, empty session or
+   saved conversation content before the device has confirmed the pairing. */
+.restoring {
+  position: relative;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  gap: 14px;
+}
+.restore-mark,
+.restore-trail {
+  display: flex;
+  align-items: center;
+}
+.restore-mark {
+  position: absolute;
+  top: calc(50% - 26px);
+  flex-direction: column;
+  gap: 19px;
+}
+.restore-mark .logo {
+  width: 52px;
+  height: 52px;
+}
+.restore-trail {
+  gap: 5px;
+  height: 6px;
+}
+.restore-trail i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--blue);
+}
+.restore-label {
+  position: absolute;
+  top: calc(50% + 63px);
+  font-size: 13px;
+  color: var(--soft);
+}
+.restore-problem .connect-card {
+  width: min(320px, 100%);
+}
+.restore-problem h2 {
+  font-size: 19px;
+  margin-bottom: 18px;
+}
+.mac-loading {
+  pointer-events: none;
+  padding-inline: 8px;
+}
+.mac-loading .mac-row,
+.mac-loading .load-chat {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.mac-loading .load-chat {
+  height: 34px;
+  padding-left: 11px;
+}
+.mac-mode .mac-loading .load-chat {
+  height: 24px;
+  padding-left: 0;
+}
+.mac-loading :is(.mac-row, .load-chat)::before,
+.mac-loading :is(.mac-row, .load-chat)::after {
+  content: '';
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ink) 13%, transparent);
+}
+.mac-loading .mac-row::before {
+  width: 18px;
+  height: 14px;
+  border-radius: 4px;
+}
+.mac-loading .mac-row::after {
+  width: 26%;
+  height: 9px;
+}
+.mac-loading .load-chat::before {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+}
+.mac-loading .load-chat::after {
+  width: 56%;
+  height: 8px;
+}
+.mac-loading .load-chat:last-child::after {
+  width: 42%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #app:not([data-motion='none']) .restore-trail i {
+    animation: riff-pulse 1150ms ease-in-out infinite;
+  }
+  #app:not([data-motion='none']) .restore-trail i:nth-child(2) {
+    animation-delay: 110ms;
+  }
+  #app:not([data-motion='none']) .restore-trail i:nth-child(3) {
+    animation-delay: 220ms;
+  }
+  #app:not([data-motion='none']) .restore-label {
+    animation: riff-arrive 200ms ease-out 520ms backwards;
+  }
+  #app:not([data-motion='none']) :is(.mac-loading, .opening-lines, .rail-loading) {
+    animation: riff-breathe 1600ms ease-in-out infinite;
+  }
+  @keyframes riff-pulse {
+    0%,
+    62%,
+    100% {
+      opacity: 0.38;
+      transform: scale(0.85);
+    }
+    30% {
+      opacity: 1;
+      transform: scale(1.05) translateY(-2px);
+    }
+  }
+  @keyframes riff-breathe {
+    0%,
+    100% {
+      opacity: 0.6;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+  @keyframes riff-arrive {
+    from {
+      opacity: 0;
+      transform: translateY(3px);
+    }
+  }
+}
+.turn-dots {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: var(--blue);
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.turn-dots i {
+  background: currentColor;
+  border-radius: 50%;
+  width: 3px;
+  height: 3px;
+}
+.rail-loading {
+  width: 24px;
+  flex: 0 0 24px;
+  margin-block: 7px;
+  border-radius: 8px;
+  background: var(--active);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #app:not([data-motion='none']) .turn-dots i {
+    animation: riff-pulse 1200ms ease-in-out infinite;
+  }
+  #app:not([data-motion='none']) .turn-dots i:nth-child(2) {
+    animation-delay: 105ms;
+  }
+  #app:not([data-motion='none']) .turn-dots i:nth-child(3) {
+    animation-delay: 210ms;
+  }
+  #app:not([data-motion='none']) .delivery-label {
+    animation: riff-arrive 140ms ease-out 240ms backwards;
+  }
+}
+
+/* Motion belongs to a transition, not to the render loop. The navigation,
+   queue and delivery rows keep their DOM keys across snapshots. */
+@media (prefers-reduced-motion: no-preference) {
+  #app:not([data-motion='none']) {
+    --settle: cubic-bezier(0.2, 0.72, 0.24, 1);
+  }
+  #app:not([data-motion='none']) :is(.mac-group:not(.mac-loading), .rail-hosts .btn, .restore-problem) {
+    animation: riff-reveal 190ms var(--settle);
+  }
+  #app:not([data-motion='none']) .veil {
+    animation: riff-shade 165ms ease-out;
+  }
+  #app:not([data-motion='none']) .drawer {
+    animation: riff-drawer 225ms var(--settle);
+  }
+  #app:not([data-motion='none'])
+    :is(.reply-banner, .draft-file, .queue-row, .outgoing-recover, .queue-editor) {
+    animation: riff-lift 165ms var(--settle);
+  }
+  #app:not([data-motion='none'])
+    :is(.activity-label, .working-note [data-a='agent-stop'], .queue-tools, .queue-now) {
+    animation: riff-reveal 150ms ease-out;
+  }
+  #app:not([data-motion='none']) :is(.preferences, .toolpane.whole, .new-agent) {
+    animation: riff-surface 190ms var(--settle);
+  }
+  #app:not([data-motion='none']) .compose-tools .send {
+    transition:
+      opacity 140ms,
+      transform 130ms,
+      background-color 140ms,
+      color 140ms;
+  }
+  #app:not([data-motion='none']) .chat-opening:not(:has(.history-status)) {
+    animation: riff-reveal 175ms ease-out 95ms backwards;
+  }
+  #app:not([data-motion='none']) .chat-opening:has(.opening-lines) .opening-state {
+    animation: riff-arrive 165ms ease-out 340ms backwards;
+  }
+  @keyframes riff-surface {
+    from {
+      opacity: 0.8;
+    }
+  }
+  @keyframes riff-lift {
+    from {
+      opacity: 0.56;
+      translate: 0 4px;
+    }
+  }
+  @keyframes riff-reveal {
+    from {
+      opacity: 0.48;
+    }
+  }
+  @keyframes riff-shade {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes riff-drawer {
+    from {
+      translate: -28px 0;
+    }
+  }
+}
+.riff-background
+  #app
+  :is(.restore-mark, .restore-trail i, .restore-label, .mac-loading, .opening-lines, .rail-loading) {
+  animation-play-state: paused;
+}
+#app[data-motion='none']
+  :is(.veil, .drawer, .menu, .jump-latest, .step-list, .panel-top, .job-list, .job-pop) {
+  animation: none;
+}

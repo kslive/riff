@@ -8,7 +8,6 @@
     <string name="install_permission">Allow Riff to install apps in Android settings</string>
     <string name="link_error">Couldn’t open the link</string>
     <string name="open_failed">No app can open this file. You can save it to Downloads.</string>
-    <string name="pairing_qr">Pair your Mac again using a QR code</string>
     <string name="pairing_save_error">Couldn’t save access on this device</string>
     <string name="picker_missing">No app can select files</string>
     <string name="picker_unreadable">Couldn’t open the selected files. Try Files instead.</string>

@@ -471,9 +471,6 @@
   .menu {
     animation: choose 90ms ease-out;
   }
-  .drawer {
-    animation: side-enter 0.2s cubic-bezier(0.16, 0.84, 0.22, 1);
-  }
   .toolpane:not(.whole) .panel-top {
     animation: panel-enter 0.17s ease-out;
   }
@@ -481,12 +478,6 @@
 @keyframes choose {
   from {
     opacity: 0.62;
-  }
-}
-@keyframes side-enter {
-  from {
-    translate: -20px 0;
-    opacity: 0.65;
   }
 }
 @keyframes panel-enter {
