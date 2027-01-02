@@ -4,23 +4,23 @@
 
 Open source · MIT · Apple Silicon and ARM64
 
-## [0.1.67 · Answer several questions in Progress](https://github.com/kslive/riff/releases/tag/v0.1.67)
+## [0.1.68 · Return to your chat and send without a jump](https://github.com/kslive/riff/releases/tag/v0.1.68)
 
-**29 December 2026** · Build 78 · Release
+**2 January 2027** · Build 79 · Release
 
 **Coding agents in one workspace.** Run tasks on your Mac. Follow progress, answer questions and review results on Android.
 
 ![A chat, a radio player preview, terminal test results and a Progress panel.](release/hero.en.png)
 
-- An agent can ask several questions at once. Open Progress to see them and answer in any order. The badge counts open questions, including those from subagents.
-- Each question keeps its own draft in the current window. Answering on another device closes just that question. Review past decisions under Answers. Permission requests still appear in chat.
-- Update the app on your device and Riff or Riff Server on the Mac that runs the chat. Older servers support one open question at a time.
+- When Android reopens Riff, it checks your saved connection first. If your Mac is offline, you can retry without scanning a new QR code.
+- Each Mac appears with its chosen name and chats together. If you open another chat while a Mac is loading, Riff keeps your choice and your draft.
+- Messages and the delivery indicator appear together. The message stays in place when the Mac confirms it. Transitions respect your reduced motion setting.
 
 | Package | Download | Size |
 | --- | --- | ---: |
-| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.67/Riff-macOS.zip) | 50.7 MB |
-| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.67/Riff-arm64.apk) | 38.8 MB |
-| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.67/Riff-Server.zip) | 3.9 MB |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.68/Riff-macOS.zip) | 50.7 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.68/Riff-arm64.apk) | 38.8 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.68/Riff-Server.zip) | 3.9 MB |
 
 ### Assistant · What needs my input?
 
@@ -47,7 +47,23 @@ Check for updates in Settings → Management → Riff. The Mac can fetch public 
 
 These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.
 
-[Checksums](https://github.com/kslive/riff/releases/download/v0.1.67/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.67/Riff-Releases.html) · [Explore Riff](../README.md)
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.68/SHA256SUMS) · [User guide](guide.md) · [Update guide](updates.md) · [Offline release page](https://github.com/kslive/riff/releases/download/v0.1.68/Riff-Releases.html) · [Explore Riff](../README.md)
+
+## [0.1.67 · Answer several questions in Progress](https://github.com/kslive/riff/releases/tag/v0.1.67)
+
+**29 December 2026** · Build 78 · Release
+
+- An agent can ask several questions at once. Open Progress to see them and answer in any order. The badge counts open questions, including those from subagents.
+- Each question keeps its own draft in the current window. Answering on another device closes just that question. Review past decisions under Answers. Permission requests still appear in chat.
+- Update the app on your device and Riff or Riff Server on the Mac that runs the chat. Older servers support one open question at a time.
+
+| Package | Download | Size |
+| --- | --- | ---: |
+| macOS · Apple Silicon · macOS 14+ | [`Riff-macOS.zip`](https://github.com/kslive/riff/releases/download/v0.1.67/Riff-macOS.zip) | 50.7 MB |
+| Android · Phone or tablet · ARM64 · Android 9+ | [`Riff-arm64.apk`](https://github.com/kslive/riff/releases/download/v0.1.67/Riff-arm64.apk) | 38.8 MB |
+| Riff Server · Background host · Apple Silicon · macOS 14+ | [`Riff-Server.zip`](https://github.com/kslive/riff/releases/download/v0.1.67/Riff-Server.zip) | 3.9 MB |
+
+[Checksums](https://github.com/kslive/riff/releases/download/v0.1.67/SHA256SUMS)
 
 ## [0.1.66 · Reply to a specific message](https://github.com/kslive/riff/releases/tag/v0.1.66)
 

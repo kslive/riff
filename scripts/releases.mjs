@@ -94,6 +94,14 @@ const text = {
     ],
     slides: 'These screenshots show fictional projects in the English interface. Switch languages in Settings → Appearance → Language.',
     notes: {
+      79: [
+        'Return to your chat and send without a jump',
+        [
+          'When Android reopens Riff, it checks your saved connection first. If your Mac is offline, you can retry without scanning a new QR code.',
+          'Each Mac appears with its chosen name and chats together. If you open another chat while a Mac is loading, Riff keeps your choice and your draft.',
+          'Messages and the delivery indicator appear together. The message stays in place when the Mac confirms it. Transitions respect your reduced motion setting.',
+        ],
+      ],
       78: [
         'Answer several questions in Progress',
         [
@@ -557,6 +565,14 @@ const text = {
     ],
     slides: 'На снимках показаны вымышленные проекты в русском интерфейсе. Сменить язык можно в разделе «Настройки → Оформление → Язык».',
     notes: {
+      79: [
+        'Возврат в чат и отправка без скачков',
+        [
+          'После перезапуска на Android Riff сначала проверяет сохранённое подключение. Если Мак недоступен, можно повторить попытку без нового QR-кода.',
+          'Выбранное имя Мака появляется вместе с его чатами. Если за время загрузки ты открыл другой чат, Riff оставит его на экране и сохранит черновик.',
+          'При отправке сообщение и индикатор появляются вместе. Когда Мак подтверждает отправку, текст остаётся на месте. Переходы учитывают настройку уменьшения движения.',
+        ],
+      ],
       78: [
         'Несколько вопросов в «Прогрессе»',
         [
